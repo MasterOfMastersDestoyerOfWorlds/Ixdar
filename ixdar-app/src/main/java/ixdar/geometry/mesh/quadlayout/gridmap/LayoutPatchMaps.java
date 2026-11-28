@@ -119,6 +119,9 @@ public final class LayoutPatchMaps {
                         cotangentFoldCountByPatchId[patchId] = map.flippedTriangleCount();
                         if (cotangentFoldCountByPatchId[patchId] > 0) {
                             map.solveUniform();
+                            if (map.flippedTriangleCount() > 0) {
+                                map.solveBoundaryDamped();
+                            }
                         }
                         mapByPatchId[patchId] = map;
                     } catch (RuntimeException failure) {

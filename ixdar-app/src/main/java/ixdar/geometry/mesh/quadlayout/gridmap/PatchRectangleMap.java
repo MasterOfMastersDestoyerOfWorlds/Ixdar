@@ -1,6 +1,7 @@
 package ixdar.geometry.mesh.quadlayout.gridmap;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -159,6 +160,79 @@ public final class PatchRectangleMap {
      */
     public void solveUniform() {
         solveInterior(uniformEdgeWeights());
+    }
+
+    /**
+     * Re-solves the interior with strictly positive boundary-damped Tutte weights,
+     * scaling interior-boundary edges inversely with squared fjord depth so deep
+     * single-side corridors do not exponentially underflow float64 onto their
+     * boundary line.
+     */
+    public void solveBoundaryDamped() {
+        int vertexCount = positions.length;
+        List<List<Integer>> neighbours = new ArrayList<>(vertexCount);
+        for (int dense = 0; dense < vertexCount; dense++) {
+            neighbours.add(new ArrayList<>());
+        }
+        Map<Long, Double> weightByEdge = new HashMap<>();
+        for (int[] triangle : triangles) {
+            for (int corner = 0; corner < triangle.length; corner++) {
+                int first = triangle[(corner + 1) % triangle.length];
+                int second = triangle[(corner + 2) % triangle.length];
+                if (weightByEdge.put(EdgeKey.undirected(first, second), 1.0) == null) {
+                    neighbours.get(first).add(second);
+                    neighbours.get(second).add(first);
+                }
+            }
+        }
+        int maxDepth = 0;
+        int[] distance = new int[vertexCount];
+        int[] queue = new int[vertexCount];
+        for (int side = 0; side < EmbeddedPatch.SIDES; side++) {
+            int sideBit = 1 << side;
+            Arrays.fill(distance, -1);
+            int head = 0;
+            int tail = 0;
+            for (int dense = 0; dense < vertexCount; dense++) {
+                if (onBoundary[dense] && (sideMaskByVertex[dense] & sideBit) == 0) {
+                    distance[dense] = 0;
+                    queue[tail++] = dense;
+                }
+            }
+            while (head < tail) {
+                int current = queue[head++];
+                int nextDistance = distance[current] + 1;
+                for (int next : neighbours.get(current)) {
+                    if (onBoundary[next] || distance[next] >= 0) {
+                        continue;
+                    }
+                    distance[next] = nextDistance;
+                    maxDepth = Math.max(maxDepth, nextDistance);
+                    queue[tail++] = next;
+                }
+            }
+        }
+        int maxBoundaryDegree = 2;
+        for (int dense = 0; dense < vertexCount; dense++) {
+            if (onBoundary[dense]) {
+                continue;
+            }
+            int boundaryDegree = 0;
+            for (int next : neighbours.get(dense)) {
+                boundaryDegree += onBoundary[next] ? 1 : 0;
+            }
+            maxBoundaryDegree = Math.max(maxBoundaryDegree, boundaryDegree);
+        }
+        if (maxDepth > 0) {
+            double boundaryWeight = 1.0 / ((double) maxBoundaryDegree * maxDepth * maxDepth);
+            for (Map.Entry<Long, Double> entry : weightByEdge.entrySet()) {
+                long key = entry.getKey();
+                if (onBoundary[EdgeKey.minVertex(key)] != onBoundary[EdgeKey.maxVertex(key)]) {
+                    entry.setValue(boundaryWeight);
+                }
+            }
+        }
+        solveInterior(weightByEdge);
     }
 
     /**

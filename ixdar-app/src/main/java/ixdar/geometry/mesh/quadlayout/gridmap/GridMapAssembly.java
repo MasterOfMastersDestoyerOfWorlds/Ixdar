@@ -10,6 +10,7 @@ import ixdar.geometry.mesh.quadlayout.extraction.ExtractedPatchGrids;
 import ixdar.geometry.mesh.quadlayout.extraction.PatchGridExtraction;
 import ixdar.geometry.mesh.quadlayout.extraction.QuadMeshExtraction;
 import ixdar.nodegraph.field.UvField;
+import ixdar.numeric.exact.ExactBarycentricOrient;
 import ixdar.platform.Platforms;
 
 /**
@@ -78,6 +79,32 @@ public final class GridMapAssembly {
                 uv[dense * GlobalGridMap.GRID_COORDINATES] = grid[0];
                 uv[dense * GlobalGridMap.GRID_COORDINATES + 1] = grid[1];
                 denseByCopyVertex.put(map.vertexLabel[dense], dense);
+            }
+            boolean counterClockwise = map.isCounterClockwise();
+            boolean lostOrientation = false;
+            for (int[] triangle : map.triangles) {
+                double firstU = uv[triangle[0] * GlobalGridMap.GRID_COORDINATES];
+                double firstV = uv[triangle[0] * GlobalGridMap.GRID_COORDINATES + 1];
+                double secondU = uv[triangle[1] * GlobalGridMap.GRID_COORDINATES];
+                double secondV = uv[triangle[1] * GlobalGridMap.GRID_COORDINATES + 1];
+                double thirdU = uv[triangle[2] * GlobalGridMap.GRID_COORDINATES];
+                double thirdV = uv[triangle[2] * GlobalGridMap.GRID_COORDINATES + 1];
+                double area = (secondU - firstU) * (thirdV - firstV)
+                        - (thirdU - firstU) * (secondV - firstV);
+                double exact = ExactBarycentricOrient.orient2d(firstU, firstV, secondU, secondV,
+                        thirdU, thirdV);
+                if (counterClockwise ? (area <= 0.0 || exact <= 0.0) : (area >= 0.0 || exact >= 0.0)) {
+                    lostOrientation = true;
+                    break;
+                }
+            }
+            if (lostOrientation) {
+                map.solveBoundaryDamped();
+                for (int dense = 0; dense < map.positions.length; dense++) {
+                    gridMap.frames.toGrid(patch.patchId, map.rectangleU[dense], map.rectangleV[dense], grid);
+                    uv[dense * GlobalGridMap.GRID_COORDINATES] = grid[0];
+                    uv[dense * GlobalGridMap.GRID_COORDINATES + 1] = grid[1];
+                }
             }
             gridMap.uvByPatchId[patch.patchId] = uv;
             gridMap.denseByCopyVertexByPatchId[patch.patchId] = denseByCopyVertex;

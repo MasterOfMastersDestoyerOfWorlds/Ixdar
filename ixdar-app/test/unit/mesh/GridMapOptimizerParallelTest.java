@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.Arrays;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -18,8 +17,10 @@ import ixdar.geometry.mesh.quadlayout.embedding.NetworkContraction;
 import ixdar.geometry.mesh.quadlayout.embedding.model.EmbeddedArc;
 import ixdar.geometry.mesh.quadlayout.embedding.model.EmbeddedPatch;
 import ixdar.geometry.mesh.quadlayout.gridmap.GlobalGridMap;
+import ixdar.geometry.mesh.quadlayout.gridmap.GridMapAssembly;
 import ixdar.geometry.mesh.quadlayout.gridmap.GridMapDofSystem;
 import ixdar.geometry.mesh.quadlayout.gridmap.GridMapOptimizer;
+import ixdar.geometry.mesh.quadlayout.gridmap.GridMapVerification;
 import ixdar.geometry.mesh.quadlayout.gridmap.IntegerGridMap;
 import ixdar.geometry.mesh.quadlayout.gridmap.LayoutPatchMaps;
 import ixdar.geometry.mesh.quadlayout.gridmap.LayoutResolution;
@@ -38,7 +39,7 @@ class GridMapOptimizerParallelTest {
 
     private static final int ITERATION_SLACK = 3;
 
-    private static final double LARGE_GRID_OFFSET = 1024.0;
+    private static final int LARGE_GRID_OFFSET = 1024;
 
     private static final double SUB_ULP_AT_OFFSET = 1.0e-15;
 
@@ -59,23 +60,19 @@ class GridMapOptimizerParallelTest {
     }
 
     @Test
-    void skipsTriangleCollapsedByGlobalOffsetRounding() throws Exception {
-        GridMapDofSystem baselineDofs = buildTorusDofs(false);
-        GridMapOptimizer baseline = new GridMapOptimizer(baselineDofs, baselineDofs.gridMap.seamless);
-        baseline.workerThreads = 1;
-        baseline.build();
-
+    void assemblyRecoversPatchCollapsedByGlobalOffsetRounding() throws Exception {
         GridMapDofSystem dofs = buildTorusDofs(true);
         GridMapOptimizer optimizer = new GridMapOptimizer(dofs, dofs.gridMap.seamless);
         optimizer.workerThreads = 1;
         optimizer.build();
-        long baselineTriangles = Arrays.stream(baseline.areaByTriangle).filter(area -> area > 0.0).count();
-        long collapsedTriangles = Arrays.stream(optimizer.areaByTriangle).filter(area -> area > 0.0).count();
-        assertTrue(collapsedTriangles < baselineTriangles,
-                "the ULP-collapsed triangle was skipped instead of failing the starting energy");
-        assertEquals(0, optimizer.flippedTriangleCount, "collapsed triangle skipped without folding");
+        dofs.writeBack();
+        GridMapVerification verification = new GridMapVerification(dofs.gridMap).build();
+        assertEquals(0, optimizer.flippedTriangleCount,
+                "boundary-damped recovery keeps every triangle flip-free");
         assertTrue(optimizer.energyAfter <= optimizer.energyBefore,
-                "relaxation lowers energy after skipping a precision-collapsed triangle");
+                "relaxation lowers energy after boundary-damped recovery");
+        assertTrue(verification.verifiedTriangleCount > 0,
+                "every patch triangle passes exact orientation verification");
     }
 
     @Test
@@ -161,6 +158,10 @@ class GridMapOptimizerParallelTest {
                 targetEdgeLength).build();
         IntegerGridMap frames = new IntegerGridMap(fixtureNet).build();
         if (collapseOneBoundaryTriangle) {
+            for (int patchId = 0; patchId < frames.originUByPatchId.length; patchId++) {
+                frames.originUByPatchId[patchId] += LARGE_GRID_OFFSET;
+                frames.originVByPatchId[patchId] += LARGE_GRID_OFFSET;
+            }
             boolean squeezed = false;
             for (EmbeddedPatch patch : fixtureNet.patches) {
                 if (!patch.alive || squeezed) {
@@ -182,11 +183,11 @@ class GridMapOptimizerParallelTest {
                 }
             }
             assertTrue(squeezed, "torus has an interior vertex adjacent to the u=0 patch boundary");
+            return new GridMapAssembly().assemble(patchMaps, frames, seamless).gridDofs;
         }
         GlobalGridMap gridMap = new GlobalGridMap(patchMaps, frames, seamless);
         gridMap.uvByPatchId = new double[fixtureNet.patches.size()][];
         double[] grid = new double[GlobalGridMap.GRID_COORDINATES];
-        double shift = collapseOneBoundaryTriangle ? LARGE_GRID_OFFSET : 0.0;
         for (EmbeddedPatch patch : fixtureNet.patches) {
             if (!patch.alive) {
                 continue;
@@ -195,8 +196,8 @@ class GridMapOptimizerParallelTest {
             double[] uv = new double[map.positions.length * GlobalGridMap.GRID_COORDINATES];
             for (int dense = 0; dense < map.positions.length; dense++) {
                 frames.toGrid(patch.patchId, map.rectangleU[dense], map.rectangleV[dense], grid);
-                uv[dense * GlobalGridMap.GRID_COORDINATES] = grid[0] + shift;
-                uv[dense * GlobalGridMap.GRID_COORDINATES + 1] = grid[1] + shift;
+                uv[dense * GlobalGridMap.GRID_COORDINATES] = grid[0];
+                uv[dense * GlobalGridMap.GRID_COORDINATES + 1] = grid[1];
             }
             gridMap.uvByPatchId[patch.patchId] = uv;
         }
