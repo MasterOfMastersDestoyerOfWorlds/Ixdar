@@ -66,7 +66,8 @@ class QuadLayoutNodeChainTest {
 
         MotorcycleGraphNode motorcycle = new MotorcycleGraphNode();
         MapNodeContext graphCtx = new MapNodeContext(motorcycle);
-        graphCtx.setInput(MotorcycleGraphNode.GEOMETRY.name, bundle);
+        graphCtx.setInput(MotorcycleGraphNode.GEOMETRY.name,
+                fieldCtx.getOutput(NDirectionFieldNode.GEOMETRY_OUT.name, GeometryBundle.class));
         graphCtx.setInput(MotorcycleGraphNode.UV.name, seamless);
         graphCtx.setInput(MotorcycleGraphNode.CHARTS.name,
                 uvCtx.getOutput(SeamlessParameterizationNode.CHARTS.name, Object.class));

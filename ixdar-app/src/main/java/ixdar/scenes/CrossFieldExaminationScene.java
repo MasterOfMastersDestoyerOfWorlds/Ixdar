@@ -12,6 +12,7 @@ import ixdar.nodegraph.runtime.GraphNodeContext;
 import ixdar.nodegraph.runtime.GroupBuilder;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.geometry.mesh.data.fields.crossfield.CrossField;
+import ixdar.geometry.mesh.data.fields.crossfield.NDirectionField;
 import ixdar.graphics.render.model.HalfEdgeMeshRuntime;
 import ixdar.graphics.render.model.QuadLayoutOverlay;
 import ixdar.nodegraph.runtime.NodeGroup;
@@ -99,12 +100,8 @@ public class CrossFieldExaminationScene extends ModelScene {
         if (ndfPath != null) {
             try {
                 referenceField = CrossFieldLoader.load(ndfPath, halfEdgeMesh);
-                referenceField.faceX = oursField.faceX;
-                referenceField.faceY = oursField.faceY;
-                referenceField.faceIdToActive = oursField.faceIdToActive;
-                referenceField.edgeIdToActive = oursField.edgeIdToActive;
-                referenceField.kappa = oursField.kappa;
-                CrossFieldLoader.alignPeriodJumpsToFrame(referenceField, oursField);
+                NDirectionField.populateFramesAndTransport(referenceField);
+                CrossFieldLoader.alignPeriodJumpsToFrame(referenceField, referenceField);
                 CrossFieldLoader.convertBceak13ThetaToQuadAxes(referenceField);
                 Platforms.get().log("[cross-field-exam] reference NDF loaded from " + ndfPath
                         + " (press R to toggle)");

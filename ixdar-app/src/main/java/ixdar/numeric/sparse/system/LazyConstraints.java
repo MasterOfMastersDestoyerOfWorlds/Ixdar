@@ -124,7 +124,7 @@ public final class LazyConstraints {
             double worst = Double.POSITIVE_INFINITY;
             for (int constraint = 0; constraint < values.length; constraint++) {
                 worst = Math.min(worst, values[constraint]);
-                violated += values[constraint] < 0.0 ? 1 : 0;
+                violated += values[constraint] < -InteriorPointQp.PRIMAL_TOLERANCE ? 1 : 0;
             }
             Platforms.log("[lazy-constraints] round %d violated=%d active=%d worst=%.4f%n",
                     round, violated, activeCount, worst);

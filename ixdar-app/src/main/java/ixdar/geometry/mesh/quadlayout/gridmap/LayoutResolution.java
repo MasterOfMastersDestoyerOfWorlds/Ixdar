@@ -191,7 +191,7 @@ public final class LayoutResolution {
                             + " holding both, so the step has no length in the parametrization;"
                             + " the carve left a path step crossing a transition");
                 }
-                seamless.faceCornerUv(sourceFace, cornerUv);
+                seamless.faceCornerUv(tmesh.topology.sourceMesh.faceIdAt(sourceFace), cornerUv);
                 chartPosition(sourceFace, path.get(step - 1), cornerUv, previous);
                 chartPosition(sourceFace, path.get(step), cornerUv, here);
                 double stepLength = Math.hypot(here[0] - previous[0], here[1] - previous[1]);

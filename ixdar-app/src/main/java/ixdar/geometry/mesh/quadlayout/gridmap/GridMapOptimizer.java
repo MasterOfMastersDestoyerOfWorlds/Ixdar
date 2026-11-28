@@ -457,7 +457,7 @@ public final class GridMapOptimizer {
             return false;
         }
         sourceFaceOfLastRead = sourceFace;
-        seamless.faceCornerUv(sourceFace, faceCornerUv);
+        seamless.faceCornerUv(gridMap.tmesh.topology.sourceMesh.faceIdAt(sourceFace), faceCornerUv);
         chartDeterminantOfLastRead = (faceCornerUv[2] - faceCornerUv[0]) * (faceCornerUv[5] - faceCornerUv[1])
                 - (faceCornerUv[4] - faceCornerUv[0]) * (faceCornerUv[3]
                         - faceCornerUv[1]);

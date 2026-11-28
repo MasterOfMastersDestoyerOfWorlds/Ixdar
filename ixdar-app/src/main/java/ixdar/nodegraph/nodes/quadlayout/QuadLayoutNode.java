@@ -188,7 +188,7 @@ public class QuadLayoutNode extends NodeGroup {
                 .input(SeamlessParameterizationNode.FIELD.name, field,
                         NDirectionFieldNode.FIELD.name);
         GraphNodeContext motorcycle = group.node(MOTORCYCLE.name, MotorcycleGraphNode::new)
-                .input(MotorcycleGraphNode.GEOMETRY.name, smooth, RefineNSmoothNode.GEOMETRY_OUT.name)
+                .input(MotorcycleGraphNode.GEOMETRY.name, field, NDirectionFieldNode.GEOMETRY_OUT.name)
                 .input(MotorcycleGraphNode.UV.name, seamless, SeamlessParameterizationNode.UV.name)
                 .input(MotorcycleGraphNode.CHARTS.name, seamless,
                         SeamlessParameterizationNode.CHARTS.name)

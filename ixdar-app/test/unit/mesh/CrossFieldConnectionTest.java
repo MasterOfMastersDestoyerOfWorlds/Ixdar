@@ -46,16 +46,17 @@ class CrossFieldConnectionTest {
         NDirectionField solve = new NDirectionField();
         solve.curvatureBias = CURVATURE_BIAS;
         CrossField field = solve.build(mesh, SurfaceMetric.of(mesh));
+        HalfEdgeMesh fieldMesh = field.mesh;
         int compared = 0;
-        for (int activeEdge = 0; activeEdge < mesh.edgeCount(); activeEdge++) {
-            EdgeFaceIds ids = mesh.edgeFaceIds(activeEdge);
-            if (mesh.isBoundaryEdge(ids.edgeId)) {
+        for (int activeEdge = 0; activeEdge < fieldMesh.edgeCount(); activeEdge++) {
+            EdgeFaceIds ids = fieldMesh.edgeFaceIds(activeEdge);
+            if (fieldMesh.isBoundaryEdge(ids.edgeId)) {
                 continue;
             }
-            Vector3f edge = new Vector3f(mesh.vertexPosition(ids.edgeEndVertex))
-                    .sub(mesh.vertexPosition(ids.edgeStartVertex)).normalize();
-            Vector3f normalA = mesh.faceNormal(ids.faceA);
-            Vector3f normalB = mesh.faceNormal(ids.faceB);
+            Vector3f edge = new Vector3f(fieldMesh.vertexPosition(ids.edgeEndVertex))
+                    .sub(fieldMesh.vertexPosition(ids.edgeStartVertex)).normalize();
+            Vector3f normalA = fieldMesh.faceNormal(ids.faceA);
+            Vector3f normalB = fieldMesh.faceNormal(ids.faceB);
             double dihedral = Math.atan2(new Vector3f(normalA).cross(normalB).dot(edge),
                     Math.max(-1f, Math.min(1f, normalA.dot(normalB))));
             Vector3f axisA = new Vector3f(field.faceX[field.faceIdToActive[ids.faceA]]);

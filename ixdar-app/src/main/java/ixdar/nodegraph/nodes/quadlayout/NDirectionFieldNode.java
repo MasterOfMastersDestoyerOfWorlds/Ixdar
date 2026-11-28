@@ -30,6 +30,8 @@ public final class NDirectionFieldNode implements MeshNode {
             -1f);
     public static final InputPort METRIC = new InputPort("metric", PortType.SURFACE_METRIC, null);
     public static final OutputPort FIELD = new OutputPort("field", PortType.CROSS_FIELD);
+    public static final OutputPort GEOMETRY_OUT = new OutputPort(GEOMETRY.name,
+            PortType.GEOMETRY_BUNDLE);
     public static final OutputPort SINGULARITY_COUNT = new OutputPort("singularity_count", PortType.INT);
     public static final OutputPort SINGULARITIES = new OutputPort("singularities",
             PortType.INT);
@@ -44,7 +46,7 @@ public final class NDirectionFieldNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(FIELD, SINGULARITY_COUNT, SINGULARITIES, FEATURE_EDGES, DOFS);
+        return List.of(FIELD, GEOMETRY_OUT, SINGULARITY_COUNT, SINGULARITIES, FEATURE_EDGES, DOFS);
     }
 
     @Override
@@ -94,7 +96,12 @@ public final class NDirectionFieldNode implements MeshNode {
                     + " it");
         }
         CrossField field = solve.build(surface, surfaceMetric);
+        GeometryBundle outBundle = field.mesh == surface
+                ? bundle
+                : GeometryBundle.ofMesh(field.mesh)
+                        .withSlot(FeatureCornerSplit.ALIGNMENT_SLOT, solve.outputAlignmentByEdgeId);
         ctx.setOutput(FIELD.name, field);
+        ctx.setOutput(GEOMETRY_OUT.name, outBundle);
         ctx.setOutput(SINGULARITY_COUNT.name, field.singularityCount());
         ctx.setOutput(SINGULARITIES.name, field.singularityIndex4);
         ctx.setOutput(FEATURE_EDGES.name, field.alignmentEdges);

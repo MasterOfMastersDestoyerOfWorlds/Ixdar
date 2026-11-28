@@ -1120,6 +1120,11 @@
           "description": "The cross field with per-face frames and singularities."
         },
         {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Triangle mesh to build the field on; manifold, possibly with boundary."
+        },
+        {
           "name": "singularity_count",
           "portType": "INT",
           "description": "Number of extracted singularities."

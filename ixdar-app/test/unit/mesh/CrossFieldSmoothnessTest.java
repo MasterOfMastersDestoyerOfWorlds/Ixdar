@@ -29,7 +29,7 @@ class CrossFieldSmoothnessTest {
         NDirectionField solve = new NDirectionField();
         CrossField field = solve.build(mesh, SurfaceMetric.of(mesh));
         solve.solveSmoothest();
-        solve.populate();
+        field = solve.populate();
         int cones = 0;
         for (int vertex = 0; vertex < field.singularityIndex4.length(); vertex++) {
             int index = field.singularityIndex4.get(vertex);

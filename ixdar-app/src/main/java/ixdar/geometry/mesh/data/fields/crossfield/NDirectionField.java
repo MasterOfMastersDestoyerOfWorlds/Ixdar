@@ -3,9 +3,7 @@ package ixdar.geometry.mesh.data.fields.crossfield;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.function.IntUnaryOperator;
@@ -17,6 +15,7 @@ import ixdar.geometry.mesh.data.paths.geodesic.SurfaceMetric;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh.EdgeFaceIds;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
+import ixdar.geometry.mesh.quadlayout.FeatureCornerSplit;
 import ixdar.numeric.sparse.AdaptiveSolver;
 import ixdar.numeric.sparse.DirectSolver;
 import ixdar.numeric.sparse.Preconditioner;
@@ -55,6 +54,10 @@ public class NDirectionField {
 
     public static final int FACES_PER_TASK = 2048;
 
+    private static final int NOT_ALIGNMENT = 0;
+
+    private static final int ALIGNMENT = 1;
+
     public HalfEdgeMesh mesh;
 
     /**
@@ -63,6 +66,18 @@ public class NDirectionField {
      * {@link #isAlignmentEdge}.
      */
     public boolean[] alignmentByEdgeId;
+
+    /**
+     * Alignment edges by edge id on the output {@link CrossField#mesh} after any
+     * singular-triangle barycentric splits.
+     */
+    public boolean[] outputAlignmentByEdgeId;
+
+    /** Dense active edge index per edge id on {@link #mesh}, -1 where retired. */
+    public int[] solveEdgeIdToActive;
+
+    /** Alignment-edge selection on {@link #mesh}, indexed by active edge. */
+    public boolean[] solveAlignmentEdges;
 
     public int vertexCount;
 
@@ -203,7 +218,7 @@ public class NDirectionField {
         TriangleCurvature.requireNSmooth(buildMesh, n);
         this.mesh = buildMesh;
         this.metric = surfaceMetric;
-        this.cf = new CrossField(buildMesh);
+        this.cf = null;
         this.vertexCount = buildMesh.vertexCount();
         this.system = new DofSystem(2 * vertexCount);
         this.system.assembler = x -> massSystemMatrix;
@@ -211,16 +226,16 @@ public class NDirectionField {
         this.system.solve = this::solveField;
         this.system.writeBack = this::populate;
         this.activeOfVertexId = activeIndexById(vertexCount, buildMesh::vertexIdAt);
+        this.solveEdgeIdToActive = activeIndexById(buildMesh.edgeCount(), buildMesh::edgeIdAt);
+        this.solveAlignmentEdges = new boolean[buildMesh.edgeCount()];
         this.angleInFrame = new double[idSpace(buildMesh.halfEdgeCount(), buildMesh::halfEdgeIdAt)];
         Arrays.fill(this.angleInFrame, Double.NaN);
         this.loadVector = new double[2 * vertexCount];
         this.crossFieldGuidance = new double[2 * vertexCount];
-        cf.system = system;
-        cf.faceIdToActive = activeIndexById(buildMesh.faceCount(), buildMesh::faceIdAt);
-        cf.edgeIdToActive = activeIndexById(buildMesh.edgeCount(), buildMesh::edgeIdAt);
 
         long sectionStart = System.nanoTime();
-        for (int halfEdge = 0; halfEdge < 2 * cf.edgeCount; halfEdge++) {
+        int edgeCount = buildMesh.edgeCount();
+        for (int halfEdge = 0; halfEdge < 2 * edgeCount; halfEdge++) {
             int edgeHalfEdge = buildMesh.edgeHalfEdge(metric.sourceEdgeId[halfEdge >> 1]);
             int halfEdgeId = (halfEdge & 1) == 0 ? edgeHalfEdge : buildMesh.halfEdgeTwin(edgeHalfEdge);
             int tail = metric.halfEdgeTail[halfEdge];
@@ -235,123 +250,110 @@ public class NDirectionField {
                 (System.nanoTime() - sectionStart) / NANOS_PER_SECOND);
         sectionStart = System.nanoTime();
         openMesh = false;
-        for (int activeEdge = 0; activeEdge < cf.edgeCount && !openMesh; activeEdge++) {
+        for (int activeEdge = 0; activeEdge < edgeCount && !openMesh; activeEdge++) {
             openMesh = buildMesh.isBoundaryEdge(buildMesh.edgeIdAt(activeEdge));
         }
-        CompletableFuture<Void> framesAndTransport = CompletableFuture.runAsync(this::buildFramesAndTransport);
+        detectAlignmentEdges();
         pendingLoadVector = CompletableFuture.runAsync(this::buildLoadVector);
         assemble();
         Platforms.log("[cross-field timing] assemble %.3fs%n",
                 (System.nanoTime() - sectionStart) / NANOS_PER_SECOND);
-        framesAndTransport.join();
         solveField();
         return cf;
     }
 
     /**
-     * BZK09 stages: local face frames, edge transport angles cf.kappa, and
-     * alignment-edge detection, all written onto the field.
+     * Populates BZK09 local face frames, id-to-active tables, and Levi-Civita edge
+     * transport angles {@link CrossField#kappa} on {@code target}.
+     *
+     * @param target cross field to fill on its mesh
      */
-    private void buildFramesAndTransport() {
+    public static void populateFramesAndTransport(CrossField target) {
+        HalfEdgeMesh targetMesh = target.mesh;
+        target.faceIdToActive = activeIndexById(targetMesh.faceCount(), targetMesh::faceIdAt);
+        target.edgeIdToActive = activeIndexById(targetMesh.edgeCount(), targetMesh::edgeIdAt);
+
         long sectionStart = System.nanoTime();
-        /*
-         * Local face frames. Convention: x_f = first half-edge of f, projected onto the
-         * tangent plane. y_f = n_f × x_f. Right-handed.
-         */
+        int faceCount = targetMesh.faceCount();
+        IntStream.range(0, (faceCount + FACES_PER_TASK - 1) / FACES_PER_TASK).parallel()
+                .forEach(task -> {
+                    Vector3f position1 = new Vector3f();
+                    Vector3f position2 = new Vector3f();
+                    Vector3f normal = new Vector3f();
+                    int end = Math.min(faceCount, (task + 1) * FACES_PER_TASK);
+                    for (int faceIndex = task * FACES_PER_TASK; faceIndex < end; faceIndex++) {
+                        int faceId = targetMesh.faceIdAt(faceIndex);
+                        int halfEdge = targetMesh.faceHalfEdge(faceId);
+                        targetMesh.vertexPosition(targetMesh.halfEdgeVertex(halfEdge), position1);
+                        targetMesh.vertexPosition(targetMesh.halfEdgeEndVertex(halfEdge), position2);
+                        Vector3f xAxis = new Vector3f(position2).sub(position1);
+                        targetMesh.faceNormal(faceId, normal);
 
-        for (int faceIndex = 0; faceIndex < mesh.faceCount(); faceIndex++) {
-            int faceId = mesh.faceIdAt(faceIndex);
-            int halfEdge = mesh.faceHalfEdge(faceId);
-            int v0 = mesh.halfEdgeVertex(halfEdge);
-            int v1 = mesh.halfEdgeEndVertex(halfEdge);
+                        xAxis.fma(-xAxis.dot(normal), normal);
+                        float xLen = xAxis.length();
+                        if (xLen < CrossField.EPSILON) {
+                            MeshTopology.tangentFrame(normal).getColumn(0, xAxis);
+                        } else {
+                            xAxis.div(xLen);
+                        }
+                        Vector3f yAxis = new Vector3f();
+                        normal.cross(xAxis, yAxis).normalize();
 
-            Vector3f position1 = mesh.vertexPosition(v0);
-            Vector3f position2 = mesh.vertexPosition(v1);
-            Vector3f xAxis = new Vector3f(position2).sub(position1);
-
-            Vector3f normal = mesh.faceNormal(faceId);
-
-            xAxis.fma(-xAxis.dot(normal), normal);
-            float xLen = xAxis.length();
-            if (xLen < CrossField.EPSILON) {
-                MeshTopology.tangentFrame(normal).getColumn(0, xAxis);
-            } else {
-                xAxis.div(xLen);
-            }
-            Vector3f yAxis = new Vector3f();
-            normal.cross(xAxis, yAxis).normalize();
-
-            cf.faceX[faceIndex] = xAxis;
-            cf.faceY[faceIndex] = yAxis;
-        }
+                        target.faceX[faceIndex] = xAxis;
+                        target.faceY[faceIndex] = yAxis;
+                    }
+                });
         Platforms.log("[cross-field timing] local face frames %.3fs%n",
                 (System.nanoTime() - sectionStart) / NANOS_PER_SECOND);
         sectionStart = System.nanoTime();
 
-        /*
-         * Edge transport angles κ_ij: the metric's face-to-face transport across the
-         * shared edge, the edge's angle in face j's frame less its angle in face i's
-         * (Levi-Civita unfolding, equal to rotating face i's x-axis about the edge by
-         * the dihedral).
-         */
-        for (int activeEdge = 0; activeEdge < mesh.edgeCount(); activeEdge++) {
-            EdgeFaceIds edgeFaceIds = mesh.edgeFaceIds(activeEdge);
-            if (mesh.isBoundaryEdge(edgeFaceIds.edgeId)) {
-                cf.kappa[activeEdge] = 0f;
-                continue;
-            }
-            int front = activeEdge << 1;
-            cf.kappa[activeEdge] = (float) principal(angleInFace(edgeFaceIds.faceB, front | 1)
-                    + Math.PI - angleInFace(edgeFaceIds.faceA, front));
-        }
+        int edgeCount = targetMesh.edgeCount();
+        IntStream.range(0, (edgeCount + FACES_PER_TASK - 1) / FACES_PER_TASK).parallel()
+                .forEach(task -> {
+                    Vector3f start = new Vector3f();
+                    Vector3f endPos = new Vector3f();
+                    Vector3f edge = new Vector3f();
+                    int end = Math.min(edgeCount, (task + 1) * FACES_PER_TASK);
+                    for (int activeEdge = task * FACES_PER_TASK; activeEdge < end; activeEdge++) {
+                        EdgeFaceIds edgeFaceIds = targetMesh.edgeFaceIds(activeEdge);
+                        if (targetMesh.isBoundaryEdge(edgeFaceIds.edgeId)) {
+                            target.kappa[activeEdge] = 0f;
+                            continue;
+                        }
+                        targetMesh.vertexPosition(edgeFaceIds.edgeStartVertex, start);
+                        targetMesh.vertexPosition(edgeFaceIds.edgeEndVertex, endPos);
+                        edge.set(endPos).sub(start);
+                        int activeA = target.faceIdToActive[edgeFaceIds.faceA];
+                        int activeB = target.faceIdToActive[edgeFaceIds.faceB];
+                        double angleA = Math.atan2(edge.dot(target.faceY[activeA]),
+                                edge.dot(target.faceX[activeA]));
+                        double angleB = Math.atan2(edge.dot(target.faceY[activeB]),
+                                edge.dot(target.faceX[activeB]));
+                        target.kappa[activeEdge] = (float) principal(angleB - angleA);
+                    }
+                });
         Platforms.log("[cross-field timing] edge transport angles kappa %.3fs%n",
                 (System.nanoTime() - sectionStart) / NANOS_PER_SECOND);
-        sectionStart = System.nanoTime();
-
-        detectAlignmentEdges();
     }
 
-    /**
-     * Angle of a triangle's side in that face's frame, whose x-axis is the face's
-     * own half-edge, from the metric's corner angles alone.
-     *
-     * @param faceId   triangle the half-edge bounds
-     * @param halfEdge metric half-edge on that triangle
-     * @return the counter-clockwise angle from the face's x-axis, in
-     *         {@code (-pi, pi]}
-     */
-    private double angleInFace(int faceId, int halfEdge) {
-        int axis = metricHalfEdge(mesh.faceHalfEdge(faceId));
-        if (halfEdge == axis) {
+    private static double angleInFace(CrossField target, int faceId, int activeFace,
+            int halfEdgeId, Vector3f start, Vector3f end, Vector3f edge) {
+        HalfEdgeMesh targetMesh = target.mesh;
+        if (halfEdgeId == targetMesh.faceHalfEdge(faceId)) {
             return 0.0;
         }
-        if (halfEdge == metric.halfEdgeNext[axis]) {
-            return Math.PI - metric.cornerAngle(halfEdge);
-        }
-        return metric.cornerAngle(axis) - Math.PI;
+        targetMesh.vertexPosition(targetMesh.halfEdgeVertex(halfEdgeId), start);
+        targetMesh.vertexPosition(targetMesh.halfEdgeEndVertex(halfEdgeId), end);
+        edge.set(end).sub(start);
+        return Math.atan2(edge.dot(target.faceY[activeFace]), edge.dot(target.faceX[activeFace]));
     }
 
-    /**
-     * The metric's half-edge for a mesh half-edge.
-     *
-     * @param halfEdgeId mesh half-edge id
-     * @return the metric half-edge index, {@code 2 * activeEdge} for the edge's own
-     *         half-edge
-     */
-    private int metricHalfEdge(int halfEdgeId) {
-        int edgeId = mesh.halfEdgeEdge(halfEdgeId);
-        return cf.edgeIdToActive[edgeId] << 1 | (mesh.edgeHalfEdge(edgeId) == halfEdgeId ? 0 : 1);
+    private static int metricHalfEdge(HalfEdgeMesh targetMesh, int[] edgeIdToActive, int halfEdgeId) {
+        int edgeId = targetMesh.halfEdgeEdge(halfEdgeId);
+        return edgeIdToActive[edgeId] << 1
+                | (targetMesh.edgeHalfEdge(edgeId) == halfEdgeId ? 0 : 1);
     }
 
-    /**
-     * Inverse of a dense active-index → id accessor as a flat id-indexed table, so
-     * the downstream stages read an id's active index out of an array rather than
-     * out of a boxing {@code HashMap<Integer, Integer>}.
-     *
-     * @param activeCount number of live elements
-     * @param idAt        the mesh's active-index → id accessor
-     * @return active index per id, -1 where no live element carries that id
-     */
     private static int[] activeIndexById(int activeCount, IntUnaryOperator idAt) {
         int[] activeById = new int[idSpace(activeCount, idAt)];
         Arrays.fill(activeById, -1);
@@ -361,14 +363,6 @@ public class NDirectionField {
         return activeById;
     }
 
-    /**
-     * Size an id-indexed table must have to hold every live element: one past the
-     * largest id.
-     *
-     * @param activeCount number of live elements
-     * @param idAt        the mesh's active-index → id accessor
-     * @return one past the largest live id, or 0 when nothing is live
-     */
     private static int idSpace(int activeCount, IntUnaryOperator idAt) {
         int maxId = -1;
         for (int activeIndex = 0; activeIndex < activeCount; activeIndex++) {
@@ -378,10 +372,11 @@ public class NDirectionField {
     }
 
     private void detectAlignmentEdges() {
-        for (int activeEdge = 0; activeEdge < cf.edgeCount; activeEdge++) {
-            cf.alignmentEdges.data()[activeEdge] = alignmentByEdgeId != null
+        for (int activeEdge = 0; activeEdge < solveAlignmentEdges.length; activeEdge++) {
+            solveAlignmentEdges[activeEdge] = alignmentByEdgeId != null
                     ? alignmentByEdgeId[mesh.edgeIdAt(activeEdge)]
-                    : isAlignmentEdge(mesh, mesh.edgeFaceIds(activeEdge), cf.featureDihedralCos);
+                    : isAlignmentEdge(mesh, mesh.edgeFaceIds(activeEdge),
+                            CrossField.DEFAULT_FEATURE_DIHEDRAL_COS);
         }
     }
 
@@ -407,37 +402,48 @@ public class NDirectionField {
 
     /**
      * BZK09/Ray08 per-vertex singularity index from the angle defect plus signed
-     * cf.kappa- and period-walks around the 1-ring; fills the field's per-vertex
+     * kappa- and period-walks around the 1-ring; fills {@code target}'s per-vertex
      * index4 attribute, leaving boundary and zero-index vertices at 0.
+     *
+     * @param target                cross field whose {@code kappa} and
+     *                              {@code periodJump} are already populated
+     * @param originalVertexCount   number of original vertices before any centroid
+     *                              splits; vertices at or above it lie flat on their
+     *                              parent triangle (zero defect)
+     * @param originalAngleSum      per-active-vertex angle sum of the unsplit mesh
      */
-    private void extractSingularities() {
-        int count = mesh.vertexCount();
-        Arrays.fill(cf.singularityIndex4.data(), 0);
+    private static void extractSingularities(CrossField target, int originalVertexCount,
+            double[] originalAngleSum) {
+        HalfEdgeMesh targetMesh = target.mesh;
+        int count = targetMesh.vertexCount();
+        Arrays.fill(target.singularityIndex4.data(), 0);
 
         IntStream.range(0, count).parallel().forEach(vAi -> {
-            int vId = mesh.vertexIdAt(vAi);
-            if (mesh.isBoundaryVertex(vId))
+            int vId = targetMesh.vertexIdAt(vAi);
+            if (targetMesh.isBoundaryVertex(vId)) {
                 return;
-            double defect = 2.0 * Math.PI - metric.vertexAngleSum[vAi];
+            }
+            double defect = vAi < originalVertexCount ? 2.0 * Math.PI - originalAngleSum[vAi] : 0.0;
 
             float signedKappaSum = 0f;
             int signedPeriodSum = 0;
-            int outCount = mesh.vertexOutgoingHalfEdgeCount(vId);
+            int outCount = targetMesh.vertexOutgoingHalfEdgeCount(vId);
             for (int i = 0; i < outCount; i++) {
-                int he = mesh.vertexOutgoingHalfEdgeAt(vId, i);
-                int eId = mesh.halfEdgeEdge(he);
-                if (mesh.isBoundaryEdge(eId))
+                int he = targetMesh.vertexOutgoingHalfEdgeAt(vId, i);
+                int eId = targetMesh.halfEdgeEdge(he);
+                if (targetMesh.isBoundaryEdge(eId)) {
                     continue;
-                int eAi = cf.edgeIdToActive[eId];
-                int sign = (he == mesh.edgeHalfEdge(eId)) ? 1 : -1;
-                signedKappaSum += sign * cf.kappa[eAi];
-                signedPeriodSum += sign * cf.periodJump[eAi];
+                }
+                int eAi = target.edgeIdToActive[eId];
+                int sign = (he == targetMesh.edgeHalfEdge(eId)) ? 1 : -1;
+                signedKappaSum += sign * target.kappa[eAi];
+                signedPeriodSum += sign * target.periodJump[eAi];
             }
 
             float iTimes4 = (float) (((defect + signedKappaSum) * 2.0) / Math.PI) + signedPeriodSum;
             int iQuarter = Math.round(iTimes4);
             if (iQuarter != 0) {
-                cf.singularityIndex4.data()[vAi] = iQuarter;
+                target.singularityIndex4.data()[vAi] = iQuarter;
             }
         });
     }
@@ -449,7 +455,13 @@ public class NDirectionField {
      */
     public void solveField() {
         long sectionStart = System.nanoTime();
-        boolean hasAlignmentEdges = cf.hasAlignmentEdges();
+        boolean hasAlignmentEdges = false;
+        for (boolean aligned : solveAlignmentEdges) {
+            if (aligned) {
+                hasAlignmentEdges = true;
+                break;
+            }
+        }
         if (!(openMesh && curvatureBias != 0.0)) {
             NormalMatrix energy = energyMatrix;
             boolean[] frozen = system.frozen.clone();
@@ -493,7 +505,7 @@ public class NDirectionField {
     private void buildLoadVector() {
         Vector3f start = new Vector3f();
         Vector3f end = new Vector3f();
-        for (int activeEdge = 0; activeEdge < cf.edgeCount; activeEdge++) {
+        for (int activeEdge = 0; activeEdge < mesh.edgeCount(); activeEdge++) {
             EdgeFaceIds edge = mesh.edgeFaceIds(activeEdge);
             int edgeId = edge.edgeId;
             int startVertexId = edge.edgeStartVertex;
@@ -541,8 +553,8 @@ public class NDirectionField {
     private void buildFeatureAlignmentLoad() {
         featureAlignmentLoad = new double[2 * vertexCount];
         List<Integer> sortedAlignmentEdgeIds = new ArrayList<>();
-        for (int activeEdge = 0; activeEdge < cf.alignmentEdges.length(); activeEdge++) {
-            if (cf.alignmentEdges.get(activeEdge)) {
+        for (int activeEdge = 0; activeEdge < solveAlignmentEdges.length; activeEdge++) {
+            if (solveAlignmentEdges[activeEdge]) {
                 sortedAlignmentEdgeIds.add(mesh.edgeIdAt(activeEdge));
             }
         }
@@ -660,7 +672,7 @@ public class NDirectionField {
      * on another thread before any value is integrated; no entry is boxed.
      */
     private void assemble() {
-        int edgeCount = cf.edgeCount;
+        int edgeCount = mesh.edgeCount();
         int[] edgeLowVertex = new int[edgeCount];
         int[] edgeHighVertex = new int[edgeCount];
         int[] incidenceStart = new int[vertexCount + 1];
@@ -853,7 +865,7 @@ public class NDirectionField {
                             cornerEntryReal[row] = entryRe * cosRho + entryIm * sinRho;
                             cornerEntryImaginary[row] = entryIm * cosRho - entryRe * sinRho;
 
-                            int activeEdge = cf.edgeIdToActive[mesh.halfEdgeEdge(halfEdge[corner])];
+                            int activeEdge = solveEdgeIdToActive[mesh.halfEdgeEdge(halfEdge[corner])];
                             cornerFromSlot[row] = from < to ? slotInLowRow[activeEdge]
                                     : slotInHighRow[activeEdge];
                             cornerToSlot[row] = from < to ? slotInHighRow[activeEdge]
@@ -1050,24 +1062,14 @@ public class NDirectionField {
         }
     }
 
-    /**
-     * Compute the per-triangle singularity index.
-     *
-     * @return the index in {-1,0,1} for each face (in {@code faceIdAt} order).
-     */
-    public int[] computeTriangleIndices() {
+    private int[] computeTriangleIndices(double[] edgeOmega) {
         int count = mesh.faceCount();
         int[] index = new int[count];
-        double[] vertexArgument = new double[vertexCount];
-        for (int activeVertex = 0; activeVertex < vertexCount; activeVertex++) {
-            vertexArgument[activeVertex] = Math.atan2(uImaginary[activeVertex], uReal[activeVertex]);
-        }
         IntStream.range(0, (count + FACES_PER_TASK - 1) / FACES_PER_TASK).parallel()
                 .forEach(task -> {
                     for (int f = task * FACES_PER_TASK; f < Math.min(count, (task + 1) * FACES_PER_TASK); f++) {
                         int fId = mesh.faceIdAt(f);
-                        double sumOmega = 0.0; // sum of edge rotation angles
-                        double holonomy = 0.0; // Omega_ijk = arg(prod r)
+                        double sumOmega = 0.0;
                         double rhoProd = 0.0;
                         int corners = mesh.faceHalfEdgeCount(fId);
                         for (int c = 0; c < corners; c++) {
@@ -1075,20 +1077,12 @@ public class NDirectionField {
                             int twin = mesh.halfEdgeTwin(he);
                             int aId = mesh.halfEdgeVertex(he);
                             int bId = mesh.halfEdgeEndVertex(he);
-                            int a = activeOfVertexId[aId];
-                            int b = activeOfVertexId[bId];
-                            double rho = n * (getAngle(bId, twin) - getAngle(aId, he));
-                            rhoProd += rho;
-                            boolean cached = corners == 3 && transportAngle != null
-                                    && transportAngle[3 * f + c] == rho;
-                            double raRe = cached ? transportCosine[3 * f + c] : Math.cos(rho);
-                            double raIm = cached ? transportSine[3 * f + c] : Math.sin(rho);
-                            double tRe = raRe * uReal[a] - raIm * uImaginary[a]; // r_ab * u_a
-                            double tIm = raRe * uImaginary[a] + raIm * uReal[a];
-                            double omega = vertexArgument[b] - Math.atan2(tIm, tRe);
-                            sumOmega += principal(omega);
+                            rhoProd += n * (getAngle(bId, twin) - getAngle(aId, he));
+                            int edgeId = mesh.halfEdgeEdge(he);
+                            double omega = edgeOmega[solveEdgeIdToActive[edgeId]];
+                            sumOmega += he == mesh.edgeHalfEdge(edgeId) ? omega : -omega;
                         }
-                        holonomy = principal(rhoProd);
+                        double holonomy = principal(rhoProd);
                         index[f] = (int) Math.round((sumOmega + holonomy) / (2.0 * Math.PI));
                     }
                 });
@@ -1152,97 +1146,197 @@ public class NDirectionField {
     }
 
     /**
-     * Fill {@code cf.theta}, {@code cf.periodJump}, and
-     * {@code cf.singularityIndex4} from {@code field}. The field's degree {@code n}
-     * should match the cross field's symmetry (4 for a cross field).
+     * Converts the vertex solution into a per-face {@link CrossField} with exact
+     * KCP13 holonomy. Every singular triangle ({@code triangleIndex != 0}) is split
+     * 1-to-3 at its barycenter so each singularity owns its own valence-3/5 vertex
+     * (KCP13 §6.1.3, BZK09 §3).
+     *
+     * @return the populated cross field on the original or barycentrically split mesh
      */
-    public void populate() {
-        int[] vIdToActive = activeOfVertexId;
-
-        double[] faceMeanMagnitude = new double[cf.faceCount];
-        IntStream.range(0, (cf.faceCount + FACES_PER_TASK - 1) / FACES_PER_TASK).parallel()
-                .forEach(task -> {
-                    for (int fAi = task * FACES_PER_TASK; fAi < Math.min(cf.faceCount,
-                            (task + 1) * FACES_PER_TASK); fAi++) {
-                        int fId = mesh.faceIdAt(fAi);
-                        double accRe = 0.0;
-                        double accIm = 0.0;
-                        int corners = mesh.faceHalfEdgeCount(fId);
-                        for (int c = 0; c < corners; c++) {
-                            int he = mesh.faceHalfEdgeAt(fId, c);
-                            int va = vIdToActive[mesh.halfEdgeVertex(he)];
-                            if (va < 0) {
-                                continue;
-                            }
-                            double alpha = angleInFace(fId, metricHalfEdge(he)) + fieldAngle[va]
-                                    - angleInFrame[he];
-                            accRe += Math.cos(n * alpha); // collapse n-fold symmetry
-                            accIm += Math.sin(n * alpha);
-                        }
-                        cf.theta[fAi] = (float) (Math.atan2(accIm, accRe) / n);
-                        faceMeanMagnitude[fAi] = Math.hypot(accRe, accIm);
-                    }
-                });
-        concentrateSingularFaceWindings(faceMeanMagnitude);
-        for (int eAi = 0; eAi < cf.edgeCount; eAi++) {
-            int eId = mesh.edgeIdAt(eAi);
-            if (mesh.isBoundaryEdge(eId)) {
-                cf.periodJump[eAi] = 0;
-                continue;
-            }
-            int he = mesh.edgeHalfEdge(eId);
-            int twin = mesh.halfEdgeTwin(he);
-            int i = cf.faceIdToActive[mesh.halfEdgeFace(he)];
-            int j = cf.faceIdToActive[mesh.halfEdgeFace(twin)];
-
-            double resid = cf.theta[j] - cf.theta[i] - cf.kappa[eAi];
-            cf.periodJump[eAi] = Math.round((float) (resid / HALF_PI));
+    public CrossField populate() {
+        int edgeCount = mesh.edgeCount();
+        double[] edgeOmega1 = new double[edgeCount];
+        for (int activeEdge1 = 0; activeEdge1 < edgeCount; activeEdge1++) {
+            int edgeId1 = mesh.edgeIdAt(activeEdge1);
+            int halfEdge1 = mesh.edgeHalfEdge(edgeId1);
+            int twin1 = mesh.halfEdgeTwin(halfEdge1);
+            int startId = mesh.halfEdgeVertex(halfEdge1);
+            int endId = mesh.halfEdgeEndVertex(halfEdge1);
+            double psiStart1 = fieldAngle[activeOfVertexId[startId]] - getAngle(startId, halfEdge1);
+            double psiEnd = fieldAngle[activeOfVertexId[endId]] - getAngle(endId, twin1);
+            edgeOmega1[activeEdge1] = principal(n * (psiEnd - psiStart1));
         }
-        extractSingularities();
+        double[] edgeOmega = edgeOmega1;
+        triangleIndex = computeTriangleIndices(edgeOmega);
 
-        int indexSum4 = 0;
-        for (int v = 0; v < cf.singularityIndex4.length(); v++) {
-            indexSum4 += cf.singularityIndex4.get(v);
-        }
-        int singularityCount = cf.singularityCount();
-        int eulerCharacteristic = vertexCount - cf.edgeCount + cf.faceCount;
-        Platforms.log("[n-field] singularities=%d indexSum4=%d fourChi=%d%n",
-                singularityCount, indexSum4, 4 * eulerCharacteristic);
-
-        int triangleNonzero = 0;
+        int singularFaceCount = 0;
         int triangleSum = 0;
         for (int face = 0; face < triangleIndex.length; face++) {
             if (triangleIndex[face] != 0) {
-                triangleNonzero++;
+                singularFaceCount++;
                 triangleSum += triangleIndex[face];
             }
         }
-        Platforms.log("[n-field] raw triangle indices: nonzero=%d sum=%d%n",
-                triangleNonzero, triangleSum);
-        requirePoincareHopf(indexSum4, triangleSum, eulerCharacteristic);
-        if (triangleNonzero != singularityCount) {
-            Platforms.log("[n-field] WARNING conversion mismatch: raw field has %d singular"
-                    + " triangles but extraction found %d vertex singularities%n",
-                    triangleNonzero, singularityCount);
-            Set<Integer> rawSingularCornerVertices = new HashSet<>();
-            for (int face = 0; face < triangleIndex.length; face++) {
-                if (triangleIndex[face] == 0) {
+
+        HalfEdgeMesh outMesh;
+        CrossField outField;
+        int[] splitChildFirstFace = null;
+        if (singularFaceCount == 0) {
+            outMesh = mesh;
+            outField = new CrossField(mesh);
+            System.arraycopy(solveAlignmentEdges, 0, outField.alignmentEdges.data(), 0,
+                    solveAlignmentEdges.length);
+            outputAlignmentByEdgeId = alignmentByEdgeId;
+        } else {
+            HalfEdgeMesh copy = FeatureCornerSplit.copyOf(mesh);
+            int alignLayer = copy.declareEdgeLayer(NOT_ALIGNMENT);
+            for (int activeEdge = 0; activeEdge < solveAlignmentEdges.length; activeEdge++) {
+                if (!solveAlignmentEdges[activeEdge]) {
                     continue;
                 }
-                int faceId = mesh.faceIdAt(face);
-                for (int corner = 0; corner < mesh.faceHalfEdgeCount(faceId); corner++) {
-                    rawSingularCornerVertices.add(mesh.faceVertexAt(faceId, corner));
+                int halfEdge = mesh.edgeHalfEdge(mesh.edgeIdAt(activeEdge));
+                int copyEdge = copy.edgeBetween(
+                        activeOfVertexId[mesh.halfEdgeVertex(halfEdge)],
+                        activeOfVertexId[mesh.halfEdgeEndVertex(halfEdge)]);
+                copy.edgeLayers[alignLayer][copyEdge] = ALIGNMENT;
+            }
+            splitChildFirstFace = new int[triangleIndex.length];
+            Arrays.fill(splitChildFirstFace, -1);
+            Vector3f p0 = new Vector3f();
+            Vector3f p1 = new Vector3f();
+            Vector3f p2 = new Vector3f();
+            Vector3f centroid = new Vector3f();
+            Vector3f parentNormal = new Vector3f();
+            for (int activeFace = 0; activeFace < triangleIndex.length; activeFace++) {
+                if (triangleIndex[activeFace] == 0) {
+                    continue;
+                }
+                copy.vertexPosition(copy.faceVertexAt(activeFace, 0), p0);
+                copy.vertexPosition(copy.faceVertexAt(activeFace, 1), p1);
+                copy.vertexPosition(copy.faceVertexAt(activeFace, 2), p2);
+                copy.faceNormal(activeFace, parentNormal);
+                centroid.set(p0).add(p1).add(p2).div(HalfEdgeMesh.TRIANGLE_CORNERS);
+                int firstChild = copy.faceIdBound();
+                splitChildFirstFace[activeFace] = firstChild;
+                int centerVertex = copy.splitFace(activeFace, centroid);
+                copy.vertexNormals.set(centerVertex, parentNormal);
+                for (int corner = 0; corner < HalfEdgeMesh.TRIANGLE_CORNERS; corner++) {
+                    copy.faceNormals.set(firstChild + corner, parentNormal);
                 }
             }
-            for (int v = 0; v < cf.singularityIndex4.length(); v++) {
-                int iQuarter = cf.singularityIndex4.get(v);
-                if (iQuarter != 0 && !rawSingularCornerVertices.contains(mesh.vertexIdAt(v))) {
-                    Platforms.log("[n-field]   phantom singularity vertex=%d index4=%d"
-                            + " (no raw singular triangle touches it)%n",
-                            mesh.vertexIdAt(v), iQuarter);
-                }
+            outMesh = copy;
+            outField = new CrossField(copy);
+            int[] alignmentLayer = copy.edgeLayers[alignLayer];
+            outputAlignmentByEdgeId = new boolean[copy.edgeIdBound()];
+            for (int activeEdge = 0; activeEdge < outField.edgeCount; activeEdge++) {
+                int edgeId = copy.edgeIdAt(activeEdge);
+                boolean aligned = alignmentLayer[edgeId] == ALIGNMENT;
+                outField.alignmentEdges.data()[activeEdge] = aligned;
+                outputAlignmentByEdgeId[edgeId] = aligned;
             }
         }
+
+        populateFramesAndTransport(outField);
+        double[] halfEdgeMidAngle = new double[idSpace(outMesh.halfEdgeCount(),
+                outMesh::halfEdgeIdAt)];
+        int[] splitChildren = splitChildFirstFace;
+        int origFaceCount = mesh.faceCount();
+        IntStream.range(0, (origFaceCount + FACES_PER_TASK - 1) / FACES_PER_TASK).parallel()
+                .forEach(task -> {
+                    double[] psiStart = new double[HalfEdgeMesh.TRIANGLE_CORNERS];
+                    double[] omega = new double[HalfEdgeMesh.TRIANGLE_CORNERS];
+                    double[] gamma = new double[HalfEdgeMesh.TRIANGLE_CORNERS];
+                    double[] deltaTheta = new double[HalfEdgeMesh.TRIANGLE_CORNERS];
+                    Vector3f startPos = new Vector3f();
+                    Vector3f endPos = new Vector3f();
+                    Vector3f edgeVec = new Vector3f();
+                    int end = Math.min(origFaceCount, (task + 1) * FACES_PER_TASK);
+                    for (int origFace = task * FACES_PER_TASK; origFace < end; origFace++) {
+                        int origFaceId = mesh.faceIdAt(origFace);
+                        for (int corner = 0; corner < HalfEdgeMesh.TRIANGLE_CORNERS; corner++) {
+                            int he = mesh.faceHalfEdgeAt(origFaceId, corner);
+                            int vertexId = mesh.halfEdgeVertex(he);
+                            psiStart[corner] = fieldAngle[activeOfVertexId[vertexId]]
+                                    - getAngle(vertexId, he);
+                            int edgeId = mesh.halfEdgeEdge(he);
+                            double edgeTurn = edgeOmega[solveEdgeIdToActive[edgeId]];
+                            omega[corner] = he == mesh.edgeHalfEdge(edgeId) ? edgeTurn : -edgeTurn;
+                            int solveMetricHe = metricHalfEdge(mesh, solveEdgeIdToActive, he);
+                            int tail = metric.halfEdgeTail[solveMetricHe];
+                            double angleSum = metric.vertexAngleSum[tail];
+                            gamma[corner] = metric.vertexIsBoundary[tail] || angleSum < EPS
+                                    ? 0.0
+                                    : metric.cornerAngle(solveMetricHe)
+                                            * (2.0 * Math.PI / angleSum - 1.0);
+                        }
+                        for (int corner = 0; corner < HalfEdgeMesh.TRIANGLE_CORNERS; corner++) {
+                            int prev = (corner + 2) % HalfEdgeMesh.TRIANGLE_CORNERS;
+                            deltaTheta[corner] = gamma[corner]
+                                    + (omega[prev] + omega[corner]) / (2.0 * n);
+                        }
+                        if (splitChildren == null || splitChildren[origFace] < 0) {
+                            int outFaceId = splitChildren == null ? origFaceId : origFace;
+                            int outFaceActive = outField.faceIdToActive[outFaceId];
+                            int outHe0 = outMesh.faceHalfEdgeAt(outFaceId, 0);
+                            double baseAngle = angleInFace(outField, outFaceId, outFaceActive,
+                                    outHe0, startPos, endPos, edgeVec);
+                            double m0 = principal(baseAngle + psiStart[0] + omega[0] / (2.0 * n));
+                            double m1 = m0 + deltaTheta[1];
+                            double m2 = m1 + deltaTheta[2];
+                            outField.theta[outFaceActive] = (float) ((m0 + m1 + m2)
+                                    / HalfEdgeMesh.TRIANGLE_CORNERS);
+                            halfEdgeMidAngle[outHe0] = m0;
+                            halfEdgeMidAngle[outMesh.faceHalfEdgeAt(outFaceId, 1)] = m1;
+                            halfEdgeMidAngle[outMesh.faceHalfEdgeAt(outFaceId, 2)] = m2;
+                        } else {
+                            int firstChild = splitChildren[origFace];
+                            for (int corner = 0; corner < HalfEdgeMesh.TRIANGLE_CORNERS; corner++) {
+                                int childFaceId = firstChild + corner;
+                                int childActive = outField.faceIdToActive[childFaceId];
+                                int outerHe = outMesh.faceHalfEdgeAt(childFaceId, 0);
+                                double baseAngle = angleInFace(outField, childFaceId, childActive,
+                                        outerHe, startPos, endPos, edgeVec);
+                                double midOuter = principal(baseAngle + psiStart[corner]
+                                        + omega[corner] / (2.0 * n));
+                                int nextCorner = (corner + 1) % HalfEdgeMesh.TRIANGLE_CORNERS;
+                                outField.theta[childActive] = (float) midOuter;
+                                halfEdgeMidAngle[outerHe] = midOuter;
+                                halfEdgeMidAngle[outMesh.faceHalfEdgeAt(childFaceId, 1)] = midOuter
+                                        + 0.5 * deltaTheta[nextCorner];
+                                halfEdgeMidAngle[outMesh.faceHalfEdgeAt(childFaceId, 2)] = midOuter
+                                        - 0.5 * deltaTheta[corner];
+                            }
+                        }
+                    }
+                });
+
+        for (int eAi = 0; eAi < outField.edgeCount; eAi++) {
+            int eId = outMesh.edgeIdAt(eAi);
+            if (outMesh.isBoundaryEdge(eId)) {
+                outField.periodJump[eAi] = 0;
+                continue;
+            }
+            int he = outMesh.edgeHalfEdge(eId);
+            int twin = outMesh.halfEdgeTwin(he);
+            double resid = halfEdgeMidAngle[twin] - halfEdgeMidAngle[he] - outField.kappa[eAi];
+            outField.periodJump[eAi] = (int) Math.round(resid / (Math.PI / 2.0));
+        }
+        extractSingularities(outField, vertexCount, metric.vertexAngleSum);
+
+        int indexSum4 = 0;
+        for (int v = 0; v < outField.singularityIndex4.length(); v++) {
+            indexSum4 += outField.singularityIndex4.get(v);
+        }
+        int singularityCount = outField.singularityCount();
+        int eulerCharacteristic = outMesh.vertexCount() - outField.edgeCount + outField.faceCount;
+        Platforms.log("[n-field] singularities=%d indexSum4=%d fourChi=%d%n",
+                singularityCount, indexSum4, 4 * eulerCharacteristic);
+        Platforms.log("[n-field] raw triangle indices: nonzero=%d sum=%d%n",
+                singularFaceCount, triangleSum);
+        requirePoincareHopf(indexSum4, triangleSum, eulerCharacteristic);
+        outField.system = system;
+        this.cf = outField;
+        return outField;
     }
 
     /**
@@ -1257,68 +1351,14 @@ public class NDirectionField {
      * @throws IllegalStateException when either sum differs from {@code nχ}
      */
     private void requirePoincareHopf(int coneIndexSum, int triangleIndexSum, int eulerCharacteristic) {
-        for (int activeEdge = 0; activeEdge < cf.edgeCount; activeEdge++) {
-            if (mesh.isBoundaryEdge(mesh.edgeIdAt(activeEdge))) {
-                return;
-            }
+        if (openMesh) {
+            return;
         }
         int expected = n * eulerCharacteristic;
         if (coneIndexSum != expected || triangleIndexSum != expected) {
             throw new IllegalStateException("cross field breaks KCP13 Appendix B's discrete"
                     + " Poincare-Hopf theorem: triangle indices sum to " + triangleIndexSum
                     + " and vertex cones to " + coneIndexSum + ", but n*chi = " + expected);
-        }
-    }
-
-    /**
-     * Re-sets the cf.theta of every face with non-zero triangle index by exact
-     * transport from its most reliable non-singular neighbor, zeroing the period
-     * jump across that shared edge and concentrating the face's winding at the
-     * vertex opposite it.
-     *
-     * <p>
-     * See also: KCP*13 Section 6.1.3
-     *
-     * @param faceMeanMagnitude per-face magnitude of the corner-direction complex
-     *                          mean (reliability of that face's cf.theta)
-     */
-    private void concentrateSingularFaceWindings(double[] faceMeanMagnitude) {
-        triangleIndex = computeTriangleIndices();
-        for (int fAi = 0; fAi < cf.faceCount; fAi++) {
-            if (triangleIndex[fAi] == 0) {
-                continue;
-            }
-            int fId = mesh.faceIdAt(fAi);
-            int bestNeighbor = -1;
-            double bestMagnitude = -1.0;
-            int bestEdgeActive = -1;
-            boolean bestCanonicalIntoFace = false;
-            for (int corner = 0; corner < mesh.faceEdgeCount(fId); corner++) {
-                int eId = mesh.faceEdgeAt(fId, corner);
-                if (mesh.isBoundaryEdge(eId)) {
-                    continue;
-                }
-                int canonicalFaceId = mesh.edgeFace(eId, 0);
-                int otherFaceId = mesh.faceAcrossEdge(fId, eId);
-                if (otherFaceId < 0) {
-                    continue;
-                }
-                int otherActive = cf.faceIdToActive[otherFaceId];
-                if (triangleIndex[otherActive] != 0
-                        || faceMeanMagnitude[otherActive] <= bestMagnitude) {
-                    continue;
-                }
-                bestMagnitude = faceMeanMagnitude[otherActive];
-                bestNeighbor = otherActive;
-                bestEdgeActive = cf.edgeIdToActive[eId];
-                bestCanonicalIntoFace = canonicalFaceId != fId;
-            }
-            if (bestNeighbor < 0) {
-                continue;
-            }
-            cf.theta[fAi] = (float) (bestCanonicalIntoFace
-                    ? cf.theta[bestNeighbor] + cf.kappa[bestEdgeActive]
-                    : cf.theta[bestNeighbor] - cf.kappa[bestEdgeActive]);
         }
     }
 }

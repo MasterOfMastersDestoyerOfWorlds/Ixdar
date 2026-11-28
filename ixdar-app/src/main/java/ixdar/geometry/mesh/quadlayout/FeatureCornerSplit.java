@@ -1,11 +1,14 @@
 package ixdar.geometry.mesh.quadlayout;
 
+import java.util.Arrays;
+
 import org.joml.Vector3f;
 
 import ixdar.geometry.mesh.data.fields.crossfield.NDirectionField;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh.EdgeFaceIds;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
+import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 
 /**
@@ -182,15 +185,27 @@ public final class FeatureCornerSplit {
     public static HalfEdgeMesh copyOf(HalfEdgeMesh source) {
         int[] activeOf = new int[source.vertexIdBound()];
         PackedPoints positions = source.packedPositions(activeOf);
-        int[] faceIndices = new int[source.faceCount() * TRIANGLE_CORNERS];
-        for (int activeFace = 0; activeFace < source.faceCount(); activeFace++) {
+        int faceCount = source.faceCount();
+        int[] faceIndices = new int[faceCount * TRIANGLE_CORNERS];
+        int[] cornerOfHalfEdge = new int[source.halfEdgeIdBound()];
+        Arrays.fill(cornerOfHalfEdge, MeshTopology.NONE);
+        for (int activeFace = 0; activeFace < faceCount; activeFace++) {
             int faceId = source.faceIdAt(activeFace);
+            int base = activeFace * TRIANGLE_CORNERS;
             for (int corner = 0; corner < TRIANGLE_CORNERS; corner++) {
-                faceIndices[activeFace * TRIANGLE_CORNERS + corner] = activeOf[source.faceVertexAt(faceId, corner)];
+                faceIndices[base + corner] = activeOf[source.faceVertexAt(faceId, corner)];
+                cornerOfHalfEdge[source.faceHalfEdgeAt(faceId, corner)] = base + corner;
             }
         }
-        HalfEdgeMesh copy = HalfEdgeMeshOps.buildFromIndexedMesh(positions, faceIndices);
-        copy.computeNormals();
-        return copy;
+        int[] cornerTwin = new int[faceCount * TRIANGLE_CORNERS];
+        for (int activeFace = 0; activeFace < faceCount; activeFace++) {
+            int faceId = source.faceIdAt(activeFace);
+            int base = activeFace * TRIANGLE_CORNERS;
+            for (int corner = 0; corner < TRIANGLE_CORNERS; corner++) {
+                int twin = source.halfEdgeTwin(source.faceHalfEdgeAt(faceId, corner));
+                cornerTwin[base + corner] = twin >= 0 ? cornerOfHalfEdge[twin] : MeshTopology.NONE;
+            }
+        }
+        return HalfEdgeMeshOps.buildFromIndexedMesh(positions, faceIndices, cornerTwin);
     }
 }

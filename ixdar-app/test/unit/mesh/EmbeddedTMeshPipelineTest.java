@@ -97,14 +97,15 @@ class EmbeddedTMeshPipelineTest {
                 "variables=" + variables + " stays within 1.5x traces");
 
         SeamlessUv seamless = (SeamlessUv) layout.pull(QuadLayoutNode.sceneOutput(QuadLayoutNode.SEAMLESS));
+        HalfEdgeMesh paramMesh = graph.sourceMesh;
         double meanAbsArea = 0.0;
-        for (int activeFace = 0; activeFace < mesh.faceCount(); activeFace++) {
-            meanAbsArea += Math.abs(seamless.uvSignedArea(mesh.faceIdAt(activeFace)));
+        for (int activeFace = 0; activeFace < paramMesh.faceCount(); activeFace++) {
+            meanAbsArea += Math.abs(seamless.uvSignedArea(paramMesh.faceIdAt(activeFace)));
         }
-        meanAbsArea /= mesh.faceCount();
+        meanAbsArea /= paramMesh.faceCount();
         int degenerate = 0;
-        for (int activeFace = 0; activeFace < mesh.faceCount(); activeFace++) {
-            if (Math.abs(seamless.uvSignedArea(mesh.faceIdAt(activeFace)))
+        for (int activeFace = 0; activeFace < paramMesh.faceCount(); activeFace++) {
+            if (Math.abs(seamless.uvSignedArea(paramMesh.faceIdAt(activeFace)))
                     < DEGENERATE_UV_AREA_FRACTION * meanAbsArea) {
                 degenerate++;
             }

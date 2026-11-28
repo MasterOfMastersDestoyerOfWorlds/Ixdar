@@ -34,26 +34,28 @@ class SingularityIndexConventionTest {
         mesh.computeNormals();
         SurfaceMetric metric = SurfaceMetric.of(mesh);
         CrossField field = new NDirectionField().build(mesh, metric);
+        HalfEdgeMesh fieldMesh = field.mesh;
+        SurfaceMetric fieldMetric = SurfaceMetric.of(fieldMesh);
 
         int curved = 0;
         int failing = 0;
         double worst = 0.0;
         StringBuilder examples = new StringBuilder();
-        for (int activeVertex = 0; activeVertex < mesh.vertexCount(); activeVertex++) {
-            int vertexId = mesh.vertexIdAt(activeVertex);
-            if (mesh.isBoundaryVertex(vertexId)) {
+        for (int activeVertex = 0; activeVertex < fieldMesh.vertexCount(); activeVertex++) {
+            int vertexId = fieldMesh.vertexIdAt(activeVertex);
+            if (fieldMesh.isBoundaryVertex(vertexId)) {
                 continue;
             }
-            double defect = TURN - metric.vertexAngleSum[activeVertex];
+            double defect = TURN - fieldMetric.vertexAngleSum[activeVertex];
             if (Math.abs(defect) < CURVED_DEFECT) {
                 continue;
             }
             curved++;
             double signedKappaSum = 0.0;
-            for (int index = 0; index < mesh.vertexOutgoingHalfEdgeCount(vertexId); index++) {
-                int halfEdge = mesh.vertexOutgoingHalfEdgeAt(vertexId, index);
-                int edgeId = mesh.halfEdgeEdge(halfEdge);
-                int sign = halfEdge == mesh.edgeHalfEdge(edgeId) ? 1 : -1;
+            for (int index = 0; index < fieldMesh.vertexOutgoingHalfEdgeCount(vertexId); index++) {
+                int halfEdge = fieldMesh.vertexOutgoingHalfEdgeAt(vertexId, index);
+                int edgeId = fieldMesh.halfEdgeEdge(halfEdge);
+                int sign = halfEdge == fieldMesh.edgeHalfEdge(edgeId) ? 1 : -1;
                 signedKappaSum += sign * field.kappa[field.edgeIdToActive[edgeId]];
             }
             double holonomy = defect + signedKappaSum;
