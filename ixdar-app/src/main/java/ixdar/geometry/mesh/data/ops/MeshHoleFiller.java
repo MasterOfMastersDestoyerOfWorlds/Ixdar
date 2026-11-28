@@ -52,8 +52,15 @@ public final class MeshHoleFiller {
 
     private static final int PACKED_POSITION_BITS = 23;
 
+    private static final int MAX_FAIRING_BACKTRACK_STEPS = 8;
+
+    private static final double DIHEDRAL_TIE_TOLERANCE = 1e-6;
+
     /** Loop vertex positions in traversal order. */
     public PackedPoints loopPositions = new PackedPoints(0);
+
+    /** Outward unit normal of the adjacent surface face across each loop edge, or empty when unknown. */
+    public PackedPoints loopEdgeNormals = new PackedPoints(0);
 
     /** Mean incident mesh edge length per loop vertex, the density the refinement matches. */
     public double[] loopSigma = new double[0];
@@ -146,26 +153,29 @@ public final class MeshHoleFiller {
     }
 
     /**
-     * Minimum-area triangulation of the loop by the standard interval dynamic program, skipping
-     * any chord {@link #forbiddenChords} rules out and any triangle of zero area, which has no
-     * normal for Liepa's dihedral weight and no gradient for a parametrization.
+     * L03 section 4 triangulation of the loop by interval dynamic programming, minimizing the
+     * maximum dihedral angle first and total area on ties, skipping forbidden chords and flat
+     * triangles.
      *
      * @return whether a triangulation exists under those restrictions
      */
     private boolean triangulate() {
         triangles = new int[(loopLength - 2) * TRIANGLE_CORNERS];
         triangleCount = 0;
-        return triangulate(IntStream.range(0, loopLength).toArray());
+        PackedPoints edgeNormals = loopEdgeNormals.size() == loopLength
+                ? loopEdgeNormals : new PackedPoints(loopLength);
+        return triangulate(IntStream.range(0, loopLength).toArray(), edgeNormals);
     }
 
     /**
-     * Appends a minimum-area triangulation of one polygon over loop vertices, cutting a polygon
-     * longer than {@link #SPLIT_LOOP_LENGTH} along a short chord first.
+     * Appends an L03 section 4 dihedral-and-area triangulation of one polygon over loop vertices,
+     * cutting a polygon longer than {@link #SPLIT_LOOP_LENGTH} along a short chord first.
      *
-     * @param polygon loop indices in loop order; its last vertex joins back to its first
+     * @param polygon     loop indices in loop order; its last vertex joins back to its first
+     * @param edgeNormals outward unit normal of the adjacent face per polygon edge, or zero
      * @return whether a triangulation exists under the chord restrictions
      */
-    private boolean triangulate(int[] polygon) {
+    private boolean triangulate(int[] polygon, PackedPoints edgeNormals) {
         int n = polygon.length;
         if (n > SPLIT_LOOP_LENGTH) {
             int cutFrom = -1;
@@ -184,24 +194,51 @@ public final class MeshHoleFiller {
             }
             if (cutFrom >= 0) {
                 int before = triangleCount;
+                int firstLength = cutTo - cutFrom + 1;
+                PackedPoints firstNormals = new PackedPoints(firstLength);
+                for (int index = 0; index < firstLength - 1; index++) {
+                    firstNormals.set(index, edgeNormals.at(cutFrom + index));
+                }
                 int[] other = new int[n - (cutTo - cutFrom) + 1];
                 System.arraycopy(polygon, cutTo, other, 0, n - cutTo);
                 System.arraycopy(polygon, 0, other, n - cutTo, cutFrom + 1);
-                if (triangulate(Arrays.copyOfRange(polygon, cutFrom, cutTo + 1)) && triangulate(other)) {
+                PackedPoints otherNormals = new PackedPoints(other.length);
+                for (int index = 0; index < n - cutTo; index++) {
+                    otherNormals.set(index, edgeNormals.at(cutTo + index));
+                }
+                for (int index = 0; index < cutFrom; index++) {
+                    otherNormals.set(n - cutTo + index, edgeNormals.at(index));
+                }
+                if (triangulate(Arrays.copyOfRange(polygon, cutFrom, cutTo + 1), firstNormals)
+                        && triangulate(other, otherNormals)) {
                     return true;
                 }
                 triangleCount = before;
             }
         }
-        double[][] cost = new double[n][n];
-        double[][] costToEnd = new double[n][n];
+        double[][] areaCost = new double[n][n];
+        double[][] areaToEnd = new double[n][n];
+        double[][] dihedralCost = new double[n][n];
+        double[][] dihedralToEnd = new double[n][n];
+        double[][] normalX = new double[n][n];
+        double[][] normalY = new double[n][n];
+        double[][] normalZ = new double[n][n];
         int[][] split = new int[n][n];
         boolean[][] feasible = new boolean[n][n];
         boolean[][] feasibleToEnd = new boolean[n][n];
         for (int start = 0; start + 1 < n; start++) {
             feasible[start][start + 1] = true;
             feasibleToEnd[start + 1][start] = true;
+            normalX[start][start + 1] = edgeNormals.get(start, 0);
+            normalY[start][start + 1] = edgeNormals.get(start, 1);
+            normalZ[start][start + 1] = edgeNormals.get(start, 2);
         }
+        double closingNormalX = edgeNormals.get(n - 1, 0);
+        double closingNormalY = edgeNormals.get(n - 1, 1);
+        double closingNormalZ = edgeNormals.get(n - 1, 2);
+        float[] xyz = loopPositions.array();
+        int firstPoint = loopPositions.first();
+        int stride = loopPositions.stride();
         for (int span = 2; span < n; span++) {
             int spanLength = span;
             IntStream starts = IntStream.range(0, n - span);
@@ -211,32 +248,81 @@ public final class MeshHoleFiller {
                         EdgeKey.undirected(polygon[start], polygon[end])) >= 0) {
                     return;
                 }
-                double best = Double.POSITIVE_INFINITY;
+                int atStart = firstPoint + polygon[start] * stride;
+                int atEnd = firstPoint + polygon[end] * stride;
+                double startX = xyz[atStart];
+                double startY = xyz[atStart + 1];
+                double startZ = xyz[atStart + 2];
+                double acrossX = (double) xyz[atEnd] - startX;
+                double acrossY = (double) xyz[atEnd + 1] - startY;
+                double acrossZ = (double) xyz[atEnd + 2] - startZ;
+                double bestDihedral = Double.POSITIVE_INFINITY;
+                double bestArea = Double.POSITIVE_INFINITY;
+                double bestNormalX = 0;
+                double bestNormalY = 0;
+                double bestNormalZ = 0;
                 int bestSplit = -1;
-                double[] fromStart = cost[start];
-                double[] toEnd = costToEnd[end];
+                double[] areaFromStart = areaCost[start];
+                double[] areaIntoEnd = areaToEnd[end];
+                double[] dihedralFromStart = dihedralCost[start];
+                double[] dihedralIntoEnd = dihedralToEnd[end];
                 boolean[] feasibleFromStart = feasible[start];
                 boolean[] feasibleToEndRow = feasibleToEnd[end];
+                boolean closingEdge = start == 0 && end == n - 1;
                 for (int middle = start + 1; middle < end; middle++) {
                     if (!feasibleFromStart[middle] || !feasibleToEndRow[middle]) {
                         continue;
                     }
-                    double halves = fromStart[middle] + toEnd[middle];
-                    if (halves >= best) {
+                    double subDihedral = Math.max(dihedralFromStart[middle], dihedralIntoEnd[middle]);
+                    if (subDihedral > bestDihedral + DIHEDRAL_TIE_TOLERANCE) {
                         continue;
                     }
-                    double area = TriangleGeometry.area(loopPositions, polygon[start], polygon[middle], polygon[end]);
-                    double candidate = halves + area;
-                    if (area > 0 && candidate < best) {
-                        best = candidate;
+                    int atMiddle = firstPoint + polygon[middle] * stride;
+                    double alongX = (double) xyz[atMiddle] - startX;
+                    double alongY = (double) xyz[atMiddle + 1] - startY;
+                    double alongZ = (double) xyz[atMiddle + 2] - startZ;
+                    double crossX = alongY * acrossZ - alongZ * acrossY;
+                    double crossY = alongZ * acrossX - alongX * acrossZ;
+                    double crossZ = alongX * acrossY - alongY * acrossX;
+                    double doubleArea = Math.sqrt(crossX * crossX + crossY * crossY + crossZ * crossZ);
+                    if (doubleArea == 0) {
+                        continue;
+                    }
+                    double unitX = crossX / doubleArea;
+                    double unitY = crossY / doubleArea;
+                    double unitZ = crossZ / doubleArea;
+                    double dihedral = Math.max(subDihedral,
+                            Math.max(dihedralBend(unitX, unitY, unitZ,
+                                            normalX[start][middle], normalY[start][middle], normalZ[start][middle]),
+                                    dihedralBend(unitX, unitY, unitZ,
+                                            normalX[middle][end], normalY[middle][end], normalZ[middle][end])));
+                    if (closingEdge) {
+                        dihedral = Math.max(dihedral,
+                                dihedralBend(unitX, unitY, unitZ, closingNormalX, closingNormalY, closingNormalZ));
+                    }
+                    double candidateArea = areaFromStart[middle] + areaIntoEnd[middle] + 0.5 * doubleArea;
+                    boolean better = dihedral + DIHEDRAL_TIE_TOLERANCE < bestDihedral
+                            || (Math.abs(dihedral - bestDihedral) <= DIHEDRAL_TIE_TOLERANCE
+                                    && candidateArea < bestArea);
+                    if (better) {
+                        bestDihedral = dihedral;
+                        bestArea = candidateArea;
+                        bestNormalX = unitX;
+                        bestNormalY = unitY;
+                        bestNormalZ = unitZ;
                         bestSplit = middle;
                     }
                 }
                 if (bestSplit >= 0) {
                     feasible[start][end] = true;
                     feasibleToEnd[end][start] = true;
-                    cost[start][end] = best;
-                    costToEnd[end][start] = best;
+                    areaCost[start][end] = bestArea;
+                    areaToEnd[end][start] = bestArea;
+                    dihedralCost[start][end] = bestDihedral;
+                    dihedralToEnd[end][start] = bestDihedral;
+                    normalX[start][end] = bestNormalX;
+                    normalY[start][end] = bestNormalY;
+                    normalZ[start][end] = bestNormalZ;
                     split[start][end] = bestSplit;
                 }
             });
@@ -246,6 +332,26 @@ public final class MeshHoleFiller {
         }
         emit(polygon, split, 0, n - 1);
         return true;
+    }
+
+    /**
+     * Monotone dihedral bend {@code 1 - dot(n1, n2)} in {@code [0, 2]} between a triangle's unit
+     * normal and an adjacent face's unit normal, or zero when the adjacent normal is absent.
+     *
+     * @param unitX     triangle normal x
+     * @param unitY     triangle normal y
+     * @param unitZ     triangle normal z
+     * @param adjacentX adjacent normal x
+     * @param adjacentY adjacent normal y
+     * @param adjacentZ adjacent normal z
+     * @return bend in {@code [0, 2]}
+     */
+    private static double dihedralBend(double unitX, double unitY, double unitZ,
+            double adjacentX, double adjacentY, double adjacentZ) {
+        if (adjacentX * adjacentX + adjacentY * adjacentY + adjacentZ * adjacentZ == 0) {
+            return 0;
+        }
+        return Math.max(0.0, 1.0 - (unitX * adjacentX + unitY * adjacentY + unitZ * adjacentZ));
     }
 
     /**
@@ -407,11 +513,35 @@ public final class MeshHoleFiller {
             return false;
         }
         long replacement = EdgeKey.undirected(firstApex, secondApex);
-        if (TriangleGeometry.area(vertexPositions, startVertex, secondApex, firstApex) == 0
-                || TriangleGeometry.area(vertexPositions, secondApex, endVertex, firstApex) == 0
-                || Arrays.binarySearch(edgeKeys, replacement) >= 0
-                || Arrays.binarySearch(forbiddenChords, replacement) >= 0
-                || !created.add(replacement)) {
+        if (Arrays.binarySearch(edgeKeys, replacement) >= 0
+                || Arrays.binarySearch(forbiddenChords, replacement) >= 0) {
+            return false;
+        }
+        Vector3d newFirst = TriangleGeometry.cross(vertexPositions, startVertex, secondApex, firstApex);
+        Vector3d newSecond = TriangleGeometry.cross(vertexPositions, secondApex, endVertex, firstApex);
+        double newFirstLength = newFirst.length();
+        double newSecondLength = newSecond.length();
+        if (newFirstLength == 0 || newSecondLength == 0) {
+            return false;
+        }
+        newFirst.div(newFirstLength);
+        newSecond.div(newSecondLength);
+        Vector3d oldFirst = TriangleGeometry.cross(vertexPositions, startVertex, endVertex, firstApex);
+        Vector3d oldSecond = TriangleGeometry.cross(vertexPositions, endVertex, startVertex, secondApex);
+        double oldFirstLength = oldFirst.length();
+        double oldSecondLength = oldSecond.length();
+        if (oldFirstLength > 0 && oldSecondLength > 0) {
+            oldFirst.div(oldFirstLength);
+            oldSecond.div(oldSecondLength);
+            double newDihedralDot = newFirst.dot(newSecond);
+            double oldDihedralDot = oldFirst.dot(oldSecond);
+            if (newDihedralDot < Math.min(oldDihedralDot, 0.0)
+                    || newFirst.dot(oldFirst) + newFirst.dot(oldSecond) <= 0
+                    || newSecond.dot(oldFirst) + newSecond.dot(oldSecond) <= 0) {
+                return false;
+            }
+        }
+        if (!created.add(replacement)) {
             return false;
         }
         triangles[firstTriangle * TRIANGLE_CORNERS] = startVertex;
@@ -444,8 +574,55 @@ public final class MeshHoleFiller {
         umbrellaRows = IntStream.range(0, vertexCount)
                 .filter(vertex -> needed[vertex]).toArray();
         umbrellaScratch = new double[vertexCount];
+        double[] oldNormalX = new double[triangleCount];
+        double[] oldNormalY = new double[triangleCount];
+        double[] oldNormalZ = new double[triangleCount];
+        for (int triangle = 0; triangle < triangleCount; triangle++) {
+            int base = triangle * TRIANGLE_CORNERS;
+            Vector3d cross = TriangleGeometry.cross(vertexPositions, triangles[base], triangles[base + 1],
+                    triangles[base + 2]);
+            oldNormalX[triangle] = cross.x;
+            oldNormalY[triangle] = cross.y;
+            oldNormalZ[triangle] = cross.z;
+        }
+        int mintedCount = vertexCount - fixedCount;
+        PackedPoints beforeFair = vertexPositions.slice(fixedCount, mintedCount).copy();
         for (int axis = 0; axis < PackedPoints.XYZ; axis++) {
             solveCoordinate(axis, fixedCount);
+        }
+        PackedPoints afterFair = vertexPositions.slice(fixedCount, mintedCount).copy();
+        double scale = 1.0;
+        for (int step = 0; step <= MAX_FAIRING_BACKTRACK_STEPS; step++) {
+            boolean inverted = false;
+            for (int triangle = 0; triangle < triangleCount; triangle++) {
+                double oldLenSq = oldNormalX[triangle] * oldNormalX[triangle]
+                        + oldNormalY[triangle] * oldNormalY[triangle]
+                        + oldNormalZ[triangle] * oldNormalZ[triangle];
+                if (oldLenSq == 0.0) {
+                    continue;
+                }
+                int base = triangle * TRIANGLE_CORNERS;
+                Vector3d cross = TriangleGeometry.cross(vertexPositions, triangles[base], triangles[base + 1],
+                        triangles[base + 2]);
+                if (cross.x * oldNormalX[triangle] + cross.y * oldNormalY[triangle]
+                        + cross.z * oldNormalZ[triangle] <= 0.0) {
+                    inverted = true;
+                    break;
+                }
+            }
+            if (!inverted) {
+                break;
+            }
+            scale = step == MAX_FAIRING_BACKTRACK_STEPS ? 0.0 : scale * 0.5;
+            for (int minted = 0; minted < mintedCount; minted++) {
+                float x = (float) (beforeFair.get(minted, 0)
+                        + scale * (afterFair.get(minted, 0) - beforeFair.get(minted, 0)));
+                float y = (float) (beforeFair.get(minted, 1)
+                        + scale * (afterFair.get(minted, 1) - beforeFair.get(minted, 1)));
+                float z = (float) (beforeFair.get(minted, 2)
+                        + scale * (afterFair.get(minted, 2) - beforeFair.get(minted, 2)));
+                vertexPositions.set(fixedCount + minted, x, y, z);
+            }
         }
     }
 

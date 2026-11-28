@@ -45,6 +45,9 @@ public class RepairMeshNode implements MeshNode {
     public static final InputPort MIN_SHELL_FACES = new InputPort("min_shell_faces", PortType.INT,
             DEFAULT_MIN_SHELL_FACES, 0f, null);
 
+    public static final InputPort KEEP_LARGEST_SHELL =
+            new InputPort("keep_largest_shell", PortType.BOOLEAN, false);
+
     public static final InputPort STRICT = new InputPort("strict", PortType.BOOLEAN, false);
 
     public static final InputPort PRUNE_EXPOSED =
@@ -57,8 +60,8 @@ public class RepairMeshNode implements MeshNode {
 
     @Override
     public List<InputPort> inputs() {
-        return List.of(GEOMETRY, WELD_EPSILON, MAX_HOLE_EDGES, MIN_SHELL_FACES, STRICT, PRUNE_EXPOSED,
-                UNFOLD);
+        return List.of(GEOMETRY, WELD_EPSILON, MAX_HOLE_EDGES, MIN_SHELL_FACES, KEEP_LARGEST_SHELL, STRICT,
+                PRUNE_EXPOSED, UNFOLD);
     }
 
     @Override
@@ -109,6 +112,8 @@ public class RepairMeshNode implements MeshNode {
                 MIN_SHELL_FACES.name, "Shells with fewer faces than this are debris and are"
                         + " dropped, as are shells fully enclosed by another. The largest shell is"
                         + " always kept; everything else is reported either way.",
+                KEEP_LARGEST_SHELL.name, "When true, drops every shell except the single largest"
+                        + " edge-connected shell regardless of min_shell_faces.",
                 STRICT.name, "When true, evaluation fails with the full report if a boundary loop"
                         + " was left open or an orientation contradiction survived the split."
                         + " Debris and bubble shells are a deliberate drop, not a tear, so they do"
@@ -143,6 +148,8 @@ public class RepairMeshNode implements MeshNode {
         repair.minShellFaces = FieldBroadcast.intScalarOrDefault(
                 FieldBroadcast.getInputOrDefault(ctx, MIN_SHELL_FACES.name, MIN_SHELL_FACES.defaultValue),
                 DEFAULT_MIN_SHELL_FACES);
+        repair.keepLargestShell = FieldBroadcast.boolAt(FieldBroadcast.getInputOrDefault(ctx,
+                KEEP_LARGEST_SHELL.name, KEEP_LARGEST_SHELL.defaultValue), 0, false);
         repair.pruneExposed = FieldBroadcast.boolAt(FieldBroadcast.getInputOrDefault(ctx,
                 PRUNE_EXPOSED.name, PRUNE_EXPOSED.defaultValue), 0, true);
         repair.unfold = FieldBroadcast.boolAt(FieldBroadcast.getInputOrDefault(ctx,

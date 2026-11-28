@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.IntStream;
 
+import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.data.ops.MeshHoleFiller;
@@ -49,6 +50,10 @@ class MeshHoleFillerTest {
     private static final int POLYGON_SIDES = 24;
 
     private static final double CAP_POLAR_DEGREES = 40;
+
+    private static final float[] BENT_QUAD = {0, 0, 0, 1, 0, 0, 1, 1, 1, 0, 1, 0};
+
+    private static final float[] BENT_QUAD_WALL_NORMALS = {0, -1, 0, 0, -1, 0, -1, 0, 0, -1, 0, 0};
 
     private static final String MINTS = "refinement mints vertices";
 
@@ -119,6 +124,83 @@ class MeshHoleFillerTest {
                     "minted vertex " + vertex + " bulges above the loop's plane");
         }
         assertNoCone(filler);
+    }
+
+    /**
+     * L03 section 4 dihedral weighting chooses the diagonal that minimizes maximum dihedral bend
+     * against {@link MeshHoleFiller#loopEdgeNormals}, even when the other diagonal has strictly
+     * smaller total area and smaller internal dihedral.
+     */
+    @Test
+    void dihedralWeightChoosesSmootherDiagonalOverSmallerArea() {
+        MeshHoleFiller withoutBorderNormals = new MeshHoleFiller();
+        withoutBorderNormals.loopPositions = PackedPoints.view(BENT_QUAD.clone(), 0, PackedPoints.XYZ);
+        withoutBorderNormals.loopLength = BENT_QUAD.length / PackedPoints.XYZ;
+        withoutBorderNormals.loopSigma = new double[withoutBorderNormals.loopLength];
+        Arrays.fill(withoutBorderNormals.loopSigma, COARSE_SIGMA);
+        withoutBorderNormals.build();
+        assertTrue(withoutBorderNormals.filled, FILLS);
+
+        MeshHoleFiller withBorderNormals = new MeshHoleFiller();
+        withBorderNormals.loopPositions = PackedPoints.view(BENT_QUAD.clone(), 0, PackedPoints.XYZ);
+        withBorderNormals.loopLength = BENT_QUAD.length / PackedPoints.XYZ;
+        withBorderNormals.loopEdgeNormals = PackedPoints.view(BENT_QUAD_WALL_NORMALS.clone(), 0, PackedPoints.XYZ);
+        withBorderNormals.loopSigma = new double[withBorderNormals.loopLength];
+        Arrays.fill(withBorderNormals.loopSigma, COARSE_SIGMA);
+        withBorderNormals.build();
+        assertTrue(withBorderNormals.filled, FILLS);
+
+        assertTrue(usesDiagonal(withoutBorderNormals, 1, 3),
+                "without border normals, the smaller-area (1, 3) diagonal wins");
+        assertTrue(usesDiagonal(withBorderNormals, 0, 2),
+                "with wall border normals, the smoother (0, 2) diagonal wins");
+        assertTrue(maxBorderBend(withBorderNormals, BENT_QUAD_WALL_NORMALS)
+                < maxBorderBend(withoutBorderNormals, BENT_QUAD_WALL_NORMALS),
+                "border normals strictly cut the worst dihedral bend");
+        assertNoFlatTriangle(withBorderNormals);
+    }
+
+    private static boolean usesDiagonal(MeshHoleFiller filler, int first, int second) {
+        long target = EdgeKey.undirected(first, second);
+        for (int triangle = 0; triangle < filler.triangleCount; triangle++) {
+            int base = triangle * HalfEdgeMesh.TRIANGLE_CORNERS;
+            for (int side = 0; side < HalfEdgeMesh.TRIANGLE_CORNERS; side++) {
+                int from = filler.triangles[base + side];
+                int to = filler.triangles[base + (side + 1) % HalfEdgeMesh.TRIANGLE_CORNERS];
+                if (EdgeKey.undirected(from, to) == target) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static double maxBorderBend(MeshHoleFiller filler, float[] edgeNormals) {
+        PackedPoints normals = PackedPoints.view(edgeNormals, 0, PackedPoints.XYZ);
+        double worst = 0;
+        for (int triangle = 0; triangle < filler.triangleCount; triangle++) {
+            int base = triangle * HalfEdgeMesh.TRIANGLE_CORNERS;
+            int a = filler.triangles[base];
+            int b = filler.triangles[base + 1];
+            int c = filler.triangles[base + 2];
+            Vector3d cross = TriangleGeometry.cross(filler.vertexPositions, a, b, c);
+            double length = cross.length();
+            if (length == 0) {
+                continue;
+            }
+            cross.div(length);
+            int[] corners = {a, b, c};
+            for (int side = 0; side < HalfEdgeMesh.TRIANGLE_CORNERS; side++) {
+                int from = corners[side];
+                int to = corners[(side + 1) % HalfEdgeMesh.TRIANGLE_CORNERS];
+                if (to == (from + 1) % filler.loopLength) {
+                    double dot = cross.x * normals.get(from, 0) + cross.y * normals.get(from, 1)
+                            + cross.z * normals.get(from, 2);
+                    worst = Math.max(worst, 1.0 - dot);
+                }
+            }
+        }
+        return worst;
     }
 
     /**

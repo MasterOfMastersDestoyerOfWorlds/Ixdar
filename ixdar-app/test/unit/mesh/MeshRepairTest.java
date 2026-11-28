@@ -22,6 +22,7 @@ import ixdar.geometry.mesh.data.representation.ArrayMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
+import ixdar.geometry.mesh.data.representation.TriangleGeometry;
 import ixdar.geometry.mesh.data.rings.RingRegions;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.nodes.modifier.RepairMeshNode;
@@ -93,6 +94,18 @@ class MeshRepairTest {
     private static final int CHAMBER_CELLS = 6;
 
     private static final int CHAMBER_ROWS = 5;
+
+    private static final float SECONDARY_SHELL_OFFSET = 5f;
+
+    private static final float CAP_SLIVER_OFFSET = 0.005f;
+
+    private static final double CAP_UV_SEAM_SHIFT = 10.0;
+
+    private static final float SPIKE_HEIGHT = 12f;
+
+    private static final float FOLD_OVERSHOOT = 1.6f;
+
+    private static final double MAX_ASPECT_AFTER_CAP_FLIP = 10.0;
 
     @Test
     void seamSplitSquareWeldsToFourVerticesWithUvsIntactPerCorner() {
@@ -477,6 +490,185 @@ class MeshRepairTest {
         MeshRepairReport report = (MeshRepairReport) output.slots().get(MeshRepairReport.SLOT);
         assertEquals(0, report.outputBoundaryEdgeCount,
                 "the default cap fills the flap's loop, leaving no boundary at all");
+    }
+
+    @Test
+    void keepLargestShellDropsSecondaryShellsAboveMinShellFaces() {
+        GridSoup soup = new GridSoup();
+        soup.addCube();
+        PackedPoints positions = soup.positions.copy();
+        int primaryVertices = positions.size();
+        PackedPoints secondary = octahedronPositions(1f);
+        for (int index = 0; index < secondary.size(); index++) {
+            Vector3f point = secondary.at(index);
+            positions.append(point.x + SECONDARY_SHELL_OFFSET, point.y, point.z);
+        }
+        int[] secondaryFaces = octahedronFaces();
+        int[] allFaces = Arrays.copyOf(soup.faces, soup.faceCount * TRIANGLE_CORNERS + secondaryFaces.length);
+        for (int slot = 0; slot < secondaryFaces.length; slot++) {
+            allFaces[soup.faceCount * TRIANGLE_CORNERS + slot] = primaryVertices + secondaryFaces[slot];
+        }
+        GeometryBundle input = GeometryBundle.ofMesh(new ArrayMesh(positions, null, allFaces, TRIANGLE_CORNERS));
+
+        RepairMeshNode node = new RepairMeshNode();
+        MapNodeContext context = new MapNodeContext(node);
+        context.setInput(RepairMeshNode.GEOMETRY.name, input);
+        context.setInput(RepairMeshNode.WELD_EPSILON.name, WELD_EPSILON);
+        context.setInput(RepairMeshNode.MIN_SHELL_FACES.name, 1);
+        context.setInput(RepairMeshNode.KEEP_LARGEST_SHELL.name, true);
+        context.setInput(RepairMeshNode.STRICT.name, true);
+        node.evaluate(context);
+
+        GeometryBundle output = context.getOutput(RepairMeshNode.GEOMETRY.name, GeometryBundle.class);
+        MeshRepairReport report = (MeshRepairReport) output.slots().get(MeshRepairReport.SLOT);
+        MeshTopologyAnalysis topology = new MeshTopologyAnalysis();
+        topology.analyze(output.mesh());
+        assertEquals(1, topology.shellCount, "only the largest shell remains");
+        assertEquals(1, report.droppedShellCount, "the secondary shell is dropped despite min_shell_faces=1");
+        assertEquals(0, topology.boundaryEdgeCount, "the remaining shell stays closed");
+    }
+
+    @Test
+    void obtuseCapSliverFlipsAcrossUvSeamAndPreservesValidUvs() {
+        PackedPoints positions = new PackedPoints();
+        positions.append(-1, -1, -1);
+        positions.append(1, -1, -1);
+        positions.append(1, 1, -1);
+        positions.append(-1, 1, -1);
+        positions.append(-1, -1, 1);
+        positions.append(1, -1, 1);
+        positions.append(1, 1, 1);
+        positions.append(-1, 1, 1);
+        positions.append(0, -CAP_SLIVER_OFFSET, 1);
+        int[] capFaces = {
+            0, 2, 1, 0, 3, 2,
+            0, 1, 5, 0, 5, 4,
+            1, 2, 6, 1, 6, 5,
+            2, 3, 7, 2, 7, 6,
+            3, 0, 4, 3, 4, 7,
+            4, 5, 8, 5, 6, 8,
+            4, 8, 6,
+            4, 6, 7
+        };
+        int capFace = CUBE_FACES;
+        int topNeighbour = CUBE_FACES + 1;
+        int corners = capFaces.length;
+        double[] cornerU = new double[corners];
+        double[] cornerV = new double[corners];
+        for (int face = 0; face < capFaces.length / TRIANGLE_CORNERS; face++) {
+            double shift = face == topNeighbour ? CAP_UV_SEAM_SHIFT : 0;
+            for (int corner = 0; corner < TRIANGLE_CORNERS; corner++) {
+                int slot = face * TRIANGLE_CORNERS + corner;
+                Vector3f point = positions.at(capFaces[slot]);
+                cornerU[slot] = point.x + shift;
+                cornerV[slot] = point.y + shift;
+            }
+        }
+        GeometryBundle input = GeometryBundle.ofMesh(new ArrayMesh(positions, null, capFaces, TRIANGLE_CORNERS))
+                .withSlot(CornerUvField.SLOT, new CornerUvField(cornerU, cornerV));
+        double beforeAspect = worstAspectRatio(input.mesh());
+        assertTrue(beforeAspect > MAX_ASPECT_AFTER_CAP_FLIP * MAX_ASPECT_AFTER_CAP_FLIP,
+                "fixture starts with an extreme obtuse cap sliver (face " + capFace + ")");
+
+        MeshRepair repair = repair(input, 0, SCAN_HOLE_EDGES, 1);
+
+        assertHalfEdgeBuildable(repair);
+        assertEquals(0, repair.report.outputBoundaryEdgeCount, "flipping keeps the cube closed");
+        double afterAspect = worstAspectRatio(repair.output.mesh());
+        assertTrue(afterAspect < MAX_ASPECT_AFTER_CAP_FLIP,
+                "the obtuse cap sliver flips into well-shaped triangles, got max AR=" + afterAspect);
+        CornerUvField uv = (CornerUvField) repair.output.slots().get(CornerUvField.SLOT);
+        for (int slot = 0; slot < uv.cornerU.length; slot++) {
+            assertFalse(Double.isNaN(uv.cornerU[slot]) || Double.isNaN(uv.cornerV[slot]),
+                    "UVs stay valid across the UV-seam cap flip");
+        }
+    }
+
+    @Test
+    void rawScanConePastHalfTurnIsClearedAndRefilled() {
+        GridSoup soup = new GridSoup();
+        soup.addCube();
+        int columns = CUBE_GRID + 1;
+        int spikeRow = CUBE_GRID / 2;
+        int spikeCol = CUBE_GRID / 2;
+        int spikeVertex = spikeRow * columns + spikeCol;
+        Vector3f spikePoint = soup.positions.at(spikeVertex);
+        soup.positions.set(spikeVertex, spikePoint.x, spikePoint.y, SPIKE_HEIGHT);
+
+        MeshRepair repair = repair(soup.bundle(), WELD_EPSILON, SCAN_HOLE_EDGES, 1);
+
+        assertHalfEdgeBuildable(repair);
+        assertEquals(0, repair.report.outputBoundaryEdgeCount, "the cleared cone refills cleanly");
+        assertTrue(repair.report.coneClearedFaceCount > 0, "the raw scan spike is detected and cleared");
+        HalfEdgeMesh repaired = (HalfEdgeMesh) repair.output.mesh();
+        int[] activeOf = new int[repaired.vertexIdBound()];
+        PackedPoints points = repaired.packedPositions(activeOf);
+        double[] angleSum = new double[repaired.vertexCount()];
+        for (int activeFace = 0; activeFace < repaired.faceCount(); activeFace++) {
+            int faceId = repaired.faceIdAt(activeFace);
+            int a = activeOf[repaired.faceVertexAt(faceId, 0)];
+            int b = activeOf[repaired.faceVertexAt(faceId, 1)];
+            int c = activeOf[repaired.faceVertexAt(faceId, 2)];
+            angleSum[a] += TriangleGeometry.cornerAngle(points, a, b, c);
+            angleSum[b] += TriangleGeometry.cornerAngle(points, b, c, a);
+            angleSum[c] += TriangleGeometry.cornerAngle(points, c, a, b);
+        }
+        for (int vertex = 0; vertex < angleSum.length; vertex++) {
+            assertTrue(Math.abs(TAU - angleSum[vertex]) < Math.PI,
+                    "vertex " + vertex + " stays under a half-turn defect, got " + Math.toDegrees(angleSum[vertex]));
+        }
+    }
+
+    @Test
+    void unfoldDoesNotOverClearCleanlyUnfoldedVertices() {
+        GridSoup soup = new GridSoup();
+        soup.addCube();
+        int columns = CUBE_GRID + 1;
+        int row = CUBE_GRID / 2;
+        int col = CUBE_GRID / 2;
+        int shiftedVertex = row * columns + col;
+        float cellSize = 2f / CUBE_GRID;
+        Vector3f shifted = soup.positions.at(shiftedVertex);
+        soup.positions.set(shiftedVertex, shifted.x + cellSize * FOLD_OVERSHOOT, shifted.y, shifted.z);
+
+        MeshRepair repair = new MeshRepair(soup.bundle());
+        repair.weldEpsilon = WELD_EPSILON;
+        repair.maxHoleEdges = SCAN_HOLE_EDGES;
+        repair.minShellFaces = 1;
+        repair.pruneExposed = false;
+        repair.build();
+
+        assertHalfEdgeBuildable(repair);
+        assertEquals(0, repair.report.outputBoundaryEdgeCount, "unfolding leaves a closed surface");
+        assertTrue(repair.report.foldedFaceCount > 0, "the pushed vertex folds its adjacent face");
+        assertEquals(0, repair.report.stillFoldedFaceCount, "unfold straightens the fold in place");
+        assertEquals(0, repair.report.foldClearedFaceCount,
+                "cleanly unfolded vertices are not needlessly cleared and refilled");
+    }
+
+    private static double worstAspectRatio(MeshTopology mesh) {
+        double worst = 0;
+        PackedPoints points = new PackedPoints(mesh.vertexCount());
+        int[] activeOf = new int[mesh.vertexIdBound()];
+        for (int active = 0; active < mesh.vertexCount(); active++) {
+            int vertexId = mesh.vertexIdAt(active);
+            activeOf[vertexId] = active;
+            points.set(active, mesh.vertexPosition(vertexId));
+        }
+        for (int activeFace = 0; activeFace < mesh.faceCount(); activeFace++) {
+            int faceId = mesh.faceIdAt(activeFace);
+            int a = activeOf[mesh.faceVertexAt(faceId, 0)];
+            int b = activeOf[mesh.faceVertexAt(faceId, 1)];
+            int c = activeOf[mesh.faceVertexAt(faceId, 2)];
+            double doubleArea = TriangleGeometry.cross(points, a, b, c).length();
+            double longest = Math.sqrt(TriangleGeometry.longestEdgeSquared(points, a, b, c));
+            double perimeter = Math.sqrt(points.distanceSquared(a, b))
+                    + Math.sqrt(points.distanceSquared(b, c))
+                    + Math.sqrt(points.distanceSquared(c, a));
+            double ratio = doubleArea > 0 ? longest * perimeter / (2 * doubleArea) : Double.POSITIVE_INFINITY;
+            worst = Math.max(worst, ratio);
+        }
+        return worst;
     }
 
     /**

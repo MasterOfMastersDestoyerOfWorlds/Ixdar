@@ -51,6 +51,8 @@ public final class MeshRepair {
 
     private static final int DETACH_ROUNDS = 4;
 
+    private static final int CAP_FLIP_PASSES = 4;
+
     private static final int SMALL_BUCKET = 16;
 
     private static final int CLUSTER_FACES = 32;
@@ -95,6 +97,9 @@ public final class MeshRepair {
 
     /** Shells with fewer faces than this are debris and are dropped. */
     public int minShellFaces;
+
+    /** When true, drops every shell except the single largest edge-connected shell. */
+    public boolean keepLargestShell;
 
     /** Whether the last stage prunes the faces that show their back to the outside. */
     public boolean pruneExposed = true;
@@ -184,6 +189,9 @@ public final class MeshRepair {
     /** Scratch the faces round one vertex are gathered into. */
     private int[] aroundScratch = new int[SMALL_BUCKET];
 
+    /** Corners of the faces deleted by the last {@link #clearAround} call, three per face. */
+    private int[] lastClearedCorners = new int[0];
+
     /** Faces changed since the edges last saw them, the first {@link #touchedCount} entries. */
     private int[] touchedFaces = new int[0];
 
@@ -230,6 +238,9 @@ public final class MeshRepair {
 
     /** Per working vertex, the vertex before it on its hole, or -1; kept between fills. */
     private int[] holeNext = new int[0];
+
+    /** Per working vertex, the surface face adjacent to its outgoing hole edge, or -1. */
+    private int[] holeEdgeFace = new int[0];
 
     /** Per working vertex, whether two holes run into it; kept between fills. */
     private boolean[] holeAmbiguous = new boolean[0];
@@ -363,9 +374,12 @@ public final class MeshRepair {
             treeBuilt.join();
             pruneExposedFaces(pruneTree, pruneCreases.join(), cellsChangedBeforeFill.join());
         }
-        clearCones();
+        int facesAfterPrune = faceCount;
+        int[] capFlippedFaces = flipCapSlivers();
+        clearCones(0, null);
         assemble();
         int openBefore = report.refillOpenHoleCount;
+        boolean[] unfoldMoved = new boolean[vertexCount];
         for (int rings = 1; unfold && output.mesh() instanceof HalfEdgeMesh surface; rings++) {
             MeshUnfold unfolded = MeshUnfold.run(surface);
             if (rings == 1) {
@@ -381,54 +395,137 @@ public final class MeshRepair {
                     .range(0, surface.faceVertexCount(faceId)).map(corner -> surface.faceVertexAt(faceId, corner)));
             int[] activeOf = new int[surface.vertexIdBound()];
             PackedPoints unfoldedPositions = surface.packedPositions(activeOf);
-            IntStream moved = IntStream.range(0, surface.vertexCount()).filter(active -> !unfoldedPositions.at(active)
-                    .equals(positions.at(assembledVertices[active]))).map(active -> surface.vertexIdAt(active));
-            int[] seeds = IntStream.concat(IntStream.concat(folded, collapsed), moved)
+            int[] seeds = IntStream.concat(folded, collapsed)
                     .map(vertexId -> assembledVertices[activeOf[vertexId]]).distinct().toArray();
             if (report.refillOpenHoleCount > openBefore) {
                 break;
             }
-            for (int activeVertex = 0; activeVertex < surface.vertexCount(); activeVertex++) {
-                positions.set(assembledVertices[activeVertex], unfoldedPositions.at(activeVertex));
+            if (unfoldMoved.length < vertexCount) {
+                unfoldMoved = Arrays.copyOf(unfoldMoved, vertexCount);
             }
+            IntStream.Builder movedThisRound = IntStream.builder();
+            for (int activeVertex = 0; activeVertex < surface.vertexCount(); activeVertex++) {
+                int workingVertex = assembledVertices[activeVertex];
+                Vector3f movedPosition = unfoldedPositions.at(activeVertex);
+                if (!movedPosition.equals(positions.at(workingVertex))) {
+                    positions.set(workingVertex, movedPosition);
+                    unfoldMoved[workingVertex] = true;
+                    movedThisRound.add(workingVertex);
+                }
+            }
+            int facesBeforeRound = faceCount;
             if (seeds.length > 0) {
                 report.foldClearedFaceCount += clearAround(seeds, rings);
+                dropDetachedDebris();
                 refillCuts();
             }
-            if (clearCones() == 0 && seeds.length == 0) {
+            int[] movedList = movedThisRound.build().toArray();
+            int coneCleared = (movedList.length > 0 || faceCount > facesBeforeRound)
+                    ? clearCones(facesBeforeRound, movedList) : 0;
+            if (coneCleared == 0 && seeds.length == 0) {
                 break;
             }
+            assemble();
+        }
+        if (pruneTree != null && treeBuilt != null && report.openHoleCount == 0 && report.refillOpenHoleCount == 0
+                && (faceCount > facesAfterPrune || capFlippedFaces.length > 0 || report.unfoldMovedVertexCount > 0)
+                && prunePostRefillExposed(pruneTree, facesAfterPrune, capFlippedFaces, unfoldMoved)) {
+            clearCones(facesAfterPrune, null);
             assemble();
         }
     }
 
     /**
      * Clears and refills, a ring wider each round while their number falls, the cones past a half
-     * turn either way at the fill faces' corners: the needles and crumples a fill left, which no
-     * seamless map opens.
+     * turn either way at any interior manifold vertex, which no seamless map opens.
      *
+     * @param scanFromFace  first face whose vertices are checked; zero scans the whole mesh once
+     * @param extraVertices additional working vertices to inspect on the first round, or null
      * @return faces cleared
      */
-    private int clearCones() {
+    private int clearCones(int scanFromFace, int[] extraVertices) {
+        if (maxHoleEdges < TRIANGLE_CORNERS) {
+            return 0;
+        }
         int cleared = 0;
         int conesBefore = Integer.MAX_VALUE;
+        int fromFace = scanFromFace;
+        int[] extra = extraVertices;
         for (int rings = 1; true; rings++) {
             ensureEdges();
-            int[] cones = cornerVertices(faceCorners,
-                    IntStream.range(firstFillFace, faceCount).filter(face -> faceAlive[face])).distinct()
-                    .filter(vertex -> {
-                        int around = facesRound(vertex);
-                        double angleSum = 0;
-                        for (int index = 0; index < around; index++) {
-                            int slot = vertexSlot(aroundScratch[index], vertex);
-                            int first = slot - slot % TRIANGLE_CORNERS;
-                            angleSum += TriangleGeometry.cornerAngle(positions, vertex,
-                                    faceCorners[first + (slot + 1) % TRIANGLE_CORNERS],
-                                    faceCorners[first + (slot + 2) % TRIANGLE_CORNERS]);
-                        }
-                        return around > 0 && Math.abs(2 * Math.PI - angleSum) > Math.PI
-                                && Arrays.stream(edgesRound(vertex)).allMatch(edge -> edges.useCount(edge) == 2);
-                    }).toArray();
+            int[] cones;
+            if (fromFace == 0 && extra == null) {
+                double[] angleSum = new double[vertexCount];
+                boolean[] aliveVertex = new boolean[vertexCount];
+                float[] xyz = positions.array();
+                int firstPoint = positions.first();
+                int stride = positions.stride();
+                for (int face = 0; face < faceCount; face++) {
+                    if (!faceAlive[face]) {
+                        continue;
+                    }
+                    int base = face * TRIANGLE_CORNERS;
+                    int cornerA = faceCorners[base];
+                    int cornerB = faceCorners[base + 1];
+                    int cornerC = faceCorners[base + 2];
+                    aliveVertex[cornerA] = true;
+                    aliveVertex[cornerB] = true;
+                    aliveVertex[cornerC] = true;
+                    int atA = firstPoint + cornerA * stride;
+                    int atB = firstPoint + cornerB * stride;
+                    int atC = firstPoint + cornerC * stride;
+                    double abX = (double) xyz[atB] - xyz[atA];
+                    double abY = (double) xyz[atB + 1] - xyz[atA + 1];
+                    double abZ = (double) xyz[atB + 2] - xyz[atA + 2];
+                    double bcX = (double) xyz[atC] - xyz[atB];
+                    double bcY = (double) xyz[atC + 1] - xyz[atB + 1];
+                    double bcZ = (double) xyz[atC + 2] - xyz[atB + 2];
+                    double caX = (double) xyz[atA] - xyz[atC];
+                    double caY = (double) xyz[atA + 1] - xyz[atC + 1];
+                    double caZ = (double) xyz[atA + 2] - xyz[atC + 2];
+                    double lenAB = Math.sqrt(abX * abX + abY * abY + abZ * abZ);
+                    double lenBC = Math.sqrt(bcX * bcX + bcY * bcY + bcZ * bcZ);
+                    double lenCA = Math.sqrt(caX * caX + caY * caY + caZ * caZ);
+                    if (lenAB > 0 && lenCA > 0) {
+                        double cosA = Math.max(-1.0,
+                                Math.min(1.0, -(abX * caX + abY * caY + abZ * caZ) / (lenAB * lenCA)));
+                        angleSum[cornerA] += Math.acos(cosA);
+                    }
+                    if (lenAB > 0 && lenBC > 0) {
+                        double cosB = Math.max(-1.0,
+                                Math.min(1.0, -(abX * bcX + abY * bcY + abZ * bcZ) / (lenAB * lenBC)));
+                        angleSum[cornerB] += Math.acos(cosB);
+                    }
+                    if (lenBC > 0 && lenCA > 0) {
+                        double cosC = Math.max(-1.0,
+                                Math.min(1.0, -(bcX * caX + bcY * caY + bcZ * caZ) / (lenBC * lenCA)));
+                        angleSum[cornerC] += Math.acos(cosC);
+                    }
+                }
+                cones = IntStream.range(0, vertexCount)
+                        .filter(vertex -> aliveVertex[vertex] && Math.abs(2 * Math.PI - angleSum[vertex]) > Math.PI
+                                && Arrays.stream(edgesRound(vertex)).allMatch(edge -> edges.useCount(edge) == 2))
+                        .toArray();
+            } else {
+                IntStream faceVerts = cornerVertices(faceCorners,
+                        IntStream.range(fromFace, faceCount).filter(face -> faceAlive[face]));
+                IntStream extraVerts = extra == null ? IntStream.empty()
+                        : cornerVertices(faceCorners,
+                                Arrays.stream(extra).flatMap(this::facesAt).sorted().distinct());
+                cones = IntStream.concat(faceVerts, extraVerts).distinct().filter(vertex -> {
+                    int around = facesRound(vertex);
+                    double angleSum = 0;
+                    for (int index = 0; index < around; index++) {
+                        int slot = vertexSlot(aroundScratch[index], vertex);
+                        int first = slot - slot % TRIANGLE_CORNERS;
+                        angleSum += TriangleGeometry.cornerAngle(positions, vertex,
+                                faceCorners[first + (slot + 1) % TRIANGLE_CORNERS],
+                                faceCorners[first + (slot + 2) % TRIANGLE_CORNERS]);
+                    }
+                    return around > 0 && Math.abs(2 * Math.PI - angleSum) > Math.PI
+                            && Arrays.stream(edgesRound(vertex)).allMatch(edge -> edges.useCount(edge) == 2);
+                }).toArray();
+            }
             if (cones.length == 0 || cones.length >= conesBefore) {
                 return cleared;
             }
@@ -436,8 +533,149 @@ public final class MeshRepair {
             int faces = clearAround(cones, rings);
             cleared += faces;
             report.coneClearedFaceCount += faces;
+            dropDetachedDebris();
+            fromFace = faceCount;
+            extra = null;
             refillCuts();
         }
+    }
+
+    /**
+     * Drops any debris or enclosed shell that a post-classification cut detached, flooding locally
+     * from the cut corners before falling back to a full scan.
+     */
+    private void dropDetachedDebris() {
+        if (minShellFaces <= 1 && !keepLargestShell) {
+            return;
+        }
+        if (!keepLargestShell && lastClearedCorners.length > 0 && dropDebrisNear(lastClearedCorners) != null) {
+            return;
+        }
+        if (!dropLooseDebris()) {
+            classifyShells();
+        }
+    }
+
+    /**
+     * Checks faces added after {@link #pruneExposedFaces} and their corner neighbours for backs
+     * visible from outside, reusing the main pruning ray tree and refreshing only its companion.
+     *
+     * @param tree            main pruning ray tree over pre-fill faces
+     * @param firstNewFace    first working face added after the main exposure prune finished
+     * @param capFlippedFaces working faces whose diagonal {@link #flipCapSlivers} flipped
+     * @param unfoldMoved     working vertices whose positions the unfold moved
+     * @return whether any exposed post-refill faces were pruned
+     */
+    private boolean prunePostRefillExposed(TriangleBvh tree, int firstNewFace, int[] capFlippedFaces,
+            boolean[] unfoldMoved) {
+        boolean prunedAny = false;
+        int treeFaces = tree.triangleCount;
+        int checkFrom = firstNewFace;
+        boolean[] replacedInTree = new boolean[treeFaces];
+        for (int face : capFlippedFaces) {
+            if (face < treeFaces) {
+                replacedInTree[face] = true;
+            }
+        }
+        IntStream.Builder replacedBuilder = IntStream.builder();
+        IntStream.Builder movedFacesBuilder = IntStream.builder();
+        for (int face = 0; face < treeFaces; face++) {
+            if (!faceAlive[face]) {
+                tree.retired[face] = true;
+                continue;
+            }
+            int base = face * TRIANGLE_CORNERS;
+            boolean moved = (faceCorners[base] < unfoldMoved.length && unfoldMoved[faceCorners[base]])
+                    || (faceCorners[base + 1] < unfoldMoved.length && unfoldMoved[faceCorners[base + 1]])
+                    || (faceCorners[base + 2] < unfoldMoved.length && unfoldMoved[faceCorners[base + 2]]);
+            if (replacedInTree[face] || moved) {
+                tree.retired[face] = true;
+                replacedBuilder.add(face);
+                if (moved) {
+                    movedFacesBuilder.add(face);
+                }
+            }
+        }
+        int[] replacedFaces = replacedBuilder.build().toArray();
+        int[] movedFaces = movedFacesBuilder.build().toArray();
+        for (int round = 0; round < MAX_PRUNE_ROUNDS; round++) {
+            ensureEdges();
+            IntStream seedFaces = IntStream.range(checkFrom, faceCount).filter(face -> faceAlive[face]);
+            if (round == 0) {
+                seedFaces = IntStream.concat(seedFaces,
+                        Arrays.stream(movedFaces).filter(face -> faceAlive[face]));
+            }
+            int[] candidates = cornerVertices(faceCorners, seedFaces)
+                    .sorted().distinct().flatMap(this::facesAt).sorted().distinct().toArray();
+            if (candidates.length == 0) {
+                return prunedAny;
+            }
+            for (int face = 0; face < treeFaces; face++) {
+                if (!faceAlive[face]) {
+                    tree.retired[face] = true;
+                }
+            }
+            TriangleBvh companion = new TriangleBvh();
+            companion.leafTriangles = RAY_LEAF_TRIANGLES;
+            companion.positions = positions;
+            companion.triangleCorners = faceCorners;
+            companion.triangleCount = faceCount;
+            companion.filedOnly = IntStream.concat(
+                    Arrays.stream(replacedFaces).filter(face -> faceAlive[face]),
+                    IntStream.range(treeFaces, faceCount).filter(face -> faceAlive[face])).toArray();
+            companion.build();
+            tree.companion = companion;
+            int stackSize = Math.max(1, Math.max(tree.nodeCount, companion.nodeCount));
+            boolean[] seen = new boolean[candidates.length];
+            IntStream.range(0, (candidates.length + FACES_PER_RAY_TASK - 1) / FACES_PER_RAY_TASK).parallel()
+                    .forEach(task -> {
+                        int[] stack = new int[stackSize];
+                        int[] nearby = new int[CORNER_FACES_TRIED_FIRST];
+                        int[] blockers = new int[TriangleBvh.HEMISPHERE_RAYS];
+                        Vector3f back = new Vector3f();
+                        int start = task * FACES_PER_RAY_TASK;
+                        int end = Math.min(candidates.length, start + FACES_PER_RAY_TASK);
+                        for (int index = start; index < end; index++) {
+                            int face = candidates[index];
+                            int base = face * TRIANGLE_CORNERS;
+                            int cornerA = faceCorners[base];
+                            int cornerB = faceCorners[base + 1];
+                            int cornerC = faceCorners[base + 2];
+                            Vector3d normal = TriangleGeometry.cross(positions, cornerA, cornerB, cornerC);
+                            double length = normal.length();
+                            if (length == 0.0) {
+                                continue;
+                            }
+                            Vector3f centroid = TriangleGeometry.centre(positions, cornerA, cornerB, cornerC);
+                            back.set(new Vector3d(normal).div(-length));
+                            if (tree.agreedWinding(centroid, back, stack) != 0) {
+                                continue;
+                            }
+                            int nearbyCount = 0;
+                            for (int corner = 0; corner < TRIANGLE_CORNERS; corner++) {
+                                nearbyCount = facesRoundInto(faceCorners[base + corner], face, nearby, nearbyCount);
+                            }
+                            seen[index] = tree.hemisphereEscapes(centroid, back, stack, blockers, nearby, nearbyCount);
+                        }
+                    });
+            int[] exposed = IntStream.range(0, candidates.length).filter(index -> seen[index])
+                    .map(index -> candidates[index]).toArray();
+            if (exposed.length == 0) {
+                return prunedAny;
+            }
+            prunedAny = true;
+            report.exposedFaceCount += exposed.length;
+            report.pruneRoundCount++;
+            int[] seeds = cornerVertices(faceCorners, IntStream.of(exposed)).distinct().toArray();
+            report.prunedFaceCount += clearAround(seeds, FIRST_PRUNE_RINGS + round);
+            dropDetachedDebris();
+            checkFrom = faceCount;
+            refillCuts();
+            if (report.refillOpenHoleCount > 0) {
+                return true;
+            }
+        }
+        return prunedAny;
     }
 
 
@@ -1232,6 +1470,244 @@ public final class MeshRepair {
     }
 
     /**
+     * Flips the longest edge of obtuse cap slivers (apex past 150 degrees) across manifold, nearly
+     * coplanar pairs when the flip preserves orientation, UV continuity and cuts the pair's worst
+     * aspect ratio at least in half.
+     *
+     * @return working face indices modified by flips
+     */
+    private int[] flipCapSlivers() {
+        ensureEdges();
+        float[] xyz = positions.array();
+        int firstPoint = positions.first();
+        int stride = positions.stride();
+        int[] candidates = null;
+        int candidateCount = faceCount;
+        int[] allFlipped = new int[SMALL_BUCKET];
+        int allFlippedCount = 0;
+        double obtuseCosineSquared = 1.0 - 0.5 * 0.5;
+        for (int pass = 0; pass < CAP_FLIP_PASSES; pass++) {
+            int[] nextCandidates = new int[SMALL_BUCKET];
+            int nextCount = 0;
+            for (int index = 0; index < candidateCount; index++) {
+                int faceA = candidates == null ? index : candidates[index];
+                if (!faceAlive[faceA]) {
+                    continue;
+                }
+                int baseA = faceA * TRIANGLE_CORNERS;
+                int corner0 = faceCorners[baseA];
+                int corner1 = faceCorners[baseA + 1];
+                int corner2 = faceCorners[baseA + 2];
+                int at0 = firstPoint + corner0 * stride;
+                int at1 = firstPoint + corner1 * stride;
+                int at2 = firstPoint + corner2 * stride;
+                double d01X = (double) xyz[at1] - xyz[at0];
+                double d01Y = (double) xyz[at1 + 1] - xyz[at0 + 1];
+                double d01Z = (double) xyz[at1 + 2] - xyz[at0 + 2];
+                double d12X = (double) xyz[at2] - xyz[at1];
+                double d12Y = (double) xyz[at2 + 1] - xyz[at1 + 1];
+                double d12Z = (double) xyz[at2 + 2] - xyz[at1 + 2];
+                double d20X = (double) xyz[at0] - xyz[at2];
+                double d20Y = (double) xyz[at0 + 1] - xyz[at2 + 1];
+                double d20Z = (double) xyz[at0 + 2] - xyz[at2 + 2];
+                double len01Sq = d01X * d01X + d01Y * d01Y + d01Z * d01Z;
+                double len12Sq = d12X * d12X + d12Y * d12Y + d12Z * d12Z;
+                double len20Sq = d20X * d20X + d20Y * d20Y + d20Z * d20Z;
+                int longestCorner;
+                double apexDot;
+                double sideProductSq;
+                double longestSq;
+                if (len01Sq >= len12Sq && len01Sq >= len20Sq) {
+                    longestCorner = 0;
+                    longestSq = len01Sq;
+                    apexDot = -(d12X * d20X + d12Y * d20Y + d12Z * d20Z);
+                    sideProductSq = len12Sq * len20Sq;
+                } else if (len12Sq >= len20Sq) {
+                    longestCorner = 1;
+                    longestSq = len12Sq;
+                    apexDot = -(d20X * d01X + d20Y * d01Y + d20Z * d01Z);
+                    sideProductSq = len20Sq * len01Sq;
+                } else {
+                    longestCorner = 2;
+                    longestSq = len20Sq;
+                    apexDot = -(d01X * d12X + d01Y * d12Y + d01Z * d12Z);
+                    sideProductSq = len01Sq * len12Sq;
+                }
+                if (apexDot >= 0 || apexDot * apexDot <= obtuseCosineSquared * sideProductSq) {
+                    continue;
+                }
+                int slotA = baseA + longestCorner;
+                int edge = edges.edgeOfSlot(slotA);
+                if (edge == RepairEdges.NO_EDGE || !edges.manifold(edge)) {
+                    continue;
+                }
+                int slotB = edges.use(edge, 0) == slotA ? edges.use(edge, 1) : edges.use(edge, 0);
+                int faceB = slotB / TRIANGLE_CORNERS;
+                if (faceB == faceA || !faceAlive[faceB]) {
+                    continue;
+                }
+                int startVertex = faceCorners[slotA];
+                int endVertex = faceCorners[baseA + (longestCorner + 1) % TRIANGLE_CORNERS];
+                int apexA = faceCorners[baseA + (longestCorner + 2) % TRIANGLE_CORNERS];
+                int baseB = faceB * TRIANGLE_CORNERS;
+                int cornerB = slotB % TRIANGLE_CORNERS;
+                int apexB = faceCorners[baseB + (cornerB + 2) % TRIANGLE_CORNERS];
+                if (apexA == apexB) {
+                    continue;
+                }
+                int existing = edges.find(apexA, apexB);
+                if (existing != RepairEdges.NO_EDGE && edges.useCount(existing) > 0) {
+                    continue;
+                }
+                int endSlotA = baseA + (longestCorner + 1) % TRIANGLE_CORNERS;
+                int apexSlotA = baseA + (longestCorner + 2) % TRIANGLE_CORNERS;
+                int startSlotB = baseB + (cornerB + 1) % TRIANGLE_CORNERS;
+                int apexSlotB = baseB + (cornerB + 2) % TRIANGLE_CORNERS;
+                Vector3d oldNormalA = TriangleGeometry.cross(positions, startVertex, endVertex, apexA);
+                Vector3d oldNormalB = TriangleGeometry.cross(positions, endVertex, startVertex, apexB);
+                double oldDoubleAreaA = oldNormalA.length();
+                double oldDoubleAreaB = oldNormalB.length();
+                if (oldDoubleAreaA == 0 || oldDoubleAreaB == 0) {
+                    continue;
+                }
+                oldNormalA.div(oldDoubleAreaA);
+                oldNormalB.div(oldDoubleAreaB);
+                boolean thinCap = oldDoubleAreaA < 0.5 * oldDoubleAreaB;
+                if (!thinCap && oldNormalA.dot(oldNormalB) <= 0.5) {
+                    continue;
+                }
+                Vector3d newNormalA = TriangleGeometry.cross(positions, startVertex, apexB, apexA);
+                Vector3d newNormalB = TriangleGeometry.cross(positions, apexB, endVertex, apexA);
+                double newDoubleAreaA = newNormalA.length();
+                double newDoubleAreaB = newNormalB.length();
+                if (newDoubleAreaA == 0 || newDoubleAreaB == 0) {
+                    continue;
+                }
+                newNormalA.div(newDoubleAreaA);
+                newNormalB.div(newDoubleAreaB);
+                if (newNormalA.dot(oldNormalB) <= 0.5 || newNormalB.dot(oldNormalB) <= 0.5
+                        || newNormalA.dot(newNormalB) <= 0.5) {
+                    continue;
+                }
+                if (!thinCap && (newNormalA.dot(oldNormalA) <= 0.5 || newNormalB.dot(oldNormalA) <= 0.5)) {
+                    continue;
+                }
+                double oldMaxAspect = Math.max(longestSq / oldDoubleAreaA,
+                        TriangleGeometry.longestEdgeSquared(positions, endVertex, startVertex, apexB)
+                                / oldDoubleAreaB);
+                double newMaxAspect = Math.max(
+                        TriangleGeometry.longestEdgeSquared(positions, startVertex, apexB, apexA) / newDoubleAreaA,
+                        TriangleGeometry.longestEdgeSquared(positions, apexB, endVertex, apexA) / newDoubleAreaB);
+                if (newMaxAspect >= 0.5 * oldMaxAspect) {
+                    continue;
+                }
+                double uStart = 0;
+                double vStart = 0;
+                double uEnd = 0;
+                double vEnd = 0;
+                double uApexA = 0;
+                double vApexA = 0;
+                double uApexB = 0;
+                double vApexB = 0;
+                if (cornerU != null) {
+                    boolean uvSeam = cornerU[slotA] != cornerU[startSlotB]
+                            || cornerV[slotA] != cornerV[startSlotB]
+                            || cornerU[endSlotA] != cornerU[slotB]
+                            || cornerV[endSlotA] != cornerV[slotB];
+                    if (!uvSeam) {
+                        uStart = cornerU[slotA];
+                        vStart = cornerV[slotA];
+                        uEnd = cornerU[endSlotA];
+                        vEnd = cornerV[endSlotA];
+                        uApexA = cornerU[apexSlotA];
+                        vApexA = cornerV[apexSlotA];
+                        uApexB = cornerU[apexSlotB];
+                        vApexB = cornerV[apexSlotB];
+                    } else {
+                        int atStart = firstPoint + startVertex * stride;
+                        int atEnd = firstPoint + endVertex * stride;
+                        double edgeX = (double) xyz[atEnd] - xyz[atStart];
+                        double edgeY = (double) xyz[atEnd + 1] - xyz[atStart + 1];
+                        double edgeZ = (double) xyz[atEnd + 2] - xyz[atStart + 2];
+                        if (oldDoubleAreaB >= oldDoubleAreaA) {
+                            uStart = cornerU[startSlotB];
+                            vStart = cornerV[startSlotB];
+                            uEnd = cornerU[slotB];
+                            vEnd = cornerV[slotB];
+                            uApexB = cornerU[apexSlotB];
+                            vApexB = cornerV[apexSlotB];
+                            int atApexA = firstPoint + apexA * stride;
+                            double param = Math.max(0.0, Math.min(1.0,
+                                    (((double) xyz[atApexA] - xyz[atStart]) * edgeX
+                                            + ((double) xyz[atApexA + 1] - xyz[atStart + 1]) * edgeY
+                                            + ((double) xyz[atApexA + 2] - xyz[atStart + 2]) * edgeZ) / longestSq));
+                            uApexA = uStart + param * (uEnd - uStart);
+                            vApexA = vStart + param * (vEnd - vStart);
+                        } else {
+                            uStart = cornerU[slotA];
+                            vStart = cornerV[slotA];
+                            uEnd = cornerU[endSlotA];
+                            vEnd = cornerV[endSlotA];
+                            uApexA = cornerU[apexSlotA];
+                            vApexA = cornerV[apexSlotA];
+                            int atApexB = firstPoint + apexB * stride;
+                            double param = Math.max(0.0, Math.min(1.0,
+                                    (((double) xyz[atApexB] - xyz[atStart]) * edgeX
+                                            + ((double) xyz[atApexB + 1] - xyz[atStart + 1]) * edgeY
+                                            + ((double) xyz[atApexB + 2] - xyz[atStart + 2]) * edgeZ) / longestSq));
+                            uApexB = uStart + param * (uEnd - uStart);
+                            vApexB = vStart + param * (vEnd - vStart);
+                        }
+                    }
+                }
+                faceCorners[baseA] = startVertex;
+                faceCorners[baseA + 1] = apexB;
+                faceCorners[baseA + 2] = apexA;
+                faceCorners[baseB] = apexB;
+                faceCorners[baseB + 1] = endVertex;
+                faceCorners[baseB + 2] = apexA;
+                if (cornerU != null) {
+                    cornerU[baseA] = uStart;
+                    cornerV[baseA] = vStart;
+                    cornerU[baseA + 1] = uApexB;
+                    cornerV[baseA + 1] = vApexB;
+                    cornerU[baseA + 2] = uApexA;
+                    cornerV[baseA + 2] = vApexA;
+                    cornerU[baseB] = uApexB;
+                    cornerV[baseB] = vApexB;
+                    cornerU[baseB + 1] = uEnd;
+                    cornerV[baseB + 1] = vEnd;
+                    cornerU[baseB + 2] = uApexA;
+                    cornerV[baseB + 2] = vApexA;
+                }
+                noteCorner(faceA, apexB);
+                noteCorner(faceB, apexA);
+                touch(faceA);
+                touch(faceB);
+                ensureEdges();
+                if (nextCount + 2 > nextCandidates.length) {
+                    nextCandidates = Arrays.copyOf(nextCandidates,
+                            Math.max(nextCount + 2, nextCandidates.length * GROWTH));
+                }
+                nextCandidates[nextCount++] = faceA;
+                nextCandidates[nextCount++] = faceB;
+                if (allFlippedCount + 2 > allFlipped.length) {
+                    allFlipped = Arrays.copyOf(allFlipped,
+                            Math.max(allFlippedCount + 2, allFlipped.length * GROWTH));
+                }
+                allFlipped[allFlippedCount++] = faceA;
+                allFlipped[allFlippedCount++] = faceB;
+            }
+            if (nextCount == 0) {
+                break;
+            }
+            candidates = nextCandidates;
+            candidateCount = nextCount;
+        }
+        return Arrays.copyOf(allFlipped, allFlippedCount);
+    }
+
+    /**
      * Corner of the face whose outgoing edge is shortest.
      *
      * @param face working face index
@@ -1375,6 +1851,8 @@ public final class MeshRepair {
      */
     private int clearAround(int[] seeds, int rings) {
         int cleared = 0;
+        int[] clearedCorners = new int[SMALL_BUCKET];
+        int clearedCornerCount = 0;
         int[] frontier = seeds;
         for (int ring = 1; frontier.length > 0; ring++) {
             IntStream.Builder rim = IntStream.builder();
@@ -1385,7 +1863,17 @@ public final class MeshRepair {
                     faceAlive[face] = false;
                     touch(face);
                     cleared++;
-                    cornerVertices(faceCorners, IntStream.of(face)).forEach(rim::add);
+                    if (clearedCornerCount + TRIANGLE_CORNERS > clearedCorners.length) {
+                        clearedCorners = Arrays.copyOf(clearedCorners,
+                                Math.max(clearedCornerCount + TRIANGLE_CORNERS, clearedCorners.length * GROWTH));
+                    }
+                    int base = face * TRIANGLE_CORNERS;
+                    clearedCorners[clearedCornerCount++] = faceCorners[base];
+                    clearedCorners[clearedCornerCount++] = faceCorners[base + 1];
+                    clearedCorners[clearedCornerCount++] = faceCorners[base + 2];
+                    rim.add(faceCorners[base]);
+                    rim.add(faceCorners[base + 1]);
+                    rim.add(faceCorners[base + 2]);
                 }
             }
             ensureEdges();
@@ -1395,6 +1883,7 @@ public final class MeshRepair {
                 return !oneFan(vertex, aroundScratch, 0, around);
             })).toArray();
         }
+        lastClearedCorners = Arrays.copyOf(clearedCorners, clearedCornerCount);
         return cleared;
     }
 
@@ -1442,13 +1931,14 @@ public final class MeshRepair {
         }
         boolean[] contained = new boolean[shells];
         for (int shell = 0; shell < shells; shell++) {
-            if (shell != largestShell && shellFaceCount[shell] >= minShellFaces) {
+            if (!keepLargestShell && shell != largestShell && shellFaceCount[shell] >= minShellFaces) {
                 contained[shell] = insideAnother(shell, shellFirstFace[shell]);
             }
         }
         boolean[] kept = new boolean[shells];
         for (int shell = 0; shell < shells; shell++) {
-            kept[shell] = shell == largestShell || shellFaceCount[shell] >= minShellFaces && !contained[shell];
+            kept[shell] = shell == largestShell
+                    || (!keepLargestShell && shellFaceCount[shell] >= minShellFaces && !contained[shell]);
             if (!kept[shell]) {
                 report.droppedShellCount++;
                 report.droppedShellFaceCount += shellFaceCount[shell];
@@ -1525,19 +2015,21 @@ public final class MeshRepair {
         int large = 0;
         int largest = 0;
         for (int root = 0; root < vertexCount; root++) {
-            large += facesOfComponent[root] >= minShellFaces ? 1 : 0;
-            largest = facesOfComponent[root] > facesOfComponent[largest] ? root : largest;
+            if (facesOfComponent[root] > 0) {
+                large += facesOfComponent[root] >= minShellFaces ? 1 : 0;
+                largest = facesOfComponent[root] > facesOfComponent[largest] ? root : largest;
+            }
         }
         int kept = 0;
         for (boolean shellKept : report.shellKept) {
             kept += shellKept ? 1 : 0;
         }
-        if (large > Math.max(1, kept)) {
+        if (!keepLargestShell && large > Math.max(1, kept)) {
             return false;
         }
         for (int face = 0; face < faceCount; face++) {
             int root = faceAlive[face] ? UnionFind.find(component, faceCorners[face * TRIANGLE_CORNERS]) : -1;
-            if (root >= 0 && root != largest && facesOfComponent[root] < minShellFaces) {
+            if (root >= 0 && root != largest && (keepLargestShell || facesOfComponent[root] < minShellFaces)) {
                 faceAlive[face] = false;
                 touch(face);
                 report.droppedShellFaceCount++;
@@ -1750,6 +2242,7 @@ public final class MeshRepair {
         if (holeNext.length < vertexCount) {
             int capacity = Math.max(vertexCount, holeNext.length + holeNext.length / GROWTH);
             holeNext = HalfEdgeMesh.growLayer(holeNext, capacity, -1);
+            holeEdgeFace = HalfEdgeMesh.growLayer(holeEdgeFace, capacity, -1);
             holeAmbiguous = Arrays.copyOf(holeAmbiguous, capacity);
             holeWalked = Arrays.copyOf(holeWalked, capacity);
             loopLocalOfVertex = HalfEdgeMesh.growLayer(loopLocalOfVertex, capacity, -1);
@@ -1770,6 +2263,7 @@ public final class MeshRepair {
                 holeAmbiguous[to] = true;
             } else {
                 holeNext[to] = from;
+                holeEdgeFace[to] = face;
                 if (boundaryCount == boundary.length) {
                     boundary = Arrays.copyOf(boundary, boundaryCount * GROWTH);
                 }
@@ -1834,6 +2328,7 @@ public final class MeshRepair {
         }
         for (int vertex : boundary) {
             holeNext[vertex] = -1;
+            holeEdgeFace[vertex] = -1;
             holeAmbiguous[vertex] = false;
         }
         for (int index = 0; index < walkedCount; index++) {
@@ -1894,10 +2389,17 @@ public final class MeshRepair {
         MeshHoleFiller filler = new MeshHoleFiller();
         filler.loopLength = length;
         filler.loopPositions = positions.gather(Arrays.copyOf(loop, length));
+        filler.loopEdgeNormals = new PackedPoints(length);
         filler.loopSigma = new double[length];
         for (int index = 0; index < length; index++) {
             int vertex = loop[index];
             filler.loopSigma[index] = vertexSigma[vertex];
+            int adjacentFace = holeEdgeFace[vertex];
+            if (adjacentFace >= 0 && faceAlive[adjacentFace]) {
+                int base = adjacentFace * TRIANGLE_CORNERS;
+                filler.loopEdgeNormals.set(index, TriangleGeometry.normal(positions, faceCorners[base],
+                        faceCorners[base + 1], faceCorners[base + 2]));
+            }
             loopLocalOfVertex[vertex] = index;
         }
         int incidence = 0;

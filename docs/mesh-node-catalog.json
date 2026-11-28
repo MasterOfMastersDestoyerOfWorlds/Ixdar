@@ -4342,6 +4342,12 @@
           "defaultValue": 100
         },
         {
+          "name": "keep_largest_shell",
+          "portType": "BOOLEAN",
+          "description": "When true, drops every shell except the single largest edge-connected shell regardless of min_shell_faces.",
+          "defaultValue": false
+        },
+        {
           "name": "strict",
           "portType": "BOOLEAN",
           "description": "When true, evaluation fails with the full report if a boundary loop was left open or an orientation contradiction survived the split. Debris and bubble shells are a deliberate drop, not a tear, so they do not fail it.",
