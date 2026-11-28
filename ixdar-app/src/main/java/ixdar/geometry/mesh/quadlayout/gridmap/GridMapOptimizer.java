@@ -346,6 +346,9 @@ public final class GridMapOptimizer {
         rotationByTriangleCorner = new int[triangleCount * HalfEdgeMesh.TRIANGLE_CORNERS];
         translationUByTriangleCorner = new double[triangleCount * HalfEdgeMesh.TRIANGLE_CORNERS];
         translationVByTriangleCorner = new double[triangleCount * HalfEdgeMesh.TRIANGLE_CORNERS];
+        double[] originPos = new double[SLOT_COORDINATES];
+        double[] alongPos = new double[SLOT_COORDINATES];
+        double[] acrossPos = new double[SLOT_COORDINATES];
         int index = 0;
         for (EmbeddedPatch patch : gridMap.tmesh.patches) {
             if (!patch.alive) {
@@ -425,6 +428,25 @@ public final class GridMapOptimizer {
                             - originU;
                     translationVByTriangleCorner[at] = translationVByDense[corners[corner]]
                             - originV;
+                }
+                cornerPosition(index * HalfEdgeMesh.TRIANGLE_CORNERS, dofs.system.solution, originPos);
+                cornerPosition(index * HalfEdgeMesh.TRIANGLE_CORNERS + 1, dofs.system.solution, alongPos);
+                cornerPosition(index * HalfEdgeMesh.TRIANGLE_CORNERS + 2, dofs.system.solution, acrossPos);
+                double slotEdgeOneU = alongPos[0] - originPos[0];
+                double slotEdgeOneV = alongPos[1] - originPos[1];
+                double slotEdgeTwoU = acrossPos[0] - originPos[0];
+                double slotEdgeTwoV = acrossPos[1] - originPos[1];
+                double slotArea = slotEdgeOneU * slotEdgeTwoV - slotEdgeTwoU * slotEdgeOneV;
+                if (slotArea <= 0.0 || slotArea < MINIMUM_INVERTIBLE_JACOBIAN * determinant) {
+                    double maxCoord = Math.max(Math.max(Math.abs(originPos[0]), Math.abs(originPos[1])),
+                            Math.max(Math.max(Math.abs(alongPos[0]), Math.abs(alongPos[1])),
+                                    Math.max(Math.abs(acrossPos[0]), Math.abs(acrossPos[1]))));
+                    double coordError = Math.max(Math.ulp(maxCoord), dofs.worstSharedDisagreement);
+                    double areaError = 2.0 * coordError * (Math.abs(slotEdgeOneU) + Math.abs(slotEdgeOneV)
+                            + Math.abs(slotEdgeTwoU) + Math.abs(slotEdgeTwoV) + 2.0 * coordError);
+                    if (slotArea >= -areaError) {
+                        continue;
+                    }
                 }
                 areaByTriangle[index] = 0.5 * determinant;
                 fillOperator(index, firstEdgeU, firstEdgeV, secondEdgeU, secondEdgeV, determinant);

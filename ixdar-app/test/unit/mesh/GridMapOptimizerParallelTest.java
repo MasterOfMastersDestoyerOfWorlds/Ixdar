@@ -1,8 +1,10 @@
 package unit.mesh;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Arrays;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -36,6 +38,10 @@ class GridMapOptimizerParallelTest {
 
     private static final int ITERATION_SLACK = 3;
 
+    private static final double LARGE_GRID_OFFSET = 1024.0;
+
+    private static final double SUB_ULP_AT_OFFSET = 1.0e-15;
+
     @Test
     void multiThreadedRelaxationMatchesSingleThreaded() throws Exception {
         GridMapOptimizer single = relaxTorus(1);
@@ -52,6 +58,65 @@ class GridMapOptimizerParallelTest {
                         + multi.iterationCount);
     }
 
+    @Test
+    void skipsTriangleCollapsedByGlobalOffsetRounding() throws Exception {
+        GridMapDofSystem baselineDofs = buildTorusDofs(false);
+        GridMapOptimizer baseline = new GridMapOptimizer(baselineDofs, baselineDofs.gridMap.seamless);
+        baseline.workerThreads = 1;
+        baseline.build();
+
+        GridMapDofSystem dofs = buildTorusDofs(true);
+        GridMapOptimizer optimizer = new GridMapOptimizer(dofs, dofs.gridMap.seamless);
+        optimizer.workerThreads = 1;
+        optimizer.build();
+        long baselineTriangles = Arrays.stream(baseline.areaByTriangle).filter(area -> area > 0.0).count();
+        long collapsedTriangles = Arrays.stream(optimizer.areaByTriangle).filter(area -> area > 0.0).count();
+        assertTrue(collapsedTriangles < baselineTriangles,
+                "the ULP-collapsed triangle was skipped instead of failing the starting energy");
+        assertEquals(0, optimizer.flippedTriangleCount, "collapsed triangle skipped without folding");
+        assertTrue(optimizer.energyAfter <= optimizer.energyBefore,
+                "relaxation lowers energy after skipping a precision-collapsed triangle");
+    }
+
+    @Test
+    void stillThrowsOnGenuineFoldBeyondRounding() throws Exception {
+        GridMapDofSystem dofs = buildTorusDofs(false);
+        int freeA = -1;
+        int freeB = -1;
+        for (EmbeddedPatch patch : dofs.tmesh.patches) {
+            if (!patch.alive || freeA >= 0) {
+                continue;
+            }
+            PatchRectangleMap map = dofs.gridMap.patchMaps.mapByPatchId[patch.patchId];
+            int[] slots = dofs.slotByPatchDense[patch.patchId];
+            for (int[] triangle : map.triangles) {
+                int s0 = slots[triangle[0]];
+                int s1 = slots[triangle[1]];
+                if (!dofs.system.frozen[s0 * GridMapOptimizer.SLOT_COORDINATES]
+                        && !dofs.system.frozen[s1 * GridMapOptimizer.SLOT_COORDINATES]) {
+                    freeA = s0;
+                    freeB = s1;
+                    break;
+                }
+            }
+        }
+        assertTrue(freeA >= 0 && freeB >= 0, "fixture has an edge between two free slots");
+        int offsetA = freeA * GridMapOptimizer.SLOT_COORDINATES;
+        int offsetB = freeB * GridMapOptimizer.SLOT_COORDINATES;
+        double swapU = dofs.system.solution[offsetA];
+        double swapV = dofs.system.solution[offsetA + 1];
+        dofs.system.solution[offsetA] = dofs.system.solution[offsetB];
+        dofs.system.solution[offsetA + 1] = dofs.system.solution[offsetB + 1];
+        dofs.system.solution[offsetB] = swapU;
+        dofs.system.solution[offsetB + 1] = swapV;
+
+        GridMapOptimizer optimizer = new GridMapOptimizer(dofs, dofs.gridMap.seamless);
+        optimizer.workerThreads = 1;
+        IllegalStateException failure = assertThrows(IllegalStateException.class, optimizer::build);
+        assertTrue(failure.getMessage().contains("folded triangles"),
+                "genuine negative-area fold still fails the starting postcondition");
+    }
+
     /**
      * Builds the torus layout up to the grid map and relaxes it. The full
      * {@link GlobalGridMap#build()} also runs the extraction stages, which fail on
@@ -64,6 +129,24 @@ class GridMapOptimizerParallelTest {
      * @throws Exception when the seamless stage fails
      */
     private GridMapOptimizer relaxTorus(int workerThreads) throws Exception {
+        GridMapDofSystem dofs = buildTorusDofs(false);
+        GridMapOptimizer optimizer = new GridMapOptimizer(dofs, dofs.gridMap.seamless);
+        if (workerThreads > 0) {
+            optimizer.workerThreads = workerThreads;
+        }
+        return optimizer.build();
+    }
+
+    /**
+     * Builds the torus grid-map DOF system, optionally squeezing one interior vertex near a
+     * boundary edge and offsetting global coordinates so its boundary-adjacent triangle stays
+     * positive locally while collapsing to zero area in float64 slot coordinates.
+     *
+     * @param collapseOneBoundaryTriangle whether to inject a global-offset ULP collapse
+     * @return the built DOF system
+     * @throws Exception when the seamless stage fails
+     */
+    private GridMapDofSystem buildTorusDofs(boolean collapseOneBoundaryTriangle) throws Exception {
         NodeGraphRuntime fixture = NodeGraphRuntime.executeResource("dsl/fixtures/torus_layout.dsl", Map.of());
         ArcNetwork fixtureNet = (ArcNetwork) fixture.lastOutput("net");
         NetworkContraction contraction = new NetworkContraction(fixtureNet);
@@ -77,9 +160,33 @@ class GridMapOptimizerParallelTest {
         LayoutPatchMaps patchMaps = new LayoutPatchMaps(fixtureNet, seamless,
                 targetEdgeLength).build();
         IntegerGridMap frames = new IntegerGridMap(fixtureNet).build();
+        if (collapseOneBoundaryTriangle) {
+            boolean squeezed = false;
+            for (EmbeddedPatch patch : fixtureNet.patches) {
+                if (!patch.alive || squeezed) {
+                    continue;
+                }
+                PatchRectangleMap map = patchMaps.mapByPatchId[patch.patchId];
+                for (int[] triangle : map.triangles) {
+                    for (int corner = 0; corner < triangle.length && !squeezed; corner++) {
+                        int interior = triangle[corner];
+                        int edgeA = triangle[(corner + 1) % triangle.length];
+                        int edgeB = triangle[(corner + 2) % triangle.length];
+                        if (!map.onBoundary[interior] && map.onBoundary[edgeA] && map.onBoundary[edgeB]
+                                && map.rectangleU[edgeA] == 0.0 && map.rectangleU[edgeB] == 0.0) {
+                            map.rectangleU[interior] = SUB_ULP_AT_OFFSET;
+                            map.rectangleV[interior] = 0.5 * (map.rectangleV[edgeA] + map.rectangleV[edgeB]);
+                            squeezed = true;
+                        }
+                    }
+                }
+            }
+            assertTrue(squeezed, "torus has an interior vertex adjacent to the u=0 patch boundary");
+        }
         GlobalGridMap gridMap = new GlobalGridMap(patchMaps, frames, seamless);
         gridMap.uvByPatchId = new double[fixtureNet.patches.size()][];
         double[] grid = new double[GlobalGridMap.GRID_COORDINATES];
+        double shift = collapseOneBoundaryTriangle ? LARGE_GRID_OFFSET : 0.0;
         for (EmbeddedPatch patch : fixtureNet.patches) {
             if (!patch.alive) {
                 continue;
@@ -88,8 +195,8 @@ class GridMapOptimizerParallelTest {
             double[] uv = new double[map.positions.length * GlobalGridMap.GRID_COORDINATES];
             for (int dense = 0; dense < map.positions.length; dense++) {
                 frames.toGrid(patch.patchId, map.rectangleU[dense], map.rectangleV[dense], grid);
-                uv[dense * GlobalGridMap.GRID_COORDINATES] = grid[0];
-                uv[dense * GlobalGridMap.GRID_COORDINATES + 1] = grid[1];
+                uv[dense * GlobalGridMap.GRID_COORDINATES] = grid[0] + shift;
+                uv[dense * GlobalGridMap.GRID_COORDINATES + 1] = grid[1] + shift;
             }
             gridMap.uvByPatchId[patch.patchId] = uv;
         }
@@ -97,11 +204,7 @@ class GridMapOptimizerParallelTest {
         dofs.seamCouplingPinned = false;
         dofs.nodeFreedomPinned = false;
         dofs.build();
-        GridMapOptimizer optimizer = new GridMapOptimizer(dofs, seamless);
-        if (workerThreads > 0) {
-            optimizer.workerThreads = workerThreads;
-        }
-        return optimizer.build();
+        return dofs;
     }
 
     /**
