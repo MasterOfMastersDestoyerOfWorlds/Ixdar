@@ -32,7 +32,8 @@ import ixdar.platform.Platforms;
  * n-direction field with curvature alignment and soft feature/boundary
  * guidance, with its cf.singularities extracted.
  *
- * <p>See also: LCK21a stages 1-2
+ * <p>
+ * See also: LCK21a stages 1-2
  */
 public class NDirectionField {
 
@@ -57,8 +58,9 @@ public class NDirectionField {
     public HalfEdgeMesh mesh;
 
     /**
-     * The alignment edges by edge id, chosen before the build (the quad layout's feature-corner
-     * split); null detects them from the mesh with {@link #isAlignmentEdge}.
+     * The alignment edges by edge id, chosen before the build (the quad layout's
+     * feature-corner split); null detects them from the mesh with
+     * {@link #isAlignmentEdge}.
      */
     public boolean[] alignmentByEdgeId;
 
@@ -68,15 +70,16 @@ public class NDirectionField {
     public final int n = 4;
 
     /**
-     * Smoothness parameter of where to put cf.singularities in [-1, 1]; 0 = Dirichlet.
-     * -1 = holomorphic (at points of high Gaussian curvature), 1 = anti-holomorphic
-     * (at points of low Gaussian curvature). Set by the owner before the solve.
+     * Smoothness parameter of where to put cf.singularities in [-1, 1]; 0 =
+     * Dirichlet. -1 = anti-holomorphic (at points of high Gaussian curvature), 1 =
+     * holomorphic (at points of low Gaussian curvature). Set by the owner before
+     * the solve (KCP13 §4 Eq. 7).
      */
     public double curvatureBias;
 
     /**
-     * Metric and connection the field is expressed in: vertex frames are its reference
-     * half-edges, transport its rescaled signpost angles.
+     * Metric and connection the field is expressed in: vertex frames are its
+     * reference half-edges, transport its rescaled signpost angles.
      */
     public SurfaceMetric metric;
 
@@ -90,6 +93,11 @@ public class NDirectionField {
 
     public NormalMatrix energyMatrix;
     public NormalMatrix massSystemMatrix;
+    /**
+     * Degree-2 PL mass matrix for the Hopf differential solve (KCP13 §6.1.2, Eq.
+     * 17).
+     */
+    public NormalMatrix hopfMassMatrix;
     public double[] loadVector;
     public double[] hopfField;
     public double[] crossFieldGuidance;
@@ -108,25 +116,28 @@ public class NDirectionField {
      */
     public float featureAlignmentWeight = 1.0f;
 
-    public boolean useCurvatureAlignment = true;
-
-    /** Active vertex index per vertex id, -1 where no live vertex carries that id. */
+    /**
+     * Active vertex index per vertex id, -1 where no live vertex carries that id.
+     */
     public int[] activeOfVertexId;
 
     /**
-     * Rescaled angle of each half-edge in its start vertex's frame (paper Eq. 11/12): the
-     * metric's signpost angle scaled to a {@code 2*pi} sum at interior vertices. Indexed by
-     * half-edge id, NaN where unassigned.
+     * Rescaled angle of each half-edge in its start vertex's frame (paper Eq.
+     * 11/12): the metric's signpost angle scaled to a {@code 2*pi} sum at interior
+     * vertices. Indexed by half-edge id, NaN where unassigned.
      */
     public double[] angleInFrame;
 
-    /** Raw per-face triangle index of the solved field (KCP13 §6.1.3), set by {@link #populate}. */
+    /**
+     * Raw per-face triangle index of the solved field (KCP13 §6.1.3), set by
+     * {@link #populate}.
+     */
     public int[] triangleIndex;
 
     /**
      * Connection transport angle on each face corner's CCW half-edge, row
-     * {@code 3 * activeFace + corner}, set by {@link #assemble} and read again by the triangle
-     * indices.
+     * {@code 3 * activeFace + corner}, set by {@link #assemble} and read again by
+     * the triangle indices.
      */
     public double[] transportAngle;
 
@@ -137,44 +148,55 @@ public class NDirectionField {
     public double[] transportSine;
 
     /**
-     * True when the mesh has a boundary edge; with a curvature bias the aligned solve then runs
-     * conjugate gradients instead of Cholesky.
+     * True when the mesh has a boundary edge; with a curvature bias the aligned
+     * solve then runs conjugate gradients instead of Cholesky.
      */
     public boolean openMesh;
 
     /**
-     * AMD ordering of the energy matrix's pattern, computed off the solving thread from
-     * {@link #assemble}; null when the aligned solve will not factor.
+     * AMD ordering of the energy matrix's pattern, computed off the solving thread
+     * from {@link #assemble}; null when the aligned solve will not factor.
      */
     public CompletableFuture<int[]> pendingOrdering;
 
-    /** Frozen-DOF mask {@link #pendingOrdering} was computed for; another mask reorders. */
+    /**
+     * Frozen-DOF mask {@link #pendingOrdering} was computed for; another mask
+     * reorders.
+     */
     public boolean[] orderingFrozen;
 
     /**
-     * Cholesky factorization of the energy matrix, run off the solving thread while the
-     * guidance is built; taken and cleared by the aligned solve.
+     * Cholesky factorization of the energy matrix, run off the solving thread while
+     * the guidance is built; taken and cleared by the aligned solve.
      */
     public CompletableFuture<DirectSolver.CholeskyHandle> pendingFactorization;
 
-    /** The curvature load vector being built during assembly; taken by the first solve. */
+    /**
+     * The curvature load vector being built during assembly; taken by the first
+     * solve.
+     */
     public CompletableFuture<Void> pendingLoadVector;
 
     /** The field being built; every durable product lands here. */
     private CrossField cf;
 
     /**
-     * Builds the cross field over a triangle mesh in the metric's connection: face frames,
-     * alignment edges, the connection Laplacian solve, and the field conversion with singularity
-     * extraction. Durable products land on the returned {@link CrossField}.
+     * Builds the cross field over a triangle mesh in the metric's connection: face
+     * frames, alignment edges, the connection Laplacian solve, and the field
+     * conversion with singularity extraction. Durable products land on the returned
+     * {@link CrossField}.
      *
      * <p>
-     * Refuses a mesh that is not n-smooth, where KCP13 Appendix B's index theorem fails.
+     * Refuses a mesh that is not n-smooth, where KCP13 Appendix B's index theorem
+     * fails.
      *
-     * @param buildMesh     half-edge mesh providing geometry, topology, and active-id mapping
-     * @param surfaceMetric metric measured on {@code buildMesh}, read and never written
-     * @throws IllegalStateException when a triangle breaks {@code |n κ_t| < π}, or the indices
-     *                               break Poincaré-Hopf on a closed mesh
+     * @param buildMesh     half-edge mesh providing geometry, topology, and
+     *                      active-id mapping
+     * @param surfaceMetric metric measured on {@code buildMesh}, read and never
+     *                      written
+     * @throws IllegalStateException when a triangle breaks {@code |n κ_t| < π}, or
+     *                               the indices break Poincaré-Hopf on a closed
+     *                               mesh
      * @return the built cross field
      */
     public CrossField build(HalfEdgeMesh buildMesh, SurfaceMetric surfaceMetric) {
@@ -184,9 +206,7 @@ public class NDirectionField {
         this.cf = new CrossField(buildMesh);
         this.vertexCount = buildMesh.vertexCount();
         this.system = new DofSystem(2 * vertexCount);
-        this.system.assembler = x -> useCurvatureAlignment || cf.hasAlignmentEdges()
-                ? massSystemMatrix
-                : energyMatrix;
+        this.system.assembler = x -> massSystemMatrix;
         this.system.energy = x -> energyMatrix.quadraticEnergy(x);
         this.system.solve = this::solveField;
         this.system.writeBack = this::populate;
@@ -218,11 +238,8 @@ public class NDirectionField {
         for (int activeEdge = 0; activeEdge < cf.edgeCount && !openMesh; activeEdge++) {
             openMesh = buildMesh.isBoundaryEdge(buildMesh.edgeIdAt(activeEdge));
         }
-        CompletableFuture<Void> framesAndTransport =
-                CompletableFuture.runAsync(this::buildFramesAndTransport);
-        pendingLoadVector = useCurvatureAlignment
-                ? CompletableFuture.runAsync(this::buildLoadVector)
-                : null;
+        CompletableFuture<Void> framesAndTransport = CompletableFuture.runAsync(this::buildFramesAndTransport);
+        pendingLoadVector = CompletableFuture.runAsync(this::buildLoadVector);
         assemble();
         Platforms.log("[cross-field timing] assemble %.3fs%n",
                 (System.nanoTime() - sectionStart) / NANOS_PER_SECOND);
@@ -232,8 +249,8 @@ public class NDirectionField {
     }
 
     /**
-     * BZK09 stages: local face frames, edge transport angles
-     * cf.kappa, and alignment-edge detection, all written onto the field.
+     * BZK09 stages: local face frames, edge transport angles cf.kappa, and
+     * alignment-edge detection, all written onto the field.
      */
     private void buildFramesAndTransport() {
         long sectionStart = System.nanoTime();
@@ -272,9 +289,10 @@ public class NDirectionField {
         sectionStart = System.nanoTime();
 
         /*
-         * Edge transport angles κ_ij: the metric's face-to-face transport across the shared
-         * edge, the edge's angle in face j's frame less its angle in face i's (Levi-Civita
-         * unfolding, equal to rotating face i's x-axis about the edge by the dihedral).
+         * Edge transport angles κ_ij: the metric's face-to-face transport across the
+         * shared edge, the edge's angle in face j's frame less its angle in face i's
+         * (Levi-Civita unfolding, equal to rotating face i's x-axis about the edge by
+         * the dihedral).
          */
         for (int activeEdge = 0; activeEdge < mesh.edgeCount(); activeEdge++) {
             EdgeFaceIds edgeFaceIds = mesh.edgeFaceIds(activeEdge);
@@ -294,12 +312,13 @@ public class NDirectionField {
     }
 
     /**
-     * Angle of a triangle's side in that face's frame, whose x-axis is the face's own half-edge,
-     * from the metric's corner angles alone.
+     * Angle of a triangle's side in that face's frame, whose x-axis is the face's
+     * own half-edge, from the metric's corner angles alone.
      *
      * @param faceId   triangle the half-edge bounds
      * @param halfEdge metric half-edge on that triangle
-     * @return the counter-clockwise angle from the face's x-axis, in {@code (-pi, pi]}
+     * @return the counter-clockwise angle from the face's x-axis, in
+     *         {@code (-pi, pi]}
      */
     private double angleInFace(int faceId, int halfEdge) {
         int axis = metricHalfEdge(mesh.faceHalfEdge(faceId));
@@ -316,7 +335,8 @@ public class NDirectionField {
      * The metric's half-edge for a mesh half-edge.
      *
      * @param halfEdgeId mesh half-edge id
-     * @return the metric half-edge index, {@code 2 * activeEdge} for the edge's own half-edge
+     * @return the metric half-edge index, {@code 2 * activeEdge} for the edge's own
+     *         half-edge
      */
     private int metricHalfEdge(int halfEdgeId) {
         int edgeId = mesh.halfEdgeEdge(halfEdgeId);
@@ -324,9 +344,9 @@ public class NDirectionField {
     }
 
     /**
-     * Inverse of a dense active-index → id accessor as a flat id-indexed table, so the
-     * downstream stages read an id's active index out of an array rather than out of a boxing
-     * {@code HashMap<Integer, Integer>}.
+     * Inverse of a dense active-index → id accessor as a flat id-indexed table, so
+     * the downstream stages read an id's active index out of an array rather than
+     * out of a boxing {@code HashMap<Integer, Integer>}.
      *
      * @param activeCount number of live elements
      * @param idAt        the mesh's active-index → id accessor
@@ -342,7 +362,8 @@ public class NDirectionField {
     }
 
     /**
-     * Size an id-indexed table must have to hold every live element: one past the largest id.
+     * Size an id-indexed table must have to hold every live element: one past the
+     * largest id.
      *
      * @param activeCount number of live elements
      * @param idAt        the mesh's active-index → id accessor
@@ -365,12 +386,13 @@ public class NDirectionField {
     }
 
     /**
-     * Whether an edge is a BZK09 §5.2 alignment edge: a boundary, or a crease sharper than the
-     * dihedral threshold; shared with the feature-corner split.
+     * Whether an edge is a BZK09 §5.2 alignment edge: a boundary, or a crease
+     * sharper than the dihedral threshold; shared with the feature-corner split.
      *
      * @param mesh               the surface, its normals computed
      * @param edgeFaceIds        the edge and its incident faces
-     * @param featureDihedralCos cosine below which two face normals make a feature edge
+     * @param featureDihedralCos cosine below which two face normals make a feature
+     *                           edge
      * @return true for an alignment edge
      */
     public static boolean isAlignmentEdge(HalfEdgeMesh mesh, EdgeFaceIds edgeFaceIds,
@@ -421,55 +443,47 @@ public class NDirectionField {
     }
 
     /**
-     * Runs the field solve over the assembled system: the aligned Cholesky solve when
-     * curvature or feature alignment is active, the smoothest power iteration
-     * otherwise, then populates the field. Re-solving skips frames and assembly.
+     * Runs the aligned field solve over the assembled system (Hopf curvature
+     * alignment plus soft feature/boundary alignment when present), then populates
+     * the field. Re-solving skips frames and assembly.
      */
     public void solveField() {
         long sectionStart = System.nanoTime();
         boolean hasAlignmentEdges = cf.hasAlignmentEdges();
-        if (useCurvatureAlignment || hasAlignmentEdges) {
-            if (!(openMesh && curvatureBias != 0.0)) {
-                NormalMatrix energy = energyMatrix;
-                boolean[] frozen = system.frozen.clone();
-                pendingFactorization = pendingOrdering != null
-                        && Arrays.equals(orderingFrozen, frozen)
-                        ? pendingOrdering.thenApplyAsync(
-                                permutation -> DirectSolver.factorizeWithPerm(energy, frozen,
-                                        permutation))
-                        : CompletableFuture.supplyAsync(
-                                () -> DirectSolver.factorize(energy, frozen, OrderingMethod.AMD));
-            }
-            if (useCurvatureAlignment) {
-                if (pendingLoadVector != null) {
-                    pendingLoadVector.join();
-                    pendingLoadVector = null;
-                } else {
-                    buildLoadVector();
-                }
-
-                Platforms.log("[cross-field timing] build load vector %.3fs%n",
-                        (System.nanoTime() - sectionStart) / NANOS_PER_SECOND);
-                sectionStart = System.nanoTime();
-                solveForHopfField();
-                Platforms.log("[cross-field timing] solve for hopf field %.3fs%n",
-                        (System.nanoTime() - sectionStart) / NANOS_PER_SECOND);
-                sectionStart = System.nanoTime();
-            }
-            if (hasAlignmentEdges) {
-                buildFeatureAlignmentLoad();
-                Platforms.log("[cross-field timing] build feature alignment load %.3fs%n",
-                        (System.nanoTime() - sectionStart) / NANOS_PER_SECOND);
-                sectionStart = System.nanoTime();
-            }
-            solveAligned(0.0);
-            Platforms.log("[cross-field timing] solve aligned %.3fs%n",
-                    (System.nanoTime() - sectionStart) / NANOS_PER_SECOND);
-        } else {
-            solveSmoothest();
-            Platforms.log("[cross-field timing] solve smoothest %.3fs%n",
-                    (System.nanoTime() - sectionStart) / NANOS_PER_SECOND);
+        if (!(openMesh && curvatureBias != 0.0)) {
+            NormalMatrix energy = energyMatrix;
+            boolean[] frozen = system.frozen.clone();
+            pendingFactorization = pendingOrdering != null
+                    && Arrays.equals(orderingFrozen, frozen)
+                            ? pendingOrdering.thenApplyAsync(
+                                    permutation -> DirectSolver.factorizeWithPerm(energy, frozen,
+                                            permutation))
+                            : CompletableFuture.supplyAsync(
+                                    () -> DirectSolver.factorize(energy, frozen, OrderingMethod.AMD));
         }
+        if (pendingLoadVector != null) {
+            pendingLoadVector.join();
+            pendingLoadVector = null;
+        } else {
+            buildLoadVector();
+        }
+
+        Platforms.log("[cross-field timing] build load vector %.3fs%n",
+                (System.nanoTime() - sectionStart) / NANOS_PER_SECOND);
+        sectionStart = System.nanoTime();
+        solveForHopfField();
+        Platforms.log("[cross-field timing] solve for hopf field %.3fs%n",
+                (System.nanoTime() - sectionStart) / NANOS_PER_SECOND);
+        sectionStart = System.nanoTime();
+        if (hasAlignmentEdges) {
+            buildFeatureAlignmentLoad();
+            Platforms.log("[cross-field timing] build feature alignment load %.3fs%n",
+                    (System.nanoTime() - sectionStart) / NANOS_PER_SECOND);
+            sectionStart = System.nanoTime();
+        }
+        solveAligned(0.0);
+        Platforms.log("[cross-field timing] solve aligned %.3fs%n",
+                (System.nanoTime() - sectionStart) / NANOS_PER_SECOND);
         sectionStart = System.nanoTime();
         populate();
         Platforms.log("[cross-field timing] populate %.3fs%n",
@@ -590,6 +604,11 @@ public class NDirectionField {
         return 0.0;
     }
 
+    /**
+     * Solves {@code M^(2) q = q_tilde} for the PL 2-vector Hopf differential (KCP13
+     * §6.1.2, Appendix D.5) and squares {@code q} into the degree-4 curvature
+     * guidance field.
+     */
     private void solveForHopfField() {
         int N = 2 * vertexCount;
 
@@ -599,14 +618,14 @@ public class NDirectionField {
         }
         Platforms.log("[hopf]    load norm=%.6e%n", Math.sqrt(loadNormSquared));
 
-        System.arraycopy(loadVector, 0, massSystemMatrix.rightHandSide, 0, N);
+        System.arraycopy(loadVector, 0, hopfMassMatrix.rightHandSide, 0, N);
 
         this.hopfField = new double[N]; // warm start 0; mutated in place into q
         AdaptiveSolver.PcgResult result = AdaptiveSolver.preconditionedConjugateGradient(
-                massSystemMatrix,
+                hopfMassMatrix,
                 this.hopfField,
                 null, // no pinned DOFs: include all in the norms
-                jacobi(massSystemMatrix), // M is well-conditioned; Jacobi suffices
+                jacobi(hopfMassMatrix), // M^(2) is well-conditioned; Jacobi suffices
                 10000,
                 1e-8);
         System.out.println("[hopf]    PCG iters=" + result.iterations() + PCG_CONVERGED_SUFFIX + result.converged());
@@ -635,10 +654,10 @@ public class NDirectionField {
     }
 
     /**
-     * Assembles the complex Hermitian connection Laplacian and mass matrix, realified, straight
-     * into CSR arrays over the vertex adjacency of the edge graph. Both matrices share one
-     * sparsity structure, whose AMD ordering starts on another thread before any value is
-     * integrated; no entry is boxed.
+     * Assembles the complex Hermitian connection Laplacian and mass matrix,
+     * realified, straight into CSR arrays over the vertex adjacency of the edge
+     * graph. Both matrices share one sparsity structure, whose AMD ordering starts
+     * on another thread before any value is integrated; no entry is boxed.
      */
     private void assemble() {
         int edgeCount = cf.edgeCount;
@@ -678,8 +697,8 @@ public class NDirectionField {
         int slotCount = 0;
         for (int activeVertex = 0; activeVertex < vertexCount; activeVertex++) {
             neighborStart[activeVertex] = slotCount;
-            for (int incidence = incidenceStart[activeVertex];
-                    incidence < incidenceStart[activeVertex + 1]; incidence++) {
+            for (int incidence = incidenceStart[activeVertex]; incidence < incidenceStart[activeVertex
+                    + 1]; incidence++) {
                 int activeEdge = incidentEdge[incidence];
                 boolean lowEnd = edgeLowVertex[activeEdge] == activeVertex;
                 int other = lowEnd ? edgeHighVertex[activeEdge] : edgeLowVertex[activeEdge];
@@ -739,6 +758,8 @@ public class NDirectionField {
         double[] diagMass = new double[vertexCount];
         double[] massReal = new double[slotCount];
         double[] massImaginary = new double[slotCount];
+        double[] hopfMassReal = new double[slotCount];
+        double[] hopfMassImaginary = new double[slotCount];
 
         int faceCount = mesh.faceCount();
         double[] faceArea = new double[faceCount];
@@ -750,95 +771,108 @@ public class NDirectionField {
         double[] cornerEntryImaginary = new double[3 * faceCount];
         double[] cornerMassReal = new double[3 * faceCount];
         double[] cornerMassImaginary = new double[3 * faceCount];
+        double[] cornerHopfMassReal = new double[3 * faceCount];
+        double[] cornerHopfMassImaginary = new double[3 * faceCount];
         transportAngle = new double[3 * faceCount];
         transportCosine = new double[3 * faceCount];
         transportSine = new double[3 * faceCount];
         IntStream.range(0, (faceCount + FACES_PER_TASK - 1) / FACES_PER_TASK).parallel()
                 .forEach(task -> {
-            int[] halfEdge = new int[3];
-            int[] vertexId = new int[3];
-            int[] active = new int[3];
-            Vector3f[] position = {new Vector3f(), new Vector3f(), new Vector3f()};
-            Vector3f edge0 = new Vector3f();
-            Vector3f edge1 = new Vector3f();
-            double[] stiffnessSeries = new double[STIFFNESS_SERIES_COUNT];
-            double[] stiff = new double[2];
-            for (int f = task * FACES_PER_TASK; f < Math.min(faceCount, (task + 1) * FACES_PER_TASK);
-                    f++) {
-                int fId = mesh.faceIdAt(f);
-                for (int corner = 0; corner < 3; corner++) {
-                    halfEdge[corner] = mesh.faceHalfEdgeAt(fId, corner); // CCW: v0->v1->v2->v0
-                    vertexId[corner] = mesh.halfEdgeVertex(halfEdge[corner]);
-                    active[corner] = activeOfVertexId[vertexId[corner]];
-                    mesh.vertexPosition(vertexId[corner], position[corner]);
-                }
+                    int[] halfEdge = new int[3];
+                    int[] vertexId = new int[3];
+                    int[] active = new int[3];
+                    double[] edgeAngleDelta = new double[3];
+                    Vector3f[] position = { new Vector3f(), new Vector3f(), new Vector3f() };
+                    Vector3f edge0 = new Vector3f();
+                    Vector3f edge1 = new Vector3f();
+                    double[] stiffnessSeries = new double[STIFFNESS_SERIES_COUNT];
+                    double[] stiff = new double[2];
+                    for (int f = task * FACES_PER_TASK; f < Math.min(faceCount, (task + 1) * FACES_PER_TASK); f++) {
+                        int fId = mesh.faceIdAt(f);
+                        for (int corner = 0; corner < 3; corner++) {
+                            halfEdge[corner] = mesh.faceHalfEdgeAt(fId, corner); // CCW: v0->v1->v2->v0
+                            vertexId[corner] = mesh.halfEdgeVertex(halfEdge[corner]);
+                            active[corner] = activeOfVertexId[vertexId[corner]];
+                            mesh.vertexPosition(vertexId[corner], position[corner]);
+                        }
 
-                for (int corner = 0; corner < 3; corner++) {
-                    int twin = mesh.halfEdgeTwin(halfEdge[corner]);
-                    double angle = n * (getAngle(vertexId[(corner + 1) % 3], twin)
-                            - getAngle(vertexId[corner], halfEdge[corner]));
-                    transportAngle[3 * f + corner] = angle;
-                    transportCosine[3 * f + corner] = Math.cos(angle);
-                    transportSine[3 * f + corner] = Math.sin(angle);
-                }
-                double holonomy = principal(transportAngle[3 * f] + transportAngle[3 * f + 1]
-                        + transportAngle[3 * f + 2]);
+                        for (int corner = 0; corner < 3; corner++) {
+                            int twin = mesh.halfEdgeTwin(halfEdge[corner]);
+                            double delta = getAngle(vertexId[(corner + 1) % 3], twin)
+                                    - getAngle(vertexId[corner], halfEdge[corner]);
+                            edgeAngleDelta[corner] = delta;
+                            double angle = n * delta;
+                            transportAngle[3 * f + corner] = angle;
+                            transportCosine[3 * f + corner] = Math.cos(angle);
+                            transportSine[3 * f + corner] = Math.sin(angle);
+                        }
+                        double holonomy = principal(transportAngle[3 * f] + transportAngle[3 * f + 1]
+                                + transportAngle[3 * f + 2]);
 
-                edge0.set(position[1]).sub(position[0]);
-                edge1.set(position[2]).sub(position[0]);
-                double area = 0.5 * edge0.cross(edge1).length();
-                faceArea[f] = area;
-                if (area < EPS) {
-                    continue;
-                }
+                        edge0.set(position[1]).sub(position[0]);
+                        edge1.set(position[2]).sub(position[0]);
+                        double area = 0.5 * edge0.cross(edge1).length();
+                        faceArea[f] = area;
+                        if (area < EPS) {
+                            continue;
+                        }
 
-                for (int corner = 0; corner < 3; corner++) {
-                    Vector3f toNext = edge0.set(position[(corner + 1) % 3]).sub(position[corner]);
-                    Vector3f toPrev = edge1.set(position[(corner + 2) % 3]).sub(position[corner]);
-                    double diagStiff = SectionIntegrals.stiffnessDiagonal(holonomy,
-                            toNext.lengthSquared(), toNext.dot(toPrev), toPrev.lengthSquared());
-                    cornerActive[3 * f + corner] = active[corner];
-                    cornerDiagonal[3 * f + corner] = diagStiff / area
-                            - curvatureBias * holonomy / 6.0;
-                }
+                        for (int corner = 0; corner < 3; corner++) {
+                            Vector3f toNext = edge0.set(position[(corner + 1) % 3]).sub(position[corner]);
+                            Vector3f toPrev = edge1.set(position[(corner + 2) % 3]).sub(position[corner]);
+                            double diagStiff = SectionIntegrals.stiffnessDiagonal(holonomy,
+                                    toNext.lengthSquared(), toNext.dot(toPrev), toPrev.lengthSquared());
+                            cornerActive[3 * f + corner] = active[corner];
+                            cornerDiagonal[3 * f + corner] = diagStiff / area
+                                    - curvatureBias * holonomy / 6.0;
+                        }
 
-                double[] massOff = SectionIntegrals.massOffDiagonal(holonomy);
-                SectionIntegrals.stiffnessSeries(holonomy, stiffnessSeries);
-                for (int corner = 0; corner < 3; corner++) {
-                    int from = active[corner];
-                    int to = active[(corner + 1) % 3];
-                    int opposite = (corner + 2) % 3;
-                    Vector3f oppToFrom = edge0.set(position[corner]).sub(position[opposite]);
-                    Vector3f oppToTo = edge1.set(position[(corner + 1) % 3])
-                            .sub(position[opposite]);
+                        double[] massOff = SectionIntegrals.massOffDiagonal(holonomy);
+                        double[] hopfMassOff = SectionIntegrals.massOffDiagonal(principal(2.0
+                                * (edgeAngleDelta[0] + edgeAngleDelta[1] + edgeAngleDelta[2])));
+                        SectionIntegrals.stiffnessSeries(holonomy, stiffnessSeries);
+                        for (int corner = 0; corner < 3; corner++) {
+                            int from = active[corner];
+                            int to = active[(corner + 1) % 3];
+                            int opposite = (corner + 2) % 3;
+                            Vector3f oppToFrom = edge0.set(position[corner]).sub(position[opposite]);
+                            Vector3f oppToTo = edge1.set(position[(corner + 1) % 3])
+                                    .sub(position[opposite]);
 
-                    SectionIntegrals.stiffnessOffDiagonal(holonomy, stiffnessSeries,
-                            oppToFrom.lengthSquared(), oppToFrom.dot(oppToTo),
-                            oppToTo.lengthSquared(), stiff);
+                            SectionIntegrals.stiffnessOffDiagonal(holonomy, stiffnessSeries,
+                                    oppToFrom.lengthSquared(), oppToFrom.dot(oppToTo),
+                                    oppToTo.lengthSquared(), stiff);
 
-                    double entryRe = stiff[0] / area - curvatureBias * holonomy * massOff[0];
-                    double entryIm = stiff[1] / area
-                            - curvatureBias * (holonomy * massOff[1] - 0.5);
+                            double entryRe = stiff[0] / area - curvatureBias * holonomy * massOff[0];
+                            double entryIm = stiff[1] / area
+                                    - curvatureBias * (holonomy * massOff[1] - 0.5);
 
-                    int row = 3 * f + corner;
-                    double cosRho = transportCosine[row];
-                    double sinRho = transportSine[row];
-                    cornerEntryReal[row] = entryRe * cosRho + entryIm * sinRho;
-                    cornerEntryImaginary[row] = entryIm * cosRho - entryRe * sinRho;
+                            int row = 3 * f + corner;
+                            double cosRho = transportCosine[row];
+                            double sinRho = transportSine[row];
+                            cornerEntryReal[row] = entryRe * cosRho + entryIm * sinRho;
+                            cornerEntryImaginary[row] = entryIm * cosRho - entryRe * sinRho;
 
-                    int activeEdge = cf.edgeIdToActive[mesh.halfEdgeEdge(halfEdge[corner])];
-                    cornerFromSlot[row] = from < to ? slotInLowRow[activeEdge]
-                            : slotInHighRow[activeEdge];
-                    cornerToSlot[row] = from < to ? slotInHighRow[activeEdge]
-                            : slotInLowRow[activeEdge];
+                            int activeEdge = cf.edgeIdToActive[mesh.halfEdgeEdge(halfEdge[corner])];
+                            cornerFromSlot[row] = from < to ? slotInLowRow[activeEdge]
+                                    : slotInHighRow[activeEdge];
+                            cornerToSlot[row] = from < to ? slotInHighRow[activeEdge]
+                                    : slotInLowRow[activeEdge];
 
-                    double massRe0 = area * massOff[0];
-                    double massIm0 = area * massOff[1];
-                    cornerMassReal[row] = massRe0 * cosRho + massIm0 * sinRho;
-                    cornerMassImaginary[row] = massIm0 * cosRho - massRe0 * sinRho;
-                }
-            }
-        });
+                            double massRe0 = area * massOff[0];
+                            double massIm0 = area * massOff[1];
+                            cornerMassReal[row] = massRe0 * cosRho + massIm0 * sinRho;
+                            cornerMassImaginary[row] = massIm0 * cosRho - massRe0 * sinRho;
+                            double hopfAngle = 2.0 * edgeAngleDelta[corner];
+                            double cosHopf = Math.cos(hopfAngle);
+                            double sinHopf = Math.sin(hopfAngle);
+                            double hopfMassRe0 = area * hopfMassOff[0];
+                            double hopfMassIm0 = area * hopfMassOff[1];
+                            cornerHopfMassReal[row] = hopfMassRe0 * cosHopf + hopfMassIm0 * sinHopf;
+                            cornerHopfMassImaginary[row] = hopfMassIm0 * cosHopf - hopfMassRe0 * sinHopf;
+                        }
+                    }
+                });
         for (int f = 0; f < faceCount; f++) {
             double area = faceArea[f];
             if (area < EPS) {
@@ -859,6 +893,10 @@ public class NDirectionField {
                 massImaginary[fromSlot] += cornerMassImaginary[row];
                 massReal[toSlot] += cornerMassReal[row];
                 massImaginary[toSlot] -= cornerMassImaginary[row];
+                hopfMassReal[fromSlot] += cornerHopfMassReal[row];
+                hopfMassImaginary[fromSlot] += cornerHopfMassImaginary[row];
+                hopfMassReal[toSlot] += cornerHopfMassReal[row];
+                hopfMassImaginary[toSlot] -= cornerHopfMassImaginary[row];
             }
         }
 
@@ -868,17 +906,20 @@ public class NDirectionField {
 
         this.energyMatrix = realify(diag, entryReal, entryImaginary, rowStart, rowColumn);
         this.massSystemMatrix = realify(diagMass, massReal, massImaginary, rowStart, rowColumn);
+        this.hopfMassMatrix = realify(diagMass, hopfMassReal, hopfMassImaginary, rowStart, rowColumn);
     }
 
     /**
-     * Realifies a Hermitian matrix held as a real diagonal and one complex entry per neighbour
-     * slot: each entry c + id becomes the 2x2 block [[c, -d], [d, c]].
+     * Realifies a Hermitian matrix held as a real diagonal and one complex entry
+     * per neighbour slot: each entry c + id becomes the 2x2 block [[c, -d], [d,
+     * c]].
      *
      * @param complexDiagonal real diagonal per active vertex
      * @param slotReal        real part of H[row][neighbour] per slot, in row order
      * @param slotImaginary   imaginary part of H[row][neighbour] per slot
      * @param rowStart        realified row starts, four values per slot
-     * @param rowColumn       realified columns, shared by every matrix on this pattern
+     * @param rowColumn       realified columns, shared by every matrix on this
+     *                        pattern
      * @return the realified matrix, sharing {@code rowStart} and {@code rowColumn}
      */
     private NormalMatrix realify(double[] complexDiagonal, double[] slotReal,
@@ -930,9 +971,10 @@ public class NDirectionField {
     }
 
     /**
-     * Solves {@code (A - tM) u = M g (+ feature load)} by one sparse Cholesky factorization and
-     * back-substitution (KCP13 Sec. 7), then mass-normalizes u into the field angles. At
-     * {@code t = 0} it takes {@link #pendingFactorization} when {@link #solveField} started one.
+     * Solves {@code (A - tM) u = M g (+ feature load)} by one sparse Cholesky
+     * factorization and back-substitution (KCP13 Sec. 7), then mass-normalizes u
+     * into the field angles. At {@code t = 0} it takes
+     * {@link #pendingFactorization} when {@link #solveField} started one.
      *
      * @param t eigenvalue shift; 0 factors the energy matrix itself
      */
@@ -1022,35 +1064,34 @@ public class NDirectionField {
         }
         IntStream.range(0, (count + FACES_PER_TASK - 1) / FACES_PER_TASK).parallel()
                 .forEach(task -> {
-            for (int f = task * FACES_PER_TASK; f < Math.min(count, (task + 1) * FACES_PER_TASK);
-                    f++) {
-                int fId = mesh.faceIdAt(f);
-                double sumOmega = 0.0; // sum of edge rotation angles
-                double holonomy = 0.0; // Omega_ijk = arg(prod r)
-                double rhoProd = 0.0;
-                int corners = mesh.faceHalfEdgeCount(fId);
-                for (int c = 0; c < corners; c++) {
-                    int he = mesh.faceHalfEdgeAt(fId, c);
-                    int twin = mesh.halfEdgeTwin(he);
-                    int aId = mesh.halfEdgeVertex(he);
-                    int bId = mesh.halfEdgeEndVertex(he);
-                    int a = activeOfVertexId[aId];
-                    int b = activeOfVertexId[bId];
-                    double rho = n * (getAngle(bId, twin) - getAngle(aId, he));
-                    rhoProd += rho;
-                    boolean cached = corners == 3 && transportAngle != null
-                            && transportAngle[3 * f + c] == rho;
-                    double raRe = cached ? transportCosine[3 * f + c] : Math.cos(rho);
-                    double raIm = cached ? transportSine[3 * f + c] : Math.sin(rho);
-                    double tRe = raRe * uReal[a] - raIm * uImaginary[a]; // r_ab * u_a
-                    double tIm = raRe * uImaginary[a] + raIm * uReal[a];
-                    double omega = vertexArgument[b] - Math.atan2(tIm, tRe);
-                    sumOmega += principal(omega);
-                }
-                holonomy = principal(rhoProd);
-                index[f] = (int) Math.round((sumOmega + holonomy) / (2.0 * Math.PI));
-            }
-        });
+                    for (int f = task * FACES_PER_TASK; f < Math.min(count, (task + 1) * FACES_PER_TASK); f++) {
+                        int fId = mesh.faceIdAt(f);
+                        double sumOmega = 0.0; // sum of edge rotation angles
+                        double holonomy = 0.0; // Omega_ijk = arg(prod r)
+                        double rhoProd = 0.0;
+                        int corners = mesh.faceHalfEdgeCount(fId);
+                        for (int c = 0; c < corners; c++) {
+                            int he = mesh.faceHalfEdgeAt(fId, c);
+                            int twin = mesh.halfEdgeTwin(he);
+                            int aId = mesh.halfEdgeVertex(he);
+                            int bId = mesh.halfEdgeEndVertex(he);
+                            int a = activeOfVertexId[aId];
+                            int b = activeOfVertexId[bId];
+                            double rho = n * (getAngle(bId, twin) - getAngle(aId, he));
+                            rhoProd += rho;
+                            boolean cached = corners == 3 && transportAngle != null
+                                    && transportAngle[3 * f + c] == rho;
+                            double raRe = cached ? transportCosine[3 * f + c] : Math.cos(rho);
+                            double raIm = cached ? transportSine[3 * f + c] : Math.sin(rho);
+                            double tRe = raRe * uReal[a] - raIm * uImaginary[a]; // r_ab * u_a
+                            double tIm = raRe * uImaginary[a] + raIm * uReal[a];
+                            double omega = vertexArgument[b] - Math.atan2(tIm, tRe);
+                            sumOmega += principal(omega);
+                        }
+                        holonomy = principal(rhoProd);
+                        index[f] = (int) Math.round((sumOmega + holonomy) / (2.0 * Math.PI));
+                    }
+                });
         return index;
     }
 
@@ -1112,8 +1153,8 @@ public class NDirectionField {
 
     /**
      * Fill {@code cf.theta}, {@code cf.periodJump}, and
-     * {@code cf.singularityIndex4} from {@code field}. The field's degree
-     * {@code n} should match the cross field's symmetry (4 for a cross field).
+     * {@code cf.singularityIndex4} from {@code field}. The field's degree {@code n}
+     * should match the cross field's symmetry (4 for a cross field).
      */
     public void populate() {
         int[] vIdToActive = activeOfVertexId;
@@ -1121,27 +1162,27 @@ public class NDirectionField {
         double[] faceMeanMagnitude = new double[cf.faceCount];
         IntStream.range(0, (cf.faceCount + FACES_PER_TASK - 1) / FACES_PER_TASK).parallel()
                 .forEach(task -> {
-            for (int fAi = task * FACES_PER_TASK;
-                    fAi < Math.min(cf.faceCount, (task + 1) * FACES_PER_TASK); fAi++) {
-                int fId = mesh.faceIdAt(fAi);
-                double accRe = 0.0;
-                double accIm = 0.0;
-                int corners = mesh.faceHalfEdgeCount(fId);
-                for (int c = 0; c < corners; c++) {
-                    int he = mesh.faceHalfEdgeAt(fId, c);
-                    int va = vIdToActive[mesh.halfEdgeVertex(he)];
-                    if (va < 0) {
-                        continue;
+                    for (int fAi = task * FACES_PER_TASK; fAi < Math.min(cf.faceCount,
+                            (task + 1) * FACES_PER_TASK); fAi++) {
+                        int fId = mesh.faceIdAt(fAi);
+                        double accRe = 0.0;
+                        double accIm = 0.0;
+                        int corners = mesh.faceHalfEdgeCount(fId);
+                        for (int c = 0; c < corners; c++) {
+                            int he = mesh.faceHalfEdgeAt(fId, c);
+                            int va = vIdToActive[mesh.halfEdgeVertex(he)];
+                            if (va < 0) {
+                                continue;
+                            }
+                            double alpha = angleInFace(fId, metricHalfEdge(he)) + fieldAngle[va]
+                                    - angleInFrame[he];
+                            accRe += Math.cos(n * alpha); // collapse n-fold symmetry
+                            accIm += Math.sin(n * alpha);
+                        }
+                        cf.theta[fAi] = (float) (Math.atan2(accIm, accRe) / n);
+                        faceMeanMagnitude[fAi] = Math.hypot(accRe, accIm);
                     }
-                    double alpha = angleInFace(fId, metricHalfEdge(he)) + fieldAngle[va]
-                            - angleInFrame[he];
-                    accRe += Math.cos(n * alpha); // collapse n-fold symmetry
-                    accIm += Math.sin(n * alpha);
-                }
-                cf.theta[fAi] = (float) (Math.atan2(accIm, accRe) / n);
-                faceMeanMagnitude[fAi] = Math.hypot(accRe, accIm);
-            }
-        });
+                });
         concentrateSingularFaceWindings(faceMeanMagnitude);
         for (int eAi = 0; eAi < cf.edgeCount; eAi++) {
             int eId = mesh.edgeIdAt(eAi);
@@ -1205,9 +1246,10 @@ public class NDirectionField {
     }
 
     /**
-     * Refuses indices that break the discrete Poincaré-Hopf theorem on a closed mesh: KCP13's
-     * triangle indices and the vertex cones must each sum to {@code nχ}. KCP13 states it for
-     * closed meshes only, so a mesh with boundary is not checked. See also: KCP13 Appendix B
+     * Refuses indices that break the discrete Poincaré-Hopf theorem on a closed
+     * mesh: KCP13's triangle indices and the vertex cones must each sum to
+     * {@code nχ}. KCP13 states it for closed meshes only, so a mesh with boundary
+     * is not checked. See also: KCP13 Appendix B
      *
      * @param coneIndexSum        sum of the vertex cones' index times {@code n}
      * @param triangleIndexSum    sum of KCP13's per-triangle indices
