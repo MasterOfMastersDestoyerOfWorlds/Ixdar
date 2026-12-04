@@ -753,12 +753,15 @@ public abstract class ModelScene extends Scene {
         Exception failure = null;
         try {
             loadModelOrGraph(choice);
-            Platforms.get().log(" loaded " + choice.path);
         } catch (Exception ex) {
             failure = ex;
             reportFailedLoad(choice.path, ex);
         }
         modelLoads.finish(serial, failure, started);
+        if (failure == null) {
+            Platforms.get().log(String.format(" loaded %s (%.1fs)", choice.path,
+                    modelLoads.finishedSeconds));
+        }
     }
 
     /**
