@@ -1,0 +1,6 @@
+# Files the Maven build regenerates (ixdar.devtools.ExportAutomationRoutes, SpliceArchitectureDoc).
+# The generators write LF; on a core.autocrlf checkout git would write CRLF, every build would then
+# rewrite them and the checkout would show them modified. Pinned to LF, checkout and build agree.
+docs/mesh-node-catalog.json                 text eol=lf
+ixdar_automation_cli/automation_routes.json text eol=lf
+ARCHITECTURE.md                             text eol=lf
