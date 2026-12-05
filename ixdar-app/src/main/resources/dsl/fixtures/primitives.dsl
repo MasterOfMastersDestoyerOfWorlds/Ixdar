@@ -1,5 +1,4 @@
-# Every closed primitive at its default parameters, plus a seven-sided quad_cylinder whose caps
-# close with a triangle. PrimitiveWindingTest holds each to Ixdar's face convention: one closed
+# Every closed primitive at its default parameters. PrimitiveWindingTest holds each to Ixdar's face convention: one closed
 # surface wound counter-clockwise seen from outside, so the signed volume is positive.
 cube_shape = cube()
 sphere_shape = sphere()
@@ -7,7 +6,6 @@ icosphere_shape = icosphere()
 uv_sphere_shape = uv_sphere()
 cylinder_shape = cylinder()
 quad_cylinder_shape = quad_cylinder()
-odd_quad_cylinder_shape = quad_cylinder(segments=7)
 cone_shape = cone()
 torus_shape = torus()
 # A row of all eight, two units apart, so the viewer shows each one lit from outside.

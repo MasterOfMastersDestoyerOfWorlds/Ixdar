@@ -4024,7 +4024,7 @@
         {
           "name": "segments",
           "portType": "INT",
-          "description": "Divisions around the circumference. Higher \u003d smoother barrel. Default 8. An odd count closes each cap with one triangle, since a disk bounded by an odd ring cannot be all quads.",
+          "description": "Divisions around the circumference. Higher \u003d smoother barrel. Default 8, minimum 3. Must be even when cap_rings \u003e 0: each cap is a disk bounded by the barrel\u0027s end ring of this many edges, and an all-quad disk has 4F \u003d 2E_interior + E_boundary, so an even boundary. An open barrel (cap_rings\u003d0) takes any count.",
           "defaultValue": 8
         },
         {
@@ -4047,7 +4047,7 @@
           "description": "All-quad cylinder, Y-aligned, centered at origin; closed unless cap_rings is 0."
         }
       ],
-      "description": "Generates an all-quad cylinder with concentric quad-ring caps suitable for Catmull-Clark subdivision, controlled by radius, height, barrel segments/rings, and cap_rings for cap density."
+      "description": "Generates an all-quad cylinder with concentric quad-ring caps suitable for Catmull-Clark subdivision, controlled by radius, height, barrel segments/rings, and cap_rings for cap density. With caps, segments must be even, because an all-quad cap needs an even boundary; an open barrel takes any count."
     },
     {
       "id": "quad_extract",

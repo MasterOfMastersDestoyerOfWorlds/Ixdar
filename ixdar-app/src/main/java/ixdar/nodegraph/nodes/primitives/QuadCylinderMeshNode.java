@@ -40,7 +40,7 @@ public class QuadCylinderMeshNode implements MeshNode {
 
     @Override
     public String description() {
-        return "Generates an all-quad cylinder with concentric quad-ring caps suitable for Catmull-Clark subdivision, controlled by radius, height, barrel segments/rings, and cap_rings for cap density.";
+        return "Generates an all-quad cylinder with concentric quad-ring caps suitable for Catmull-Clark subdivision, controlled by radius, height, barrel segments/rings, and cap_rings for cap density. With caps, segments must be even, because an all-quad cap needs an even boundary; an open barrel takes any count.";
     }
 
     @Override
@@ -48,9 +48,10 @@ public class QuadCylinderMeshNode implements MeshNode {
         return Map.of(
                 RADIUS.name, "Distance from the central Y-axis to the side surface. Default 0.5 (diameter 1).",
                 HEIGHT.name, "Total Y-axis extent. quad_cylinder(height=h) spans y=±h/2.",
-                SEGMENTS.name, "Divisions around the circumference. Higher = smoother barrel. Default 8. An odd"
-                        + " count closes each cap with one triangle, since a disk bounded by an odd ring"
-                        + " cannot be all quads.",
+                SEGMENTS.name, "Divisions around the circumference. Higher = smoother barrel. Default 8, minimum 3."
+                        + " Must be even when cap_rings > 0: each cap is a disk bounded by the barrel's end"
+                        + " ring of this many edges, and an all-quad disk has 4F = 2E_interior + E_boundary,"
+                        + " so an even boundary. An open barrel (cap_rings=0) takes any count.",
                 RINGS.name, "Number of quad rings along the barrel length (between the two caps). Default 1.",
                 CAP_RINGS.name, "Concentric quad rings per cap, evenly spaced toward the center, which a fan of quads round one center vertex closes. 0 leaves the cap open; higher values give cleaner subdivision at the cap. Default 2.",
                 GEOMETRY.name, "All-quad cylinder, Y-aligned, centered at origin; closed unless cap_rings is 0."
@@ -73,6 +74,12 @@ public class QuadCylinderMeshNode implements MeshNode {
 
         Number capIn = ctx.getInput(CAP_RINGS.name, Number.class);
         int capRings = Math.max(0, capIn == null ? 2 : capIn.intValue());
+        if (capRings > 0 && segments % 2 != 0) {
+            throw new IllegalArgumentException("quad_cylinder: segments=" + segments + " is odd, but each cap"
+                    + " is a disk whose boundary is the barrel's end ring of " + segments + " edges, and an"
+                    + " all-quad disk has an even boundary (4F = 2E_interior + E_boundary); use an even count,"
+                    + " or cap_rings=0 for an open barrel");
+        }
 
         HalfEdgeMesh mesh = buildQuadCylinder(radius, height, segments, rings, capRings);
         mesh.computeNormals();
@@ -116,7 +123,7 @@ public class QuadCylinderMeshNode implements MeshNode {
     /**
      * Build a quad cap from the boundary ring inward: concentric rings of quads, evenly spaced, then
      * a fan of quads round one center vertex, each spanning two segments of the innermost ring (a
-     * valence-4 center at the default 8 segments). An odd segment count leaves one triangle.
+     * valence-4 center at the default 8 segments). The segment count is even, so no triangle remains.
      *
      * @param outerRing  vertex IDs of the outermost ring (from barrel)
      * @param segments   number of vertices around the ring
@@ -155,20 +162,12 @@ public class QuadCylinderMeshNode implements MeshNode {
         }
 
         int center = mesh.addVertex(0f, y, 0f);
-        for (int seg = 0; seg + 1 < segments; seg += 2) {
+        for (int seg = 0; seg < segments; seg += 2) {
             int third = prevRing[(seg + 2) % segments];
             if (flipWinding) {
                 mesh.addFace(third, prevRing[seg + 1], prevRing[seg], center);
             } else {
                 mesh.addFace(prevRing[seg], prevRing[seg + 1], third, center);
-            }
-        }
-        if (segments % 2 == 1) {
-            int last = prevRing[segments - 1];
-            if (flipWinding) {
-                mesh.addFace(prevRing[0], last, center);
-            } else {
-                mesh.addFace(last, prevRing[0], center);
             }
         }
     }
