@@ -44,6 +44,28 @@ public class PythonLexer {
     }
 
     /**
+     * The lexer's position, for {@link #reset} to return to after reading ahead.
+     *
+     * @return an opaque snapshot of the position, line, column and previous token
+     */
+    public int[] mark() {
+        return new int[] { pos, line, lineStart, tokenColumn, previous == null ? -1 : previous.ordinal() };
+    }
+
+    /**
+     * Returns to a position {@link #mark} took.
+     *
+     * @param mark the snapshot to return to
+     */
+    public void reset(int[] mark) {
+        pos = mark[0];
+        line = mark[1];
+        lineStart = mark[2];
+        tokenColumn = mark[3];
+        previous = mark[4] < 0 ? null : TokenType.values()[mark[4]];
+    }
+
+    /**
      * Skip whitespace and comments, then return the next token, {@code EOF} at the end. A {@code -}
      * after a value is MINUS; elsewhere, before a digit, it opens a negative number. An unknown
      * character or malformed number throws with line, column and a hint.

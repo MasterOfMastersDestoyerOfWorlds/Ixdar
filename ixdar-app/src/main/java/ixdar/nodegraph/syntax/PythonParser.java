@@ -41,6 +41,7 @@ public class PythonParser {
             pendingInlineNodes);
     private Map<String, String> scopeNodeTypes = new HashMap<>();
     private Map<String, String> scopeParameterTypes = null;
+    private Map<String, Operand> scopeAssignments = new HashMap<>();
 
     /**
      * Wrap a lexer and prime the lookahead with the first token.
@@ -100,8 +101,8 @@ public class PythonParser {
             } else {
                 pendingInlineNodes.clear();
                 ParsedNode node = parseStatement();
+                nodes.addAll(pendingInlineNodes);
                 if (node != null) {
-                    nodes.addAll(pendingInlineNodes);
                     nodes.add(node);
                 }
             }
@@ -177,7 +178,30 @@ public class PythonParser {
             }
         } else {
             consume(TokenType.EQUALS, "Expected '=' after variable ID");
-            node.type = qualifiedName(consume(TokenType.IDENTIFIER, "Expected node type").value);
+            boolean call = false;
+            if (current.type == TokenType.IDENTIFIER) {
+                int[] mark = lexer.mark();
+                Token start = current;
+                String path = qualifiedName(consume(TokenType.IDENTIFIER, "Expected node type").value);
+                call = current.type == TokenType.LPAREN;
+                if (call) {
+                    node.type = path;
+                } else {
+                    lexer.reset(mark);
+                    current = start;
+                }
+            }
+            if (!call) {
+                int assignedLine = current.line;
+                Operand value = parseExpression(0);
+                if (scopeNodeTypes.containsKey(node.id) || scopeParameterTypes != null
+                        && scopeParameterTypes.containsKey(node.id)) {
+                    throw new RuntimeException(LINE + assignedLine + ": '" + node.id
+                            + "' already names a node or parameter; assign to a new name");
+                }
+                scopeAssignments.put(node.id, value);
+                return null;
+            }
             consume(TokenType.LPAREN, "Expected '(' after node type");
         }
 
@@ -187,6 +211,7 @@ public class PythonParser {
 
         consume(TokenType.RPAREN, "Expected ')' to close node arguments");
         scopeNodeTypes.put(node.id, node.type);
+        scopeAssignments.remove(node.id);
         return node;
     }
 
@@ -204,6 +229,8 @@ public class PythonParser {
         consume(TokenType.COLON, "Expected ':' after return type");
         Map<String, String> outerNodeTypes = scopeNodeTypes;
         Map<String, String> outerParameterTypes = scopeParameterTypes;
+        Map<String, Operand> outerAssignments = scopeAssignments;
+        scopeAssignments = new HashMap<>();
         scopeNodeTypes = new HashMap<>();
         scopeParameterTypes = new HashMap<>();
         for (FunctionParam param : params) scopeParameterTypes.put(param.name, param.type);
@@ -225,15 +252,19 @@ public class PythonParser {
                 continue;
             }
             int statementLine = current.line;
+            int importsBefore = imports.size();
             ParsedNode node = parseStatement();
-            if (node == null) {
+            if (imports.size() > importsBefore) {
                 throw new RuntimeException(LINE + statementLine + ": import is allowed only at the top level, not inside def '"
                         + name + "'");
             }
             body.addAll(pendingInlineNodes);
-            body.add(node);
+            if (node != null) {
+                body.add(node);
+            }
         }
         consume(TokenType.IDENTIFIER, "Expected 'end' to close function definition");
+        scopeAssignments = outerAssignments;
         scopeNodeTypes = outerNodeTypes;
         scopeParameterTypes = outerParameterTypes;
         FunctionDef def = new FunctionDef(name, params, returnType, body);
@@ -351,6 +382,9 @@ public class PythonParser {
             }
             if (FALSE.equalsIgnoreCase(id)) {
                 return new Operand(Boolean.FALSE, Kind.OTHER, A_BOOLEAN);
+            }
+            if (scopeAssignments.containsKey(id)) {
+                return scopeAssignments.get(id);
             }
             if (scopeParameterTypes == null) {
                 return new Operand(id, Kind.OTHER, "the name '" + id + "'"

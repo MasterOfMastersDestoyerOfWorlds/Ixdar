@@ -27,13 +27,20 @@ public class CompareNode implements MeshNode {
     public static final String GREATER = "GREATER";
     public static final float DEFAULT_EPSILON = 1e-6f;
 
+    public static final String LESS_EQUAL = "LESS_EQUAL";
+    public static final String GREATER_EQUAL = "GREATER_EQUAL";
+    public static final String NOT_EQUAL = "NOT_EQUAL";
+
     public static final ModeConstraint MODE_CONSTRAINT = new ModeConstraint(
             EQUAL,
-            List.of(EQUAL, LESS, GREATER),
+            List.of(EQUAL, LESS, LESS_EQUAL, GREATER, GREATER_EQUAL, NOT_EQUAL),
             Map.of(
                     "EQ", EQUAL,
+                    "NE", NOT_EQUAL,
                     "LT", LESS,
+                    "LE", LESS_EQUAL,
                     "GT", GREATER,
+                    "GE", GREATER_EQUAL,
                     "LESS_THAN", LESS,
                     "GREATER_THAN", GREATER));
 
@@ -46,7 +53,7 @@ public class CompareNode implements MeshNode {
     /** {@inheritDoc}. */
     @Override
     public String description() {
-        return "Compares two float values with an epsilon tolerance using modes EQUAL, LESS, GREATER.";
+        return "Compares two float values with an epsilon tolerance using modes EQUAL, LESS, LESS_EQUAL, GREATER, GREATER_EQUAL, NOT_EQUAL.";
     }
 
     /** {@inheritDoc}. */
@@ -55,8 +62,8 @@ public class CompareNode implements MeshNode {
         return Map.of(
                 A.name, "Left operand (scalar or per-vertex FloatField).",
                 B.name, "Right operand.",
-                EPSILON.name, "Tolerance for EQUAL mode. EQUAL is |a - b| < epsilon; LESS/GREATER are strict when epsilon=0, otherwise include a tolerance band.",
-                MODE.name, "Comparison: EQUAL, LESS, LESS_EQUAL, GREATER, GREATER_EQUAL, NOT_EQUAL.",
+                EPSILON.name, "Tolerance for EQUAL mode. EQUAL is |a - b| <= epsilon and NOT_EQUAL its negation; LESS/GREATER are strict when epsilon=0, otherwise the _EQUAL modes widen by epsilon.",
+                MODE.name, "Comparison: EQUAL, LESS, LESS_EQUAL, GREATER, GREATER_EQUAL, NOT_EQUAL (aliases EQ, NE, LT, LE, GT, GE).",
                 VALUE.name, "Per-element BOOLEAN."
         );
     }
@@ -107,15 +114,21 @@ public class CompareNode implements MeshNode {
     private static boolean evalMode(Mode mode, float a, float b, float epsilon) {
         return switch (mode) {
             case LESS -> a < b - epsilon;
+            case LESS_EQUAL -> a <= b + epsilon;
             case GREATER -> a > b + epsilon;
+            case GREATER_EQUAL -> a >= b - epsilon;
             case EQUAL -> Math.abs(a - b) <= epsilon;
+            case NOT_EQUAL -> Math.abs(a - b) > epsilon;
         };
     }
 
     public enum Mode {
         EQUAL,
         LESS,
-        GREATER;
+        LESS_EQUAL,
+        GREATER,
+        GREATER_EQUAL,
+        NOT_EQUAL;
 
         /**
          * Parses the {@code mode} port string via the mode constraint (handles aliases

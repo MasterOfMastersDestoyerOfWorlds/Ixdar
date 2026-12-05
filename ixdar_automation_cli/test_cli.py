@@ -1150,6 +1150,13 @@ class CliTest(unittest.TestCase):
         parsed = parser.parse_args(["shapes", "add", "--points", "1,0,0"])
         self.assertEqual(("shapes add", "1,0,0"), (parsed.resolved_command, parsed.points))
 
+    def test_a_vector_option_takes_a_negative_first_value_after_a_space(self):
+        parser = ixdar_cli._build_parser()
+        framed = parser.parse_args(["frame", "--point", "-1,2,3", "--bounds", "-1,-1,-1,1,1,1"])
+        self.assertEqual(("-1,2,3", "-1,-1,-1,1,1,1"), (framed.point, framed.bounds))
+        multiview = parser.parse_args(["multiview", "--point", "-0.5,-2e1,.5", "--padding", "-1"])
+        self.assertEqual("-0.5,-2e1,.5", multiview.point)
+
     def test_a_post_the_scene_is_still_working_on_is_sent_once(self):
         # A real server slower than the client's timeout: the CRAW-55 15-minute graph, shrunk.
         received = []

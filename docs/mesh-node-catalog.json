@@ -1006,25 +1006,31 @@
         {
           "name": "epsilon",
           "portType": "FLOAT",
-          "description": "Tolerance for EQUAL mode. EQUAL is |a - b| \u003c epsilon; LESS/GREATER are strict when epsilon\u003d0, otherwise include a tolerance band.",
+          "description": "Tolerance for EQUAL mode. EQUAL is |a - b| \u003c\u003d epsilon and NOT_EQUAL its negation; LESS/GREATER are strict when epsilon\u003d0, otherwise the _EQUAL modes widen by epsilon.",
           "defaultValue": 1.0E-6
         },
         {
           "name": "mode",
           "portType": "STRING",
-          "description": "Comparison: EQUAL, LESS, LESS_EQUAL, GREATER, GREATER_EQUAL, NOT_EQUAL.",
+          "description": "Comparison: EQUAL, LESS, LESS_EQUAL, GREATER, GREATER_EQUAL, NOT_EQUAL (aliases EQ, NE, LT, LE, GT, GE).",
           "defaultValue": "EQUAL",
           "canonicalModes": [
             "EQUAL",
             "LESS",
-            "GREATER"
+            "LESS_EQUAL",
+            "GREATER",
+            "GREATER_EQUAL",
+            "NOT_EQUAL"
           ],
           "aliases": {
             "EQ": "EQUAL",
+            "GE": "GREATER_EQUAL",
             "GREATER_THAN": "GREATER",
             "GT": "GREATER",
+            "LE": "LESS_EQUAL",
             "LESS_THAN": "LESS",
-            "LT": "LESS"
+            "LT": "LESS",
+            "NE": "NOT_EQUAL"
           },
           "defaultMode": "EQUAL"
         }
@@ -1036,7 +1042,7 @@
           "description": "Per-element BOOLEAN."
         }
       ],
-      "description": "Compares two float values with an epsilon tolerance using modes EQUAL, LESS, GREATER."
+      "description": "Compares two float values with an epsilon tolerance using modes EQUAL, LESS, LESS_EQUAL, GREATER, GREATER_EQUAL, NOT_EQUAL."
     },
     {
       "id": "cone",
@@ -2138,19 +2144,47 @@
         {
           "name": "operation",
           "portType": "STRING",
-          "description": "Op name: ADD, SUBTRACT, MULTIPLY, DIVIDE, POWER, MINIMUM, MAXIMUM, ABSOLUTE, FRACT, SIN, COS, SQRT, NEGATE, MODULO, ATAN2.",
-          "defaultValue": "ADD"
+          "description": "Op name: ADD, SUBTRACT, MULTIPLY, DIVIDE (0 when b is 0), POWER, MINIMUM, MAXIMUM, ABSOLUTE, FRACT, SINE, COSINE, TANGENT, SQRT, NEGATE, MODULO (a % b, 0 when b is 0), ATAN2 (radians of the angle of the point (b, a)). Aliases POW, MIN, MAX, ABS, SIN, COS, TAN.",
+          "defaultValue": "ADD",
+          "canonicalModes": [
+            "ADD",
+            "SUBTRACT",
+            "MULTIPLY",
+            "DIVIDE",
+            "POWER",
+            "MINIMUM",
+            "MAXIMUM",
+            "ABSOLUTE",
+            "FRACT",
+            "SINE",
+            "COSINE",
+            "TANGENT",
+            "SQRT",
+            "NEGATE",
+            "MODULO",
+            "ATAN2"
+          ],
+          "aliases": {
+            "ABS": "ABSOLUTE",
+            "COS": "COSINE",
+            "MAX": "MAXIMUM",
+            "MIN": "MINIMUM",
+            "POW": "POWER",
+            "SIN": "SINE",
+            "TAN": "TANGENT"
+          },
+          "defaultMode": "ADD"
         },
         {
           "name": "a",
           "portType": "FLOAT",
-          "description": "Left operand (scalar or per-vertex FloatField).",
+          "description": "Left operand (scalar or per-vertex FloatField), the only operand of the single-operand ops.",
           "defaultValue": 0.0
         },
         {
           "name": "b",
           "portType": "FLOAT",
-          "description": "Right operand. Ignored for single-operand ops (ABSOLUTE, FRACT, SIN, COS, SQRT, NEGATE).",
+          "description": "Right operand. Ignored for single-operand ops (ABSOLUTE, FRACT, SINE, COSINE, TANGENT, SQRT, NEGATE).",
           "defaultValue": 0.0
         }
       ],
@@ -2161,7 +2195,7 @@
           "description": "Per-element float."
         }
       ],
-      "description": "Per-element float math with operations ADD, SUBTRACT, MULTIPLY, DIVIDE, POWER, MIN, MAX, ABS, FRACT, SIN, COS, SQRT, NEGATE."
+      "description": "Per-element float math: ADD, SUBTRACT, MULTIPLY, DIVIDE, POWER, MINIMUM, MAXIMUM, ABSOLUTE, FRACT, SINE, COSINE, TANGENT, SQRT, NEGATE, MODULO and ATAN2 (angle of the point (b, a)). An unknown operation is a load error."
     },
     {
       "id": "float_to_int",

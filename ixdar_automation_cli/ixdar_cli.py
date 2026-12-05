@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import argparse
 import json
+import re
 import sys
 import urllib.error
 
@@ -17,9 +18,25 @@ def _server_commands() -> dict:
     return server_command_map(load_manifest())
 
 
+_NUMBER = r"(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?"
+
+
+class _VectorFriendlyParser(argparse.ArgumentParser):
+    """An ArgumentParser whose sub-parsers read ``-1,2,3`` as a value, not as an option.
+
+    argparse already reads ``-1`` as a number when no option looks like one, but not a comma
+    separated list of numbers, so ``--point -1,2,3`` and ``--bounds -1,-1,-1,1,1,1`` failed for
+    every vector option. Widening the matcher here covers each present and future option.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._negative_number_matcher = re.compile(rf"^-{_NUMBER}(?:,-?{_NUMBER})*$")
+
+
 def _build_parser() -> argparse.ArgumentParser:
 
-    parser = argparse.ArgumentParser(
+    parser = _VectorFriendlyParser(
         prog="ixdar",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

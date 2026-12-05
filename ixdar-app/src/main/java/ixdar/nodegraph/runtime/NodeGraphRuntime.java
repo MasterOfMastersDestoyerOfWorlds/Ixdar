@@ -26,6 +26,7 @@ import ixdar.nodegraph.field.FieldContext;
 import ixdar.nodegraph.api.InputPort;
 import ixdar.nodegraph.api.MeshNode;
 import ixdar.nodegraph.api.OutputPort;
+import ixdar.nodegraph.api.PortType;
 import ixdar.nodegraph.api.SteppableNode;
 import ixdar.nodegraph.field.Vector3Value;
 import ixdar.platform.Platforms;
@@ -1016,6 +1017,19 @@ public class NodeGraphRuntime {
                     record.setOutput(output.getKey(), output.getValue());
                     record.outputSources.put(output.getKey(), last);
                     record.outputSourcePorts.put(output.getKey(), output.getKey());
+                }
+                String bundlePort = null;
+                int bundlePorts = 0;
+                for (OutputPort declared : last.node.outputs()) {
+                    if (declared.type == PortType.GEOMETRY_BUNDLE) {
+                        bundlePort = declared.name;
+                        bundlePorts++;
+                    }
+                }
+                if (bundlePorts == 1 && !bundlePort.equals(GEOMETRY)) {
+                    record.setOutput(GEOMETRY, last.getOutput(bundlePort));
+                    record.outputSources.put(GEOMETRY, last);
+                    record.outputSourcePorts.put(GEOMETRY, bundlePort);
                 }
             } else if (record.outputWires.containsKey(port)) {
                 readWiredOutput(record, port);
