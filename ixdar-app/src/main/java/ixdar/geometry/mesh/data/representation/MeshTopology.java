@@ -20,6 +20,8 @@ public interface MeshTopology {
 
     int QUAD_CORNERS = 4;
 
+    float PLANAR_FACE_MIN_LENGTH_SQUARED = 1e-20f;
+
     double TETRAHEDRA_PER_PARALLELEPIPED = 6.0;
 
     /**
@@ -474,6 +476,45 @@ public interface MeshTopology {
             points.set(slot, vertexPosition(faceVertexAt(faceId, slot)));
         }
         return points;
+    }
+
+    /**
+     * A face's corners as planar coordinates about its {@link #faceCentroid}, in the basis
+     * {@code uAxis}, {@code normal x uAxis}, where {@code uAxis} runs along the face's first edge.
+     *
+     * @param faceId live face to read
+     * @param normal receives the face's unit normal
+     * @param uAxis  receives the unit in-plane axis along the face's first edge
+     * @return the u and v coordinate arrays, one entry per corner in loop order, or null for a face
+     *         with fewer than three corners, no normal or a zero first edge
+     */
+    default float[][] facePlanarCoordinates(int faceId, Vector3f normal, Vector3f uAxis) {
+        int corners = faceVertexCount(faceId);
+        if (corners < 3) {
+            return null;
+        }
+        faceNormal(faceId, normal);
+        if (normal.lengthSquared() < PLANAR_FACE_MIN_LENGTH_SQUARED) {
+            return null;
+        }
+        normal.normalize();
+        uAxis.set(vertexPosition(faceVertexAt(faceId, 1))).sub(vertexPosition(faceVertexAt(faceId, 0)));
+        uAxis.fma(-normal.dot(uAxis), normal);
+        if (uAxis.lengthSquared() < PLANAR_FACE_MIN_LENGTH_SQUARED) {
+            return null;
+        }
+        uAxis.normalize();
+        Vector3f vAxis = normal.cross(uAxis, new Vector3f()).normalize();
+        Vector3f centroid = faceCentroid(faceId);
+        Vector3f corner = new Vector3f();
+        float[] u = new float[corners];
+        float[] v = new float[corners];
+        for (int slot = 0; slot < corners; slot++) {
+            vertexPosition(faceVertexAt(faceId, slot), corner).sub(centroid);
+            u[slot] = uAxis.dot(corner);
+            v[slot] = vAxis.dot(corner);
+        }
+        return new float[][] {u, v};
     }
 
     /**

@@ -3,6 +3,7 @@ package ixdar.nodegraph.nodes.curve;
 import java.util.List;
 import java.util.Map;
 
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 import ixdar.geometry.mesh.data.representation.PackedPoints;
@@ -16,13 +17,15 @@ import ixdar.nodegraph.api.PortType;
 import ixdar.nodegraph.field.FloatCurveKernel;
 import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.bundle.GeometryBundles;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.nodegraph.field.FieldBroadcast;
 
 /**
  * Converts a curve into a tube mesh by sweeping a circular cross-section along the path.
- * If a profile_curve is provided, its points define the cross-section shape instead.
+ * If a profile_curve is provided, its points define the cross-section shape instead; a profile_face's
+ * first face does so with its normal aligned to the path tangent.
  * <p>
  * Uses parallel-transported frame for smooth orientation along the curve.
  */
@@ -37,7 +40,8 @@ public class CurveToMeshNode implements MeshNode {
 
     public static final InputPort CURVE = new InputPort("curve", PortType.GEOMETRY_BUNDLE, null);
     public static final InputPort PROFILE_CURVE = new InputPort("profile_curve", PortType.GEOMETRY_BUNDLE, null);
-    public static final InputPort RADIUS = new InputPort("radius", PortType.FLOAT, 0.1f, 0.001f, 100f);
+    public static final InputPort PROFILE_FACE = new InputPort("profile_face", PortType.GEOMETRY_BUNDLE, null);
+    public static final InputPort RADIUS =new InputPort("radius", PortType.FLOAT, 0.1f, 0.001f, 100f);
     public static final InputPort RESOLUTION = new InputPort("resolution", PortType.INT, 12, 3f, 128f);
     public static final InputPort FILL_CAPS = new InputPort("fill_caps", PortType.BOOLEAN, true);
     public static final InputPort RADIUS_CLOSURE = new InputPort("radius_closure", PortType.CLOSURE, null);
@@ -45,7 +49,7 @@ public class CurveToMeshNode implements MeshNode {
 
     @Override
     public String description() {
-        return "Converts a curve into a tube mesh by sweeping a circular or custom profile cross-section along the path, with optional radius closure for per-station scaling and cap filling.";
+        return "The one sweep node: sweeps a cross-section along a curve path on parallel-transported frames to make a tube, pipe, rail, moulding or extrusion. The cross-section is a circle, a profile curve, or the first face of a profile mesh, with optional radius closure for per-station scaling and cap filling.";
     }
 
     @Override
@@ -53,8 +57,9 @@ public class CurveToMeshNode implements MeshNode {
         return Map.of(
                 CURVE.name, "Path curve to sweep along.",
                 PROFILE_CURVE.name, "Optional custom cross-section curve. If null, a circle of `radius` and `resolution` is used.",
-                RADIUS.name, "Tube radius (ignored when profile_curve is set).",
-                RESOLUTION.name, "Vertices around the circular cross-section (ignored when profile_curve is set).",
+                PROFILE_FACE.name, "Optional profile mesh whose first face is the cross-section, carried along the path with its normal aligned to the path tangent at the start; its corner count sets the segment resolution. Wins over profile_curve.",
+                RADIUS.name, "Tube radius (ignored when profile_curve or profile_face is set).",
+                RESOLUTION.name, "Vertices around the circular cross-section (ignored when profile_curve or profile_face is set).",
                 FILL_CAPS.name, "If true, close the two ends of the tube with a disc; if false, leave open.",
                 RADIUS_CLOSURE.name, "Optional float closure mapping t∈[0,1] along the path to a per-station radius multiplier. null = uniform.",
                 GEOMETRY.name, "Tube mesh as a geometry bundle."
@@ -63,7 +68,7 @@ public class CurveToMeshNode implements MeshNode {
 
     @Override
     public List<InputPort> inputs() {
-        return List.of(CURVE, PROFILE_CURVE, RADIUS, RESOLUTION, FILL_CAPS, RADIUS_CLOSURE);
+        return List.of(CURVE, PROFILE_CURVE, PROFILE_FACE, RADIUS, RESOLUTION, FILL_CAPS, RADIUS_CLOSURE);
     }
 
     @Override
@@ -96,8 +101,21 @@ public class CurveToMeshNode implements MeshNode {
 
         float[] profileU;
         float[] profileV;
+        Vector3f faceNormal = null;
+        Vector3f faceUAxis = null;
+        MeshTopology faceProfile = GeometryBundles.meshPart(ctx.getInput(PROFILE_FACE.name, GeometryBundle.class));
         GeometryBundle profileGb = ctx.getInput(PROFILE_CURVE.name, GeometryBundle.class);
-        if (profileGb != null) {
+        if (faceProfile != null && faceProfile.faceCount() > 0) {
+            faceNormal = new Vector3f();
+            faceUAxis = new Vector3f();
+            float[][] faceCoordinates = faceProfile.facePlanarCoordinates(faceProfile.faceIdAt(0), faceNormal, faceUAxis);
+            if (faceCoordinates == null) {
+                ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
+                return;
+            }
+            profileU = faceCoordinates[0];
+            profileV = faceCoordinates[1];
+        } else if (profileGb != null) {
             Object rawProfile = profileGb.slots().get(CurveGeometry.SLOT);
             if (rawProfile instanceof CurveGeometry profileCg && profileCg.pointCount() >= 3) {
                 int pn = profileCg.pointCount();
@@ -132,7 +150,8 @@ public class CurveToMeshNode implements MeshNode {
 
             boolean closed = cg.closed[ci] && nPts > 2;
             int m = profileU.length;
-            sweepAlongCurve(mesh, pts, nPts, closed, profileU, profileV, m, fillCaps, radiusClosure);
+            sweepAlongCurve(mesh, pts, nPts, closed, profileU, profileV, m, fillCaps, radiusClosure,
+                    faceNormal, faceUAxis);
         }
 
         mesh.computeNormals();
@@ -159,16 +178,19 @@ public class CurveToMeshNode implements MeshNode {
 
     private static void sweepAlongCurve(HalfEdgeMesh mesh, Vector3f[] pts, int nSamples,
                                          boolean closed, float[] profileU, float[] profileV,
-                                         int m, boolean fillCaps, FloatCurveKernel radiusClosure) {
+                                         int m, boolean fillCaps, FloatCurveKernel radiusClosure,
+                                         Vector3f faceNormal, Vector3f faceUAxis) {
         Vector3f w = tangent(pts, 0, nSamples, closed);
         if (w.lengthSquared() < DEGENERATE_TANGENT_LENGTH_SQ) return;
         w.normalize();
 
         Vector3f uDir = new Vector3f();
         Vector3f vDir = new Vector3f();
-        MeshTopology.tangentFrame(w).getColumn(0, uDir);
-        vDir.set(w).cross(uDir).normalize();
-        uDir.set(vDir).cross(w).normalize();
+        if (faceNormal == null) {
+            MeshTopology.tangentFrame(w).getColumn(0, uDir);
+        } else {
+            new Quaternionf().rotateTo(faceNormal, w).transform(faceUAxis, uDir);
+        }
 
         int[][] vid = new int[nSamples][m];
 
@@ -177,12 +199,12 @@ public class CurveToMeshNode implements MeshNode {
                 w = tangent(pts, i, nSamples, closed);
                 if (w.lengthSquared() < DEGENERATE_TANGENT_LENGTH_SQ) w.set(0, 1, 0);
                 w.normalize();
-                uDir.fma(-w.dot(uDir), w);
-                if (uDir.lengthSquared() < DEGENERATE_TRANSPORT_LENGTH_SQ) MeshTopology.tangentFrame(w).getColumn(0, uDir);
-                else uDir.normalize();
-                vDir.set(w).cross(uDir).normalize();
-                uDir.set(vDir).cross(w).normalize();
             }
+            uDir.fma(-w.dot(uDir), w);
+            if (uDir.lengthSquared() < DEGENERATE_TRANSPORT_LENGTH_SQ) MeshTopology.tangentFrame(w).getColumn(0, uDir);
+            else uDir.normalize();
+            vDir.set(w).cross(uDir).normalize();
+            uDir.set(vDir).cross(w).normalize();
 
             Vector3f p = pts[i];
             float scale = 1.0f;

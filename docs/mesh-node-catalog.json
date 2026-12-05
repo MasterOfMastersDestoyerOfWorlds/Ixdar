@@ -1470,42 +1470,6 @@
       "description": "Deforms curve points by mapping a source axis coordinate through a float curve closure and adding the scaled result to a target axis."
     },
     {
-      "id": "curve_sweep",
-      "category": "Curve Operations",
-      "scopes": [
-        "mesh",
-        "dungeon"
-      ],
-      "inputs": [
-        {
-          "name": "curve",
-          "portType": "GEOMETRY_BUNDLE",
-          "description": "Path curve to sweep along.",
-          "defaultValue": null
-        },
-        {
-          "name": "profile",
-          "portType": "GEOMETRY_BUNDLE",
-          "description": "Mesh whose first face is swept along the curve. Vertex count determines segment resolution.",
-          "defaultValue": null
-        },
-        {
-          "name": "caps",
-          "portType": "BOOLEAN",
-          "description": "If true, cap the two ends of the sweep with the profile face; if false, leave the tube open.",
-          "defaultValue": true
-        }
-      ],
-      "outputs": [
-        {
-          "name": "geometry",
-          "portType": "GEOMETRY_BUNDLE",
-          "description": "Swept surface as a geometry bundle."
-        }
-      ],
-      "description": "Sweeps a profile mesh face along a curve path using parallel-transported frames to create tubular or extruded geometry, with optional end caps."
-    },
-    {
       "id": "curve_to_mesh",
       "category": "Curve Operations",
       "scopes": [
@@ -1526,15 +1490,21 @@
           "defaultValue": null
         },
         {
+          "name": "profile_face",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Optional profile mesh whose first face is the cross-section, carried along the path with its normal aligned to the path tangent at the start; its corner count sets the segment resolution. Wins over profile_curve.",
+          "defaultValue": null
+        },
+        {
           "name": "radius",
           "portType": "FLOAT",
-          "description": "Tube radius (ignored when profile_curve is set).",
+          "description": "Tube radius (ignored when profile_curve or profile_face is set).",
           "defaultValue": 0.1
         },
         {
           "name": "resolution",
           "portType": "INT",
-          "description": "Vertices around the circular cross-section (ignored when profile_curve is set).",
+          "description": "Vertices around the circular cross-section (ignored when profile_curve or profile_face is set).",
           "defaultValue": 12
         },
         {
@@ -1557,7 +1527,7 @@
           "description": "Tube mesh as a geometry bundle."
         }
       ],
-      "description": "Converts a curve into a tube mesh by sweeping a circular or custom profile cross-section along the path, with optional radius closure for per-station scaling and cap filling."
+      "description": "The one sweep node: sweeps a cross-section along a curve path on parallel-transported frames to make a tube, pipe, rail, moulding or extrusion. The cross-section is a circle, a profile curve, or the first face of a profile mesh, with optional radius closure for per-station scaling and cap filling."
     },
     {
       "id": "curves_to_cells",
