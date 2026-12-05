@@ -53,6 +53,9 @@ public final class DslGraphLayout {
     /** Each box's record path, e.g. {@code layout/field}; the title it shows. */
     public final String[] nodeId;
     public final String[] nodeType;
+
+    /** The included file each box's group came from, shown beside its type; {@code null} when none. */
+    public final String[] nodeSourceFile;
     public final long[] nodeMs;
     public final long[] nodePeakHeapBytes;
 
@@ -93,6 +96,9 @@ public final class DslGraphLayout {
     public final int groupCount;
     public final String[] groupPath;
     public final String[] groupType;
+
+    /** The included file each expanded group came from, shown in its frame title; {@code null} when none. */
+    public final String[] groupSourceFile;
     public final long[] groupMs;
     public final float[] groupFrameX;
     public final float[] groupFrameY;
@@ -163,11 +169,13 @@ public final class DslGraphLayout {
         groupCount = groups.size();
         groupPath = new String[groupCount];
         groupType = new String[groupCount];
+        groupSourceFile = new String[groupCount];
         groupMs = new long[groupCount];
         Set<String> expanded = new HashSet<>();
         for (int group = 0; group < groupCount; group++) {
             groupPath[group] = groups.get(group).path;
             groupType[group] = groups.get(group).type;
+            groupSourceFile[group] = groups.get(group).includedFrom();
             groupMs[group] = groups.get(group).elapsedMs();
             expanded.add(groupPath[group]);
         }
@@ -180,6 +188,7 @@ public final class DslGraphLayout {
         nodeRecord = visible.toArray(new GraphNodeContext[0]);
         nodeId = new String[nodeCount];
         nodeType = new String[nodeCount];
+        nodeSourceFile = new String[nodeCount];
         nodeMs = new long[nodeCount];
         nodePeakHeapBytes = new long[nodeCount];
         nodeExpandable = new boolean[nodeCount];
@@ -192,6 +201,7 @@ public final class DslGraphLayout {
             GraphNodeContext record = nodeRecord[node];
             nodeId[node] = record.path;
             nodeType[node] = record.type;
+            nodeSourceFile[node] = record.includedFrom();
             nodeMs[node] = record.elapsedMs();
             nodePeakHeapBytes[node] = record.peakHeapBytes;
             nodeExpandable[node] = record.node instanceof NodeGroup && !record.children.isEmpty();
@@ -431,7 +441,9 @@ public final class DslGraphLayout {
             int portRows = Math.max(inputs, outputs);
             String timing = nodeMs[node] + " ms   "
                     + Math.round(nodePeakHeapBytes[node] / HeapSampler.BYTES_PER_MIB * TENTHS) / TENTHS + " MiB";
-            String type = nodeExpandable[node] ? nodeType[node] + COLLAPSED_GROUP_HINT : nodeType[node];
+            String type = nodeSourceFile[node] == null ? nodeType[node]
+                    : nodeType[node] + " (from " + nodeSourceFile[node] + ")";
+            type = nodeExpandable[node] ? type + COLLAPSED_GROUP_HINT : type;
             String[] headers = { nodeId[node], type, timing };
             int[] headerRoles = { ROLE_TITLE, ROLE_TYPE, ROLE_TIMING };
             float width = MIN_BOX_WIDTH - 2 * BOX_PADDING;
@@ -567,7 +579,8 @@ public final class DslGraphLayout {
                     top = Math.max(top, groupFrameY[inner] + groupFrameHeight[inner]);
                 }
             }
-            String title = groupPath[group] + "   " + groupType[group] + "   " + groupMs[group] + " ms"
+            String origin = groupSourceFile[group] == null ? "" : " (from " + groupSourceFile[group] + ")";
+            String title = groupPath[group] + "   " + groupType[group] + origin + "   " + groupMs[group] + " ms"
                     + EXPANDED_GROUP_HINT;
             groupTitleWidth[group] = (float) textWidth.applyAsDouble(title);
             groupFrameX[group] = left - GROUP_PADDING;

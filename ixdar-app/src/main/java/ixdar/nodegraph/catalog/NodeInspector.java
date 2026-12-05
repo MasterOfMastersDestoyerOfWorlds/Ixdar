@@ -66,6 +66,9 @@ public final class NodeInspector {
         JsonObject view = new JsonObject();
         view.addProperty("node", record.path);
         view.addProperty(TYPE, record.type);
+        if (record.includedFrom() != null) {
+            view.addProperty("source_file", record.includedFrom());
+        }
         view.addProperty("ms", record.elapsedMs());
         view.addProperty("peak_heap_mib", Math.round(record.peakHeapBytes / HeapSampler.BYTES_PER_MIB));
         JsonArray children = new JsonArray();

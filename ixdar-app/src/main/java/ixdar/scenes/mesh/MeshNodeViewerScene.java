@@ -1,6 +1,7 @@
 package ixdar.scenes.mesh;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -858,7 +859,7 @@ public class MeshNodeViewerScene extends ModelScene {
         ModelChoice choice = model != null ? model : currentModel();
         if (choice != null && choice.kind == ModelChoice.Kind.DSL) {
             try {
-                return NodeGraphRuntime.fromSource(choice.readSource());
+                return NodeGraphRuntime.fromSource(choice.readSource(), Path.of(choice.workingFile()));
             } catch (IOException unreadable) {
                 throw new IllegalArgumentException("cannot read graph " + choice.path, unreadable);
             }
@@ -1003,7 +1004,8 @@ public class MeshNodeViewerScene extends ModelScene {
      */
     private Object executeViewerGraph(String dslCode, String finalNode, String finalPort,
             Map<String, Object> extraOverrides) throws Exception {
-        NodeGraphRuntime run = NodeGraphRuntime.fromSource(dslCode);
+        NodeGraphRuntime run = NodeGraphRuntime.fromSource(dslCode,
+                loadedDslFile == null ? null : Path.of(loadedDslFile));
         graph = run;
         String resolvedNode = finalNode != null && !finalNode.isEmpty() ? finalNode : run.lastId();
         ModelChoice current = currentModel();

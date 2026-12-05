@@ -464,6 +464,19 @@ public class NodeGraphRuntime {
     }
 
     /**
+     * Loads DSL source read from a file, resolving its {@code import} statements relative to it.
+     *
+     * @param source DSL program text
+     * @param file   the file the text came from, or {@code null} for text that imports nothing
+     * @throws RuntimeException when the source does not parse, an import cannot be resolved or
+     *                          names something undefined
+     * @return a runtime ready to execute its program
+     */
+    public static NodeGraphRuntime fromSource(String source, Path file) {
+        return GroupLibrary.load(source, file);
+    }
+
+    /**
      * Runs the graph and returns the final value on the given output port.
      *
      * @param finalOutputId id of the node to read the result from

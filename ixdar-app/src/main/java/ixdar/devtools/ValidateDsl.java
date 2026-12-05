@@ -11,6 +11,7 @@ import ixdar.nodegraph.analysis.GraphValidator;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.nodegraph.nodes.data.TagGeometryNode;
 
+import ixdar.nodegraph.runtime.DslImports;
 import ixdar.nodegraph.runtime.GraphNodeContext;
 import ixdar.nodegraph.runtime.GroupLibrary;
 import ixdar.nodegraph.syntax.PythonLexer;
@@ -57,6 +58,8 @@ public final class ValidateDsl {
      * standard JSON schema (valid, nodeCount, errors, warnings, meshProbe, ...).
      *
      * @param source DSL source text to parse and validate
+     * @param file the file the text came from, which its {@code import} statements resolve
+     *             against, or {@code null} for text that imports nothing
      * @param skillDir optional folder of {@code .dsl} group files the source may call, beside the
      *                 resource group library. Unreadable folders are silently ignored.
      * @param exportPath optional OBJ export path; when set and the mesh probe succeeds, the
@@ -67,6 +70,7 @@ public final class ValidateDsl {
      */
     public static Map<String, Object> validate(
         String source,
+        Path file,
         String skillDir,
         String exportPath
     ) {
@@ -85,7 +89,7 @@ public final class ValidateDsl {
         try {
             PythonParser parser = new PythonParser(new PythonLexer(source));
             parsed = parser.parseGraph();
-            funcDefs.putAll(parser.functionDefs());
+            funcDefs.putAll(DslImports.definitions(parser, parsed, file));
             funcDefs.putAll(GroupLibrary.referencedGroups(parsed, funcDefs, registry.keySet()));
         } catch (RuntimeException e) {
             return Map.of(
@@ -200,7 +204,7 @@ public final class ValidateDsl {
         String exportPath = System.getProperty("dsl.export");
         String source = Files.readString(dslPath);
 
-        Map<String, Object> result = validate(source, skillDirProp, exportPath);
+        Map<String, Object> result = validate(source, dslPath, skillDirProp, exportPath);
 
         System.out.println(
             new GsonBuilder().setPrettyPrinting().create().toJson(result)

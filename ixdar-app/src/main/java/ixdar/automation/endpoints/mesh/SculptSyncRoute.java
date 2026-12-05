@@ -2,6 +2,7 @@ package ixdar.automation.endpoints.mesh;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import com.google.gson.JsonArray;
@@ -42,8 +43,9 @@ public class SculptSyncRoute extends AutomationEndpoint implements AutomationRou
         String dsl = body.has(DSL) ? body.get(DSL).getAsString() : "";
         String layer = body.has(LAYER) ? body.get(LAYER).getAsString().trim() : "";
         try {
-            NodeGraphRuntime graph = NodeGraphRuntime.fromSource(new String(Files.readAllBytes(existingFile("--dsl", dsl)),
-                    StandardCharsets.UTF_8));
+            Path dslFile = existingFile("--dsl", dsl);
+            NodeGraphRuntime graph = NodeGraphRuntime.fromSource(
+                    new String(Files.readAllBytes(dslFile), StandardCharsets.UTF_8), dslFile);
             graph.executeGraphResult(graph.lastId(), StrokeSculptNode.GEOMETRY_OUT.name);
             JsonArray layers = new JsonArray();
             for (GraphNodeContext record : List.copyOf(graph.root.declared)) {

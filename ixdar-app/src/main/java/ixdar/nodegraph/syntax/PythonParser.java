@@ -21,6 +21,13 @@ public class PythonParser {
     public static final String RETURN = "return";
     public static final String BREAKPOINT = "breakpoint";
     public static final String BREAKPOINT_LABEL = "label";
+    public static final String IMPORT = "import";
+    public static final String FROM = "from";
+    public static final String AS = "as";
+    public static final String QUALIFIER = ".";
+
+    /** The top-level {@code import} and {@code from ... import} statements, in source order. */
+    public final List<ImportStatement> imports = new ArrayList<>();
     private final PythonLexer lexer;
     private Token current;
     private int inlineCounter = 0;
@@ -46,6 +53,15 @@ public class PythonParser {
      */
     public static List<ParsedNode> parse(String source) {
         return new PythonParser(new PythonLexer(source)).parseGraph();
+    }
+
+    private String qualifiedName(String first) {
+        StringBuilder name = new StringBuilder(first);
+        while (current.type == TokenType.DOT) {
+            advance();
+            name.append(QUALIFIER).append(consume(TokenType.IDENTIFIER, EXPECTED_PORT_NAME_AFTER).value);
+        }
+        return name.toString();
     }
 
     private void advance() {
@@ -76,8 +92,10 @@ public class PythonParser {
             } else {
                 pendingInlineNodes.clear();
                 ParsedNode node = parseStatement();
-                nodes.addAll(pendingInlineNodes);
-                nodes.add(node);
+                if (node != null) {
+                    nodes.addAll(pendingInlineNodes);
+                    nodes.add(node);
+                }
             }
         }
         return nodes;
@@ -92,13 +110,52 @@ public class PythonParser {
         return functionDefs;
     }
 
-    // Statement -> Identifier "=" Identifier "(" Arguments ")" | Breakpoint
-    // Breakpoint -> "breakpoint" ( "(" (String | Arguments)? ")" )?
-    // A breakpoint is unassigned: it gets a synthetic id, and a lone string argument is its label.
+    /**
+     * One statement: {@code id = type(args)}, an unassigned {@code breakpoint} (synthetic id, a
+     * lone string argument its label), or an {@code import} or {@code from ... import}, which
+     * yields no statement and lands in {@link #imports}. The type may be qualified
+     * ({@code stone.ashlar_course}).
+     *
+     * @return the statement, or {@code null} for an import
+     */
     private ParsedNode parseStatement() {
         ParsedNode node = new ParsedNode();
         node.line = current.line;
         node.id = consume(TokenType.IDENTIFIER, "Expected variable assignment ID").value;
+        if (IMPORT.equals(node.id) || FROM.equals(node.id)) {
+            ImportStatement statement = new ImportStatement();
+            statement.line = node.line;
+            statement.fromForm = FROM.equals(node.id);
+            while (statement.fromForm && current.type == TokenType.DOT) {
+                statement.leadingDots++;
+                advance();
+            }
+            statement.module = qualifiedName(consume(TokenType.IDENTIFIER, "Expected a module name").value);
+            if (!statement.fromForm) {
+                if (current.type == TokenType.IDENTIFIER && AS.equals(current.value)) {
+                    advance();
+                    statement.alias = consume(TokenType.IDENTIFIER, "Expected a name after 'as'").value;
+                }
+            } else {
+                if (current.type != TokenType.IDENTIFIER || !IMPORT.equals(current.value)) {
+                    throw new RuntimeException(LINE + current.line + ": Expected 'import' after the module. Found '"
+                            + current.value + "'");
+                }
+                advance();
+                if (current.type == TokenType.STAR) {
+                    advance();
+                    statement.star = true;
+                } else {
+                    statement.names.add(consume(TokenType.IDENTIFIER, "Expected a group name or '*'").value);
+                    while (current.type == TokenType.COMMA) {
+                        advance();
+                        statement.names.add(consume(TokenType.IDENTIFIER, "Expected a group name").value);
+                    }
+                }
+            }
+            imports.add(statement);
+            return null;
+        }
         if (BREAKPOINT.equals(node.id) && current.type != TokenType.EQUALS) {
             node.id = "__breakpoint_" + (inlineCounter++);
             node.type = BREAKPOINT;
@@ -112,7 +169,7 @@ public class PythonParser {
             }
         } else {
             consume(TokenType.EQUALS, "Expected '=' after variable ID");
-            node.type = consume(TokenType.IDENTIFIER, "Expected node type").value;
+            node.type = qualifiedName(consume(TokenType.IDENTIFIER, "Expected node type").value);
             consume(TokenType.LPAREN, "Expected '(' after node type");
         }
 
@@ -153,7 +210,12 @@ public class PythonParser {
                 body.addAll(pendingInlineNodes);
                 continue;
             }
+            int statementLine = current.line;
             ParsedNode node = parseStatement();
+            if (node == null) {
+                throw new RuntimeException(LINE + statementLine + ": import is allowed only at the top level, not inside def '"
+                        + name + "'");
+            }
             body.addAll(pendingInlineNodes);
             body.add(node);
         }
@@ -223,9 +285,17 @@ public class PythonParser {
                 return parseInlineCall(id);
             }
             if (current.type == TokenType.DOT) {
-                advance();
-                String port = consume(TokenType.IDENTIFIER, EXPECTED_PORT_NAME_AFTER).value;
-                return new NodeReference(id, port);
+                int referenceLine = current.line;
+                String path = qualifiedName(id);
+                if (current.type == TokenType.LPAREN) {
+                    return parseInlineCall(path);
+                }
+                int dot = path.indexOf(QUALIFIER);
+                if (path.indexOf(QUALIFIER, dot + 1) >= 0) {
+                    throw new RuntimeException(LINE + referenceLine + ": '" + path
+                            + "' is neither a node.port reference nor a qualified call");
+                }
+                return new NodeReference(path.substring(0, dot), path.substring(dot + 1));
             }
             if (TRUE.equalsIgnoreCase(id)) {
                 return Boolean.TRUE;
@@ -320,6 +390,29 @@ public class PythonParser {
         }
     }
 
+    /** One {@code import m [as a]} or {@code from m import names|*}, as written. */
+    public static class ImportStatement {
+        public int line;
+
+        /** {@code true} for {@code from m import ...}, {@code false} for {@code import m}. */
+        public boolean fromForm;
+
+        /** Dots before the module in {@code from .m import ...}; the module is relative to the importing folder either way, each dot past the first going up a folder. */
+        public int leadingDots;
+
+        /** The module path, dotted: {@code lib.stone}. */
+        public String module;
+
+        /** The {@code as} name of an {@code import}, or {@code null}. */
+        public String alias;
+
+        /** Whether a {@code from} form imports every group. */
+        public boolean star;
+
+        /** The groups a {@code from} form names; empty for {@code *} and for {@code import}. */
+        public final List<String> names = new ArrayList<>();
+    }
+
     public static class NodeReference {
         public String nodeId;
         public String portName;
@@ -360,6 +453,9 @@ public class PythonParser {
          * return, and a call then exposes its last body node's outputs.
          */
         public final Map<String, Object> outputs = new LinkedHashMap<>();
+
+        /** The imported module this group was defined in, relative to the importing file; {@code null} for the loaded file's own. */
+        public String sourceFile;
 
         /**
          * Build a parsed function definition.

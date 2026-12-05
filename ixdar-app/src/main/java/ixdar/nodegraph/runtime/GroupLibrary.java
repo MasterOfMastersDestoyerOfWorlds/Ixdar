@@ -46,9 +46,24 @@ public final class GroupLibrary {
      * @return a runtime ready to execute its program
      */
     public static NodeGraphRuntime load(String source) {
+        return load(source, null);
+    }
+
+    /**
+     * Parses DSL source read from a file into a runtime whose program is the source's top level,
+     * calling the groups of the source and of the modules it imports.
+     *
+     * @param source DSL program text
+     * @param file   the file the text came from, which imports resolve against, or {@code null}
+     *               for text that imports nothing
+     * @throws RuntimeException when the source does not parse, an import cannot be resolved or
+     *                          names something undefined
+     * @return a runtime ready to execute its program
+     */
+    public static NodeGraphRuntime load(String source, Path file) {
         PythonParser parser = new PythonParser(new PythonLexer(source));
         List<PythonParser.ParsedNode> statements = parser.parseGraph();
-        return load(statements, parser.functionDefs());
+        return load(statements, DslImports.definitions(parser, statements, file));
     }
 
     /**
@@ -214,7 +229,7 @@ public final class GroupLibrary {
                             : param.defaultValue;
                     inputs.add(new InputPort(param.name, type, defaultValue));
                 }
-                return new NodeGroup() {
+                NodeGroup call = new NodeGroup() {
                     @Override
                     public List<InputPort> inputs() {
                         return inputs;
@@ -225,6 +240,8 @@ public final class GroupLibrary {
                         replay(def.body, def.outputs, group);
                     }
                 };
+                call.sourceFile = def.sourceFile;
+                return call;
             });
         }
         return suppliers;

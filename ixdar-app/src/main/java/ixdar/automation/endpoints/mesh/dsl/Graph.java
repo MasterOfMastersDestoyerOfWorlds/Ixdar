@@ -26,6 +26,7 @@ public class Graph extends AutomationEndpoint implements AutomationRoute {
     public static final String TOGGLE_GROUP = "toggle_group";
     public static final String TYPE = "type";
     public static final String MS = "ms";
+    public static final String SOURCE_FILE = "source_file";
     public static final String SCREEN = "screen";
 
     /**
@@ -133,6 +134,9 @@ public class Graph extends AutomationEndpoint implements AutomationRoute {
                     JsonObject row = new JsonObject();
                     row.addProperty("id", graph.nodeId[node]);
                     row.addProperty(TYPE, graph.nodeType[node]);
+                    if (graph.nodeSourceFile[node] != null) {
+                        row.addProperty(SOURCE_FILE, graph.nodeSourceFile[node]);
+                    }
                     row.addProperty(MS, graph.nodeMs[node]);
                     row.addProperty("peak_heap_mib", graph.nodePeakHeapBytes[node] / HeapSampler.BYTES_PER_MIB);
                     row.addProperty("expandable", graph.nodeExpandable[node]);
@@ -158,6 +162,9 @@ public class Graph extends AutomationEndpoint implements AutomationRoute {
                     JsonObject row = new JsonObject();
                     row.addProperty("path", graph.groupPath[group]);
                     row.addProperty(TYPE, graph.groupType[group]);
+                    if (graph.groupSourceFile[group] != null) {
+                        row.addProperty(SOURCE_FILE, graph.groupSourceFile[group]);
+                    }
                     row.addProperty(MS, graph.groupMs[group]);
                     JsonArray screen = new JsonArray();
                     screen.add(camera.pointTransformX(graph.groupFrameX[group]));

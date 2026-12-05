@@ -14,6 +14,9 @@ import ixdar.nodegraph.api.OutputPort;
  */
 public abstract class NodeGroup implements MeshNode {
 
+    /** The included file a DSL group was defined in, or {@code null} for any other group. */
+    public String sourceFile;
+
     /**
      * The group's parameters; a program has none.
      *

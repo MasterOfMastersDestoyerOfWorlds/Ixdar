@@ -90,6 +90,10 @@ public final class GraphValidator {
                     continue;
                 }
                 if (val instanceof PythonParser.NodeReference ref) {
+                    PythonParser.ParsedNode source = byId.get(ref.nodeId);
+                    if (source != null && functionNames.contains(source.type)) {
+                        continue;
+                    }
                     validateEdge(errors, byId, registry, n.id, n.line, ref, ip);
                 }
             }

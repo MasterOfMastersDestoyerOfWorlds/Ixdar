@@ -41,6 +41,7 @@ public class Validate extends AutomationEndpoint implements AutomationRoute {
         String skillDir = System.getProperty("user.home") + "/.ix/voyage/skills";
         Map<String, Object> result = ValidateDsl.validate(
                 dslSource,
+                sourceFile == null ? null : sourceFile.toPath(),
                 skillDir,
                 exportPath);
         JsonObject json = GSON.toJsonTree(result).getAsJsonObject();

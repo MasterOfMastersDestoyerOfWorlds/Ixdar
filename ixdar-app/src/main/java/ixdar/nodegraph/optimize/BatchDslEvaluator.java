@@ -31,6 +31,7 @@ import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 
 import ixdar.geometry.mesh.data.io.MeshLoader;
+import ixdar.nodegraph.runtime.DslImports;
 import ixdar.nodegraph.runtime.GroupLibrary;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
 
@@ -95,7 +96,7 @@ public final class BatchDslEvaluator {
 
         PythonParser parser = new PythonParser(new PythonLexer(Files.readString(dslPath)));
         List<PythonParser.ParsedNode> parsed = parser.parseGraph();
-        NodeGraphRuntime runtime = GroupLibrary.load(parsed, parser.functionDefs());
+        NodeGraphRuntime runtime = GroupLibrary.load(parsed, DslImports.definitions(parser, parsed, dslPath));
         Map<String, Supplier<? extends MeshNode>> registry = NodeGraphRuntime.REGISTERED_NODES;
 
         switch (args[1]) {

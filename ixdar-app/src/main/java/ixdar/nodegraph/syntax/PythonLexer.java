@@ -63,6 +63,8 @@ public class PythonLexer {
             return new Token(TokenType.RANGLE, ">", tokenLine);
         case ':':
             return new Token(TokenType.COLON, ":", tokenLine);
+        case '*':
+            return new Token(TokenType.STAR, "*", tokenLine);
         default:
             return nextToken();
         }
@@ -132,7 +134,7 @@ public class PythonLexer {
     }
     public enum TokenType {
         IDENTIFIER, NUMBER, STRING, EQUALS, LPAREN, RPAREN, COMMA, DOT, LANGLE, RANGLE,
-        COLON, ARROW, EOF
+        COLON, ARROW, STAR, EOF
     }
 
     public static class Token {

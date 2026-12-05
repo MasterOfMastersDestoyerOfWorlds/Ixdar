@@ -99,6 +99,16 @@ public class GraphNodeContext implements NodeContext {
     private String nodeAssignmentId;
 
     /**
+     * The included file this record's group was defined in.
+     *
+     * @return the file as the root file's folder spells it, or {@code null} when this is not a
+     *         call of a group from an included file
+     */
+    public String includedFrom() {
+        return node instanceof NodeGroup call ? call.sourceFile : null;
+    }
+
+    /**
      * Adds the failure to the running graph's list, which the runtime throws once every
      * statement has run.
      *
