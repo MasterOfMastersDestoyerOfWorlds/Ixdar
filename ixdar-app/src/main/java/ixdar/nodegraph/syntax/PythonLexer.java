@@ -1,23 +1,25 @@
 package ixdar.nodegraph.syntax;
 
+import java.util.EnumSet;
 import java.util.Map;
+import java.util.Set;
 
 public class PythonLexer {
 
-    private static final String ARITHMETIC_HINT =
-            "arithmetic is not part of the language; compute with float_math or vector_math";
+    private static final String MODULO_HINT = "there is no remainder operator; use float_math with operation=\"MODULO\"";
 
     private static final String NO_LISTS_HINT = "there are no lists; use a vector <x, y, z> or separate ports";
 
     private static final String NO_BRACES_HINT = "braces are not part of the language";
 
-    private static final String NEGATIVE_NUMBER_HINT = ARITHMETIC_HINT + ", and write a negative number as -3.5";
+    private static final String NUMBER_SHAPE_HINT =
+            "a number is an optional -, digits, at most one . and an exponent";
+
+    private static final Set<TokenType> TOKENS_THAT_END_A_VALUE = EnumSet.of(TokenType.NUMBER, TokenType.IDENTIFIER,
+            TokenType.STRING, TokenType.RPAREN, TokenType.RANGLE);
 
     private static final Map<Character, String> HINTS = Map.of(
-            '+', ARITHMETIC_HINT,
-            '-', NEGATIVE_NUMBER_HINT,
-            '/', ARITHMETIC_HINT,
-            '%', ARITHMETIC_HINT,
+            '%', MODULO_HINT,
             '[', NO_LISTS_HINT,
             ']', NO_LISTS_HINT,
             '\'', "strings use double quotes",
@@ -29,6 +31,8 @@ public class PythonLexer {
     private int pos = 0;
     private int line = 1;
     private int lineStart = 0;
+    private int tokenColumn = 1;
+    private TokenType previous = null;
 
     /**
      * Build a lexer over the given source string; position starts at 0, line at 1.
@@ -40,17 +44,18 @@ public class PythonLexer {
     }
 
     /**
-     * Skip whitespace and {@code #} comments, then consume and return the next
-     * token; returns an {@code EOF} token at end of input. A character the language
-     * does not use, and a malformed number, throw with the line, column and a hint.
+     * Skip whitespace and comments, then return the next token, {@code EOF} at the end. A {@code -}
+     * after a value is MINUS; elsewhere, before a digit, it opens a negative number. An unknown
+     * character or malformed number throws with line, column and a hint.
      *
      * @return next {@link Token} (never {@code null})
      * @throws RuntimeException on an unknown character or a malformed number
      */
     public Token nextToken() {
         skipWhitespace();
+        tokenColumn = pos - lineStart + 1;
         if (pos >= input.length())
-            return new Token(TokenType.EOF, "", line);
+            return token(TokenType.EOF, "", line);
 
         int tokenLine = line;
         char c = input.charAt(pos);
@@ -59,9 +64,13 @@ public class PythonLexer {
             return readIdentifier(tokenLine);
         if (c == '-' && pos + 1 < input.length() && input.charAt(pos + 1) == '>') {
             pos += 2;
-            return new Token(TokenType.ARROW, "->", tokenLine);
+            return token(TokenType.ARROW, "->", tokenLine);
         }
-        if (Character.isDigit(c) || c == '-')
+        boolean minusOpensNumber = c == '-' && (previous == null || !TOKENS_THAT_END_A_VALUE.contains(previous))
+                && pos + 1 < input.length() && (Character.isDigit(input.charAt(pos + 1))
+                        || input.charAt(pos + 1) == '.' && pos + 2 < input.length()
+                                && Character.isDigit(input.charAt(pos + 2)));
+        if (Character.isDigit(c) || minusOpensNumber)
             return readNumber(tokenLine);
         if (c == '"') {
             return readString(tokenLine);
@@ -71,28 +80,39 @@ public class PythonLexer {
         pos++;
         switch (c) {
         case '=':
-            return new Token(TokenType.EQUALS, "=", tokenLine);
+            return token(TokenType.EQUALS, "=", tokenLine);
         case '(':
-            return new Token(TokenType.LPAREN, "(", tokenLine);
+            return token(TokenType.LPAREN, "(", tokenLine);
         case ')':
-            return new Token(TokenType.RPAREN, ")", tokenLine);
+            return token(TokenType.RPAREN, ")", tokenLine);
         case ',':
-            return new Token(TokenType.COMMA, ",", tokenLine);
+            return token(TokenType.COMMA, ",", tokenLine);
         case '.':
-            return new Token(TokenType.DOT, ".", tokenLine);
+            return token(TokenType.DOT, ".", tokenLine);
         case '<':
-            return new Token(TokenType.LANGLE, "<", tokenLine);
+            return token(TokenType.LANGLE, "<", tokenLine);
         case '>':
-            return new Token(TokenType.RANGLE, ">", tokenLine);
+            return token(TokenType.RANGLE, ">", tokenLine);
         case ':':
-            return new Token(TokenType.COLON, ":", tokenLine);
+            return token(TokenType.COLON, ":", tokenLine);
         case '*':
-            return new Token(TokenType.STAR, "*", tokenLine);
+            return token(TokenType.STAR, "*", tokenLine);
+        case '+':
+            return token(TokenType.PLUS, "+", tokenLine);
+        case '-':
+            return token(TokenType.MINUS, "-", tokenLine);
+        case '/':
+            return token(TokenType.SLASH, "/", tokenLine);
         default:
             String hint = HINTS.get(c);
             throw new RuntimeException("Line " + tokenLine + ", column " + symbolColumn + ": unknown character '" + c
                     + "'" + (hint == null ? "" : ", hint: " + hint));
         }
+    }
+
+    private Token token(TokenType type, String value, int tokenLine) {
+        previous = type;
+        return new Token(type, value, tokenLine, tokenColumn);
     }
 
     private void skipWhitespace() {
@@ -121,13 +141,12 @@ public class PythonLexer {
         while (pos < input.length() && (Character.isLetterOrDigit(input.charAt(pos)) || input.charAt(pos) == '_')) {
             pos++;
         }
-        return new Token(TokenType.IDENTIFIER, input.substring(start, pos), tokenLine);
+        return token(TokenType.IDENTIFIER, input.substring(start, pos), tokenLine);
     }
 
     /**
      * Read a number: an optional {@code -}, digits, at most one {@code .} and an optional exponent.
-     * A {@code -} or second {@code .} straight after the number, or a {@code -} with no digit after
-     * it, is refused with its line and column.
+     * A second {@code .} straight after the number is refused with its line and column.
      *
      * @param tokenLine line the number starts on
      * @return the NUMBER token
@@ -136,17 +155,10 @@ public class PythonLexer {
     private Token readNumber(int tokenLine) {
         int start = pos;
         if (input.charAt(pos) == '-') pos++;
-        int digitsStart = pos;
         skipDigits();
         if (pos < input.length() && input.charAt(pos) == '.') {
             pos++;
             skipDigits();
-        }
-        boolean hasDigit = false;
-        for (int i = digitsStart; i < pos; i++) hasDigit |= Character.isDigit(input.charAt(i));
-        if (!hasDigit) {
-            throw new RuntimeException("Line " + tokenLine + ", column " + (start - lineStart + 1)
-                    + ": unknown character '-', hint: " + NEGATIVE_NUMBER_HINT);
         }
         int exponent = pos;
         if (pos < input.length() && (input.charAt(pos) == 'e' || input.charAt(pos) == 'E')) {
@@ -158,15 +170,14 @@ public class PythonLexer {
                 skipDigits();
             }
         }
-        if (pos < input.length() && (input.charAt(pos) == '-' || input.charAt(pos) == '.')) {
+        if (pos < input.length() && input.charAt(pos) == '.') {
             int end = pos;
-            while (end < input.length() && "0123456789.-".indexOf(input.charAt(end)) >= 0) end++;
+            while (end < input.length() && "0123456789.".indexOf(input.charAt(end)) >= 0) end++;
             throw new RuntimeException("Line " + tokenLine + ", column " + (pos - lineStart + 1)
                     + ": malformed number '" + input.substring(start, end) + "': '" + input.charAt(pos)
-                    + "' cannot follow a number, hint: a number is an optional -, digits, at most one . and an"
-                    + " exponent; " + NEGATIVE_NUMBER_HINT);
+                    + "' cannot follow a number, hint: " + NUMBER_SHAPE_HINT);
         }
-        return new Token(TokenType.NUMBER, input.substring(start, pos), tokenLine);
+        return token(TokenType.NUMBER, input.substring(start, pos), tokenLine);
     }
 
     private void skipDigits() {
@@ -180,7 +191,7 @@ public class PythonLexer {
             char c = input.charAt(pos);
             if (c == '"') {
                 pos++;
-                return new Token(TokenType.STRING, sb.toString(), tokenLine);
+                return token(TokenType.STRING, sb.toString(), tokenLine);
             }
             if (c == '\\' && pos + 1 < input.length()) {
                 pos++;
@@ -206,13 +217,14 @@ public class PythonLexer {
     }
     public enum TokenType {
         IDENTIFIER, NUMBER, STRING, EQUALS, LPAREN, RPAREN, COMMA, DOT, LANGLE, RANGLE,
-        COLON, ARROW, STAR, EOF
+        COLON, ARROW, STAR, PLUS, MINUS, SLASH, EOF
     }
 
     public static class Token {
         public final TokenType type;
         public final String value;
         public final int line;
+        public final int column;
 
         /**
          * Build an immutable token record.
@@ -220,11 +232,13 @@ public class PythonLexer {
          * @param type token kind
          * @param value source text of the token
          * @param line 1-based line number where the token started
+         * @param column 1-based column where the token started
          */
-        public Token(TokenType type, String value, int line) {
+        public Token(TokenType type, String value, int line, int column) {
             this.type = type;
             this.value = value;
             this.line = line;
+            this.column = column;
         }
     }
 

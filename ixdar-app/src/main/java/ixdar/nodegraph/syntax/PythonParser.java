@@ -9,6 +9,8 @@ import java.util.function.Supplier;
 
 import ixdar.nodegraph.api.MeshNode;
 import ixdar.nodegraph.field.Vector3Value;
+import ixdar.nodegraph.syntax.ArithmeticLowering.Kind;
+import ixdar.nodegraph.syntax.ArithmeticLowering.Operand;
 import ixdar.nodegraph.syntax.PythonLexer.Token;
 import ixdar.nodegraph.syntax.PythonLexer.TokenType;
 
@@ -25,6 +27,8 @@ public class PythonParser {
     public static final String FROM = "from";
     public static final String AS = "as";
     public static final String QUALIFIER = ".";
+    public static final String RESULT_PORT = "result";
+    private static final String A_BOOLEAN = "a boolean";
 
     /** The top-level {@code import} and {@code from ... import} statements, in source order. */
     public final List<ImportStatement> imports = new ArrayList<>();
@@ -33,6 +37,10 @@ public class PythonParser {
     private int inlineCounter = 0;
     private final List<ParsedNode> pendingInlineNodes = new ArrayList<>();
     private final Map<String, FunctionDef> functionDefs = new HashMap<>();
+    private final ArithmeticLowering arithmetic = new ArithmeticLowering(() -> "__inline_" + (inlineCounter++),
+            pendingInlineNodes);
+    private Map<String, String> scopeNodeTypes = new HashMap<>();
+    private Map<String, String> scopeParameterTypes = null;
 
     /**
      * Wrap a lexer and prime the lookahead with the first token.
@@ -178,6 +186,7 @@ public class PythonParser {
         }
 
         consume(TokenType.RPAREN, "Expected ')' to close node arguments");
+        scopeNodeTypes.put(node.id, node.type);
         return node;
     }
 
@@ -193,6 +202,11 @@ public class PythonParser {
         consume(TokenType.ARROW, "Expected '->' after parameter list");
         String returnType = consume(TokenType.IDENTIFIER, "Expected return type after '->'").value;
         consume(TokenType.COLON, "Expected ':' after return type");
+        Map<String, String> outerNodeTypes = scopeNodeTypes;
+        Map<String, String> outerParameterTypes = scopeParameterTypes;
+        scopeNodeTypes = new HashMap<>();
+        scopeParameterTypes = new HashMap<>();
+        for (FunctionParam param : params) scopeParameterTypes.put(param.name, param.type);
         List<ParsedNode> body = new ArrayList<>();
         Map<String, Object> outputs = new LinkedHashMap<>();
         while (current.type != TokenType.EOF
@@ -220,6 +234,8 @@ public class PythonParser {
             body.add(node);
         }
         consume(TokenType.IDENTIFIER, "Expected 'end' to close function definition");
+        scopeNodeTypes = outerNodeTypes;
+        scopeParameterTypes = outerParameterTypes;
         FunctionDef def = new FunctionDef(name, params, returnType, body);
         def.outputs.putAll(outputs);
         functionDefs.put(name, def);
@@ -267,18 +283,49 @@ public class PythonParser {
     }
 
     private Object parseValue() {
+        return parseExpression(0).value();
+    }
+
+    /**
+     * One precedence level of {@code + -} (level 0) or {@code * /} (level 1), left to right over the
+     * level above; level 2 is a unary minus, a parenthesis or one operand.
+     *
+     * @param level the precedence level
+     * @return the operand the level's expression comes to
+     */
+    private Operand parseExpression(int level) {
+        if (level < 2) {
+            Operand left = parseExpression(level + 1);
+            while (level == 0 ? current.type == TokenType.PLUS || current.type == TokenType.MINUS
+                    : current.type == TokenType.STAR || current.type == TokenType.SLASH) {
+                Token operator = current;
+                advance();
+                left = arithmetic.binary(operator, left, parseExpression(level + 1));
+            }
+            return left;
+        }
+        if (current.type == TokenType.MINUS) {
+            Token operator = current;
+            advance();
+            return arithmetic.negate(operator, parseExpression(level));
+        }
         if (current.type == TokenType.NUMBER) {
             float val = Float.parseFloat(current.value);
             advance();
-            return val;
+            return ArithmeticLowering.constant(val);
+        } else if (current.type == TokenType.LPAREN) {
+            advance();
+            Operand inner = parseExpression(0);
+            consume(TokenType.RPAREN, "Expected ')' to close the parenthesis");
+            return inner;
         } else if (current.type == TokenType.LANGLE) {
             return parseVectorLiteral();
         } else if (current.type == TokenType.STRING) {
             String val = current.value;
             advance();
-            if (TRUE.equalsIgnoreCase(val)) return Boolean.TRUE;
-            if (FALSE.equalsIgnoreCase(val)) return Boolean.FALSE;
-            return val;
+            if (TRUE.equalsIgnoreCase(val)) return new Operand(Boolean.TRUE, Kind.OTHER, A_BOOLEAN);
+            if (FALSE.equalsIgnoreCase(val)) return new Operand(Boolean.FALSE, Kind.OTHER, A_BOOLEAN);
+            return new Operand(val, Kind.OTHER, "the string \"" + val + "\"");
         } else if (current.type == TokenType.IDENTIFIER) {
             String id = consume(TokenType.IDENTIFIER, "Expected identifier").value;
             if (current.type == TokenType.LPAREN) {
@@ -295,20 +342,32 @@ public class PythonParser {
                     throw new RuntimeException(LINE + referenceLine + ": '" + path
                             + "' is neither a node.port reference nor a qualified call");
                 }
-                return new NodeReference(path.substring(0, dot), path.substring(dot + 1));
+                String nodeId = path.substring(0, dot);
+                return arithmetic.reference(new NodeReference(nodeId, path.substring(dot + 1)),
+                        scopeNodeTypes.get(nodeId));
             }
             if (TRUE.equalsIgnoreCase(id)) {
-                return Boolean.TRUE;
+                return new Operand(Boolean.TRUE, Kind.OTHER, A_BOOLEAN);
             }
             if (FALSE.equalsIgnoreCase(id)) {
-                return Boolean.FALSE;
+                return new Operand(Boolean.FALSE, Kind.OTHER, A_BOOLEAN);
             }
-            return id;
+            if (scopeParameterTypes == null) {
+                return new Operand(id, Kind.OTHER, "the name '" + id + "'"
+                        + (scopeNodeTypes.containsKey(id) ? " (write " + id + ".result for the node's output)" : ""));
+            }
+            if (scopeParameterTypes.containsKey(id)) {
+                return arithmetic.parameter(id, scopeParameterTypes.get(id));
+            }
+            if (scopeNodeTypes.containsKey(id)) {
+                return new Operand(id, null, null, scopeNodeTypes.get(id));
+            }
+            return new Operand(id, Kind.OTHER, "the name '" + id + "'");
         }
         throw new RuntimeException(LINE + current.line + ": Expected Number, Vector, or Node Reference, found '" + current.value + "'");
     }
 
-    private NodeReference parseInlineCall(String type) {
+    private Operand parseInlineCall(String type) {
         String syntheticId = "__inline_" + (inlineCounter++);
         int callLine = current.line;
         consume(TokenType.LPAREN, "Expected '(' for inline call");
@@ -321,26 +380,26 @@ public class PythonParser {
         }
         consume(TokenType.RPAREN, "Expected ')' to close inline call");
         pendingInlineNodes.add(node);
+        String port = RESULT_PORT;
         if (current.type == TokenType.DOT) {
             advance();
-            String port = consume(TokenType.IDENTIFIER, EXPECTED_PORT_NAME_AFTER).value;
-            return new NodeReference(syntheticId, port);
+            port = consume(TokenType.IDENTIFIER, EXPECTED_PORT_NAME_AFTER).value;
         }
-        return new NodeReference(syntheticId, "result");
+        return arithmetic.reference(new NodeReference(syntheticId, port), type);
     }
 
-    private Object parseVectorLiteral() {
+    private Operand parseVectorLiteral() {
         int litLine = current.line;
         consume(TokenType.LANGLE, "Expected '<'");
-        Object xVal = parseValue();
+        Object xVal = parseVectorComponent();
         consume(TokenType.COMMA, "Expected ',' after X component");
-        Object yVal = parseValue();
+        Object yVal = parseVectorComponent();
         consume(TokenType.COMMA, "Expected ',' after Y component");
-        Object zVal = parseValue();
+        Object zVal = parseVectorComponent();
         consume(TokenType.RANGLE, "Expected '>' to close vector literal");
 
         if (xVal instanceof Float && yVal instanceof Float && zVal instanceof Float) {
-            return new Vector3Value((float) xVal, (float) yVal, (float) zVal);
+            return ArithmeticLowering.constant(new Vector3Value((float) xVal, (float) yVal, (float) zVal));
         }
 
         String syntheticId = "__vec_" + (inlineCounter++);
@@ -352,7 +411,17 @@ public class PythonParser {
         node.arguments.put("y", yVal);
         node.arguments.put("z", zVal);
         pendingInlineNodes.add(node);
-        return new NodeReference(syntheticId, "vector");
+        return new Operand(new NodeReference(syntheticId, "vector"), Kind.VECTOR, "a vector");
+    }
+
+    private Object parseVectorComponent() {
+        Token start = current;
+        Operand component = parseExpression(0);
+        if (component.kind() == Kind.VECTOR) {
+            throw new RuntimeException(LINE + start.line + ", column " + start.column
+                    + ": a vector component must be a number, not a vector");
+        }
+        return component.value();
     }
 
     public static class ParsedNode {

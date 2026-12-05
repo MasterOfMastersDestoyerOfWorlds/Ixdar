@@ -59,10 +59,6 @@ tip_ry = float_math(operation=MULTIPLY, a=mid_ry.result, b=finger_tip_taper.resu
 half_palm_y = float_math(operation=MULTIPLY, a=palm_y.result, b=0.5)
 col_width = float_math(operation=MULTIPLY, a=palm_z.result, b=0.25)
 
-neg_three_eighths = float_math(operation=MULTIPLY, a=palm_z.result, b=-0.375)
-neg_one_eighth = float_math(operation=MULTIPLY, a=palm_z.result, b=-0.125)
-pos_one_eighth = float_math(operation=MULTIPLY, a=palm_z.result, b=0.125)
-pos_three_eighths = float_math(operation=MULTIPLY, a=palm_z.result, b=0.375)
 
 # ══════════════════════════════════════════════════════════════════════
 # PINKY — 3 Hermite-chained segments + cap + tag
@@ -92,7 +88,7 @@ pk_dist = dual_radial_segment(
     length=pinky_3.result, rings=ring_count.result, segments=seg_count.result)
 
 pk_cap = segment_cap(geometry=pk_dist.geometry, segments=seg_count.result)
-pk_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=neg_three_eighths.result)
+pk_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=palm_z.result * -0.375)
 pk_finger = transform_geometry(geometry=pk_cap.geometry, translation=pk_pos.vector)
 pk_tagged = tag_geometry(geometry=pk_finger.geometry, tags="pk_base")
 
@@ -124,7 +120,7 @@ rg_dist = dual_radial_segment(
     length=ring_3.result, rings=ring_count.result, segments=seg_count.result)
 
 rg_cap = segment_cap(geometry=rg_dist.geometry, segments=seg_count.result)
-rg_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=neg_one_eighth.result)
+rg_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=palm_z.result * -0.125)
 rg_finger = transform_geometry(geometry=rg_cap.geometry, translation=rg_pos.vector)
 rg_tagged = tag_geometry(geometry=rg_finger.geometry, tags="rg_base")
 
@@ -156,7 +152,7 @@ md_dist = dual_radial_segment(
     length=middle_3.result, rings=ring_count.result, segments=seg_count.result)
 
 md_cap = segment_cap(geometry=md_dist.geometry, segments=seg_count.result)
-md_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=pos_one_eighth.result)
+md_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=palm_z.result * 0.125)
 md_finger = transform_geometry(geometry=md_cap.geometry, translation=md_pos.vector)
 md_tagged = tag_geometry(geometry=md_finger.geometry, tags="md_base")
 
@@ -188,7 +184,7 @@ ix_dist = dual_radial_segment(
     length=index_3.result, rings=ring_count.result, segments=seg_count.result)
 
 ix_cap = segment_cap(geometry=ix_dist.geometry, segments=seg_count.result)
-ix_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=pos_three_eighths.result)
+ix_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=palm_z.result * 0.375)
 ix_finger = transform_geometry(geometry=ix_cap.geometry, translation=ix_pos.vector)
 ix_tagged = tag_geometry(geometry=ix_finger.geometry, tags="ix_base")
 
@@ -220,9 +216,7 @@ th_dist = dual_radial_segment(
     length=thumb_3.result, rings=ring_count.result, segments=seg_count.result)
 
 th_cap = segment_cap(geometry=th_dist.geometry, segments=seg_count.result)
-half_palm_x = float_math(operation=MULTIPLY, a=palm_x.result, b=0.5)
-thumb_z_pos = float_math(operation=MULTIPLY, a=palm_z.result, b=-0.15)
-th_pos = combine_xyz(x=half_palm_x.result, y=0.0, z=thumb_z_pos.result)
+th_pos = combine_xyz(x=palm_x.result * 0.5, y=0.0, z=palm_z.result * -0.15)
 th_finger = transform_geometry(geometry=th_cap.geometry, translation=th_pos.vector, rotation=<0.0, 0.0, -1.5708>)
 th_tagged = tag_geometry(geometry=th_finger.geometry, tags="th_base")
 

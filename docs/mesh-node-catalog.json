@@ -16,10 +16,17 @@
     },
     {
       "form": "number",
-      "syntax": "12 | 0.5 | -3.25",
-      "meaning": "A number; every number is read as a float.",
+      "syntax": "12 | 0.5 | -3.25 | 1e-3 | 2.5E+4",
+      "meaning": "A number: an optional -, digits, at most one . and an optional exponent; every number is read as a float.",
       "example": "radius\u003d0.25",
-      "python": "No arithmetic: 2 * 3 or a + b is not an expression (use float_math or vector_math)."
+      "python": "No underscores, hex, complex or integer type; 1.2.3 is refused. Arithmetic on numbers is the arithmetic form."
+    },
+    {
+      "form": "arithmetic",
+      "syntax": "a + b | a - b | a * b | a / b | -a | ( a + b ) * c",
+      "meaning": "Infix arithmetic wherever a value may stand: a port argument, a vector component, a return output, a def default if constant. Precedence and grouping are Python\u0027s: * and / bind tighter than + and -, operators of one level run left to right, unary minus binds tightest, parentheses group. Operands are numbers, vectors, port references, inline calls, group parameters and the nodes of the enclosing def. Two constants fold when the file is parsed; anything else becomes a hidden float_math (float and float field operands) or vector_math (vector + vector, vector - vector, vector * number and number * vector as SCALE, vector / number as SCALE by the reciprocal), named __inline_N like an inline call, so the graph view shows it. Nothing new runs at evaluation. The minus rule: a - after a value (a number, a name, a closing ) or \u003e) is subtraction, so a - 1, a-1 and a -1 all subtract; a - with no value before it, such as x\u003d-1, \u003c-1, 0, 0\u003e, f(a, -1) or (-1, followed by a digit is part of the number, and followed by anything else (-a, -(1), - 1) is unary minus. -3.5 and 1e-3 are single numbers. Refused with line and column: vector + number, vector * vector (use vector_math with DOT, CROSS or MULTIPLY), number / vector, division by a constant zero, a string, boolean or bare enum name or a non-numeric port (a mesh) as an operand, and a vector as a vector component. A group output has a type the parser cannot see: it counts as a float, or as a vector beside a vector in + and -. A bare node name works only inside a def (it means name.result); at the top level write name.result.",
+      "example": "s \u003d float_math(a\u003d2.0, b\u003d3.0)\nr \u003d float_math(a\u003ds.result * 2 - 1, b\u003d0.0)\nv \u003d \u003c1, 0, 0\u003e * 2 + \u003c0, 1, 0\u003e",
+      "python": "Python\u0027s precedence and grouping. No **, //, % or comparison, no operator on strings, and a vector times a vector is refused instead of choosing dot or component-wise."
     },
     {
       "form": "string",
@@ -128,9 +135,9 @@
     },
     {
       "form": "unknown characters",
-      "syntax": "+ - / % [ ] { } \u0027 ; and any other symbol outside a string or comment",
-      "meaning": "Refused by the lexer with the line, the column, the character and a hint, so a + b and [1, 2] fail at the symbol. A number is an optional -, digits, at most one . and an exponent; 1-2 and 1.2.3 are refused too.",
-      "example": "# x \u003d a + b  fails: Line 1, column 7: unknown character \u0027+\u0027, hint: arithmetic is not part of the language; compute with float_math or vector_math",
+      "syntax": "% [ ] { } \u0027 ; and any other symbol outside a string or comment",
+      "meaning": "Refused by the lexer with the line, the column, the character and a hint, so a % b and [1, 2] fail at the symbol.",
+      "example": "# x \u003d a % b  fails: Line 1, column 7: unknown character \u0027%\u0027, hint: there is no remainder operator; use float_math with operation\u003d\"MODULO\"",
       "python": "Python raises a SyntaxError at the symbol; so does the DSL."
     }
   ],

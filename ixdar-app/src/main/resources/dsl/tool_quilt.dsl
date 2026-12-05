@@ -33,24 +33,18 @@ local_v = vector_math(operation=DOT_PRODUCT, a=pos.vector, b=t2.vector)
 # --- Rotation in tangent plane ---
 cos_a = float_math(operation=COSINE, a=rotation.result, b=0.0)
 sin_a = float_math(operation=SINE, a=rotation.result, b=0.0)
-u_cos = float_math(operation=MULTIPLY, a=local_u.result, b=cos_a.result)
-v_sin = float_math(operation=MULTIPLY, a=local_v.result, b=sin_a.result)
-rotated_u = float_math(operation=SUBTRACT, a=u_cos.result, b=v_sin.result)
-u_sin = float_math(operation=MULTIPLY, a=local_u.result, b=sin_a.result)
-v_cos = float_math(operation=MULTIPLY, a=local_v.result, b=cos_a.result)
-rotated_v = float_math(operation=ADD, a=u_sin.result, b=v_cos.result)
+rotated_u = float_math(operation=SUBTRACT, a=local_u.result * cos_a.result, b=local_v.result * sin_a.result)
+rotated_v = float_math(operation=ADD, a=local_u.result * sin_a.result, b=local_v.result * cos_a.result)
 
 # --- Cell distance (axis_cell_dist for x) ---
-divided_x = float_math(operation=DIVIDE, a=rotated_u.result, b=scale_x.result)
-shifted_x = float_math(operation=ADD, a=divided_x.result, b=0.5)
+shifted_x = float_math(operation=ADD, a=rotated_u.result / scale_x.result, b=0.5)
 cell_x = float_math(operation=FRACT, a=shifted_x.result, b=0.0)
 mirror_x = float_math(operation=SUBTRACT, a=1.0, b=cell_x.result)
 half_x = float_math(operation=MINIMUM, a=cell_x.result, b=mirror_x.result)
 dist_x = float_math(operation=MULTIPLY, a=half_x.result, b=2.0)
 
 # --- Cell distance (axis_cell_dist for y) ---
-divided_y = float_math(operation=DIVIDE, a=rotated_v.result, b=scale_y.result)
-shifted_y = float_math(operation=ADD, a=divided_y.result, b=0.5)
+shifted_y = float_math(operation=ADD, a=rotated_v.result / scale_y.result, b=0.5)
 cell_y = float_math(operation=FRACT, a=shifted_y.result, b=0.0)
 mirror_y = float_math(operation=SUBTRACT, a=1.0, b=cell_y.result)
 half_y = float_math(operation=MINIMUM, a=cell_y.result, b=mirror_y.result)
@@ -74,10 +68,8 @@ profile = evaluate_closure(closure=depth_profile.closure, value=dist.result)
 edge_factor = evaluate_closure(closure=edge_profile.closure, value=pos_along.result)
 
 # --- Displacement: depth * (1 - (1-profile) * edge_factor) ---
-inv_profile = float_math(operation=SUBTRACT, a=1.0, b=profile.result)
-trench_factor = float_math(operation=MULTIPLY, a=inv_profile.result, b=edge_factor.result)
-blend = float_math(operation=SUBTRACT, a=1.0, b=trench_factor.result)
-displacement = float_math(operation=MULTIPLY, a=depth.result, b=blend.result)
+trench_factor = float_math(operation=MULTIPLY, a=1.0 - profile.result, b=edge_factor.result)
+displacement = float_math(operation=MULTIPLY, a=depth.result, b=1.0 - trench_factor.result)
 offset_vec = vector_math(operation=SCALE, a=norm.vector, scale=displacement.result)
 quilted = set_position(geometry=capture_pos.geometry, offset=offset_vec.vector)
 
@@ -85,16 +77,12 @@ quilted = set_position(geometry=capture_pos.geometry, offset=offset_vec.vector)
 bbox = bound_box(geometry=subdivided.geometry)
 bbox_min_sep = separate_xyz(vector=bbox.min)
 bbox_max_sep = separate_xyz(vector=bbox.max)
-bbox_w = float_math(operation=SUBTRACT, a=bbox_max_sep.x, b=bbox_min_sep.x)
-bbox_h = float_math(operation=SUBTRACT, a=bbox_max_sep.y, b=bbox_min_sep.y)
-bbox_d = float_math(operation=SUBTRACT, a=bbox_max_sep.z, b=bbox_min_sep.z)
-bbox_max_wh = float_math(operation=MAXIMUM, a=bbox_w.result, b=bbox_h.result)
-max_dim = float_math(operation=MAXIMUM, a=bbox_max_wh.result, b=bbox_d.result)
+bbox_max_wh = float_math(operation=MAXIMUM, a=bbox_max_sep.x - bbox_min_sep.x, b=bbox_max_sep.y - bbox_min_sep.y)
+max_dim = float_math(operation=MAXIMUM, a=bbox_max_wh.result, b=bbox_max_sep.z - bbox_min_sep.z)
 subdiv_power = float_math(operation=POWER, a=2.0, b=subdivisions_f.result)
 vert_spacing = float_math(operation=DIVIDE, a=max_dim.result, b=subdiv_power.result)
 min_scale = float_math(operation=MINIMUM, a=scale_x.result, b=scale_y.result)
-norm_spacing_raw = float_math(operation=DIVIDE, a=vert_spacing.result, b=min_scale.result)
-norm_spacing = float_math(operation=MULTIPLY, a=norm_spacing_raw.result, b=2.0)
+norm_spacing = float_math(operation=MULTIPLY, a=vert_spacing.result / min_scale.result, b=2.0)
 seam_thresh = float_math(operation=MULTIPLY, a=norm_spacing.result, b=1.2)
 
 # --- Corner and seam detection ---
@@ -106,8 +94,7 @@ not_corner = boolean_math(a=is_corner.value, operation=NOT)
 start_verts = boolean_math(a=on_seam.value, b=not_corner.value, operation=AND)
 
 # --- Shortest paths and edge selection ---
-edge_cost = float_math(operation=ADD, a=dist.result, b=0.001)
-paths = input_shortest_edge_paths(end=is_corner.value, edge_cost=edge_cost.result)
+paths = input_shortest_edge_paths(end=is_corner.value, edge_cost=dist.result + 0.001)
 edge_sel = edge_paths_to_selection(start=start_verts.value, next_vertex=paths.next_vertex)
 
 # --- Filter: keep edges where both endpoints are near seams ---
@@ -122,11 +109,9 @@ inv_stitch = boolean_math(a=stitch_sel.value, operation=NOT)
 
 # --- Delete non-stitch edges, merge, convert to curve ---
 deleted = delete_geometry(geometry=quilted.geometry, selection=inv_stitch.value, domain=EDGE)
-merge_dist = float_math(operation=MULTIPLY, a=vert_spacing.result, b=3.0)
-merged = merge_by_distance(geometry=deleted.geometry, distance=merge_dist.result)
+merged = merge_by_distance(geometry=deleted.geometry, distance=vert_spacing.result * 3.0)
 curve_geo = mesh_to_curve(geometry=merged.geometry)
-stitch_spacing = float_math(operation=MULTIPLY, a=stitch_size.result, b=3.0)
-resampled = resample_curve(curve=curve_geo.geometry, length=stitch_spacing.result)
+resampled = resample_curve(curve=curve_geo.geometry, length=stitch_size.result * 3.0)
 
 # --- Stitch beads ---
 bead = icosphere(radius=1.0, subdivisions=2)

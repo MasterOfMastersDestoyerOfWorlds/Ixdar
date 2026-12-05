@@ -8,17 +8,13 @@ carrier = torus(major_radius=2.0, minor_radius=0.5, major_segments=160, minor_se
 
 pos = input_position()
 xyz = separate_xyz(vector=pos.vector)
-x2 = float_math(operation=MULTIPLY, a=xyz.x, b=xyz.x)
-z2 = float_math(operation=MULTIPLY, a=xyz.z, b=xyz.z)
-rho2 = float_math(operation=ADD, a=x2.result, b=z2.result)
+rho2 = float_math(operation=ADD, a=xyz.x * xyz.x, b=xyz.z * xyz.z)
 rho = float_math(operation=SQRT, a=rho2.result)
 # Unit direction from the axis, and the vector from the tube's centre circle (radius 2).
 ux = float_math(operation=DIVIDE, a=xyz.x, b=rho.result)
 uz = float_math(operation=DIVIDE, a=xyz.z, b=rho.result)
-cx = float_math(operation=MULTIPLY, a=ux.result, b=2.0)
-cz = float_math(operation=MULTIPLY, a=uz.result, b=2.0)
-tx = float_math(operation=SUBTRACT, a=xyz.x, b=cx.result)
-tz = float_math(operation=SUBTRACT, a=xyz.z, b=cz.result)
+tx = float_math(operation=SUBTRACT, a=xyz.x, b=ux.result * 2.0)
+tz = float_math(operation=SUBTRACT, a=xyz.z, b=uz.result * 2.0)
 
 # --- Where a point stands round the tube: 1 on its outside, 0 at its top and bottom, -1 inside ---
 n_r = float_math(operation=MULTIPLY, a=float_math(operation=SUBTRACT, a=rho.result, b=2.0).result, b=2.0)
@@ -52,14 +48,10 @@ q_pinch = float_math(operation=MULTIPLY, a=float_math(operation=MULTIPLY, a=q_s.
 
 branches = float_math(operation=MAXIMUM, a=p_pinch.result, b=q_pinch.result)
 tree = float_math(operation=MAXIMUM, a=t_pinch.result, b=branches.result)
-pinch = float_math(operation=MULTIPLY, a=tree.result, b=near_x.result)
 
 # --- Pinch the tube toward its centre circle by up to 0.3 of its radius ---
-depth = float_math(operation=MULTIPLY, a=pinch.result, b=-0.3)
-disp_x = float_math(operation=MULTIPLY, a=tx.result, b=depth.result)
-disp_y = float_math(operation=MULTIPLY, a=xyz.y, b=depth.result)
-disp_z = float_math(operation=MULTIPLY, a=tz.result, b=depth.result)
-displacement = combine_xyz(x=disp_x.result, y=disp_y.result, z=disp_z.result)
+depth = float_math(operation=MULTIPLY, a=tree.result * near_x.result, b=-0.3)
+displacement = combine_xyz(x=tx.result * depth.result, y=xyz.y * depth.result, z=tz.result * depth.result)
 grooved = set_position(geometry=carrier.mesh, offset=displacement.vector)
 surface = surface_metric(geometry=grooved.geometry)
 creases = surface_creases(geometry=surface.geometry)

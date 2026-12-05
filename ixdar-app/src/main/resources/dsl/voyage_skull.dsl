@@ -81,8 +81,7 @@ jaw_x_range = boolean_math(a=jaw_x_min.value, b=jaw_x_max.value, operation=AND)
 
 jaw_sel = boolean_math(a=jaw_y_max.value, b=jaw_x_range.value, operation=AND)
 
-neg_jaw_depth = float_math(operation=SUBTRACT, a=0.0, b=jaw_depth.result)
-jaw_extrude = extrude_mesh(geometry=brow_extrude.geometry, offset=neg_jaw_depth.result, selection=jaw_sel.value)
+jaw_extrude = extrude_mesh(geometry=brow_extrude.geometry, offset=0.0 - jaw_depth.result, selection=jaw_sel.value)
 
 
 skull_tagged = tag_geometry(geometry=jaw_extrude.geometry, tags="skull,cranium,face,jaw,eye_sockets,nasal_cavity,brow_ridge")

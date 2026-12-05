@@ -93,8 +93,7 @@ pos_three_eighths = float_math(operation=MULTIPLY, a=palm_z.result, b=0.375)
 # Each segment has seg_count * ring_count faces
 faces_per_seg_f = float_math(operation=MULTIPLY, a=seg_count.result, b=ring_count.result)
 mid_face_thresh = float_math(operation=SUBTRACT, a=faces_per_seg_f.result, b=0.5)
-dist_face_start = float_math(operation=MULTIPLY, a=faces_per_seg_f.result, b=2.0)
-dist_face_thresh = float_math(operation=SUBTRACT, a=dist_face_start.result, b=0.5)
+dist_face_thresh = float_math(operation=SUBTRACT, a=faces_per_seg_f.result * 2.0, b=0.5)
 
 # ══════════════════════════════════════════════════════════════════════
 # PINKY — 3 segments + cap + per-phalanx bone weights
@@ -388,8 +387,7 @@ crease_w = mark_edges(geometry=bridge_th.geometry, label="crease", type="FLOAT",
 
 # --- Pinky pivots ---
 pk_pip_y = float_math(operation=ADD, a=half_palm_y.result, b=pinky_1.result)
-pk_dip_y = float_math(operation=ADD, a=pk_pip_y.result, b=pinky_2.result)
-pk_dip_pivot = combine_xyz(x=0.0, y=pk_dip_y.result, z=neg_three_eighths.result)
+pk_dip_pivot = combine_xyz(x=0.0, y=pk_pip_y.result + pinky_2.result, z=neg_three_eighths.result)
 pk_pip_pivot = combine_xyz(x=0.0, y=pk_pip_y.result, z=neg_three_eighths.result)
 pk_mcp_pivot = combine_xyz(x=0.0, y=half_palm_y.result, z=neg_three_eighths.result)
 pk_dip_rot = combine_xyz(x=0.0, y=0.0, z=pk_dip_curl.result)
@@ -402,8 +400,7 @@ pose_pk_mcp = apply_bone(geometry=pose_pk_pip.geometry, bone_name="pk_prox", rot
 
 # --- Ring pivots ---
 rg_pip_y = float_math(operation=ADD, a=half_palm_y.result, b=ring_1.result)
-rg_dip_y = float_math(operation=ADD, a=rg_pip_y.result, b=ring_2.result)
-rg_dip_pivot = combine_xyz(x=0.0, y=rg_dip_y.result, z=neg_one_eighth.result)
+rg_dip_pivot = combine_xyz(x=0.0, y=rg_pip_y.result + ring_2.result, z=neg_one_eighth.result)
 rg_pip_pivot = combine_xyz(x=0.0, y=rg_pip_y.result, z=neg_one_eighth.result)
 rg_mcp_pivot = combine_xyz(x=0.0, y=half_palm_y.result, z=neg_one_eighth.result)
 rg_dip_rot = combine_xyz(x=0.0, y=0.0, z=rg_dip_curl.result)
@@ -416,8 +413,7 @@ pose_rg_mcp = apply_bone(geometry=pose_rg_pip.geometry, bone_name="rg_prox", rot
 
 # --- Middle pivots ---
 md_pip_y = float_math(operation=ADD, a=half_palm_y.result, b=middle_1.result)
-md_dip_y = float_math(operation=ADD, a=md_pip_y.result, b=middle_2.result)
-md_dip_pivot = combine_xyz(x=0.0, y=md_dip_y.result, z=pos_one_eighth.result)
+md_dip_pivot = combine_xyz(x=0.0, y=md_pip_y.result + middle_2.result, z=pos_one_eighth.result)
 md_pip_pivot = combine_xyz(x=0.0, y=md_pip_y.result, z=pos_one_eighth.result)
 md_mcp_pivot = combine_xyz(x=0.0, y=half_palm_y.result, z=pos_one_eighth.result)
 md_dip_rot = combine_xyz(x=0.0, y=0.0, z=md_dip_curl.result)
@@ -430,8 +426,7 @@ pose_md_mcp = apply_bone(geometry=pose_md_pip.geometry, bone_name="md_prox", rot
 
 # --- Index pivots ---
 ix_pip_y = float_math(operation=ADD, a=half_palm_y.result, b=index_1.result)
-ix_dip_y = float_math(operation=ADD, a=ix_pip_y.result, b=index_2.result)
-ix_dip_pivot = combine_xyz(x=0.0, y=ix_dip_y.result, z=pos_three_eighths.result)
+ix_dip_pivot = combine_xyz(x=0.0, y=ix_pip_y.result + index_2.result, z=pos_three_eighths.result)
 ix_pip_pivot = combine_xyz(x=0.0, y=ix_pip_y.result, z=pos_three_eighths.result)
 ix_mcp_pivot = combine_xyz(x=0.0, y=half_palm_y.result, z=pos_three_eighths.result)
 ix_dip_rot = combine_xyz(x=0.0, y=0.0, z=ix_dip_curl.result)
@@ -447,8 +442,7 @@ pose_ix_mcp = apply_bone(geometry=pose_ix_pip.geometry, bone_name="ix_prox", rot
 # Curl axis is Z: positive Z curl → toward +Y (toward other fingers)
 th_attach_pos = separate_xyz(vector=thumb_attach.attach_position)
 th_pip_x = float_math(operation=ADD, a=th_attach_pos.x, b=thumb_1.result)
-th_dip_x = float_math(operation=ADD, a=th_pip_x.result, b=thumb_2.result)
-th_dip_pivot = combine_xyz(x=th_dip_x.result, y=th_attach_pos.y, z=th_attach_pos.z)
+th_dip_pivot = combine_xyz(x=th_pip_x.result + thumb_2.result, y=th_attach_pos.y, z=th_attach_pos.z)
 th_pip_pivot = combine_xyz(x=th_pip_x.result, y=th_attach_pos.y, z=th_attach_pos.z)
 th_mcp_pivot = combine_xyz(x=th_attach_pos.x, y=th_attach_pos.y, z=th_attach_pos.z)
 th_dip_rot = combine_xyz(x=0.0, y=0.0, z=th_dip_curl.result)

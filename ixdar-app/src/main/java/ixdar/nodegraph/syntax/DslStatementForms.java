@@ -37,8 +37,32 @@ public final class DslStatementForms {
                 "wall = ashlar_wall(width=22.0, cycles=10)",
                 "Every argument is a keyword (port=value); there are no positional arguments, no expressions on the right and"
                         + " no reassignment semantics beyond the last statement winning."));
-        forms.add(form("number", "12 | 0.5 | -3.25", "A number; every number is read as a float.", "radius=0.25",
-                "No arithmetic: 2 * 3 or a + b is not an expression (use float_math or vector_math)."));
+        forms.add(form("number", "12 | 0.5 | -3.25 | 1e-3 | 2.5E+4",
+                "A number: an optional -, digits, at most one . and an optional exponent; every number is read as a float.",
+                "radius=0.25",
+                "No underscores, hex, complex or integer type; 1.2.3 is refused. Arithmetic on numbers is the arithmetic"
+                        + " form."));
+        forms.add(form("arithmetic", "a + b | a - b | a * b | a / b | -a | ( a + b ) * c",
+                "Infix arithmetic wherever a value may stand: a port argument, a vector component, a return output, a def"
+                        + " default if constant. Precedence and grouping are Python's: * and / bind tighter than + and -,"
+                        + " operators of one level run left to right, unary minus binds tightest, parentheses group."
+                        + " Operands are numbers, vectors, port references, inline calls, group parameters and the nodes of"
+                        + " the enclosing def. Two constants fold when the file is parsed; anything else becomes a hidden"
+                        + " float_math (float and float field operands) or vector_math (vector + vector, vector - vector,"
+                        + " vector * number and number * vector as SCALE, vector / number as SCALE by the reciprocal), named"
+                        + " __inline_N like an inline call, so the graph view shows it. Nothing new runs at evaluation."
+                        + " The minus rule: a - after a value (a number, a name, a closing ) or >) is subtraction, so a - 1,"
+                        + " a-1 and a -1 all subtract; a - with no value before it, such as x=-1, <-1, 0, 0>, f(a, -1) or"
+                        + " (-1, followed by a digit is part of the number, and followed by anything else (-a, -(1), - 1) is"
+                        + " unary minus. -3.5 and 1e-3 are single numbers. Refused with line and column: vector + number,"
+                        + " vector * vector (use vector_math with DOT, CROSS or MULTIPLY), number / vector, division by a"
+                        + " constant zero, a string, boolean or bare enum name or a non-numeric port (a mesh) as an operand,"
+                        + " and a vector as a vector component. A group output has a type the parser cannot see: it counts as"
+                        + " a float, or as a vector beside a vector in + and -. A bare node name works only inside a def"
+                        + " (it means name.result); at the top level write name.result.",
+                "s = float_math(a=2.0, b=3.0)\nr = float_math(a=s.result * 2 - 1, b=0.0)\nv = <1, 0, 0> * 2 + <0, 1, 0>",
+                "Python's precedence and grouping. No **, //, % or comparison, no operator on strings, and a vector times a"
+                        + " vector is refused instead of choosing dot or component-wise."));
         forms.add(form("string", "\"text\" with \\n \\t \\\" escapes", "A string; \"true\" and \"false\" read as booleans.",
                 "operation=\"MULTIPLY\"", "Double quotes only; 'single' quotes and f-strings do not exist."));
         forms.add(form("boolean", "true | false (any case)", "A boolean.", "flat_back=true",
@@ -89,12 +113,11 @@ public final class DslStatementForms {
         forms.add(form("qualified call", "alias.group(port=value, ...)",
                 "Calls a group imported with import, as a statement or inline wherever a call may stand.",
                 "x = float_math(a=stone.measure(size=1.0).result, b=1.0)", SAME_AS_PYTHON));
-        forms.add(form("unknown characters", "+ - / % [ ] { } ' ; and any other symbol outside a string or comment",
-                "Refused by the lexer with the line, the column, the character and a hint, so a + b and [1, 2] fail"
-                        + " at the symbol. A number is an optional -, digits, at most one . and an exponent; 1-2 and"
-                        + " 1.2.3 are refused too.",
-                "# x = a + b  fails: Line 1, column 7: unknown character '+', hint: arithmetic is not part of the"
-                        + " language; compute with float_math or vector_math",
+        forms.add(form("unknown characters", "% [ ] { } ' ; and any other symbol outside a string or comment",
+                "Refused by the lexer with the line, the column, the character and a hint, so a % b and [1, 2] fail"
+                        + " at the symbol.",
+                "# x = a % b  fails: Line 1, column 7: unknown character '%', hint: there is no remainder operator;"
+                        + " use float_math with operation=\"MODULO\"",
                 "Python raises a SyntaxError at the symbol; so does the DSL."));
         return forms;
     }

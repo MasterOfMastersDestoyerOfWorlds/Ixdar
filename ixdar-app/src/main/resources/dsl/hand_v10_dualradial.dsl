@@ -74,10 +74,6 @@ col_width = float_math(operation=MULTIPLY, a=palm_z.result, b=0.25)
 # ring   = -palm_z/2 + col_width*3/2 = -palm_z/8
 # middle = +palm_z/8
 # index  = +palm_z*3/8
-neg_three_eighths = float_math(operation=MULTIPLY, a=palm_z.result, b=-0.375)
-neg_one_eighth = float_math(operation=MULTIPLY, a=palm_z.result, b=-0.125)
-pos_one_eighth = float_math(operation=MULTIPLY, a=palm_z.result, b=0.125)
-pos_three_eighths = float_math(operation=MULTIPLY, a=palm_z.result, b=0.375)
 
 # ══════════════════════════════════════════════════════════════════════
 # PINKY — 3 Hermite-chained segments + cap
@@ -109,7 +105,7 @@ pk_dist = dual_radial_segment(
 pk_cap = segment_cap(geometry=pk_dist.geometry, segments=seg_count.result)
 
 # Splay outward: pinky tilts toward -Z
-pk_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=neg_three_eighths.result)
+pk_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=palm_z.result * -0.375)
 pk_finger = transform_geometry(geometry=pk_cap.geometry, translation=pk_pos.vector, rotation=<0.0, 0.0, 0.0>)
 
 # ══════════════════════════════════════════════════════════════════════
@@ -141,7 +137,7 @@ rg_dist = dual_radial_segment(
 
 rg_cap = segment_cap(geometry=rg_dist.geometry, segments=seg_count.result)
 
-rg_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=neg_one_eighth.result)
+rg_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=palm_z.result * -0.125)
 rg_finger = transform_geometry(geometry=rg_cap.geometry, translation=rg_pos.vector)
 
 # ══════════════════════════════════════════════════════════════════════
@@ -173,7 +169,7 @@ md_dist = dual_radial_segment(
 
 md_cap = segment_cap(geometry=md_dist.geometry, segments=seg_count.result)
 
-md_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=pos_one_eighth.result)
+md_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=palm_z.result * 0.125)
 md_finger = transform_geometry(geometry=md_cap.geometry, translation=md_pos.vector)
 
 # ══════════════════════════════════════════════════════════════════════
@@ -205,7 +201,7 @@ ix_dist = dual_radial_segment(
 
 ix_cap = segment_cap(geometry=ix_dist.geometry, segments=seg_count.result)
 
-ix_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=pos_three_eighths.result)
+ix_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=palm_z.result * 0.375)
 ix_finger = transform_geometry(geometry=ix_cap.geometry, translation=ix_pos.vector)
 
 # ══════════════════════════════════════════════════════════════════════
@@ -238,9 +234,7 @@ th_dist = dual_radial_segment(
 th_cap = segment_cap(geometry=th_dist.geometry, segments=seg_count.result)
 
 # Thumb: rotate -90° around Z to point along +X, then translate to palm side
-half_palm_x = float_math(operation=MULTIPLY, a=palm_x.result, b=0.5)
-thumb_z_pos = float_math(operation=MULTIPLY, a=palm_z.result, b=-0.15)
-th_pos = combine_xyz(x=half_palm_x.result, y=0.0, z=thumb_z_pos.result)
+th_pos = combine_xyz(x=palm_x.result * 0.5, y=0.0, z=palm_z.result * -0.15)
 th_finger = transform_geometry(geometry=th_cap.geometry, translation=th_pos.vector, rotation=<0.0, 0.0, -1.5708>)
 
 # ══════════════════════════════════════════════════════════════════════
