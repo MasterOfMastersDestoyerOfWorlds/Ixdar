@@ -1703,6 +1703,16 @@ class CliTest(unittest.TestCase):
         self.assertIn("A changed meaning.", after[dsl_skill.SKILL_MD])
         self.assertIn("torus, torus_two", after[dsl_skill.SKILL_MD])
 
+    def test_a_text_payload_outside_cp1252_prints_on_a_cp1252_console(self):
+        # attach_to_surface's doc carries a pi, which a cp1252 stream cannot encode.
+        stdout = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+        stderr = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+        with patch.object(sys, "stdout", stdout), patch.object(sys, "stderr", stderr):
+            code = ixdar_cli.main(["nodes", "attach_to_surface"])
+            stdout.flush()
+        self.assertEqual(0, code)
+        self.assertIn("π", stdout.buffer.getvalue().decode("utf-8"))
+
     def test_nodes_command_reads_ports_and_docs_straight_from_the_catalog(self):
         catalog = dsl_skill.load_catalog()
         torus = next(node for node in catalog["nodes"] if node["id"] == "torus")

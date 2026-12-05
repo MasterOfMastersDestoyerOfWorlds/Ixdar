@@ -114,6 +114,11 @@ def _execute_registry_command(command: CliCommand, args: argparse.Namespace, cli
 
 
 def main(argv: list[str]) -> int:
+    # A Windows pipe or console defaults to the locale's code page (cp1252), which cannot encode
+    # characters such as the pi in a node doc; every command's output is UTF-8 instead.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = _build_parser()
     args = parser.parse_args(argv)
     client = AutomationClient(args.base_url, pid=args.pid)
