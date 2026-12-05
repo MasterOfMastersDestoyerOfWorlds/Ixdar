@@ -192,7 +192,7 @@ Run any command with `ixdar-cli <command> --help`. Install the global alias with
 - `ixdar-cli mesh-probe` — Capture the mesh-focused automation probe bundle.
 - `ixdar-cli mesh-state` — Extract the mesh viewer state from the UI snapshot.
 - `ixdar-cli mesh-validate` — Validate the current mesh viewer payload.
-- `ixdar-cli mesh-viewer` — Launch the mesh viewer, optionally overlay a reference OBJ, and screenshot.
+- `ixdar-cli mesh-viewer` — Launch the mesh viewer headless, optionally overlay a reference OBJ, and screenshot.
 - `ixdar-cli model-sweep` — Run models through one DSL graph in one quad-layout scene and tabulate how far each got.
 - `ixdar-cli new-scene` — Scaffold a new Scene class and its launch.json entry.
 - `ixdar-cli nodes` — Look up DSL nodes in the catalog the build writes: categories, a category's signatures, or one node.

@@ -1014,6 +1014,21 @@ class CliTest(unittest.TestCase):
         self.assertLess(command.index(agent), command.index("ixdar.canvas.IxdarWindow"))
         self.assertFalse([argument for argument in unprofiled if argument.startswith("-agentpath:")])
 
+    def test_every_cli_scene_launch_is_headless(self):
+        with patch.object(mesh_viewer, "launch_classpath", return_value="/cp"):
+            command = mesh_viewer._java_command("skull.dsl", "")
+        self.assertIn("-Dixdar.headless=true", command)
+        self.assertLess(command.index("-Dixdar.headless=true"), command.index("ixdar.canvas.IxdarWindow"))
+        package = os.path.dirname(mesh_viewer.__file__)
+        for name in sorted(os.listdir(package)):
+            if not name.endswith(".py"):
+                continue
+            with open(os.path.join(package, name), encoding="utf-8") as handle:
+                source = handle.read()
+            self.assertNotIn("headless=False", source, f"{name} registers a windowed scene")
+            if '"ixdar.canvas.IxdarWindow",' in source and '"mainClass"' not in source:
+                self.assertIn("-Dixdar.headless=true", source, f"{name} launches IxdarWindow without the headless flag")
+
     def test_profile_capture_finds_a_scene_s_capture_by_pid_or_the_newest(self):
         with tempfile.TemporaryDirectory() as directory:
             profiles = os.path.join(directory, "tmp", "profiles")

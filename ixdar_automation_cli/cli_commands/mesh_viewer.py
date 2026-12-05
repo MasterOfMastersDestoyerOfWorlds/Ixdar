@@ -54,14 +54,17 @@ def _wait_for_server(client: AutomationClient, known_pids: set, timeout: float =
 
 
 def _java_command(dsl: str, profiler_argument: str) -> list[str]:
-    """Assemble the JVM command line for a windowed mesh viewer on this checkout's classes.
+    """Assemble the JVM command line for a headless mesh viewer on this checkout's classes.
+
+    Headless like every scene the CLI starts, so it never pops a window onto the user's desktop;
+    a user who wants to watch opens the scene from VS Code.
 
     :param dsl: Model passed as ``ixdar.model``, or empty for the viewer's default.
     :param profiler_argument: The ``-agentpath`` from :func:`profiler_agent_argument`, empty only
         when async-profiler is not installed.
     :return: The full argv.
     """
-    command = ["java", "-enableassertions", f"-D{LAUNCHER_PROPERTY}={CLI_LAUNCHER}"]
+    command = ["java", "-Dixdar.headless=true", "-enableassertions", f"-D{LAUNCHER_PROPERTY}={CLI_LAUNCHER}"]
     if sys.platform == "darwin":
         # GLFW refuses to initialise unless main() is on the process's first thread.
         command.append("-XstartOnFirstThread")
@@ -118,7 +121,7 @@ def run(
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
         )
-        register_launch(proc.pid, "mesh-viewer", headless=False)
+        register_launch(proc.pid, "mesh-viewer", headless=True)
         if profiler_argument:
             result["profile"] = capture_path(profile_pattern, proc.pid)
         else:
@@ -193,7 +196,7 @@ def mesh_viewer(
     no_launch: bool = False,
     keep_alive: bool = False,
 ) -> CliCommandResult:
-    """Launch the mesh viewer, optionally overlay a reference OBJ, and screenshot.
+    """Launch the mesh viewer headless, optionally overlay a reference OBJ, and screenshot.
 
     The viewer it launches is profiled like every scene; the output names its capture under
     ``tmp/profiles/`` as ``profile``, written when the viewer exits.

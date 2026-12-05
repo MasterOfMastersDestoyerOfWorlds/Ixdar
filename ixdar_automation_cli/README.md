@@ -107,7 +107,7 @@ uv run ixdar-cli gen-docs --check  # CI/pre-commit drift gate
 | [`mesh-probe`](#mesh-probe) | Capture the mesh-focused automation probe bundle. |
 | [`mesh-state`](#mesh-state) | Extract the mesh viewer state from the UI snapshot. |
 | [`mesh-validate`](#mesh-validate) | Validate the current mesh viewer payload. |
-| [`mesh-viewer`](#mesh-viewer) | Launch the mesh viewer, optionally overlay a reference OBJ, and screenshot. |
+| [`mesh-viewer`](#mesh-viewer) | Launch the mesh viewer headless, optionally overlay a reference OBJ, and screenshot. |
 | [`model-sweep`](#model-sweep) | Run models through one DSL graph in one quad-layout scene and tabulate how far each got. |
 | [`new-scene`](#new-scene) | Scaffold a new Scene class and its launch.json entry. |
 | [`nodes`](#nodes) | Look up DSL nodes in the catalog the build writes: categories, a category's signatures, or one node. |
@@ -1109,9 +1109,9 @@ Validate the current mesh viewer payload.
 
 ### `mesh-viewer`
 
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/mesh_viewer.py#L186)
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/mesh_viewer.py#L189)
 
-Launch the mesh viewer, optionally overlay a reference OBJ, and screenshot.
+Launch the mesh viewer headless, optionally overlay a reference OBJ, and screenshot.
 
 - `--dsl` — Model to open: a DSL resource name or a .dsl or mesh path (empty uses skull.dsl).
 - `--overlay` — Path to a reference OBJ to overlay.
