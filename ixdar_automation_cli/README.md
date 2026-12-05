@@ -32,8 +32,9 @@ uv run ixdar-cli gen-docs --check  # CI/pre-commit drift gate
 | [`hover-clear`](#hover-clear) | Release the persistent automation hover lock on the active mouse handler. |
 | [`key`](#key) | Deliver a named key event to the active key handler and report what took it: the control row it fired, or that nothing did, and the active tool's state after. |
 | [`mesh-compare`](#mesh-compare) | Compare the active viewer mesh against a reference OBJ using Hausdorff and Chamfer metrics. |
-| [`mesh-dsl`](#mesh-dsl) | Load and execute a named DSL skill graph, making its output geometry the active mesh. |
+| [`mesh-dsl`](#mesh-dsl) | Load and execute a DSL graph, a packaged one by name or any .dsl file by path, making its output geometry, or one node's, the active mesh. |
 | [`mesh-dsl-graph`](#mesh-dsl-graph) | Report the DSL graph view of the active model scene: every node's box, depth and run time, every edge, the critical path, the zoom and the scroll bars. |
+| [`mesh-dsl-stages`](#mesh-dsl-stages) | Report how far the graph the active model scene ran last got: each top-level statement's mesh counts and repair report, each quad_layout call's furthest stage, cones, Euler characteristic, genus, quad and patch counts, and every node's time; it answers while a stage is still running. |
 | [`mesh-dsl-timing`](#mesh-dsl-timing) | Report per-node execution times and peak heap of the graph the active model scene ran last, nodes inside groups included. |
 | [`mesh-dsl-validate`](#mesh-dsl-validate) | Validate DSL source text, or the contents of a .dsl file path, against the skill schema. |
 | [`mesh-export`](#mesh-export) | Write the active viewer mesh, with normals and per-corner UVs, to a glTF binary or ASCII PLY file. |
@@ -41,6 +42,7 @@ uv run ixdar-cli gen-docs --check  # CI/pre-commit drift gate
 | [`mesh-holes`](#mesh-holes) | List every boundary loop of the mesh with its edge count, perimeter and area estimate, plus the loops repair_mesh filled and the triangles it used. |
 | [`mesh-overlay`](#mesh-overlay) | Load an OBJ overlay onto the active viewer mesh, or clear the current overlay. |
 | [`mesh-patches-decompose`](#mesh-patches-decompose) | Hybrid skeleton and curvature patch decomposition of a reference mesh. |
+| [`mesh-quad-layout-export`](#mesh-quad-layout-export) | Write the quad-layout scene's layout, the extracted quad mesh or every patch's quad grid, to a glTF binary and report its quad, patch and cone counts. |
 | [`mesh-seamless-diagnosis`](#mesh-seamless-diagnosis) | Report the seamless solver's singular-system diagnosis: how the singularity was classified, the null vector's support and the mesh vertices it sits on. |
 | [`mesh-segmentation`](#mesh-segmentation) | Segment a mesh into labeled vertex groups by connected components, curvature, or spatial clustering. |
 | [`mesh-skeleton-compare`](#mesh-skeleton-compare) | Compare TEASAR skeletons of two meshes and recommend parameter fixes. |
@@ -52,6 +54,7 @@ uv run ixdar-cli gen-docs --check  # CI/pre-commit drift gate
 | [`node-inspect`](#node-inspect) | Inspect the graph the active model scene ran: the node tree with times and peak heap, one node's inputs, outputs and fields, or a field path below it, with depth and length limits. |
 | [`orbit-get`](#orbit-get) | Report the active scene's camera, its pose in 3D or its pan and zoom in 2D, and a mesh viewer's orbit and mesh radius. |
 | [`orbit-set`](#orbit-set) | Set the active mesh viewer's camera orbit (azimuth, elevation, distance). |
+| [`outline-compare`](#outline-compare) | Capture the shown mesh through an outlines template's camera and report, per traced cell, IoU, the mean and largest distance in template pixels from the traced outline to the mesh's silhouette, and the area the mesh falls short of (inside the trace only) or overdraws, with an overlay PNG (short red, over blue). |
 | [`palette`](#palette) | Step the scene to its next colour palette, or to the one named. |
 | [`pick`](#pick) | Name the surface under a screenshot pixel: point, face, nearest vertex, normal, ring region and its part name, touching no tool and no hover. |
 | [`project`](#project) | Place a surface point in the screenshot: the pixel it lands on and whether the surface in front of it hides it, touching no tool. |
@@ -60,6 +63,7 @@ uv run ixdar-cli gen-docs --check  # CI/pre-commit drift gate
 | [`record-start`](#record-start) | Begin a new recording session, clearing any previously buffered events. |
 | [`record-status`](#record-status) | Snapshot of the recorder: recording flag, event counts, start time, saved file. |
 | [`record-stop`](#record-stop) | End the active recording session and write the captured events to disk. |
+| [`reference-compare`](#reference-compare) | Put each multiview cell beside the reference picture of its view: one row per picture, the cell, the picture scaled and centred so its subject's height and box centre match the cell's, and the two blended half and half. |
 | [`replay-cancel`](#replay-cancel) | Signal the active replay to abort at the next event boundary; no-op if idle. |
 | [`replay-pause`](#replay-pause) | Suspend the replay engine before the next event; no-op when nothing is running. |
 | [`replay-resume`](#replay-resume) | Clear the paused flag on the replay engine; no-op when nothing is running. |
@@ -68,8 +72,11 @@ uv run ixdar-cli gen-docs --check  # CI/pre-commit drift gate
 | [`request-exit`](#request-exit) | Acknowledge, then asynchronously close the canvas and exit the process. |
 | [`screenshot`](#screenshot) | Capture a PNG screenshot of the current framebuffer to a file. |
 | [`scroll`](#scroll) | Deliver a synthesized two-axis scroll event to the active mouse handler. |
-| [`shading`](#shading) | Set the mesh viewer's surface look (default, clay or curvature, with an optional headlight) and leave it on; with no arguments, report it. |
+| [`sculpt-sync`](#sculpt-sync) | Fold a sculpt DSL's stroke SVG edits (moved points, shapes with no data-id, deleted ids, in one cell per stroke) into each layer's sidecar of strokes held on the base, then redraw every stroke into every cell that sees it on the finished sculpt, under its id, hidden spans dashed; refuses conflicting or id-less edits with the fix. |
+| [`shading`](#shading) | Pick the scene's surface look (any look the scene registered, with an optional headlight) and leave it on; with no arguments, report it. |
+| [`stroke-key`](#stroke-key) | Judge-side stroke answer key: refine the sculpt's base, cast each vertex's normal both ways onto the goal (moved into the base's frame as mesh-compare --normalize does) for the offset a stroke must make, marking vertices a miss or back face leaves unreachable, then choose strokes by matching pursuit scored with the stroke engine itself (fills from offset regions at several scales, chains along the offset's ridge and valley lines), refining depth and shape every 25 and pruning; each count's key is written as a synced stroke layer (key_NNN.svg, .strokes, .dsl) and scored by chamfer against the reference. Also writes offset_map.svg and unreachable_map.svg (dots for strokes_overlay over the base), the largest key over the reference pictures' cameras (--manifest), and grades another stroke SVG against the largest key (--compare). |
 | [`stroke-lift`](#stroke-lift) | Preview where a pass's SVG strokes land on the shown surface, lifted through the camera the SVG records exactly as the stroke_sculpt node lifts them; show the pass's input node (mesh-dsl --node) to preview that pass. |
+| [`surface-ridges`](#surface-ridges) | A mesh's own ridge and valley lines after OBS04: fit a multi-level implicit surface (local quadratics blended, compactly supported RBFs pinning the zero set), project each vertex onto it for its principal curvatures and their derivatives, trace the zero crossings at maxima through the triangles and keep the strong lines; written into every cell of a multiview template that sees them, layers ridges and valleys. |
 | [`terminal`](#terminal) | Run one line in the scene terminal and return the history lines it produced. |
 | [`tools`](#tools) | List every tool the active scene hosts, active or not, with its switch key, description, modes and controls, then the scene's own controls; `control` fires any of them by its action id. |
 | [`type`](#type) | Synthesize character events on the active key handler, one per character of the text. |
@@ -90,7 +97,7 @@ uv run ixdar-cli gen-docs --check  # CI/pre-commit drift gate
 | [`coverage-report`](#coverage-report) | Merge JaCoCo exec files and report the code they never executed. |
 | [`dsl-optimize`](#dsl-optimize) | Batch-optimize mesh DSL parameters against a reference OBJ. |
 | [`duplication-report`](#duplication-report) | Report duplicated code ranked by how much repetition factoring it out would remove. |
-| [`gen-docs`](#gen-docs) | Regenerate the CLAUDE.md command list and the CLI README from the manifest and registry. |
+| [`gen-docs`](#gen-docs) | Regenerate the CLAUDE.md command list, the CLI README and the dsl-modelling skill from the code. |
 | [`image-diff`](#image-diff) | Compare two PNG screenshots, reporting RMSE and how many pixels differ beyond a fuzz. |
 | [`image-stats`](#image-stats) | Report a PNG's mean, minimum and maximum channel values and whether it is a blank frame. |
 | [`install-alias`](#install-alias) | Install a global ixdar-cli wrapper into ~/.local/bin (ixdar-cli.cmd on Windows). |
@@ -101,14 +108,19 @@ uv run ixdar-cli gen-docs --check  # CI/pre-commit drift gate
 | [`mesh-state`](#mesh-state) | Extract the mesh viewer state from the UI snapshot. |
 | [`mesh-validate`](#mesh-validate) | Validate the current mesh viewer payload. |
 | [`mesh-viewer`](#mesh-viewer) | Launch the mesh viewer, optionally overlay a reference OBJ, and screenshot. |
+| [`model-sweep`](#model-sweep) | Run models through one DSL graph in one quad-layout scene and tabulate how far each got. |
 | [`new-scene`](#new-scene) | Scaffold a new Scene class and its launch.json entry. |
+| [`nodes`](#nodes) | Look up DSL nodes in the catalog the build writes: categories, a category's signatures, or one node. |
 | [`probe`](#probe) | Capture the core automation probe bundle. |
 | [`profile-report`](#profile-report) | Report self-time hot methods from an async-profiler HTML capture. |
 | [`quilt-mesh-compare`](#quilt-mesh-compare) | Compare mesh viewer canonical fingerprint to a reference OBJ (same algorithm as Java). |
-| [`run-scene`](#run-scene) | Build, launch, wait for, optionally profile and screenshot, then shut down a scene. |
+| [`run-scene`](#run-scene) | Build, launch, profile, wait for, optionally screenshot, then shut down a scene. |
 | [`sculpt-animate`](#sculpt-animate) | Animate a stroke sculpt, pass by pass through a DSL's stroke_sculpt chain or round by round. |
+| [`sculpt-migrate`](#sculpt-migrate) | Convert a stroke-sculpt DSL and its SVGs, in place, to strokes that carry their own world-unit depth and radius. |
+| [`sculpt-snapshot`](#sculpt-snapshot) | Copy a sculpt DSL and every file its nodes read into the next tmp/rounds/round<NN>/, the copy's paths pointing at the copies. |
 | [`shutdown`](#shutdown) | Stop every scene ixdar-cli started in this checkout, or the one named, once each is gone. |
 | [`start-new-game`](#start-new-game) | Leave the menu by clicking Start New Game. |
+| [`stroke-report`](#stroke-report) | Run a sculpt DSL and print each stroke_sculpt layer's report: per stroke its radius, depth, lifted and dropped points, vertices moved and peak displacement. |
 | [`teavm-build`](#teavm-build) | Package the TeaVM web bundle on a JDK 25, failing on any TeaVM [ERROR] or a stub classes.js. |
 | [`trade-hover-scan`](#trade-hover-scan) | Scan trade cities until the requested toolbar tooltip appears. |
 | [`validate-route-ops`](#validate-route-ops) | Validate trade route operations against the running app. |
@@ -258,12 +270,12 @@ Compare the active viewer mesh against a reference OBJ using Hausdorff and Chamf
 
 [↑ Contents](#contents) · [link to code](../ixdar-app/src/main/java/ixdar/automation/endpoints/mesh/dsl/LoadDSL.java)
 
-Load and execute a named DSL skill graph, making its output geometry the active mesh.
+Load and execute a DSL graph, a packaged one by name or any .dsl file by path, making its output geometry, or one node's, the active mesh.
 
 - **Route:** `POST /mesh/dsl`
 - **Flags:**
-  - `--name` (string, required) — Name of the DSL skill graph to run., e.g. `skeleton-decompose`
-  - `--node` (string, default ``) — Graph node whose output geometry becomes the active mesh., e.g. `output`
+  - `--name` (string, required) — A graph under the dsl resource folder by name (skeleton-decompose), or a .dsl file path, absolute or relative to the checkout (tmp/rounds/round03/skull.dsl)., e.g. `skeleton-decompose`
+  - `--node` (string, default ``) — Graph node (its statement's id) whose output geometry becomes the active mesh. To see what a stroke_sculpt layer draws on, name the node its geometry= reads., e.g. `output`
   - `--port` (string, default `geometry`) — Output port on the selected node to read geometry from., e.g. `geometry`
 - **Response:** `{ok, dsl, node, port, vertices, faces, fingerprint:{statement, outputs}, timing...}; while another graph runs, {ok: false, running, error}`
 - **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/mesh/dsl -d '{"name": "skeleton-decompose", "node": "output", "port": "geometry"}'`
@@ -280,6 +292,16 @@ Report the DSL graph view of the active model scene: every node's box, depth and
   - `--toggle-group` (string, default ``) — First expand this group call's box, or collapse the expanded group it is or sits in, as E does under the cursor., e.g. `layout`
 - **Response:** `{ok, shown, active_tool, hotspots, hotspot, hotspot_rank, node_count, edge_count, total_ms, critical_path_ms, critical_path, slowest, text_px, scale_factor, scroll:{horizontal, vertical:{content_px, visible_px, offset_px, thumb_start_px, thumb_length_px, track_px}}, home_frame, scroll_range, view_rect, whole_graph_visible, nodes:[{id, type, ms, peak_heap_mib, expandable, depth, order, box, screen}], expanded_groups:[{path, type, ms, screen}], edges:[{from, from_port, to, to_port, critical}]}`
 - **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/mesh/dsl/graph -d '{"text_px": 8, "toggle_group": "layout"}'`
+
+### `mesh-dsl-stages`
+
+[↑ Contents](#contents) · [link to code](../ixdar-app/src/main/java/ixdar/automation/endpoints/mesh/dsl/Stages.java)
+
+Report how far the graph the active model scene ran last got: each top-level statement's mesh counts and repair report, each quad_layout call's furthest stage, cones, Euler characteristic, genus, quad and patch counts, and every node's time; it answers while a stage is still running.
+
+- **Route:** `GET /mesh/dsl/stages`
+- **Response:** `{ok, furthest, furthest_type, statements:[{node, type, ms, vertex_count, face_count, repair:{summary, ...}, layout:{furthest, stages, cones, euler_characteristic, shell_count, boundary_loop_count, genus, quad_count, patch_count}}], revision, total_ms, peak_heap_mib, nodes:[...]}`
+- **Direct call:** `curl -s http://127.0.0.1:47832/mesh/dsl/stages`
 
 ### `mesh-dsl-timing`
 
@@ -312,7 +334,7 @@ Write the active viewer mesh, with normals and per-corner UVs, to a glTF binary 
 
 - **Route:** `POST /mesh/export`
 - **Flags:**
-  - `--path` (string, required) — File to write; missing parent directories are created., e.g. `/home/acw/crawfish/repaired/IMG_4109.glb`
+  - `--path` (string, required) — File to write, relative to the checkout like every CLI path; missing parent directories are created., e.g. `/home/acw/crawfish/repaired/IMG_4109.glb`
   - `--format` (string, default ``) — GLB or PLY; empty takes the format from the path's extension., e.g. `glb`
 - **Response:** `{ok, path, format, bytes, vertex_count, triangle_count, has_uv, zeroed_uv_corners}`
 - **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/mesh/export -d '{"path": "/home/acw/crawfish/repaired/IMG_4109.glb", "format": "glb"}'`
@@ -364,6 +386,20 @@ Hybrid skeleton and curvature patch decomposition of a reference mesh.
   - `--resolution` (int, default `128`) — Voxel resolution for skeletonization., e.g. `128`
 - **Response:** `{ok, vertex_count, patches:[{id, branch_id, color, flat_color, centroid, ...}]}`
 - **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/mesh/patches/decompose -d '{"path": "~/Blends/Hand/Hand.obj", "resolution": 128}'`
+
+### `mesh-quad-layout-export`
+
+[↑ Contents](#contents) · [link to code](../ixdar-app/src/main/java/ixdar/automation/endpoints/mesh/QuadLayoutExport.java)
+
+Write the quad-layout scene's layout, the extracted quad mesh or every patch's quad grid, to a glTF binary and report its quad, patch and cone counts.
+
+- **Route:** `POST /mesh/quad-layout/export`
+- **Flags:**
+  - `--path` (string, required) — File to write, relative to the checkout like every CLI path; missing parent directories are created., e.g. `tmp/quad_layout.glb`
+  - `--geometry` (string, default `quads`) — quads for the extracted quad mesh, patches for the patch grids on the surface., e.g. `patches`
+  - `--node` (string, default `layout`) — The quad_layout call to read when the scene ran a DSL graph, by its name in the graph., e.g. `layout`
+- **Response:** `{ok, path, geometry, bytes, vertex_count, triangle_count, quad_count, patch_count, singularity_count}`
+- **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/mesh/quad-layout/export -d '{"path": "tmp/quad_layout.glb", "geometry": "patches", "node": "layout"}'`
 
 ### `mesh-seamless-diagnosis`
 
@@ -471,9 +507,10 @@ Capture 8 orbit viewpoints, each framed on a selection (the whole mesh by defaul
 - **Flags:**
   - `--out` (string, default ``) — Output file path; empty writes under screenshots/automation/., e.g. `/tmp/multiview.png`
   - `--inline` (bool, default `false`) — Also return the composite PNG as base64 in the response., e.g. `true`
-  - `--shading` (string, default `default`) — Surface look for the capture only: default, clay or curvature; the viewer's own look is restored after., e.g. `curvature`
+  - `--shading` (string, default `default`) — Surface look for the capture only, any the scene registered (default, clay, curvature; the ring scene adds regions and parts); the scene's own look is restored after., e.g. `curvature`
   - `--headlight` (bool, default `false`) — Clay and curvature key light from each view's camera., e.g. `true`
   - `--svg` (string, default ``) — Also write a blank SVG drawing template here, its root recording this capture's camera, for a stroke_sculpt pass to be drawn on., e.g. `src/main/resources/dsl/skull/pass1.svg`
+  - `--camera` (string, default ``) — Capture through the camera an SVG template records (multiview --svg, fit_references, a pass's SVG): its centre, framed at its distance, instead of the selection., e.g. `dsl/skull3/outlines.svg`
   - `--outline` (bool, default `false`) — Also return each cell's silhouette of the mesh as closed polylines in the --svg template's coordinates, with each cell's bounding box., e.g. `true`
   - `--dsl` (string, default ``) — Reload this .dsl file, as model --path does, before capturing; when it fails to load, nothing is captured and the load's error is returned., e.g. `ixdar-app/src/main/resources/dsl/stroke_sculpt_head.dsl`
   - `--selection` (string, default `mesh`) — What to frame: mesh, overlay, tag:NAME, edge-mark:LABEL, ring:LABEL, region:N[,M] or region:selected, or a bare name., e.g. `tag:cranium`
@@ -484,7 +521,7 @@ Capture 8 orbit viewpoints, each framed on a selection (the whole mesh by defaul
   - `--ring` (string, default ``) — A ring by its label in the ring-tool scene: a graph ring or 'ring #N'., e.g. `ring2`
   - `--padding` (float, default `0.15`) — Margin around the selection as a fraction of its radius., e.g. `0.25`
 - **Response:** `{ok, selection, center, radius, distance, fov, orthographic, shading, path, width, height, views, blankViews, cellWidth, cellHeight, viewOrder, sha256, svg?, dsl?, seconds?, outline?: [{cell, view, box, polylines}], error?, base64?}`
-- **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/ui/multiview -d '{"path": "/tmp/multiview.png", "inline": true, "shading": "curvature", "headlight": true, "svg": "src/main/resources/dsl/skull/pass1.svg", "outline": true, "dsl": "ixdar-app/src/main/resources/dsl/stroke_sculpt_head.dsl", "selection": "tag:cranium", "bounds": "-1,-1,-1,1,1,1", "point": "0.1,0.4,0", "radius": 0.05, "region": "3", "ring": "ring2", "padding": 0.25}'`
+- **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/ui/multiview -d '{"path": "/tmp/multiview.png", "inline": true, "shading": "curvature", "headlight": true, "svg": "src/main/resources/dsl/skull/pass1.svg", "camera": "dsl/skull3/outlines.svg", "outline": true, "dsl": "ixdar-app/src/main/resources/dsl/stroke_sculpt_head.dsl", "selection": "tag:cranium", "bounds": "-1,-1,-1,1,1,1", "point": "0.1,0.4,0", "radius": 0.05, "region": "3", "ring": "ring2", "padding": 0.25}'`
 
 ### `node-inspect`
 
@@ -528,17 +565,18 @@ Set the active mesh viewer's camera orbit (azimuth, elevation, distance).
 - **Response:** `{ok, azimuth, elevation, distance, target, fov, roll}`
 - **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/ui/orbit -d '{"azimuth": 1.5708, "elevation": 0.6, "distance": 5.0, "target": "0.1,-0.4,0.2", "fov": 30, "roll": 0.05}'`
 
-### `palette`
+### `outline-compare`
 
-[↑ Contents](#contents) · [link to code](../ixdar-app/src/main/java/ixdar/automation/endpoints/ui/PaletteSwap.java)
+[↑ Contents](#contents) · [link to code](../ixdar-app/src/main/java/ixdar/automation/endpoints/ui/OutlineCompare.java)
 
-Step the scene to its next colour palette, or to the one named.
+Capture the shown mesh through an outlines template's camera and report, per traced cell, IoU, the mean and largest distance in template pixels from the traced outline to the mesh's silhouette, and the area the mesh falls short of (inside the trace only) or overdraws, with an overlay PNG (short red, over blue).
 
-- **Route:** `POST /ui/paletteswap`
+- **Route:** `POST /ui/outline-compare`
 - **Flags:**
-  - `--name` (string, default ``) — The palette to wear; omitted steps to the next., e.g. `Paper`
-- **Response:** `{ok, palette, options, error?}`
-- **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/ui/paletteswap -d '{"name": "Paper"}'`
+  - `--outlines` (string, required) — Outlines template SVG (fit_references' svg or multiview --svg) with closed outlines drawn in the cells to compare, its root recording the camera., e.g. `dsl/skull3/outlines.svg`
+  - `--out` (string, default `tmp/outline-compare`) — Directory for the capture and the overlay., e.g. `tmp/outline-compare`
+- **Response:** `{ok, cells:[{cell, view, iou, meanPixels, maxPixels, shortPixels, overPixels}], sumMeanPixels, capture, overlay, cameraMismatch:{distance, fov}}`
+- **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/ui/outline-compare -d '{"outlines": "dsl/skull3/outlines.svg", "out": "tmp/outline-compare"}'`
 
 ### `palette`
 
@@ -631,6 +669,22 @@ End the active recording session and write the captured events to disk.
 - **Response:** `{recording, rawEventCount, abstractActionCount, startedAtIso, lastSavedFile, saved, file}`
 - **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/record/stop -d '{"path": "/tmp/rec.json"}'`
 
+### `reference-compare`
+
+[↑ Contents](#contents) · [link to code](../ixdar-app/src/main/java/ixdar/automation/endpoints/mesh/ReferenceCompare.java)
+
+Put each multiview cell beside the reference picture of its view: one row per picture, the cell, the picture scaled and centred so its subject's height and box centre match the cell's, and the two blended half and half.
+
+- **Route:** `POST /mesh/reference-compare`
+- **Flags:**
+  - `--capture` (string, required) — Multiview PNG, 4 cells across (multiview --out)., e.g. `tmp/rounds/round05/multiview.png`
+  - `--reference` (string_list, required) — A reference picture, as picture=cell or named by its view (ref_02_front_right.png); repeat per row., e.g. `tmp/references/ref_01_front.png`
+  - `--out` (string, required) — PNG written., e.g. `tmp/compare.png`
+  - `--panel` (int, default `640`) — Side of each square panel in pixels., e.g. `640`
+  - `--tolerance` (int, default `40`) — Largest summed RGB difference from a picture's border colour still counted as background., e.g. `40`
+- **Response:** `{ok, out, rows:[{picture, view, cell, scale}]}`
+- **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/mesh/reference-compare -d '{"capture": "tmp/rounds/round05/multiview.png", "reference": "tmp/references/ref_01_front.png", "out": "tmp/compare.png", "panel": 640, "tolerance": 40}'`
+
 ### `replay-cancel`
 
 [↑ Contents](#contents) · [link to code](../ixdar-app/src/main/java/ixdar/automation/endpoints/replay/Cancel.java)
@@ -722,18 +776,56 @@ Deliver a synthesized two-axis scroll event to the active mouse handler.
 - **Response:** `{ok}`
 - **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/input/scroll -d '{"delta": -1.5, "deltaX": 0.5}'`
 
+### `sculpt-sync`
+
+[↑ Contents](#contents) · [link to code](../ixdar-app/src/main/java/ixdar/automation/endpoints/mesh/SculptSyncRoute.java)
+
+Fold a sculpt DSL's stroke SVG edits (moved points, shapes with no data-id, deleted ids, in one cell per stroke) into each layer's sidecar of strokes held on the base, then redraw every stroke into every cell that sees it on the finished sculpt, under its id, hidden spans dashed; refuses conflicting or id-less edits with the fix.
+
+- **Route:** `POST /mesh/sculpt-sync`
+- **Flags:**
+  - `--dsl` (string, required) — Sculpt DSL file, relative to the checkout or as its own file inputs resolve., e.g. `ixdar-app/src/main/resources/dsl/stroke_sculpt_head.dsl`
+  - `--layer` (string, default ``) — Sync only this stroke_sculpt node (its statement id); default every one., e.g. `head`
+- **Response:** `{ok, layers:[{layer, svg, changes:["s3: moved 1 point(s)", ...]}]} | {ok:false, error: every refusal with its fix}`
+- **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/mesh/sculpt-sync -d '{"dsl": "ixdar-app/src/main/resources/dsl/stroke_sculpt_head.dsl", "layer": "head"}'`
+
 ### `shading`
 
 [↑ Contents](#contents) · [link to code](../ixdar-app/src/main/java/ixdar/automation/endpoints/ui/ShadingSet.java)
 
-Set the mesh viewer's surface look (default, clay or curvature, with an optional headlight) and leave it on; with no arguments, report it.
+Pick the scene's surface look (any look the scene registered, with an optional headlight) and leave it on; with no arguments, report it.
 
 - **Route:** `POST /ui/shading`
 - **Flags:**
-  - `<shading>` (string, default ``) — default (the palette's look), clay (light clay on a light background) or curvature (clay darkened in concave, brightened on convex surface); omitted keeps the current one., e.g. `curvature`
-  - `--headlight` (bool, default `false`) — Clay and curvature key light from the camera; naming a mode without it turns the headlight off., e.g. `true`
-- **Response:** `{ok, shading, headlight, palette}`
+  - `<shading>` (string, default ``) — a registered look: every model scene has default, clay (light clay on a light background) and curvature (concave dark, convex light); the ring scene adds regions and parts; the reply lists the scene's own. Omitted keeps the current one., e.g. `curvature`
+  - `--headlight` (bool, default `false`) — Clay and curvature key light from the camera; naming a look without it turns the headlight off., e.g. `true`
+- **Response:** `{ok, shading, shown, looks, headlight, palette}`
 - **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/ui/shading -d '{"shading": "curvature", "headlight": true}'`
+
+### `stroke-key`
+
+[↑ Contents](#contents) · [link to code](../ixdar-app/src/main/java/ixdar/automation/endpoints/mesh/StrokeKeyRoute.java)
+
+Judge-side stroke answer key: refine the sculpt's base, cast each vertex's normal both ways onto the goal (moved into the base's frame as mesh-compare --normalize does) for the offset a stroke must make, marking vertices a miss or back face leaves unreachable, then choose strokes by matching pursuit scored with the stroke engine itself (fills from offset regions at several scales, chains along the offset's ridge and valley lines), refining depth and shape every 25 and pruning; each count's key is written as a synced stroke layer (key_NNN.svg, .strokes, .dsl) and scored by chamfer against the reference. Also writes offset_map.svg and unreachable_map.svg (dots for strokes_overlay over the base), the largest key over the reference pictures' cameras (--manifest), and grades another stroke SVG against the largest key (--compare).
+
+- **Route:** `POST /mesh/stroke-key`
+- **Flags:**
+  - `--base` (string, required) — The sculpt's base mesh file, as its load_mesh reads it., e.g. `~/.cache/ixdar-sculpt-judge/skull/key-mesh91/base.ply`
+  - `--goal` (string, required) — The goal mesh (OBJ) the offsets are measured to., e.g. `~/.cache/ixdar-sculpt-judge/skull/Skull.obj`
+  - `--template` (string, required) — The multiview SVG template (multiview --svg of the base) whose cells the key is drawn in., e.g. `~/.cache/ixdar-sculpt-judge/skull/key-mesh91/template.svg`
+  - `--out` (string, required) — Directory the key's files are written to., e.g. `~/.cache/ixdar-sculpt-judge/skull/key-mesh91`
+  - `--reference` (string, default ``) — Mesh chamfer is scored against (the judge's decimated goal); default the goal., e.g. `~/.cache/ixdar-sculpt-judge/skull/skull57k.obj`
+  - `--counts` (string, default `25,50,100,200,400`) — Stroke counts to keep a key at., e.g. `25,50,100`
+  - `--symmetry` (string, default `x`) — The sculpt's stroke_sculpt symmetry axis, or none., e.g. `x`
+  - `--surface-rounds` (int, default `2`) — Rounds of midpoint subdivision of the base the offsets are measured on., e.g. `1`
+  - `--resume` (string, default ``) — A key SVG this route wrote (its .strokes beside it): keep its strokes at their depths and add strokes up to --counts, so a long curve is built one bounded call at a time., e.g. `~/.cache/ixdar-sculpt-judge/skull/key-mesh91/key_025.svg`
+  - `--ridge-levels` (int, default `0`) — Offer chains along the goal's own ridge and valley lines (OBS04, surface-ridges) fitted at this many levels, carried onto the base, instead of the offset field's lines; 0 keeps those., e.g. `6`
+  - `--goal-line-radius` (float, default `0.06`) — Falloff radius chains along the goal's lines are offered at, base units., e.g. `0.04`
+  - `--maps` (bool, default `false`) — Also write offset_map.svg and unreachable_map.svg., e.g. `true`
+  - `--manifest` (string, default ``) — The reference pictures' manifest; draws the largest key through their cameras., e.g. `~/.cache/ixdar-sculpt-judge/skull/references_manifest_mesh88.json`
+  - `--compare` (string, default ``) — Another stroke SVG on the same base to grade against the largest key by location and kind., e.g. `tmp/edges_r4/edges.svg`
+- **Response:** `{ok, seconds, unreachable_share, initial_residual, base_chamfer, counts:[{strokes, chamfer, hausdorff, residual, layers, dsl}], match?:{...by_cell_kind tables}, files} | {ok:false, error}`
+- **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/mesh/stroke-key -d '{"base": "~/.cache/ixdar-sculpt-judge/skull/key-mesh91/base.ply", "goal": "~/.cache/ixdar-sculpt-judge/skull/Skull.obj", "template": "~/.cache/ixdar-sculpt-judge/skull/key-mesh91/template.svg", "out": "~/.cache/ixdar-sculpt-judge/skull/key-mesh91", "reference": "~/.cache/ixdar-sculpt-judge/skull/skull57k.obj", "counts": "25,50,100", "symmetry": "x", "surface_rounds": 1, "resume": "~/.cache/ixdar-sculpt-judge/skull/key-mesh91/key_025.svg", "ridge_levels": 6, "goal_line_radius": 0.04, "maps": true, "manifest": "~/.cache/ixdar-sculpt-judge/skull/references_manifest_mesh88.json", "compare": "tmp/edges_r4/edges.svg"}'`
 
 ### `stroke-lift`
 
@@ -743,10 +835,26 @@ Preview where a pass's SVG strokes land on the shown surface, lifted through the
 
 - **Route:** `POST /mesh/stroke-lift`
 - **Flags:**
-  - `--svg` (string, required) — SVG drawn on an ixdar-cli multiview --svg template: <polyline> or <polygon> shapes with data-strength in [-1, 1], stroke-width as the falloff width, data-kind silhouette/ridge/valley, data-mirror="x", data-op="smooth"., e.g. `tmp/pass1.svg`
+  - `--svg` (string, required) — SVG drawn on an ixdar-cli multiview --svg template: <polyline> or <polygon> shapes with data-radius and data-depth in world units, data-kind silhouette/ridge/valley, data-mirror="x", data-op="smooth", data-profile="bowl"., e.g. `tmp/pass1.svg`
   - `--spacing` (float, default `0.03`) — World distance between kept polyline points and between polygon fill samples., e.g. `0.03`
-- **Response:** `{ok, strokeRows:[{index, view, lifted, misses, grazing, radius, vertexIds, unresolvedGaps, stroke}], strokes}`
+- **Response:** `{ok, strokeRows:[{index, view, lifted, kind, misses, outOfCell, grazing, radius, depth, strokeWidthRadius (world radius a stroke-width meant before MESH-80), vertexIds, unresolvedGaps, stroke}], strokes}`
 - **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/mesh/stroke-lift -d '{"svg": "tmp/pass1.svg", "spacing": 0.03}'`
+
+### `surface-ridges`
+
+[↑ Contents](#contents) · [link to code](../ixdar-app/src/main/java/ixdar/automation/endpoints/mesh/SurfaceRidgesRoute.java)
+
+A mesh's own ridge and valley lines after OBS04: fit a multi-level implicit surface (local quadratics blended, compactly supported RBFs pinning the zero set), project each vertex onto it for its principal curvatures and their derivatives, trace the zero crossings at maxima through the triangles and keep the strong lines; written into every cell of a multiview template that sees them, layers ridges and valleys.
+
+- **Route:** `POST /mesh/surface-ridges`
+- **Flags:**
+  - `--mesh` (string, required) — The mesh file, as load_mesh reads it., e.g. `~/.cache/ixdar-sculpt-judge/skull/skull57k.obj`
+  - `--template` (string, required) — A multiview SVG template of this mesh (multiview --svg) the lines are drawn through., e.g. `~/.cache/ixdar-sculpt-judge/skull/key-mesh91/goal_frame/goal_template.svg`
+  - `--out` (string, required) — The SVG file written., e.g. `~/.cache/ixdar-sculpt-judge/skull/key-mesh91/goal_frame/ridges.svg`
+  - `--levels` (int, default `6`) — Most fit levels; fewer give a smoother surface and fewer, longer lines (OBS04 figure 1)., e.g. `5`
+  - `--strength` (float, default `2`) — Least curvature integral a kept line has, at a main diagonal of 20 sqrt 3 (OBS04's T)., e.g. `0.5`
+- **Response:** `{ok, ridges, valleys, levels_fitted, centres_by_level, seconds_fit, seconds_curvature, seconds_trace, file} | {ok:false, error}`
+- **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/mesh/surface-ridges -d '{"mesh": "~/.cache/ixdar-sculpt-judge/skull/skull57k.obj", "template": "~/.cache/ixdar-sculpt-judge/skull/key-mesh91/goal_frame/goal_template.svg", "out": "~/.cache/ixdar-sculpt-judge/skull/key-mesh91/goal_frame/ridges.svg", "levels": 5, "strength": 0.5}'`
 
 ### `terminal`
 
@@ -790,7 +898,7 @@ Synthesize character events on the active key handler, one per character of the 
 Snapshot the full UI state: window, frames, scene, trade, mesh, text, menu, and audio.
 
 - **Route:** `GET /ui/state`
-- **Response:** `{timestamp, windowWidth, windowHeight, framebufferWidth, framebufferHeight, menuVisible, framesRendered, terminalFocused, sceneMenuVisible, sceneId, sceneClass, mode, trade, irregularGrid?, mesh?, ringTool?, rings?:[{label, liveLabel, bisector, mode, serial, statement, source, wallSerials, anchorCount, authoredCount, unsaved, deleted}], connection?, errorToasts?, regions?:{regionCount, visible, hiddenRingCount, summary, rows:[{region, label, faceCount, area, sliver, boundingRings:[{ring, side}], part, creaseShare?, interiorCreaseShare?, peakCurvature?, peakOverSaturation?, creasePoint?, creaseInterior?}]}, collection?, knotEditor?, tool?, textElements, menuItems, menuScroll?, controls:[{section, controls}], audio}`
+- **Response:** `{timestamp, windowWidth, windowHeight, framebufferWidth, framebufferHeight, menuVisible, framesRendered, terminalFocused, sceneMenuVisible, sceneId, sceneClass, mode, trade, irregularGrid?, mesh?, ringTool?, rings?:[{label, liveLabel, bisector, mode, serial, statement, source, wallSerials, anchorCount, authoredCount, unsaved, deleted}], connection?, errorToasts?, regions?:{building, regionCount, visible, hiddenRingCount, summary, rows:[{region, label, faceCount, area, sliver, boundingRings:[{ring, side}], part, creaseShare?, interiorCreaseShare?, peakCurvature?, peakOverSaturation?, creasePoint?, creaseInterior?}]}, collection?, knotEditor?, tool?, textElements, menuItems, menuScroll?, controls:[{section, controls}], audio}`
 - **Direct call:** `curl -s http://127.0.0.1:47832/ui/state`
 
 ### `words`
@@ -909,9 +1017,9 @@ Report duplicated code ranked by how much repetition factoring it out would remo
 
 ### `gen-docs`
 
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/gen_docs.py#L273)
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/gen_docs.py#L277)
 
-Regenerate the CLAUDE.md command list and the CLI README from the manifest and registry.
+Regenerate the CLAUDE.md command list, the CLI README and the dsl-modelling skill from the code.
 
 - `--check` — Report drift without writing (CI/pre-commit gate); non-zero exit if stale.
 
@@ -944,7 +1052,7 @@ Install a global ixdar-cli wrapper into ~/.local/bin (ixdar-cli.cmd on Windows).
 
 ### `launch`
 
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/launch_entry.py#L236)
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/launch_entry.py#L290)
 
 Run a .vscode/launch.json entry headless, then report its first log lines and a screenshot.
 
@@ -959,7 +1067,7 @@ Run a .vscode/launch.json entry headless, then report its first log lines and a 
 
 ### `link-profiler`
 
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/link_profiler.py#L56)
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/link_profiler.py#L133)
 
 Point .profiler/libasyncProfiler at this platform's async-profiler library, in one line.
 
@@ -1001,7 +1109,7 @@ Validate the current mesh viewer payload.
 
 ### `mesh-viewer`
 
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/mesh_viewer.py#L177)
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/mesh_viewer.py#L186)
 
 Launch the mesh viewer, optionally overlay a reference OBJ, and screenshot.
 
@@ -1011,6 +1119,19 @@ Launch the mesh viewer, optionally overlay a reference OBJ, and screenshot.
 - `--timeout` — Seconds to wait for server startup.
 - `--no-launch` — Skip launching Ixdar (assume it is already running).
 - `--keep-alive` — Keep Ixdar running after the screenshot.
+
+### `model-sweep`
+
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/model_sweep.py#L485)
+
+Run models through one DSL graph in one quad-layout scene and tabulate how far each got.
+
+- `--models` — Repeatable, comma-separated set names, globs, mesh files and mesh names.
+- `--graph` — ``.dsl`` template with a ``{{model}}`` placeholder, or a built-in graph's name.
+- `--out` — Output directory, relative to the checkout.
+- `--stall` — Seconds the branch-and-bound bound may go without moving 1% of its gap; 0 is off.
+- `--timeout` — Seconds one model may take before it is stopped.
+- `--skip-build` — Launch the classes on disk even if stale; by default the build state decides.
 
 ### `new-scene`
 
@@ -1025,6 +1146,15 @@ Scaffold a new Scene class and its launch.json entry.
 - `--camera` — Camera mode for the scaffold.
 - `--dry-run` — Print planned changes without writing files.
 
+### `nodes`
+
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/nodes.py#L16)
+
+Look up DSL nodes in the catalog the build writes: categories, a category's signatures, or one node.
+
+- `query` — Empty for the categories; a category (any case or spacing) for its signatures; a node id for its ports and examples.
+- `--search` — Words that must all appear in a node's catalog entry; lists the matching signatures.
+
 ### `probe`
 
 [↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/scenario_commands.py#L70)
@@ -1035,11 +1165,11 @@ Capture the core automation probe bundle.
 
 ### `profile-report`
 
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/profile_report.py#L19)
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/profile_report.py#L20)
 
 Report self-time hot methods from an async-profiler HTML capture.
 
-- `--path` — Path to the async-profiler HTML capture.
+- `path` — Path to the async-profiler HTML capture (default: the newest under tmp/profiles).
 - `--top` — How many self-time rows to report.
 - `--frame` — Repeatable substring; matching frames get an inclusive-vs-self table.
 
@@ -1053,15 +1183,14 @@ Compare mesh viewer canonical fingerprint to a reference OBJ (same algorithm as 
 
 ### `run-scene`
 
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/run_scene.py#L560)
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/run_scene.py#L565)
 
-Build, launch, wait for, optionally profile and screenshot, then shut down a scene.
+Build, launch, profile, wait for, optionally screenshot, then shut down a scene.
 
 - `--scene` — Scene id passed to IxdarWindow (see @SceneAnnotation ids).
 - `--property` — Repeatable ``key=value`` JVM system property; a ``*.off`` or ``ixdar.model``
 - `--mesh` — Mesh name, alias or path to load as ``ixdar.model`` (see list-meshes).
-- `--profile` — Capture an async-profiler flame graph and end the output with the same
-- `--profile-path` — Profile output path (default: profile.html at the repo root).
+- `--profile-path` — Capture path instead of the per-run one under tmp/profiles; ``%p`` is the pid.
 - `--profile-event` — async-profiler event: ``cpu`` for time, ``alloc`` to attribute GC pressure
 - `--coverage` — Record JaCoCo line coverage and report which code the run never executed.
 - `--coverage-path` — Coverage exec output path (default: jacoco.exec at the repo root).
@@ -1079,21 +1208,39 @@ Build, launch, wait for, optionally profile and screenshot, then shut down a sce
 
 ### `sculpt-animate`
 
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/sculpt_animate.py#L213)
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/sculpt_animate.py#L194)
 
 Animate a stroke sculpt, pass by pass through a DSL's stroke_sculpt chain or round by round.
 
 - `--dsl` — Path of a DSL whose stroke_sculpt nodes are stepped through as a chain of passes.
-- `--rounds` — Directory of round<NN>/ snapshots of a layered DSL, each holding one .dsl and its SVGs.
+- `--rounds` — Directory of round<NN>/ snapshots (sculpt-snapshot writes them), each holding one .dsl with stroke_sculpt layers and its SVGs.
 - `--out` — Directory for the frames, the DSLs captured and animation.mp4/gif.
 - `--reference` — Optional OBJ each result is scored against (mesh-compare --normalize).
-- `--shading` — Multiview surface look: default, clay or curvature.
+- `--shading` — Multiview surface look: any the scene registered (default, clay, curvature).
 - `--width` — Frame width in pixels.
 - `--seconds` — Seconds each frame is held.
 
+### `sculpt-migrate`
+
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/sculpt_migrate.py#L148)
+
+Convert a stroke-sculpt DSL and its SVGs, in place, to strokes that carry their own world-unit depth and radius.
+
+- `--dsl` — The DSL file whose stroke_sculpt nodes and their SVGs are converted in place.
+
+### `sculpt-snapshot`
+
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/sculpt_snapshot.py#L31)
+
+Copy a sculpt DSL and every file its nodes read into the next tmp/rounds/round<NN>/, the copy's paths pointing at the copies.
+
+- `--dsl` — Sculpt DSL file, absolute or relative to the checkout.
+- `--rounds` — Directory holding the round<NN>/ snapshots.
+- `--number` — Round number to write; default one past the highest existing.
+
 ### `shutdown`
 
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/shutdown_scene.py#L58)
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/shutdown_scene.py#L63)
 
 Stop every scene ixdar-cli started in this checkout, or the one named, once each is gone.
 
@@ -1107,6 +1254,16 @@ Leave the menu by clicking Start New Game.
 
 - `--button` — Mouse button index to press.
 - `--no-fallback-scan` — Disable the fallback click scan when menu bounds are missing.
+
+### `stroke-report`
+
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/stroke_report.py#L20)
+
+Run a sculpt DSL and print each stroke_sculpt layer's report: per stroke its radius, depth, lifted and dropped points, vertices moved and peak displacement.
+
+- `--dsl` — Sculpt DSL file, absolute or relative to the checkout.
+- `--layer` — Report only this stroke_sculpt node (its statement id); default every one.
+- `--dropped-only` — Keep only the layer lines and the strokes marked DROPPED.
 
 ### `teavm-build`
 

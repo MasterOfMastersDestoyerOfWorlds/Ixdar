@@ -17,6 +17,7 @@ import ixdar.nodegraph.api.MeshNodeSchema;
 import ixdar.nodegraph.api.ModeConstraint;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
+import ixdar.nodegraph.syntax.DslStatementForms;
 import ixdar.nodegraph.nodes.math.RandomValueNode;
 
 public final class MeshNodeCatalog {
@@ -100,7 +101,10 @@ public final class MeshNodeCatalog {
             }
             nodes.add(entry);
         }
-        return new GsonBuilder().setPrettyPrinting().serializeNulls().create().toJson(Map.of("nodes", nodes));
+        Map<String, Object> catalog = new LinkedHashMap<>();
+        catalog.put("statementForms", DslStatementForms.describe());
+        catalog.put("nodes", nodes);
+        return new GsonBuilder().setPrettyPrinting().serializeNulls().create().toJson(catalog);
     }
 
     private static String[] scopesOf(Class<?> clazz) {

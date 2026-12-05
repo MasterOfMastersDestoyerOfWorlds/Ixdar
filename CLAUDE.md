@@ -120,8 +120,9 @@ Run any command with `ixdar-cli <command> --help`. Install the global alias with
 - `ixdar-cli hover-clear` — Release the persistent automation hover lock on the active mouse handler.
 - `ixdar-cli key --key [--action] [--settle]` — Deliver a named key event to the active key handler and report what took it: the control row it fired, or that nothing did, and the active tool's state after.
 - `ixdar-cli mesh-compare --reference [--distance-type] [--scale] [--normalize]` — Compare the active viewer mesh against a reference OBJ using Hausdorff and Chamfer metrics.
-- `ixdar-cli mesh-dsl --name [--node] [--port]` — Load and execute a named DSL skill graph, making its output geometry the active mesh.
+- `ixdar-cli mesh-dsl --name [--node] [--port]` — Load and execute a DSL graph, a packaged one by name or any .dsl file by path, making its output geometry, or one node's, the active mesh.
 - `ixdar-cli mesh-dsl-graph [--text-px] [--toggle-group]` — Report the DSL graph view of the active model scene: every node's box, depth and run time, every edge, the critical path, the zoom and the scroll bars.
+- `ixdar-cli mesh-dsl-stages` — Report how far the graph the active model scene ran last got: each top-level statement's mesh counts and repair report, each quad_layout call's furthest stage, cones, Euler characteristic, genus, quad and patch counts, and every node's time; it answers while a stage is still running.
 - `ixdar-cli mesh-dsl-timing` — Report per-node execution times and peak heap of the graph the active model scene ran last, nodes inside groups included.
 - `ixdar-cli mesh-dsl-validate --dsl [--export]` — Validate DSL source text, or the contents of a .dsl file path, against the skill schema.
 - `ixdar-cli mesh-export --path [--format]` — Write the active viewer mesh, with normals and per-corner UVs, to a glTF binary or ASCII PLY file.
@@ -129,6 +130,7 @@ Run any command with `ixdar-cli <command> --help`. Install the global alias with
 - `ixdar-cli mesh-holes [--path]` — List every boundary loop of the mesh with its edge count, perimeter and area estimate, plus the loops repair_mesh filled and the triangles it used.
 - `ixdar-cli mesh-overlay [--path] [--clear]` — Load an OBJ overlay onto the active viewer mesh, or clear the current overlay.
 - `ixdar-cli mesh-patches-decompose --path [--resolution]` — Hybrid skeleton and curvature patch decomposition of a reference mesh.
+- `ixdar-cli mesh-quad-layout-export --path [--geometry] [--node]` — Write the quad-layout scene's layout, the extracted quad mesh or every patch's quad grid, to a glTF binary and report its quad, patch and cone counts.
 - `ixdar-cli mesh-seamless-diagnosis [--highlight]` — Report the seamless solver's singular-system diagnosis: how the singularity was classified, the null vector's support and the mesh vertices it sits on.
 - `ixdar-cli mesh-segmentation --path [--method] [--n-clusters]` — Segment a mesh into labeled vertex groups by connected components, curvature, or spatial clustering.
 - `ixdar-cli mesh-skeleton-compare --generated --reference [--resolution]` — Compare TEASAR skeletons of two meshes and recommend parameter fixes.
@@ -136,10 +138,11 @@ Run any command with `ixdar-cli <command> --help`. Install the global alias with
 - `ixdar-cli mesh-skeleton-sensitivity --dsl --reference [--resolution] [--epsilon]` — Compute the Jacobian of skeleton joints w.r.t. DSL parameters.
 - `ixdar-cli mesh-topology [--path] [--duplicate-tolerance]` — Report mesh topology: element counts, shells with their Euler characteristic, boundary loops, non-manifold edges and duplicate-position vertices.
 - `ixdar-cli model [<name>] [--path] [--set ...]` — Switch the active model scene to a named model, or open a file by its path, and recompute, as the terminal command ml does, returning once it has loaded or failed, with the failure message and the seconds it took.
-- `ixdar-cli multiview [--out] [--inline] [--shading] [--headlight] [--svg] [--outline] [--dsl] [--selection] [--bounds] [--point] [--radius] [--region] [--ring] [--padding]` — Capture 8 orbit viewpoints, each framed on a selection (the whole mesh by default), and composite them into a 4x2 grid PNG.
+- `ixdar-cli multiview [--out] [--inline] [--shading] [--headlight] [--svg] [--camera] [--outline] [--dsl] [--selection] [--bounds] [--point] [--radius] [--region] [--ring] [--padding]` — Capture 8 orbit viewpoints, each framed on a selection (the whole mesh by default), and composite them into a 4x2 grid PNG.
 - `ixdar-cli node-inspect [<path>] [<field>] [--depth] [--limit]` — Inspect the graph the active model scene ran: the node tree with times and peak heap, one node's inputs, outputs and fields, or a field path below it, with depth and length limits.
 - `ixdar-cli orbit-get` — Report the active scene's camera, its pose in 3D or its pan and zoom in 2D, and a mesh viewer's orbit and mesh radius.
 - `ixdar-cli orbit-set [--azimuth] [--elevation] [--distance] [--target] [--fov] [--roll]` — Set the active mesh viewer's camera orbit (azimuth, elevation, distance).
+- `ixdar-cli outline-compare --outlines [--out]` — Capture the shown mesh through an outlines template's camera and report, per traced cell, IoU, the mean and largest distance in template pixels from the traced outline to the mesh's silhouette, and the area the mesh falls short of (inside the trace only) or overdraws, with an overlay PNG (short red, over blue).
 - `ixdar-cli palette [--name]` — Step the scene to its next colour palette, or to the one named.
 - `ixdar-cli pick --x --y` — Name the surface under a screenshot pixel: point, face, nearest vertex, normal, ring region and its part name, touching no tool and no hover.
 - `ixdar-cli project --point` — Place a surface point in the screenshot: the pixel it lands on and whether the surface in front of it hides it, touching no tool.
@@ -148,17 +151,20 @@ Run any command with `ixdar-cli <command> --help`. Install the global alias with
 - `ixdar-cli record-start` — Begin a new recording session, clearing any previously buffered events.
 - `ixdar-cli record-status` — Snapshot of the recorder: recording flag, event counts, start time, saved file.
 - `ixdar-cli record-stop [--path]` — End the active recording session and write the captured events to disk.
+- `ixdar-cli reference-compare --capture [--reference ...] --out [--panel] [--tolerance]` — Put each multiview cell beside the reference picture of its view: one row per picture, the cell, the picture scaled and centred so its subject's height and box centre match the cell's, and the two blended half and half.
 - `ixdar-cli replay-cancel` — Signal the active replay to abort at the next event boundary; no-op if idle.
 - `ixdar-cli replay-pause` — Suspend the replay engine before the next event; no-op when nothing is running.
 - `ixdar-cli replay-resume` — Clear the paused flag on the replay engine; no-op when nothing is running.
 - `ixdar-cli replay-start --file [--mode]` — Launch a replay from a previously saved recording file.
 - `ixdar-cli replay-status` — Snapshot of the replay engine: running flag, status, current file, paused flag.
 - `ixdar-cli request-exit` — Acknowledge, then asynchronously close the canvas and exit the process.
-- `ixdar-cli rings-list --path [--resolution] [--min-neckness]` — Rank the neck rings a mesh's skeleton proposes, most neck-like first.
 - `ixdar-cli screenshot [--out] [--inline] [--crop] [--scale]` — Capture a PNG screenshot of the current framebuffer to a file.
 - `ixdar-cli scroll [--delta] [--deltaX]` — Deliver a synthesized two-axis scroll event to the active mouse handler.
-- `ixdar-cli shading [<shading>] [--headlight]` — Set the mesh viewer's surface look (default, clay or curvature, with an optional headlight) and leave it on; with no arguments, report it.
+- `ixdar-cli sculpt-sync --dsl [--layer]` — Fold a sculpt DSL's stroke SVG edits (moved points, shapes with no data-id, deleted ids, in one cell per stroke) into each layer's sidecar of strokes held on the base, then redraw every stroke into every cell that sees it on the finished sculpt, under its id, hidden spans dashed; refuses conflicting or id-less edits with the fix.
+- `ixdar-cli shading [<shading>] [--headlight]` — Pick the scene's surface look (any look the scene registered, with an optional headlight) and leave it on; with no arguments, report it.
+- `ixdar-cli stroke-key --base --goal --template --out [--reference] [--counts] [--symmetry] [--surface-rounds] [--resume] [--ridge-levels] [--goal-line-radius] [--maps] [--manifest] [--compare]` — Judge-side stroke answer key: refine the sculpt's base, cast each vertex's normal both ways onto the goal (moved into the base's frame as mesh-compare --normalize does) for the offset a stroke must make, marking vertices a miss or back face leaves unreachable, then choose strokes by matching pursuit scored with the stroke engine itself (fills from offset regions at several scales, chains along the offset's ridge and valley lines), refining depth and shape every 25 and pruning; each count's key is written as a synced stroke layer (key_NNN.svg, .strokes, .dsl) and scored by chamfer against the reference. Also writes offset_map.svg and unreachable_map.svg (dots for strokes_overlay over the base), the largest key over the reference pictures' cameras (--manifest), and grades another stroke SVG against the largest key (--compare).
 - `ixdar-cli stroke-lift --svg [--spacing]` — Preview where a pass's SVG strokes land on the shown surface, lifted through the camera the SVG records exactly as the stroke_sculpt node lifts them; show the pass's input node (mesh-dsl --node) to preview that pass.
+- `ixdar-cli surface-ridges --mesh --template --out [--levels] [--strength]` — A mesh's own ridge and valley lines after OBS04: fit a multi-level implicit surface (local quadratics blended, compactly supported RBFs pinning the zero set), project each vertex onto it for its principal curvatures and their derivatives, trace the zero crossings at maxima through the triangles and keep the strong lines; written into every cell of a multiview template that sees them, layers ridges and valleys.
 - `ixdar-cli terminal --line [--settle]` — Run one line in the scene terminal and return the history lines it produced.
 - `ixdar-cli tools` — List every tool the active scene hosts, active or not, with its switch key, description, modes and controls, then the scene's own controls; `control` fires any of them by its action id.
 - `ixdar-cli type [--text]` — Synthesize character events on the active key handler, one per character of the text.
@@ -176,7 +182,7 @@ Run any command with `ixdar-cli <command> --help`. Install the global alias with
 - `ixdar-cli coverage-report` — Merge JaCoCo exec files and report the code they never executed.
 - `ixdar-cli dsl-optimize` — Batch-optimize mesh DSL parameters against a reference OBJ.
 - `ixdar-cli duplication-report` — Report duplicated code ranked by how much repetition factoring it out would remove.
-- `ixdar-cli gen-docs` — Regenerate the CLAUDE.md command list and the CLI README from the manifest and registry.
+- `ixdar-cli gen-docs` — Regenerate the CLAUDE.md command list, the CLI README and the dsl-modelling skill from the code.
 - `ixdar-cli image-diff` — Compare two PNG screenshots, reporting RMSE and how many pixels differ beyond a fuzz.
 - `ixdar-cli image-stats` — Report a PNG's mean, minimum and maximum channel values and whether it is a blank frame.
 - `ixdar-cli install-alias` — Install a global ixdar-cli wrapper into ~/.local/bin (ixdar-cli.cmd on Windows).
@@ -187,17 +193,20 @@ Run any command with `ixdar-cli <command> --help`. Install the global alias with
 - `ixdar-cli mesh-state` — Extract the mesh viewer state from the UI snapshot.
 - `ixdar-cli mesh-validate` — Validate the current mesh viewer payload.
 - `ixdar-cli mesh-viewer` — Launch the mesh viewer, optionally overlay a reference OBJ, and screenshot.
+- `ixdar-cli model-sweep` — Run models through one DSL graph in one quad-layout scene and tabulate how far each got.
 - `ixdar-cli new-scene` — Scaffold a new Scene class and its launch.json entry.
+- `ixdar-cli nodes` — Look up DSL nodes in the catalog the build writes: categories, a category's signatures, or one node.
 - `ixdar-cli probe` — Capture the core automation probe bundle.
 - `ixdar-cli profile-report` — Report self-time hot methods from an async-profiler HTML capture.
 - `ixdar-cli quilt-mesh-compare` — Compare mesh viewer canonical fingerprint to a reference OBJ (same algorithm as Java).
-- `ixdar-cli run-scene` — Build, launch, wait for, optionally profile and screenshot, then shut down a scene.
+- `ixdar-cli run-scene` — Build, launch, profile, wait for, optionally screenshot, then shut down a scene.
 - `ixdar-cli sculpt-animate` — Animate a stroke sculpt, pass by pass through a DSL's stroke_sculpt chain or round by round.
+- `ixdar-cli sculpt-migrate` — Convert a stroke-sculpt DSL and its SVGs, in place, to strokes that carry their own world-unit depth and radius.
+- `ixdar-cli sculpt-snapshot` — Copy a sculpt DSL and every file its nodes read into the next tmp/rounds/round<NN>/, the copy's paths pointing at the copies.
 - `ixdar-cli shutdown` — Stop every scene ixdar-cli started in this checkout, or the one named, once each is gone.
 - `ixdar-cli start-new-game` — Leave the menu by clicking Start New Game.
+- `ixdar-cli stroke-report` — Run a sculpt DSL and print each stroke_sculpt layer's report: per stroke its radius, depth, lifted and dropped points, vertices moved and peak displacement.
 - `ixdar-cli teavm-build` — Package the TeaVM web bundle on a JDK 25, failing on any TeaVM [ERROR] or a stub classes.js.
-- `ixdar-cli trace-outlines` — Write several reference pictures' outlines into one orthographic outlines template at one shared scale.
-- `ixdar-cli trace-reference` — Write a reference picture's silhouette into a template cell as silhouette polylines, fitted to the sculpt.
 - `ixdar-cli trade-hover-scan` — Scan trade cities until the requested toolbar tooltip appears.
 - `ixdar-cli validate-route-ops` — Validate trade route operations against the running app.
 <!-- END-GENERATED: automation-cli -->

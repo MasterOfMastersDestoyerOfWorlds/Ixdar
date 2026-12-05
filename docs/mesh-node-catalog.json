@@ -1,4 +1,139 @@
 {
+  "statementForms": [
+    {
+      "form": "comment",
+      "syntax": "# text to the end of the line",
+      "meaning": "Ignored.",
+      "example": "# the north front",
+      "python": "As in Python."
+    },
+    {
+      "form": "assignment",
+      "syntax": "id \u003d node_type(port\u003dvalue, ...)",
+      "meaning": "Runs a registered node or a group and names the result; later statements read its outputs as id.port.",
+      "example": "wall \u003d ashlar_wall(width\u003d22.0, cycles\u003d10)",
+      "python": "Every argument is a keyword (port\u003dvalue); there are no positional arguments, no expressions on the right and no reassignment semantics beyond the last statement winning."
+    },
+    {
+      "form": "number",
+      "syntax": "12 | 0.5 | -3.25",
+      "meaning": "A number; every number is read as a float.",
+      "example": "radius\u003d0.25",
+      "python": "No arithmetic: 2 * 3 or a + b is not an expression (use float_math or vector_math)."
+    },
+    {
+      "form": "string",
+      "syntax": "\"text\" with \\n \\t \\\" escapes",
+      "meaning": "A string; \"true\" and \"false\" read as booleans.",
+      "example": "operation\u003d\"MULTIPLY\"",
+      "python": "Double quotes only; \u0027single\u0027 quotes and f-strings do not exist."
+    },
+    {
+      "form": "boolean",
+      "syntax": "true | false (any case)",
+      "meaning": "A boolean.",
+      "example": "flat_back\u003dtrue",
+      "python": "Case-insensitive: True, true and TRUE all work."
+    },
+    {
+      "form": "vector",
+      "syntax": "\u003cx, y, z\u003e",
+      "meaning": "A 3-vector; components that are references or calls become a combine_xyz node.",
+      "example": "translation\u003d\u003c0.0, 2.4, 0.0\u003e",
+      "python": "Not Python: angle brackets, exactly three components, no lists or tuples."
+    },
+    {
+      "form": "bare name",
+      "syntax": "NAME",
+      "meaning": "A word that is not a reference or call, passed as a string: mode and enum values.",
+      "example": "mode\u003dSUBDIVIDE",
+      "python": "Not a variable lookup: an unbound name is a string, not an error."
+    },
+    {
+      "form": "port reference",
+      "syntax": "id.port",
+      "meaning": "The named output of an earlier statement.",
+      "example": "curve\u003doutline.geometry",
+      "python": "As in Python."
+    },
+    {
+      "form": "inline call",
+      "syntax": "node_type(port\u003dvalue, ...)[.port]",
+      "meaning": "A call used as a value runs as its own hidden node; without .port it yields the output named result.",
+      "example": "b\u003dfloat_math(operation\u003d\"ADD\", a\u003d1.0, b\u003d2.0).result",
+      "python": "Nested calls work; the default output is result."
+    },
+    {
+      "form": "breakpoint",
+      "syntax": "breakpoint | breakpoint(\"label\")",
+      "meaning": "Stops a stepped run here; changes no normal run.",
+      "example": "breakpoint(\"before cut\")",
+      "python": "Not Python\u0027s debugger: it only stops the graph stepper."
+    },
+    {
+      "form": "group definition",
+      "syntax": "def name(param: TYPE \u003d default, ...) -\u003e TYPE: ... end",
+      "meaning": "Defines a group callable like a node; return(out\u003did.port, ...) names its outputs, once, anywhere in the body.",
+      "example": "def twice(x: FLOAT) -\u003e FLOAT:\n    r \u003d float_math(operation\u003d\"MULTIPLY\", a\u003dx, b\u003d2.0)\n    return(out\u003dr.result)\nend",
+      "python": "Closed by end, not by indentation; parameters must be typed; defaults must be literals; no nested def, no import inside a def, no loops or if anywhere in the language."
+    },
+    {
+      "form": "import module",
+      "syntax": "import lib.stone",
+      "meaning": "Binds the groups of lib/stone.dsl under the qualified name lib.stone.\u003cgroup\u003e.",
+      "example": "import lib.stone\nr \u003d lib.stone.ashlar_course(width\u003d2.0)",
+      "python": "As in Python."
+    },
+    {
+      "form": "import module as",
+      "syntax": "import lib.stone as stone",
+      "meaning": "Binds the groups of lib/stone.dsl under stone.\u003cgroup\u003e.",
+      "example": "import lib.stone as stone\nr \u003d stone.ashlar_course(width\u003d2.0)",
+      "python": "As in Python."
+    },
+    {
+      "form": "from import names",
+      "syntax": "from lib.stone import group_a, group_b",
+      "meaning": "Binds just those groups of lib/stone.dsl, unqualified.",
+      "example": "from lib.stone import ashlar_course\nr \u003d ashlar_course(width\u003d2.0)",
+      "python": "As in Python."
+    },
+    {
+      "form": "from import all",
+      "syntax": "from lib.stone import *",
+      "meaning": "Binds every group of lib/stone.dsl, unqualified.",
+      "example": "from lib.stone import *\nwall \u003d ashlar_wall()",
+      "python": "As in Python."
+    },
+    {
+      "form": "from package import all",
+      "syntax": "from lib import *",
+      "meaning": "When lib is a folder with no lib.dsl, binds every group of every .dsl module in it, unqualified.",
+      "example": "from lib import *\nwall \u003d ashlar_wall()",
+      "python": "Python would need an __init__ listing the modules; here the folder itself is the package."
+    },
+    {
+      "form": "import rules",
+      "syntax": "module \u003d dotted path from the importing file\u0027s folder, optionally led by dots",
+      "meaning": "Imports bring in def groups only, never a module\u0027s statements, and read each module once. A cycle, a missing module, an unknown name, one name bound to two groups, or an import inside a def is refused naming the files.",
+      "example": "from .lib.stone import *",
+      "python": "Extra leading dots do not climb folders. Groups the root file star-imports are also callable by bare name inside the modules it imports. import lib on a folder, from . import x and from lib import submodule are not supported."
+    },
+    {
+      "form": "qualified call",
+      "syntax": "alias.group(port\u003dvalue, ...)",
+      "meaning": "Calls a group imported with import, as a statement or inline wherever a call may stand.",
+      "example": "x \u003d float_math(a\u003dstone.measure(size\u003d1.0).result, b\u003d1.0)",
+      "python": "As in Python."
+    },
+    {
+      "form": "unknown characters",
+      "syntax": "+ - * / [ ] { } \u0027 ; and any other symbol outside a string",
+      "meaning": "Skipped silently by the lexer, so a + b reads as a b and [1, 2] as 1, 2.",
+      "example": "# x \u003d a + b  parses as  x \u003d a b, which fails later or does something else",
+      "python": "Python would raise a SyntaxError; here nothing is reported at the symbol."
+    }
+  ],
   "nodes": [
     {
       "id": "adaptive_bridge_loops",

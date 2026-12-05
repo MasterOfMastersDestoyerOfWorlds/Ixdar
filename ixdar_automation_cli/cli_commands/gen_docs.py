@@ -10,6 +10,7 @@ specific route or command.
 import inspect
 from pathlib import Path
 
+from .. import dsl_skill
 from ..automation_client import load_manifest
 from ..checkout import checkout_root
 from ..cli_registry import CliCommand, CliCommandResult, cli_command, get_registry
@@ -246,33 +247,36 @@ def run(check: bool = False) -> CliCommandResult:
         )
 
     block = _claude_block(manifest)
-    claude_text = CLAUDE_MD.read_text() if CLAUDE_MD.exists() else ""
+    claude_text = CLAUDE_MD.read_text(encoding="utf-8") if CLAUDE_MD.exists() else ""
     new_claude = _splice_claude_md(claude_text, block)
     readme_text = _readme(manifest) + "\n"
 
     claude_drifted = new_claude != claude_text
-    readme_drifted = (not README_MD.exists()) or README_MD.read_text() != readme_text
+    readme_drifted = (not README_MD.exists()) or README_MD.read_text(encoding="utf-8") != readme_text
+    skill_drifted = dsl_skill.run(check=check)
 
     if check:
         drifted = [name for name, changed in (("CLAUDE.md", claude_drifted), ("README.md", readme_drifted)) if changed]
+        drifted += [f"dsl-modelling/{name}" for name in skill_drifted]
         return CliCommandResult(payload={"ok": not drifted, "drifted": drifted}, exit_code=1 if drifted else 0)
 
     if claude_drifted:
-        CLAUDE_MD.write_text(new_claude)
-    README_MD.write_text(readme_text)
+        CLAUDE_MD.write_text(new_claude, encoding="utf-8")
+    README_MD.write_text(readme_text, encoding="utf-8")
     return CliCommandResult(
         payload={
             "ok": True,
             "claude_md_updated": claude_drifted,
             "readme_written": str(README_MD),
             "routes_documented": len(manifest["routes"]),
+            "skill_files_updated": skill_drifted,
         }
     )
 
 
 @cli_command(name="gen-docs")
 def gen_docs(check: bool = False) -> CliCommandResult:
-    """Regenerate the CLAUDE.md command list and the CLI README from the manifest and registry.
+    """Regenerate the CLAUDE.md command list, the CLI README and the dsl-modelling skill from the code.
 
     :param check: Report drift without writing (CI/pre-commit gate); non-zero exit if stale.
     """

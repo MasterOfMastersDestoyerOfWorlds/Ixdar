@@ -19,6 +19,7 @@ from ixdar_automation_cli import automation_client
 from ixdar_automation_cli import build_state
 from ixdar_automation_cli import checkout
 from ixdar_automation_cli import collection_manifest
+from ixdar_automation_cli import dsl_skill
 from ixdar_automation_cli import ixdar_cli
 from ixdar_automation_cli import mesh_catalog
 from ixdar_automation_cli import quilt_mesh_fingerprint
@@ -1684,6 +1685,61 @@ class CliTest(unittest.TestCase):
         self.assertEqual(" [<name>] [--path] [--set ...]", gen_docs._flag_summary(route))
         inspect = ixdar_cli._server_commands()["node-inspect"]
         self.assertEqual(" [<path>] [<field>] [--depth] [--limit]", gen_docs._flag_summary(inspect))
+
+    def test_dsl_skill_matches_the_catalog_and_examples(self):
+        # The committed skill files must be what gen-docs writes from the current catalog; a node or
+        # grammar change without a gen-docs run fails here.
+        self.assertEqual([], dsl_skill.run(check=True))
+
+    def test_dsl_skill_check_reports_a_changed_doc(self):
+        catalog = dsl_skill.load_catalog()
+        skill_text = dsl_skill.SKILL_MD.read_text(encoding="utf-8")
+        before = dsl_skill.render(catalog, skill_text)
+        torus = next(node for node in catalog["nodes"] if node["id"] == "torus")
+        catalog["statementForms"][0]["meaning"] = "A changed meaning."
+        catalog["nodes"].append(dict(torus, id="torus_two"))
+        after = dsl_skill.render(catalog, skill_text)
+        self.assertNotEqual(before[dsl_skill.SKILL_MD], after[dsl_skill.SKILL_MD])
+        self.assertIn("A changed meaning.", after[dsl_skill.SKILL_MD])
+        self.assertIn("torus, torus_two", after[dsl_skill.SKILL_MD])
+
+    def test_nodes_command_reads_ports_and_docs_straight_from_the_catalog(self):
+        catalog = dsl_skill.load_catalog()
+        torus = next(node for node in catalog["nodes"] if node["id"] == "torus")
+        torus["description"] = "A changed description. Second sentence."
+        torus["inputs"][0]["defaultValue"] = 7.5
+        listing, found = dsl_skill.discover(catalog, query="PRIMITIVES")
+        self.assertTrue(found)
+        self.assertIn("torus(major_radius=7.5,", listing)
+        self.assertIn("A changed description.", listing)
+        self.assertNotIn("Second sentence.", listing)
+        detail, found = dsl_skill.discover(catalog, query="torus")
+        self.assertTrue(found)
+        self.assertIn("major_radius: FLOAT = 7.5", detail)
+        self.assertIn("A changed description. Second sentence.", detail)
+        self.assertIn("used in:", detail)
+        overview, _ = dsl_skill.discover(catalog)
+        self.assertIn("Primitives (", overview)
+        hits, found = dsl_skill.discover(catalog, search="tube encircling")
+        self.assertTrue(found)
+        self.assertTrue(hits.startswith("torus("))
+        missing, found = dsl_skill.discover(catalog, query="torsu")
+        self.assertFalse(found)
+        self.assertIn("Did you mean torus?", missing)
+
+    def test_dsl_skill_keeps_hand_written_text_and_spells_vectors_as_dsl(self):
+        begin, end = dsl_skill.markers("dsl-nodes")
+        text = f"intro\n{begin}\nstale\n{end}\noutro\n"
+        spliced = dsl_skill.splice(text, "dsl-nodes", "fresh")
+        self.assertEqual(f"intro\n{begin}\nfresh\n{end}\noutro\n", spliced)
+        with self.assertRaises(ValueError):
+            dsl_skill.splice("no markers", "dsl-nodes", "fresh")
+        self.assertEqual("<0.0, 1.0, 0.0>", dsl_skill.literal({"x": 0.0, "y": 1.0, "z": 0.0}))
+        self.assertEqual('"CUBIC"', dsl_skill.literal("CUBIC"))
+
+    def test_dsl_skill_finds_calls_outside_comments_and_strings(self):
+        source = 'a = torus(major_radius=1.0)\n# b = cube()\nc = set_position(name="uv_sphere(")\nd = x.y(z=float_math(a=1).result)\n'
+        self.assertEqual({"torus", "set_position", "x.y", "float_math"}, dsl_skill.calls_in(source))
 
     @patch("urllib.request.urlopen")
     def test_click_and_hover_settle_by_default(self, urlopen):
