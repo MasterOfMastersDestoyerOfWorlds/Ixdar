@@ -1,6 +1,5 @@
 package ixdar.geometry.mesh.data.representation;
 
-import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.joml.Vector3f;
@@ -23,7 +22,7 @@ public final class ArrayMesh implements MeshTopology {
     private final PackedPoints normals;
     private final PackedPoints faceNormals;
 
-    private final AtomicReference<Topology> topology = new AtomicReference<>();
+    private final AtomicReference<CornerTopology> topology = new AtomicReference<>();
 
     private float radiusCached;
     private PackedPoints boundsCached;
@@ -189,7 +188,7 @@ public final class ArrayMesh implements MeshTopology {
     /** {@inheritDoc}. */
     @Override
     public int vertexOutgoingHalfEdge(int vertexId) {
-        Topology built = topology();
+        CornerTopology built = topology();
         int s = built.vertexOutgoingOffsets[vertexId];
         if (s >= built.vertexOutgoingOffsets[vertexId + 1]) {
             return MeshTopology.NONE;
@@ -207,7 +206,7 @@ public final class ArrayMesh implements MeshTopology {
     /** {@inheritDoc}. */
     @Override
     public int vertexOutgoingHalfEdgeAt(int vertexId, int adjacencyIndex) {
-        Topology built = topology();
+        CornerTopology built = topology();
         int base = built.vertexOutgoingOffsets[vertexId];
         int n = built.vertexOutgoingOffsets[vertexId + 1] - base;
         if (adjacencyIndex < 0 || adjacencyIndex >= n) {
@@ -226,7 +225,7 @@ public final class ArrayMesh implements MeshTopology {
     /** {@inheritDoc}. */
     @Override
     public int vertexEdgeAt(int vertexId, int adjacencyIndex) {
-        Topology built = topology();
+        CornerTopology built = topology();
         int base = built.vertexEdgeOffsets[vertexId];
         int n = built.vertexEdgeOffsets[vertexId + 1] - base;
         if (adjacencyIndex < 0 || adjacencyIndex >= n) {
@@ -245,7 +244,7 @@ public final class ArrayMesh implements MeshTopology {
     /** {@inheritDoc}. */
     @Override
     public int vertexFaceAt(int vertexId, int adjacencyIndex) {
-        Topology built = topology();
+        CornerTopology built = topology();
         int base = built.vertexFaceOffsets[vertexId];
         int n = built.vertexFaceOffsets[vertexId + 1] - base;
         if (adjacencyIndex < 0 || adjacencyIndex >= n) {
@@ -280,7 +279,7 @@ public final class ArrayMesh implements MeshTopology {
     /** {@inheritDoc}. */
     @Override
     public boolean isBoundaryEdge(int edgeId) {
-        Topology built = topology();
+        CornerTopology built = topology();
         return built.halfEdgeTwin[built.edgeHalfEdge[edgeId]] == MeshTopology.NONE;
     }
 
@@ -471,130 +470,13 @@ public final class ArrayMesh implements MeshTopology {
      *
      * @return the built topology of this mesh's face buffer
      */
-    private Topology topology() {
-        Topology built = topology.get();
+    private CornerTopology topology() {
+        CornerTopology built = topology.get();
         if (built != null) {
             return built;
         }
-        Topology candidate = new Topology(faceIndices, vertsPerFace, vertexCount());
-        Topology winner = topology.compareAndExchange(null, candidate);
+        CornerTopology candidate = CornerTopology.uniform(faceIndices, vertsPerFace, vertexCount());
+        CornerTopology winner = topology.compareAndExchange(null, candidate);
         return winner != null ? winner : candidate;
-    }
-
-    /**
-     * Immutable connectivity of one uniform face buffer, which may be non-manifold: twins (a
-     * half-edge pairs with the first opposite one found), edge ids in order of first appearance, and
-     * the per-vertex face, edge and outgoing half-edge CSR lists.
-     */
-    private static final class Topology {
-        public final int[] halfEdgeTwin;
-        public final int[] halfEdgeEdge;
-        public final int[] edgeHalfEdge;
-        public final int edgeCount;
-        public final int[] vertexFaceOffsets;
-        public final int[] vertexFaces;
-        public final int[] vertexEdgeOffsets;
-        public final int[] vertexEdges;
-        public final int[] vertexOutgoingOffsets;
-        public final int[] vertexOutgoingHalfEdges;
-
-        private Topology(int[] faceIndices, int vertsPerFace, int vertexCount) {
-            int halfEdgeCount = faceIndices.length;
-            vertexOutgoingOffsets = new int[vertexCount + 1];
-            for (int halfEdgeId = 0; halfEdgeId < halfEdgeCount; halfEdgeId++) {
-                vertexOutgoingOffsets[faceIndices[halfEdgeId] + 1]++;
-            }
-            for (int vertexId = 0; vertexId < vertexCount; vertexId++) {
-                vertexOutgoingOffsets[vertexId + 1] += vertexOutgoingOffsets[vertexId];
-            }
-            vertexOutgoingHalfEdges = new int[halfEdgeCount];
-            int[] outgoingCursor = Arrays.copyOf(vertexOutgoingOffsets, vertexCount);
-            for (int halfEdgeId = 0; halfEdgeId < halfEdgeCount; halfEdgeId++) {
-                vertexOutgoingHalfEdges[outgoingCursor[faceIndices[halfEdgeId]]++] = halfEdgeId;
-            }
-
-            halfEdgeTwin = new int[halfEdgeCount];
-            Arrays.fill(halfEdgeTwin, MeshTopology.NONE);
-            for (int halfEdgeId = 0; halfEdgeId < halfEdgeCount; halfEdgeId++) {
-                if (halfEdgeTwin[halfEdgeId] != MeshTopology.NONE) {
-                    continue;
-                }
-                int start = faceIndices[halfEdgeId];
-                int end = faceIndices[nextInFace(halfEdgeId, vertsPerFace)];
-                for (int slot = vertexOutgoingOffsets[end]; slot < vertexOutgoingOffsets[end + 1]; slot++) {
-                    int candidate = vertexOutgoingHalfEdges[slot];
-                    if (faceIndices[nextInFace(candidate, vertsPerFace)] == start) {
-                        halfEdgeTwin[halfEdgeId] = candidate;
-                        halfEdgeTwin[candidate] = halfEdgeId;
-                        break;
-                    }
-                }
-            }
-
-            int edges = 0;
-            for (int halfEdgeId = 0; halfEdgeId < halfEdgeCount; halfEdgeId++) {
-                int twin = halfEdgeTwin[halfEdgeId];
-                if (twin == MeshTopology.NONE || halfEdgeId < twin) {
-                    edges++;
-                }
-            }
-            edgeCount = edges;
-            halfEdgeEdge = new int[halfEdgeCount];
-            edgeHalfEdge = new int[edgeCount];
-            int edgeId = 0;
-            for (int halfEdgeId = 0; halfEdgeId < halfEdgeCount; halfEdgeId++) {
-                int twin = halfEdgeTwin[halfEdgeId];
-                if (twin == MeshTopology.NONE || halfEdgeId < twin) {
-                    halfEdgeEdge[halfEdgeId] = edgeId;
-                    edgeHalfEdge[edgeId] = halfEdgeId;
-                    if (twin != MeshTopology.NONE) {
-                        halfEdgeEdge[twin] = edgeId;
-                    }
-                    edgeId++;
-                }
-            }
-
-            vertexFaceOffsets = new int[vertexCount + 1];
-            for (int corner = 0; corner < halfEdgeCount; corner++) {
-                vertexFaceOffsets[faceIndices[corner] + 1]++;
-            }
-            for (int vertexId = 0; vertexId < vertexCount; vertexId++) {
-                vertexFaceOffsets[vertexId + 1] += vertexFaceOffsets[vertexId];
-            }
-            vertexFaces = new int[halfEdgeCount];
-            int[] faceCursor = Arrays.copyOf(vertexFaceOffsets, vertexCount);
-            for (int corner = 0; corner < halfEdgeCount; corner++) {
-                vertexFaces[faceCursor[faceIndices[corner]]++] = corner / vertsPerFace;
-            }
-
-            vertexEdgeOffsets = new int[vertexCount + 1];
-            for (int edge = 0; edge < edgeCount; edge++) {
-                int halfEdgeId = edgeHalfEdge[edge];
-                vertexEdgeOffsets[faceIndices[halfEdgeId] + 1]++;
-                vertexEdgeOffsets[faceIndices[nextInFace(halfEdgeId, vertsPerFace)] + 1]++;
-            }
-            for (int vertexId = 0; vertexId < vertexCount; vertexId++) {
-                vertexEdgeOffsets[vertexId + 1] += vertexEdgeOffsets[vertexId];
-            }
-            vertexEdges = new int[vertexEdgeOffsets[vertexCount]];
-            int[] edgeCursor = Arrays.copyOf(vertexEdgeOffsets, vertexCount);
-            for (int edge = 0; edge < edgeCount; edge++) {
-                int halfEdgeId = edgeHalfEdge[edge];
-                vertexEdges[edgeCursor[faceIndices[halfEdgeId]]++] = edge;
-                vertexEdges[edgeCursor[faceIndices[nextInFace(halfEdgeId, vertsPerFace)]]++] = edge;
-            }
-        }
-
-        /**
-         * The next corner around the face that owns {@code corner}.
-         *
-         * @param corner       index into the face buffer
-         * @param vertsPerFace corners per face
-         * @return the successor corner within the same face
-         */
-        private static int nextInFace(int corner, int vertsPerFace) {
-            int base = corner - corner % vertsPerFace;
-            return base + (corner - base + 1) % vertsPerFace;
-        }
     }
 }

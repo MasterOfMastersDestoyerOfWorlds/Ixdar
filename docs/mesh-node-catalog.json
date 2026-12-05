@@ -410,6 +410,54 @@
       "description": "Creates an attachment hole on a mesh surface at a spherical coordinate direction (theta, phi), outputting the position, normal, and rotation for aligning child geometry like limbs or tubes."
     },
     {
+      "id": "bevel",
+      "category": "Modifiers",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Input/output. Closed or open polygon meshes of any face size; per-vertex and per-face slots follow their source vertex and face.",
+          "defaultValue": null
+        },
+        {
+          "name": "width",
+          "portType": "FLOAT",
+          "description": "How far the faces on each side pull back from a bevelled edge, in mesh units. Clamped near a vertex to just under half the shortest edge there.",
+          "defaultValue": 0.01
+        },
+        {
+          "name": "segments",
+          "portType": "INT",
+          "description": "Quads across each bevel, 1 to 16. 1 is a flat chamfer; more round it along a quadratic curve through the original edge.",
+          "defaultValue": 1
+        },
+        {
+          "name": "angle",
+          "portType": "FLOAT",
+          "description": "Degrees. An edge is bevelled when its two faces turn away from each other by at least this much; 0 bevels every edge, 90 only right angles and sharper.",
+          "defaultValue": 30.0
+        },
+        {
+          "name": "selection",
+          "portType": "BOOLEAN",
+          "description": "Per-face BOOLEAN. An edge qualifies only when at least one of its two faces is true.",
+          "defaultValue": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Input/output. Closed or open polygon meshes of any face size; per-vertex and per-face slots follow their source vertex and face."
+        }
+      ],
+      "description": "Bevels the sharp edges of a mesh: each qualifying edge becomes a strip of quads (a flat chamfer, or a round of several segments) with a cap polygon where strips meet; edges between nearly flat faces are left alone."
+    },
+    {
       "id": "bi_rail_loft",
       "category": "Curve Operations",
       "scopes": [
