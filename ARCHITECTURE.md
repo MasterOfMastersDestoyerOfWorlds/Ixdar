@@ -193,6 +193,8 @@ commas between test names, never `+`.
 - **ixdar.geometry.mesh.quadlayout.quantization**: Quantization of T-mesh arc lengths to integers, deciding which arcs collapse to zero.
 - **ixdar.geometry.mesh.quadlayout.seamless**: Seamless global parametrization built over the cross field: per-corner (u,v) with matched transitions across cut edges.
 - **ixdar.geometry.mesh.quadlayout.seamless.exact**: Exact-arithmetic predicates for the seamless parametrization's degenerate cases.
+- **ixdar.geometry.mesh.scatter**: Scattering of points over a mesh surface: Poisson-disk points by area and density, each with its normal, a tangent direction and its face.
+- **ixdar.geometry.mesh.sweep**: Sweeps a cross-section along a path with a radius and a twist per station, where the stations come from a profile of (radius, distance) corners: surfaces of revolution along a straight path, with poles at the ends.
 - **ixdar.geometry.tsp**: The TSP lineage, unrelated to the mesh code: `knot`, `cuts`, `shell`, `points` and the terminal-addable `input` primitives. This level holds `PointSetPath` with the `.ix` solution file format, `FileStringable`, and the TSP-only exceptions, dominated by `SegmentBalanceException`.
 - **ixdar.geometry.tsp.cuts**: TSP knot-resolution bookkeeping: `CutMatchList` accumulates cut/match pairs with delta cost, `BalanceMap` polices segment balance; the knot groups that prevent multi-cycle joins are a union-find forest on `engines.KnotEngine`. Mutually recursive with `knot` and `shell`; reaches into rendering for debug drawing.
 - **ixdar.geometry.tsp.cuts.engines**: `KnotEngine`: the growth/merge loop from singleton knots to one knot. Its design notes file documents known-incomplete behavior.
@@ -251,6 +253,7 @@ commas between test names, never `+`.
 - **ixdar.numeric.cluster**: Clustering of points into a fixed number of clusters: e-means, a mini-batch k-means ported from faiss, Lloyd's k-means to compare it with, the Voronoi cells of a planar clustering, and the three-arm spiral data set the playground scene clusters.
 - **ixdar.numeric.exact**: Exact arithmetic: `ExactArithmetic` (fraction-free integer elimination and fixed-point doubles for the seamless constraints) and `ExactBarycentricOrient` (the filtered, sign-exact orientation predicate, and the one plain-floating-point `orient2d`).
 - **ixdar.numeric.graph**: Graph primitives: `UnionFind` over a caller-owned parent array, and `Dijkstra`, the one shortest-path frontier, walked by its caller over any graph or run to a mesh-edge `ShortestPathForest`.
+- **ixdar.numeric.noise**: Procedural noise: smooth 3D gradient noise sampled at a point, seeded.
 - **ixdar.numeric.sparse**: Sparse linear algebra for the pipeline: normal matrices, AMD ordering, Cholesky backends (MKL when present, EJML fallback on macOS).
 - **ixdar.numeric.sparse.system**: The DOF-system state and the solve strategies decoupled from the stacks: `DofSystem` holds the canonical solution/frozen state plus assembly, energy, and write-back hooks; each outer loop (single solve, Newton, greedy rounding, lazy constraints, power iteration) is its own strategy class.
 - **ixdar.platform**: Portability root: `Platforms` is the process-global registry (`init`, `get()`, `gl()`, `switchTo` for multi-canvas web). `Toggle` is the app-wide feature-flag enum, here only because everything reaches for it.

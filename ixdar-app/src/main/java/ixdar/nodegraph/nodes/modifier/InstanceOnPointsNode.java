@@ -1,41 +1,50 @@
 package ixdar.nodegraph.nodes.modifier;
 
 import java.util.List;
-
-import org.joml.Matrix4f;
-
 import java.util.Map;
-import org.joml.Quaternionf;
 
-import ixdar.nodegraph.api.InputPort;
-import ixdar.nodegraph.api.MeshNode;
+import org.joml.Matrix3f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
 import ixdar.annotations.meshnode.MeshNodeAnnotation;
 import ixdar.annotations.meshnode.NodeCategory;
+import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.bundle.GeometryBundles;
+import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
+import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
+import ixdar.geometry.mesh.data.representation.MeshTopology;
+import ixdar.geometry.mesh.data.representation.PackedPoints;
+import ixdar.nodegraph.api.InputPort;
+import ixdar.nodegraph.api.MeshNode;
 import ixdar.nodegraph.api.NodeContext;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
+import ixdar.nodegraph.field.FieldBroadcast;
+import ixdar.nodegraph.field.FloatField;
+import ixdar.nodegraph.field.PointDomain;
 import ixdar.nodegraph.field.RotationField;
 import ixdar.nodegraph.field.RotationValue;
-import ixdar.geometry.mesh.data.bundle.CurveGeometry;
-import ixdar.geometry.mesh.data.bundle.GeometryBundle;
-import ixdar.geometry.mesh.data.bundle.GeometryBundles;
-import ixdar.geometry.mesh.data.representation.MeshTopology;
-import ixdar.geometry.mesh.data.ops.MeshAppend;
-import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
-import ixdar.geometry.mesh.data.representation.PackedPoints;
-import ixdar.nodegraph.field.FieldBroadcast;
+import ixdar.nodegraph.field.Vector3Field;
+import ixdar.nodegraph.field.Vector3Value;
 
 @MeshNodeAnnotation(id = "instance_on_points", category = NodeCategory.MODIFIERS)
 public class InstanceOnPointsNode implements MeshNode {
     public static final String INSTANCE_MESH = "_instance_mesh";
+    public static final RotationValue NO_ROTATION = new RotationValue(0f, 0f, 0f, 1f);
+    public static final Vector3Value UNIT_SCALE = new Vector3Value(1f, 1f, 1f);
+    public static final Vector3Value NO_EULER = new Vector3Value(0f, 0f, 0f);
+
     public static final InputPort POINTS = new InputPort("points", PortType.GEOMETRY_BUNDLE, null);
     public static final InputPort INSTANCE = new InputPort("instance", PortType.GEOMETRY_BUNDLE, null);
-    public static final InputPort ROTATION = new InputPort("rotation", PortType.ROTATION, new RotationValue(0f, 0f, 0f, 1f));
+    public static final InputPort ROTATION = new InputPort("rotation", PortType.ROTATION, NO_ROTATION);
+    public static final InputPort SCALE = new InputPort("scale", PortType.VECTOR3, UNIT_SCALE);
+    public static final InputPort UNIFORM_SCALE = new InputPort("uniform_scale", PortType.FLOAT, 1f, 0f, 1000f);
     public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
 
     @Override
     public List<InputPort> inputs() {
-        return List.of(POINTS, INSTANCE, ROTATION);
+        return List.of(POINTS, INSTANCE, ROTATION, SCALE, UNIFORM_SCALE);
     }
 
     @Override
@@ -45,15 +54,17 @@ public class InstanceOnPointsNode implements MeshNode {
 
     @Override
     public String description() {
-        return "Places a copy of an instance mesh at each point in a geometry bundle or curve, with optional per-point rotation for scatter or array patterns.";
+        return "Places a copy of an instance mesh at each point of a curve or mesh, each copy with its own rotation and scale taken from fields over the same points.";
     }
 
     @Override
     public Map<String, String> socketDocs() {
         return Map.of(
-                POINTS.name, "Geometry bundle or curve whose vertex positions act as placement locations for the instances.",
+                POINTS.name, "Geometry bundle or curve whose points (curve points, else mesh vertices, in that order) act as placement locations. Fields on the other ports need one element per point: build them with a `geometry` port naming this same input.",
                 INSTANCE.name, "Source mesh to be copied at each point.",
-                ROTATION.name, "Per-point Euler rotation (radians) applied to each instance. Accepts a single Vector3 or a rotation field.",
+                ROTATION.name, "Per-point rotation applied to each instance: a rotation or rotation field (align_rotation_to_vector), or Euler XYZ angles in radians as transform_geometry takes them, a vector or a Vector3 field; fields have one element per point.",
+                SCALE.name, "Per-point scale <x,y,z> applied before rotation: a single vector or a Vector3 field with one element per point. Default <1,1,1>.",
+                UNIFORM_SCALE.name, "Per-point uniform scale multiplying `scale`: a number or a float field with one element per point. Default 1.",
                 GEOMETRY.name, "Output bundle containing all instances. Call realize_instances to flatten to a single mesh."
         );
     }
@@ -62,47 +73,76 @@ public class InstanceOnPointsNode implements MeshNode {
     public void evaluate(NodeContext ctx) {
         GeometryBundle pts = ctx.getInput(POINTS.name, GeometryBundle.class);
         MeshTopology inst = GeometryBundles.meshPart(ctx.getInput(INSTANCE.name, GeometryBundle.class));
-        Object rotObj = FieldBroadcast.getInputOrDefault(ctx, ROTATION.name, ROTATION.defaultValue);
+        Object rotation = FieldBroadcast.getInputOrDefault(ctx, ROTATION.name, ROTATION.defaultValue);
+        Object scale = FieldBroadcast.getInputOrDefault(ctx, SCALE.name, SCALE.defaultValue);
+        Object uniform = FieldBroadcast.getInputOrDefault(ctx, UNIFORM_SCALE.name, UNIFORM_SCALE.defaultValue);
         if (pts == null || inst == null || inst.vertexCount() == 0) {
             ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
             return;
         }
-
-        Object curve = pts.slots().get(CurveGeometry.SLOT);
-        MeshTopology pointMesh = pts.mesh();
-        PackedPoints points = curve instanceof CurveGeometry curveGeometry ? curveGeometry.positions
-                : pointMesh == null ? new PackedPoints() : pointMesh.packedPositions(null);
+        PackedPoints points = PointDomain.points(pts);
         if (points.size() == 0) {
             ctx.setOutput(GEOMETRY.name, pts.withSlot(INSTANCE_MESH, inst));
             return;
         }
-
-        HalfEdgeMesh out = new HalfEdgeMesh();
-        Matrix4f mat = new Matrix4f();
-        Quaternionf q = new Quaternionf();
-        for (int i = 0; i < points.size(); i++) {
-            RotationValue rv = rotationAt(rotObj, i);
-            q.set(rv.x(), rv.y(), rv.z(), rv.w());
-            mat.identity();
-            mat.translation(points.at(i));
-            mat.rotate(q);
-            MeshAppend.append(out, inst, mat);
+        int[] fieldLengths = {
+                rotation instanceof RotationField field ? field.length()
+                        : rotation instanceof Vector3Field euler ? euler.length() : points.size(),
+                scale instanceof Vector3Field field ? field.length() : points.size(),
+                uniform instanceof FloatField field ? field.length() : points.size() };
+        String[] fieldPorts = { ROTATION.name, SCALE.name, UNIFORM_SCALE.name };
+        for (int port = 0; port < fieldLengths.length; port++) {
+            if (fieldLengths[port] != points.size()) {
+                ctx.reportFailure("instance_on_points: the " + fieldPorts[port] + " field has " + fieldLengths[port]
+                        + " elements but the points have " + points.size() + ". A field is over whatever mesh was"
+                        + " declared before it, not over these points: give the field node (input_tangent,"
+                        + " input_normal, input_position, random_value) a geometry port naming the points input.");
+                return;
+            }
         }
+
+        int vertices = inst.vertexCount();
+        int faces = inst.faceCount();
+        int[] activeVertexById = new int[inst.vertexIdBound()];
+        PackedPoints source = inst.packedPositions(activeVertexById);
+        int[][] buffers = inst.faceCornerBuffers(activeVertexById);
+        int[] faceSizes = buffers[0];
+        int[] corners = buffers[1];
+        int cornerCount = corners.length;
+
+        Quaternionf quaternion = new Quaternionf();
+        PackedPoints placed = new PackedPoints(points.size() * vertices);
+        Matrix3f linear = new Matrix3f();
+        int[] placedSizes = new int[points.size() * faces];
+        Vector3f scaleAt = new Vector3f();
+        int[] placedCorners = new int[points.size() * cornerCount];
+        Vector3f vertex = new Vector3f();
+        for (int point = 0; point < points.size(); point++) {
+            if (rotation instanceof RotationField field) {
+                RotationValue turn = field.rotationAt(point);
+                quaternion.set(turn.x(), turn.y(), turn.z(), turn.w()).normalize();
+            } else if (rotation instanceof RotationValue turn) {
+                quaternion.set(turn.x(), turn.y(), turn.z(), turn.w()).normalize();
+            } else {
+                FieldBroadcast.vec3At(rotation, point, NO_EULER, vertex);
+                quaternion.rotationXYZ(vertex.x, vertex.y, vertex.z);
+            }
+            quaternion.get(linear);
+            FieldBroadcast.vec3At(scale, point, UNIT_SCALE, scaleAt);
+            scaleAt.mul(FieldBroadcast.floatAt(uniform, point, 1f));
+            for (int v = 0; v < vertices; v++) {
+                vertex.set(source.get(v, 0) * scaleAt.x, source.get(v, 1) * scaleAt.y, source.get(v, 2) * scaleAt.z);
+                linear.transform(vertex);
+                placed.set(point * vertices + v, vertex.x + points.get(point, 0), vertex.y + points.get(point, 1),
+                        vertex.z + points.get(point, 2));
+            }
+            System.arraycopy(faceSizes, 0, placedSizes, point * faces, faces);
+            for (int c = 0; c < cornerCount; c++) {
+                placedCorners[point * cornerCount + c] = corners[c] + point * vertices;
+            }
+        }
+        HalfEdgeMesh out = HalfEdgeMeshOps.bulkAllocateMixed(placed, placedSizes, placedCorners);
         out.computeNormals();
         ctx.setOutput(GEOMETRY.name, pts.withMesh(out).withSlot(INSTANCE_MESH, inst));
-    }
-
-
-    private static RotationValue rotationAt(Object rot, int i) {
-        if (rot instanceof RotationField rf) {
-            if (i < rf.length()) {
-                return rf.rotationAt(i);
-            }
-            return new RotationValue(0f, 0f, 0f, 1f);
-        }
-        if (rot instanceof RotationValue rv) {
-            return rv;
-        }
-        return new RotationValue(0f, 0f, 0f, 1f);
     }
 }

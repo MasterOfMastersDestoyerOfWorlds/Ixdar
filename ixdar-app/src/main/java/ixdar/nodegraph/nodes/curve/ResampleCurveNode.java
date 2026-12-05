@@ -7,6 +7,7 @@ import ixdar.nodegraph.api.InputPort;
 import ixdar.nodegraph.api.MeshNode;
 import ixdar.annotations.meshnode.MeshNodeAnnotation;
 import ixdar.annotations.meshnode.NodeCategory;
+import ixdar.nodegraph.api.ModeConstraint;
 import ixdar.nodegraph.api.NodeContext;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
@@ -16,36 +17,45 @@ import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.field.FieldBroadcast;
 
 /**
- * Splits every segment of every curve into {@code ceil(length / spacing)} equal pieces, keeping
- * every input point (corners included), closed flags and attributes. Even arc-length resampling to
- * a point count is {@link CurveGeometry#resampled}, a different rule.
+ * Resamples every curve by one of three rules: SUBDIVIDE splits segments and keeps every input
+ * point, COUNT places an exact number of evenly spaced points, SPACING places points an exact
+ * arc length apart. COUNT and SPACING drop input points between samples and keep open ends.
  */
 @MeshNodeAnnotation(id = "resample_curve", category = NodeCategory.CURVE_OPERATIONS)
 public class ResampleCurveNode implements MeshNode {
     public static final float DEFAULT_SEGMENT_LENGTH = 0.1f;
     public static final float MIN_LENGTH = 1e-20f;
+    public static final String SUBDIVIDE = "SUBDIVIDE";
+    public static final String COUNT_MODE = "COUNT";
+    public static final String SPACING = "SPACING";
+    public static final ModeConstraint MODE_CONSTRAINT = new ModeConstraint(
+            SUBDIVIDE, List.of(SUBDIVIDE, COUNT_MODE, SPACING), Map.of());
 
     public static final InputPort CURVE = new InputPort("curve", PortType.GEOMETRY_BUNDLE, null);
     public static final InputPort LENGTH = new InputPort("length", PortType.FLOAT, 0.1f, 0.001f, 100f);
+    public static final InputPort MODE = new InputPort("mode", PortType.STRING, SUBDIVIDE, MODE_CONSTRAINT);
+    public static final InputPort COUNT = new InputPort("count", PortType.INT, 8, 1f, 100000f);
     public static final OutputPort GEOMETRY_OUT = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
 
     @Override
     public String description() {
-        return "Resamples curve polylines to uniform segment lengths, controlled by the length parameter.";
+        return "Resamples curve polylines: by subdividing to a segment length (keeps every point), to an exact point count, or to an exact arc-length spacing (both drop points and keep open ends).";
     }
 
     @Override
     public Map<String, String> socketDocs() {
         return Map.of(
                 CURVE.name, "Input curve polyline.",
-                LENGTH.name, "Target segment length (world units). Smaller = more points, smoother sweeps. Ignored when the curve is already shorter than `length`.",
-                GEOMETRY_OUT.name, "Resampled curve polyline (same curves, uniform segment lengths)."
+                LENGTH.name, "Segment length in SUBDIVIDE mode (smaller = more points; never removes points) and the exact arc-length spacing in SPACING mode, where an open curve ends on its last point after a shorter final gap and a closed curve rounds to the nearest whole number of equal gaps. Unused by COUNT.",
+                MODE.name, "SUBDIVIDE (default): split segments, keep every input point. COUNT: `count` evenly spaced points per curve, removing points as needed. SPACING: points `length` apart along the curve, removing points as needed.",
+                COUNT.name, "Points per curve in COUNT mode. An open curve keeps its first and last point; a closed curve places `count` points around the loop without repeating the first.",
+                GEOMETRY_OUT.name, "Resampled curve polyline (same curves, resampled as MODE says)."
         );
     }
 
     @Override
     public List<InputPort> inputs() {
-        return List.of(CURVE, LENGTH);
+        return List.of(CURVE, LENGTH, MODE, COUNT);
     }
 
     @Override
@@ -63,7 +73,8 @@ public class ResampleCurveNode implements MeshNode {
         float segLen = FieldBroadcast.floatScalarOrDefault(
                 FieldBroadcast.getInputOrDefault(ctx, LENGTH.name, LENGTH.defaultValue),
                 DEFAULT_SEGMENT_LENGTH);
-        if (segLen <= MIN_LENGTH) {
+        String mode = MODE_CONSTRAINT.normalize(ctx.getInput(MODE.name, String.class));
+        if (segLen <= MIN_LENGTH && !COUNT_MODE.equals(mode)) {
             ctx.setOutput(GEOMETRY_OUT.name,gb);
             return;
         }
@@ -74,10 +85,15 @@ public class ResampleCurveNode implements MeshNode {
             return;
         }
 
-        CurveGeometry subdivided = cg.subdivided(segLen);
-        if (subdivided.pointCount() == 0) {
-            subdivided = CurveGeometry.singlePolyline(new PackedPoints(), false);
+        int count = FieldBroadcast.intScalarOrDefault(FieldBroadcast.getInputOrDefault(ctx, COUNT.name, COUNT.defaultValue), 1);
+        CurveGeometry resampled = switch (mode) {
+            case COUNT_MODE -> cg.resampled(Math.max(count, 1));
+            case SPACING -> cg.resampledBySpacing(segLen);
+            default -> cg.subdivided(segLen);
+        };
+        if (resampled.pointCount() == 0) {
+            resampled = CurveGeometry.singlePolyline(new PackedPoints(), false);
         }
-        ctx.setOutput(GEOMETRY_OUT.name, gb.withSlot(CurveGeometry.SLOT, subdivided));
+        ctx.setOutput(GEOMETRY_OUT.name, gb.withSlot(CurveGeometry.SLOT, resampled));
     }
 }

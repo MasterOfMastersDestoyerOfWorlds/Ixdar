@@ -102,26 +102,11 @@ public class TransformGeometryNode implements MeshNode {
         HalfEdgeMesh out = null;
         int[] activeVertexOfId = null;
         if (mesh != null && mesh.vertexCount() > 0) {
-            int fc = mesh.faceCount();
-
             activeVertexOfId = new int[mesh.vertexIdBound()];
             PackedPoints newPositions = mesh.packedPositions(activeVertexOfId);
             newPositions.transformPositions(mat);
-            int[] faceSizes = new int[fc];
-            int cornerCount = 0;
-            for (int fi = 0; fi < fc; fi++) {
-                faceSizes[fi] = mesh.faceVertexCount(mesh.faceIdAt(fi));
-                cornerCount += faceSizes[fi];
-            }
-            int[] faceCorners = new int[cornerCount];
-            int cursor = 0;
-            for (int fi = 0; fi < fc; fi++) {
-                int faceId = mesh.faceIdAt(fi);
-                for (int k = 0; k < faceSizes[fi]; k++) {
-                    faceCorners[cursor++] = activeVertexOfId[mesh.faceVertexAt(faceId, k)];
-                }
-            }
-            out = HalfEdgeMeshOps.bulkAllocateMixed(newPositions,faceSizes, faceCorners);
+            int[][] cornerBuffers = mesh.faceCornerBuffers(activeVertexOfId);
+            out = HalfEdgeMeshOps.bulkAllocateMixed(newPositions, cornerBuffers[0], cornerBuffers[1]);
             out.computeNormals();
             result = result.withMesh(out);
         }

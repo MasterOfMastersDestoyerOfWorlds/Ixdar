@@ -2,6 +2,7 @@ package ixdar.nodegraph.field;
 
 import org.joml.Vector3f;
 
+import ixdar.nodegraph.api.InputPort;
 import ixdar.nodegraph.api.NodeContext;
 
 /**
@@ -252,5 +253,17 @@ public final class FieldBroadcast {
     public static Object getInputOrDefault(NodeContext ctx, String name, Object schemaDefault) {
         Object v = ctx.getInputValue(name);
         return v != null ? v : schemaDefault;
+    }
+
+    /**
+     * A scalar number input, or the port's declared default when a graph leaves it unset.
+     *
+     * @param ctx  node context
+     * @param port port declaring a numeric default
+     * @return the number the node should use
+     */
+    public static Number numberInput(NodeContext ctx, InputPort port) {
+        Number value = ctx.getInput(port.name, Number.class);
+        return value != null ? value : (Number) port.defaultValue;
     }
 }

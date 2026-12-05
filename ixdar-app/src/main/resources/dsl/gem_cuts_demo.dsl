@@ -1,0 +1,27 @@
+# MESH-99: the gem cuts and pearls of lib/gems.dsl side by side.
+from lib.gems import *
+
+point = gem_point(size=0.8)
+table = gem_table(size=0.8, sides=8)
+step = gem_step(size=0.7, aspect=1.4)
+rose = gem_rose(size=0.8)
+cabochon = gem_cabochon(size=0.8, aspect=1.4)
+round_pearl = gem_pearl(size=0.8)
+drop_pearl = gem_pearl_drop(size=0.8, drop=0.8)
+baroque_pearl = gem_pearl_baroque(size=0.8, drop=0.3, irregularity=0.25, seed=3)
+
+p1 = transform_geometry(geometry=point.mesh, translation=<-3.5, 0.0, 0.0>)
+p2 = transform_geometry(geometry=table.mesh, translation=<-2.5, 0.0, 0.0>)
+p3 = transform_geometry(geometry=step.mesh, translation=<-1.5, 0.0, 0.0>)
+p4 = transform_geometry(geometry=rose.mesh, translation=<-0.5, 0.0, 0.0>)
+p5 = transform_geometry(geometry=cabochon.mesh, translation=<0.5, 0.0, 0.0>)
+p6 = transform_geometry(geometry=round_pearl.mesh, translation=<1.5, 0.0, 0.0>)
+p7 = transform_geometry(geometry=drop_pearl.mesh, translation=<2.5, 0.0, 0.0>)
+p8 = transform_geometry(geometry=baroque_pearl.mesh, translation=<3.5, 0.0, 0.0>)
+a = join_geometry(a=p1.geometry, b=p2.geometry)
+b = join_geometry(a=a.geometry, b=p3.geometry)
+c = join_geometry(a=b.geometry, b=p4.geometry)
+d = join_geometry(a=c.geometry, b=p5.geometry)
+e = join_geometry(a=d.geometry, b=p6.geometry)
+f = join_geometry(a=e.geometry, b=p7.geometry)
+gems = join_geometry(a=f.geometry, b=p8.geometry)

@@ -189,6 +189,58 @@ public interface MeshTopology {
     }
 
     /**
+     * Every live face's corner count, then its corners as dense vertex indices, end to end in
+     * {@link #faceIdAt} order: the flat buffers a bulk mesh build takes.
+     *
+     * @param activeVertexById dense vertex index by vertex id, as {@link #packedPositions} fills it
+     * @return {@code [0]} the corner count per face, {@code [1]} all corners concatenated
+     */
+    default int[][] faceCornerBuffers(int[] activeVertexById) {
+        int[] sizes = new int[faceCount()];
+        int total = 0;
+        for (int activeFace = 0; activeFace < sizes.length; activeFace++) {
+            sizes[activeFace] = faceVertexCount(faceIdAt(activeFace));
+            total += sizes[activeFace];
+        }
+        int[] corners = new int[total];
+        int written = 0;
+        for (int activeFace = 0; activeFace < sizes.length; activeFace++) {
+            for (int corner = 0; corner < sizes[activeFace]; corner++) {
+                corners[written++] = activeVertexById[faceVertexAt(faceIdAt(activeFace), corner)];
+            }
+        }
+        return new int[][] { sizes, corners };
+    }
+
+    /**
+     * Unit direction of every vertex's first outgoing edge, the {@link #vertexIdAt} order.
+     *
+     * @return a new buffer indexed by dense vertex; +X for a vertex with no edge or a zero-length one
+     */
+    default PackedPoints firstEdgeDirections() {
+        PackedPoints directions = new PackedPoints(vertexCount());
+        Vector3f from = new Vector3f();
+        Vector3f direction = new Vector3f();
+        for (int activeVertex = 0; activeVertex < vertexCount(); activeVertex++) {
+            int vertexId = vertexIdAt(activeVertex);
+            direction.zero();
+            if (vertexOutgoingHalfEdgeCount(vertexId) > 0) {
+                vertexPosition(vertexId, from);
+                int halfEdge = vertexOutgoingHalfEdgeAt(vertexId, 0);
+                vertexPosition(halfEdgeEndVertex(halfEdgeTwin(halfEdge)), direction);
+                direction.sub(from);
+            }
+            if (direction.lengthSquared() > 0f) {
+                direction.normalize();
+            } else {
+                direction.set(1f, 0f, 0f);
+            }
+            directions.set(activeVertex, direction);
+        }
+        return directions;
+    }
+
+    /**
      * Each vertex id's dense index, the {@link #vertexIdAt} order.
      *
      * @return dense index by vertex id, {@link #vertexIdBound} long; {@link #NONE} for ids not live
@@ -539,6 +591,19 @@ public interface MeshTopology {
      */
     default Matrix3f tangentFrame(int vertexId) {
         return tangentFrame(vertexNormal(vertexId, new Vector3f()).normalize());
+    }
+
+    /**
+     * Removes a vector's component along a unit axis, leaving the part perpendicular to it.
+     *
+     * @param vector           vector to project, overwritten
+     * @param axis             unit axis
+     * @param minLengthSquared squared length the remainder must reach to count as a direction
+     * @return true when the remainder is at least that long, false when it is degenerate
+     */
+    static boolean projectOffAxis(Vector3f vector, Vector3f axis, float minLengthSquared) {
+        vector.fma(-vector.dot(axis), axis);
+        return vector.lengthSquared() >= minLengthSquared;
     }
 
     /**

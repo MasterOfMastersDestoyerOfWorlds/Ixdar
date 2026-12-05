@@ -1,0 +1,62 @@
+# Fur and hair as def groups (MESH-99), built from general nodes: scatter_points places the roots,
+# curve_bezier draws one strand curve (curl is its shape), curve_to_mesh with a radius_profile tapers
+# it into a tube or flattens it into a ribbon, and instance_on_points copies it onto the roots,
+# standing along each surface normal and scaled by a random per-point length jitter.
+#   from lib.hair import *
+#   fur = hair(surface=base.mesh, count=4000, length=0.14, length_jitter=0.4, curl=0.2, seed=3)
+#   furred = join_geometry(a=base.mesh, b=fur.geometry)
+# Left out: clumping (pulling strands toward the nearest guide strand) has no general operation yet;
+# it needs a way to move points toward the nearest of a chosen subset of points.
+
+# One strand curve of unit height up +Y, bowed sideways into an S by `curl` (a fraction of its length).
+def strand_curve(length: FLOAT = 0.2, curl: FLOAT = 0.0, points: INT = 6) -> GEOMETRY_BUNDLE:
+    bow = float_math(operation="MULTIPLY", a=length, b=curl)
+    back = float_math(operation="NEGATE", a=bow.result)
+    third = float_math(operation="MULTIPLY", a=length, b=0.3333333)
+    two_thirds = float_math(operation="MULTIPLY", a=length, b=0.6666667)
+    first = combine_xyz(x=bow.result, y=third.result, z=0.0)
+    second = combine_xyz(x=back.result, y=two_thirds.result, z=0.0)
+    top = combine_xyz(x=0.0, y=length, z=0.0)
+    path = curve_bezier(resolution=points, start=<0.0, 0.0, 0.0>, handle_start=first.vector, handle_end=second.vector, end=top.vector)
+    return(curve=path.geometry)
+end
+
+# The radius profile of a taper: radius at the root, `tip` times it at the end of the strand.
+def strand_taper(length: FLOAT = 0.2, radius: FLOAT = 0.005, tip: FLOAT = 0.0, curl: FLOAT = 0.0) -> GEOMETRY_BUNDLE:
+    reach = float_math(operation="ADD", a=1.0, b=curl)
+    far = float_math(operation="MULTIPLY", a=length, b=reach.result)
+    end_radius = float_math(operation="MULTIPLY", a=radius, b=tip)
+    taper = curve_bezier(resolution=1, start=<radius, 0.0, 0.0>, end=combine_xyz(x=end_radius.result, y=far.result, z=0.0).vector)
+    return(curve=taper.geometry)
+end
+
+# A round strand: a tapered tube of `sides` sides along the strand curve, standing on +Y.
+def hair_strand(length: FLOAT = 0.2, radius: FLOAT = 0.005, tip: FLOAT = 0.0, curl: FLOAT = 0.0, sides: INT = 4, points: INT = 6) -> GEOMETRY_BUNDLE:
+    path = strand_curve(length=length, curl=curl, points=points)
+    taper = strand_taper(length=length, radius=radius, tip=tip, curl=curl)
+    tube = curve_to_mesh(curve=path.curve, radius_profile=taper.curve, resolution=sides)
+    return(mesh=tube.geometry)
+end
+
+# A flat strand: the same taper drawn with a cross-section of width twice the radius and a hair's thickness.
+def hair_ribbon(length: FLOAT = 0.2, radius: FLOAT = 0.005, tip: FLOAT = 0.0, curl: FLOAT = 0.0, points: INT = 6) -> GEOMETRY_BUNDLE:
+    path = strand_curve(length=length, curl=curl, points=points)
+    taper = strand_taper(length=length, radius=radius, tip=tip, curl=curl)
+    diamond = circle_curve(radius=1.0, resolution=4)
+    upright = transform_geometry(geometry=diamond.geometry, rotation=<1.5707964, 0.0, 0.0>)
+    flat = transform_geometry(geometry=upright.geometry, scale=<1.0, 0.1, 1.0>)
+    strip = curve_to_mesh(curve=path.curve, profile_curve=flat.geometry, radius_profile=taper.curve)
+    return(mesh=strip.geometry)
+end
+
+# Fur over `surface`: `count` tapered tubes standing along the surface normal, each shortened by up to
+# `length_jitter` of its length at random.
+def hair(surface: GEOMETRY_BUNDLE, count: INT = 500, length: FLOAT = 0.2, length_jitter: FLOAT = 0.0, curl: FLOAT = 0.0, radius: FLOAT = 0.005, tip: FLOAT = 0.0, sides: INT = 4, points: INT = 6, seed: INT = 0) -> GEOMETRY_BUNDLE:
+    roots = scatter_points(surface=surface, count=count, seed=seed)
+    strand = hair_strand(length=length, radius=radius, tip=tip, curl=curl, sides=sides, points=points)
+    lowest = float_math(operation="SUBTRACT", a=1.0, b=length_jitter)
+    shorten = random_value(mode="FLOAT", domain="POINT", geometry=roots.points, min=lowest.result, max=1.0, seed=seed)
+    stand = align_rotation_to_vector(vector=roots.normal)
+    fur = instance_on_points(points=roots.points, instance=strand.mesh, rotation=stand.rotation, uniform_scale=shorten.float_out)
+    return(geometry=fur.geometry)
+end

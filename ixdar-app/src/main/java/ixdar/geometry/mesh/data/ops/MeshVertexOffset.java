@@ -70,20 +70,9 @@ public final class MeshVertexOffset {
     public static HalfEdgeMesh atPositions(MeshTopology mesh, PackedPoints positions) {
         int n = mesh.vertexCount();
         int[] activeVertexOfId = mesh.activeIndexById();
-        int[] faceSizes = new int[mesh.faceCount()];
-        int corners = 0;
-        for (int activeFace = 0; activeFace < faceSizes.length; activeFace++) {
-            faceSizes[activeFace] = mesh.faceVertexCount(mesh.faceIdAt(activeFace));
-            corners += faceSizes[activeFace];
-        }
-        int[] faceCorners = new int[corners];
-        int outCorner = 0;
-        for (int activeFace = 0; activeFace < faceSizes.length; activeFace++) {
-            int faceId = mesh.faceIdAt(activeFace);
-            for (int corner = 0; corner < faceSizes[activeFace]; corner++) {
-                faceCorners[outCorner++] = activeVertexOfId[mesh.faceVertexAt(faceId, corner)];
-            }
-        }
+        int[][] cornerBuffers = mesh.faceCornerBuffers(activeVertexOfId);
+        int[] faceSizes = cornerBuffers[0];
+        int[] faceCorners = cornerBuffers[1];
         HalfEdgeMesh out = HalfEdgeMeshOps.bulkAllocateMixed(positions, faceSizes, faceCorners);
         out.computeNormals();
         int[] sourceVertex = new int[n];

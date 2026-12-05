@@ -92,23 +92,13 @@ public class BevelNode implements MeshNode {
         int faceCount = in.faceCount();
         int[] activeVertexById = in.activeIndexById();
         PackedPoints positions = in.packedPositions(null);
-        int[] sizes = new int[faceCount];
+        int[][] buffers = in.faceCornerBuffers(activeVertexById);
         boolean[] selected = new boolean[faceCount];
-        int cornerCount = 0;
         for (int face = 0; face < faceCount; face++) {
-            sizes[face] = in.faceVertexCount(in.faceIdAt(face));
-            cornerCount += sizes[face];
             selected[face] = FieldBroadcast.boolAt(selection, face, true);
         }
-        int[] corners = new int[cornerCount];
-        int next = 0;
-        for (int face = 0; face < faceCount; face++) {
-            for (int slot = 0; slot < sizes[face]; slot++) {
-                corners[next++] = activeVertexById[in.faceVertexAt(in.faceIdAt(face), slot)];
-            }
-        }
         MeshBevel bevel = new MeshBevel();
-        bevel.bevel(positions, sizes, corners, selected, width, segments, angle);
+        bevel.bevel(positions, buffers[0], buffers[1], selected, width, segments, angle);
         HalfEdgeMesh out = HalfEdgeMeshOps.bulkAllocateMixed(bevel.positions, bevel.faceSizes, bevel.faceCorners);
         out.computeNormals();
         int[] vertexIds = new int[bevel.sourceVertex.length];

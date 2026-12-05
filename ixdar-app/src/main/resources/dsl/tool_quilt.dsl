@@ -115,7 +115,7 @@ resampled = resample_curve(curve=curve_geo.geometry, length=stitch_size.result *
 
 # --- Stitch beads ---
 bead = icosphere(radius=1.0, subdivisions=2)
-tangent = input_tangent()
+tangent = input_tangent(geometry=resampled.geometry)
 align_rot = align_rotation_to_vector(vector=tangent.vector)
 stitch_scale = combine_xyz(x=stitch_size.result, y=stitch_size.result, z=stitch_size.result)
 instanced = instance_on_points(points=resampled.geometry, instance=bead.mesh, rotation=align_rot.rotation)

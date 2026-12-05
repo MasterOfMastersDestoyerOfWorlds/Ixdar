@@ -237,10 +237,20 @@
         {
           "name": "vector",
           "portType": "VECTOR3",
-          "description": "Target direction. The resulting rotation maps +Y (\u003c0,1,0\u003e) onto this vector. Zero vectors are treated as +Y (identity rotation).",
+          "description": "Target direction, a vector or a per-point field. The resulting rotation maps +Y (\u003c0,1,0\u003e) onto this vector. Zero vectors are treated as +Y (identity rotation).",
           "defaultValue": {
             "x": 0.0,
             "y": 1.0,
+            "z": 0.0
+          }
+        },
+        {
+          "name": "reference",
+          "portType": "VECTOR3",
+          "description": "Optional twist direction, a vector or a per-point field of the same length as `vector`. After +Y is aligned, the rotation turns about `vector` so that +Z points as near this direction as it can (its projection perpendicular to `vector`). \u003c0,0,0\u003e or a reference parallel to `vector` leaves the twist free.",
+          "defaultValue": {
+            "x": 0.0,
+            "y": 0.0,
             "z": 0.0
           }
         }
@@ -249,10 +259,10 @@
         {
           "name": "rotation",
           "portType": "ROTATION",
-          "description": "Quaternion that rotates +Y onto the input vector."
+          "description": "Quaternion that rotates +Y onto the input vector; a rotation field when either input is a field."
         }
       ],
-      "description": "Computes a rotation quaternion that aligns the Y-up axis to the given direction vector."
+      "description": "Computes a rotation quaternion that aligns the Y-up axis to the given direction vector, optionally twisting about it so +Z faces a reference direction (a curve tangent on a surface normal)."
     },
     {
       "id": "apply_bone",
@@ -1524,6 +1534,18 @@
           "portType": "CLOSURE",
           "description": "Optional float closure mapping t∈[0,1] along the path to a per-station radius multiplier. null \u003d uniform.",
           "defaultValue": null
+        },
+        {
+          "name": "radius_profile",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Optional curve whose points are (radius, distance along the path from its first point), one ring per point in order, so corners are exact and two rings may sit at one distance (a flat step). Past either end of the path the end tangent continues. The cross-section (`profile_face`, else `profile_curve`, a closing repeat of its first point dropped; the face\u0027s plane axes are U and V) is then drawn for radius 1 and scaled by each ring\u0027s radius (`radius`, `radius_closure` are ignored, and only the first curve of `curve` is swept). A point at radius 0 is one pole vertex; with fill_caps an end off the axis gets a flat polygon. Along +Y the cross-section\u0027s x is world +X and its y is world -Z.",
+          "defaultValue": null
+        },
+        {
+          "name": "twist",
+          "portType": "FLOAT",
+          "description": "With radius_profile: rotation of each ring about the path in radians (counterclockwise looking against the path), one value for all rings or a float field with one value per radius_profile point (build it with a `geometry` port naming that curve). Rings twisted against each other join in triangles along the shorter diagonal.",
+          "defaultValue": 0.0
         }
       ],
       "outputs": [
@@ -1533,7 +1555,7 @@
           "description": "Tube mesh as a geometry bundle."
         }
       ],
-      "description": "The one sweep node: sweeps a cross-section along a curve path on parallel-transported frames to make a tube, pipe, rail, moulding or extrusion. The cross-section is a circle, a profile curve, or the first face of a profile mesh, with optional radius closure for per-station scaling and cap filling."
+      "description": "The one sweep node: sweeps a cross-section along a curve path on parallel-transported frames to make a tube, pipe, rail, moulding or extrusion. The cross-section is a circle, a profile curve, or the first face of a profile mesh, with optional radius closure for per-station scaling and cap filling; a radius_profile of (radius, distance) corners with a twist per corner makes surfaces of revolution along a straight path, closing to poles."
     },
     {
       "id": "curves_to_cells",
@@ -2487,15 +2509,22 @@
         "mesh",
         "dungeon"
       ],
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Geometry whose points the field is over. Name the geometry a field is consumed with (the points of instance_on_points): with none, the field covers the nearest earlier declared mesh, whatever that is.",
+          "defaultValue": null
+        }
+      ],
       "outputs": [
         {
           "name": "vector",
           "portType": "VECTOR3",
-          "description": "Per-vertex Vector3field of unit outward normals. Requires a mesh field context."
+          "description": "Per-point Vector3field of unit normals. For a curve: perpendicular to the tangent in the curve\u0027s plane, pointing away from its centroid."
         }
       ],
-      "description": "Provides the per-vertex normal vectors from the current mesh field context."
+      "description": "Provides the per-point normal vectors of a geometry (mesh vertex normals, or a curve\u0027s in-plane outward normals), or of the nearest earlier mesh when none is given."
     },
     {
       "id": "input_position",
@@ -2504,15 +2533,22 @@
         "mesh",
         "dungeon"
       ],
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Geometry whose points the field is over. Name the geometry a field is consumed with (the points of instance_on_points): with none, the field covers the nearest earlier declared mesh, whatever that is.",
+          "defaultValue": null
+        }
+      ],
       "outputs": [
         {
           "name": "vector",
           "portType": "VECTOR3",
-          "description": "Per-vertex Vector3field of world-space positions. Requires a mesh field context."
+          "description": "Per-point Vector3field of world-space positions."
         }
       ],
-      "description": "Provides the per-vertex position vectors from the current mesh field context."
+      "description": "Provides the per-point position vectors of a geometry (curve points or mesh vertices), or of the nearest earlier mesh when none is given."
     },
     {
       "id": "input_shortest_edge_paths",
@@ -2556,15 +2592,22 @@
         "mesh",
         "dungeon"
       ],
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Geometry whose points the field is over. Name the geometry a field is consumed with (the points of instance_on_points): with none, the field covers the nearest earlier declared mesh, whatever that is.",
+          "defaultValue": null
+        }
+      ],
       "outputs": [
         {
           "name": "vector",
           "portType": "VECTOR3",
-          "description": "Per-vertex Vector3field of unit tangents (direction along the first outgoing half-edge)."
+          "description": "Per-point Vector3field of unit tangents (central difference along a curve; first outgoing half-edge on a mesh)."
         }
       ],
-      "description": "Outputs a per-vertex tangent vector derived from the first outgoing half-edge of each vertex."
+      "description": "Outputs a per-point tangent of a geometry: along the polyline for a curve, along the first outgoing edge for a mesh vertex."
     },
     {
       "id": "input_vector",
@@ -2609,7 +2652,14 @@
         "mesh",
         "dungeon"
       ],
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Geometry whose points are counted (curve points, else mesh vertices), such as a lathe profile or the points of instance_on_points; with none, the nearest earlier mesh.",
+          "defaultValue": null
+        }
+      ],
       "outputs": [
         {
           "name": "result",
@@ -2671,7 +2721,7 @@
         {
           "name": "points",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Geometry bundle or curve whose vertex positions act as placement locations for the instances.",
+          "description": "Geometry bundle or curve whose points (curve points, else mesh vertices, in that order) act as placement locations. Fields on the other ports need one element per point: build them with a `geometry` port naming this same input.",
           "defaultValue": null
         },
         {
@@ -2683,13 +2733,29 @@
         {
           "name": "rotation",
           "portType": "ROTATION",
-          "description": "Per-point Euler rotation (radians) applied to each instance. Accepts a single Vector3 or a rotation field.",
+          "description": "Per-point rotation applied to each instance: a rotation or rotation field (align_rotation_to_vector), or Euler XYZ angles in radians as transform_geometry takes them, a vector or a Vector3 field; fields have one element per point.",
           "defaultValue": {
             "x": 0.0,
             "y": 0.0,
             "z": 0.0,
             "w": 1.0
           }
+        },
+        {
+          "name": "scale",
+          "portType": "VECTOR3",
+          "description": "Per-point scale \u003cx,y,z\u003e applied before rotation: a single vector or a Vector3 field with one element per point. Default \u003c1,1,1\u003e.",
+          "defaultValue": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        {
+          "name": "uniform_scale",
+          "portType": "FLOAT",
+          "description": "Per-point uniform scale multiplying `scale`: a number or a float field with one element per point. Default 1.",
+          "defaultValue": 1.0
         }
       ],
       "outputs": [
@@ -2699,7 +2765,7 @@
           "description": "Output bundle containing all instances. Call realize_instances to flatten to a single mesh."
         }
       ],
-      "description": "Places a copy of an instance mesh at each point in a geometry bundle or curve, with optional per-point rotation for scatter or array patterns."
+      "description": "Places a copy of an instance mesh at each point of a curve or mesh, each copy with its own rotation and scale taken from fields over the same points."
     },
     {
       "id": "integer_grid_map",
@@ -3958,6 +4024,48 @@
       "description": "Newton-relaxes an integer grid map\u0027s UV field in place, minimizing symmetric Dirichlet energy while keeping the map flip-free."
     },
     {
+      "id": "noise_field",
+      "category": "Math \u0026 Logic",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Geometry whose points are sampled (curve points, else mesh vertices): name the geometry the field is consumed with, as input_position does. With neither this nor `position`, the nearest earlier mesh.",
+          "defaultValue": null
+        },
+        {
+          "name": "position",
+          "portType": "VECTOR3",
+          "description": "Sample positions, a Vector3 field or one vector, instead of the geometry\u0027s own points.",
+          "defaultValue": null
+        },
+        {
+          "name": "scale",
+          "portType": "FLOAT",
+          "description": "Feature size: the noise repeats its character every `scale` units, so larger is smoother and broader. 1 means one lattice cell per unit.",
+          "defaultValue": 1.0
+        },
+        {
+          "name": "seed",
+          "portType": "INT",
+          "description": "Which noise: the same seed gives the same field, another seed an unrelated one.",
+          "defaultValue": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "value",
+          "portType": "FLOAT",
+          "description": "Float field, one value per point, smooth in position, in [-1, 1]."
+        }
+      ],
+      "description": "Smooth 3D gradient noise (Perlin\u0027s improved noise) sampled at each point, a float field in [-1, 1] with a feature size and a seed; the same seed and position always give the same value."
+    },
+    {
       "id": "patch_surfaces",
       "category": "Quad Layout",
       "scopes": [
@@ -4333,26 +4441,45 @@
           ],
           "aliases": {},
           "defaultMode": "FLOAT"
+        },
+        {
+          "name": "domain",
+          "portType": "STRING",
+          "description": "GLOBAL (default): one value for the whole graph. POINT: one value per point of `geometry` (curve points, else mesh vertices). FACE: one value per face of its mesh. Each element\u0027s value depends only on the seed and its index, so adding points leaves the earlier ones unchanged.",
+          "defaultValue": "GLOBAL",
+          "canonicalModes": [
+            "GLOBAL",
+            "POINT",
+            "FACE"
+          ],
+          "aliases": {},
+          "defaultMode": "GLOBAL"
+        },
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Geometry whose elements get a value each; required for the POINT and FACE domains.",
+          "defaultValue": null
         }
       ],
       "outputs": [
         {
           "name": "float_out",
           "portType": "FLOAT",
-          "description": "Active when mode\u003dFLOAT; null otherwise."
+          "description": "Active when mode\u003dFLOAT; null otherwise. A float field in a POINT or FACE domain."
         },
         {
           "name": "int_out",
           "portType": "INT",
-          "description": "Active when mode\u003dINT; null otherwise."
+          "description": "Active when mode\u003dINT; null otherwise. An int field in a POINT or FACE domain."
         },
         {
           "name": "vector",
           "portType": "VECTOR3",
-          "description": "Active when mode\u003dVECTOR; null otherwise."
+          "description": "Active when mode\u003dVECTOR; null otherwise. A Vector3 field in a POINT or FACE domain."
         }
       ],
-      "description": "Generates a deterministic random value from a seed. Modes FLOAT, INT, VECTOR select the output type within a min/max range.",
+      "description": "Generates a deterministic random value from a seed. Modes FLOAT, INT, VECTOR select the output type within a min/max range; a POINT or FACE domain over a geometry gives one value per element.",
       "outputActivationByMode": {
         "FLOAT": [
           "float_out"
@@ -4548,18 +4675,37 @@
         {
           "name": "length",
           "portType": "FLOAT",
-          "description": "Target segment length (world units). Smaller \u003d more points, smoother sweeps. Ignored when the curve is already shorter than `length`.",
+          "description": "Segment length in SUBDIVIDE mode (smaller \u003d more points; never removes points) and the exact arc-length spacing in SPACING mode, where an open curve ends on its last point after a shorter final gap and a closed curve rounds to the nearest whole number of equal gaps. Unused by COUNT.",
           "defaultValue": 0.1
+        },
+        {
+          "name": "mode",
+          "portType": "STRING",
+          "description": "SUBDIVIDE (default): split segments, keep every input point. COUNT: `count` evenly spaced points per curve, removing points as needed. SPACING: points `length` apart along the curve, removing points as needed.",
+          "defaultValue": "SUBDIVIDE",
+          "canonicalModes": [
+            "SUBDIVIDE",
+            "COUNT",
+            "SPACING"
+          ],
+          "aliases": {},
+          "defaultMode": "SUBDIVIDE"
+        },
+        {
+          "name": "count",
+          "portType": "INT",
+          "description": "Points per curve in COUNT mode. An open curve keeps its first and last point; a closed curve places `count` points around the loop without repeating the first.",
+          "defaultValue": 8
         }
       ],
       "outputs": [
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Resampled curve polyline (same curves, uniform segment lengths)."
+          "description": "Resampled curve polyline (same curves, resampled as MODE says)."
         }
       ],
-      "description": "Resamples curve polylines to uniform segment lengths, controlled by the length parameter."
+      "description": "Resamples curve polylines: by subdividing to a segment length (keeps every point), to an exact point count, or to an exact arc-length spacing (both drop points and keep open ends)."
     },
     {
       "id": "ring_regions",
@@ -4622,6 +4768,84 @@
         }
       ],
       "description": "Splits the surface into the regions its ring mark loops enclose: faces flood across every edge no closed ring marks, and each region records its bounding rings and which side of each it lies on (distal is a ring\u0027s smaller side). An open ring is reported by name and walls nothing; crossing and non-separating rings are reported too."
+    },
+    {
+      "id": "scatter_points",
+      "category": "Modifiers",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "surface",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Mesh the points are scattered over.",
+          "defaultValue": null
+        },
+        {
+          "name": "count",
+          "portType": "INT",
+          "description": "Points wanted. Fewer are made when `min_distance` leaves no room for more.",
+          "defaultValue": 500
+        },
+        {
+          "name": "density",
+          "portType": "FLOAT",
+          "description": "Relative density: a number, or a float field with one element per vertex of `surface` (name `surface` as the geometry port of the field nodes). Points are drawn in proportion to area times density.",
+          "defaultValue": 1.0
+        },
+        {
+          "name": "direction",
+          "portType": "VECTOR3",
+          "description": "Growth direction: a vector or a Vector3 field with one element per vertex of `surface`, interpolated across faces, then projected onto the surface plane at each point. \u003c0,0,0\u003e (default) gives a fixed direction along the surface.",
+          "defaultValue": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        {
+          "name": "min_distance",
+          "portType": "FLOAT",
+          "description": "Closest two points may lie (Poisson-disk). 0 derives it from the surface area and `count`.",
+          "defaultValue": 0.0
+        },
+        {
+          "name": "seed",
+          "portType": "INT",
+          "description": "Same seed, same points.",
+          "defaultValue": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "points",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "The points as single-point curves, with point attributes `face_index` and `index`; name this as the points of instance_on_points and as the `geometry` port of the fields built over them."
+        },
+        {
+          "name": "normal",
+          "portType": "VECTOR3",
+          "description": "Vector3 field, one unit surface normal per point."
+        },
+        {
+          "name": "heading",
+          "portType": "VECTOR3",
+          "description": "Vector3 field, one unit vector per point: the input `direction` projected onto the surface plane there (for align_rotation_to_vector, with `normal` as its reference)."
+        },
+        {
+          "name": "face_index",
+          "portType": "INT",
+          "description": "Int field, the index in the surface\u0027s face order of the face each point lies on."
+        },
+        {
+          "name": "index",
+          "portType": "INT",
+          "description": "Int field, 0 to n-1 in the order the points were drawn; the same seed and count give the same index to the same point."
+        }
+      ],
+      "description": "Scatters points over a mesh surface at random, evenly spaced (Poisson-disk), in proportion to surface area times a density field; each point carries its surface normal, a growth direction along the surface, its face and its index. Scatter fur, hair, feathers, scales, shrubs, grass or rocks: place copies on the points with instance_on_points."
     },
     {
       "id": "scene_model",
@@ -5409,6 +5633,36 @@
         }
       ],
       "description": "Chooses the alignment (feature or boundary) edges, leaving the mildest crease of a triangle with three unaligned, and splits the third edge of every triangle with two, which would collapse it on one iso-line (BCE13 3.2)."
+    },
+    {
+      "id": "split_sharp_edges",
+      "category": "Modifiers",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Input mesh; output, the same surface with vertices split along hard edges and normals recomputed. Only the mesh is kept: other slots are dropped.",
+          "defaultValue": null
+        },
+        {
+          "name": "angle",
+          "portType": "FLOAT",
+          "description": "Dihedral angle in degrees between the two face normals above which an edge is hard. Faces meeting at a smaller angle keep their shared vertices and shade smooth; boundary edges are never joined.",
+          "defaultValue": 30.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Input mesh; output, the same surface with vertices split along hard edges and normals recomputed. Only the mesh is kept: other slots are dropped."
+        }
+      ],
+      "description": "Duplicates the vertices along every edge whose faces meet at more than an angle, so the surface keeps its shape but shades flat across that edge: faceted gems from a smooth lathe."
     },
     {
       "id": "stroke_sculpt",

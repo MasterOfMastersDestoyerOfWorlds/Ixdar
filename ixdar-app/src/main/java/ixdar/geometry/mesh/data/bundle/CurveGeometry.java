@@ -21,6 +21,8 @@ public final class CurveGeometry {
 
     public static final float MIN_RESAMPLED_SEGMENT_LENGTH = 1e-10f;
 
+    public static final double RESAMPLE_SPACING_TOLERANCE = 1e-6;
+
     public static final int XYZ = 3;
 
     public static final int XY = 2;
@@ -238,15 +240,14 @@ public final class CurveGeometry {
         for (int curve = 0; curve < curves; curve++) {
             offsets[curve + 1] = offsets[curve] + (pointCount(curve) == 0 ? 0 : samples);
         }
-        int[] segment = new int[samples];
-        float[] along = new float[samples];
-        PackedPoints placed = new PackedPoints(offsets[curves]);
-        Map<String, float[]> placedAttributes = new TreeMap<>();
-        for (Map.Entry<String, float[]> attribute : pointAttributes.entrySet()) {
-            placedAttributes.put(attribute.getKey(), new float[offsets[curves]]);
-        }
+        int[][] segmentOf = new int[curves][];
+        float[][] alongOf = new float[curves][];
         for (int curve = 0; curve < curves; curve++) {
             int points = pointCount(curve);
+            int[] segment = new int[points == 0 ? 0 : samples];
+            float[] along = new float[segment.length];
+            segmentOf[curve] = segment;
+            alongOf[curve] = along;
             if (points == 0) {
                 continue;
             }
@@ -276,10 +277,95 @@ public final class CurveGeometry {
                 along[sample] = spanLength < MIN_RESAMPLED_SEGMENT_LENGTH ? 0f
                         : (target - lengthBefore[span]) / spanLength;
             }
-            placed.slice(offsets[curve], samples).copyFrom(interpolatedPoints(firstPoint(curve), points, segment, along));
+        }
+        return atSamples(offsets, segmentOf, alongOf);
+    }
+
+    /**
+     * Every curve resampled to points one {@code spacing} apart along it, dropping input points
+     * between samples. An open curve keeps both ends (points at 0, spacing, 2 spacing, then its
+     * last, the final gap the remainder); a closed one takes the whole number of points nearest
+     * length over spacing, evenly.
+     *
+     * @param spacing arc length between consecutive points, positive
+     * @return a new geometry with the same curve count and closed flags, attributes interpolated
+     */
+    public CurveGeometry resampledBySpacing(float spacing) {
+        int curves = curveCount();
+        float[][] fraction = new float[curves][];
+        int[] offsets = new int[curves + 1];
+        int[][] startSegment = new int[curves][];
+        for (int curve = 0; curve < curves; curve++) {
+            int spans = closed[curve] ? pointCount(curve) : pointCount(curve) - 1;
+            int points = pointCount(curve);
+            double[] arcAt = new double[Math.max(spans, 0) + 1];
+            for (int span = 0; span < spans; span++) {
+                arcAt[span + 1] = arcAt[span] + positions.at(firstPoint(curve) + span)
+                        .distance(positions.at(firstPoint(curve) + (span + 1) % points));
+            }
+            double length = arcAt[Math.max(spans, 0)];
+            int samples = points;
+            if (points >= 2 && length >= MIN_SEGMENT_LENGTH) {
+                double whole = Math.floor(length / spacing + RESAMPLE_SPACING_TOLERANCE);
+                boolean remainder = length - whole * spacing > RESAMPLE_SPACING_TOLERANCE * spacing;
+                samples = closed[curve] ? Math.max(1, (int) Math.round(length / spacing))
+                        : (int) whole + 1 + (remainder ? 1 : 0);
+            }
+            startSegment[curve] = new int[samples];
+            fraction[curve] = new float[samples];
+            int span = 0;
+            for (int sample = 0; sample < samples; sample++) {
+                boolean lastOfOpen = !closed[curve] && sample == samples - 1 && samples > 1;
+                if (points < 2 || length < MIN_SEGMENT_LENGTH) {
+                    startSegment[curve][sample] = Math.min(sample, Math.max(points - 1, 0));
+                    continue;
+                }
+                double target = closed[curve] ? length * sample / samples : sample * (double) spacing;
+                if (lastOfOpen) {
+                    startSegment[curve][sample] = points - 1;
+                    continue;
+                }
+                while (span < spans - 1 && arcAt[span + 1] < target) {
+                    span++;
+                }
+                double spanLength = arcAt[span + 1] - arcAt[span];
+                startSegment[curve][sample] = span;
+                fraction[curve][sample] = spanLength < MIN_RESAMPLED_SEGMENT_LENGTH ? 0f
+                        : (float) Math.min((target - arcAt[span]) / spanLength, 1.0);
+            }
+            offsets[curve + 1] = offsets[curve] + samples;
+        }
+        return atSamples(offsets, startSegment, fraction);
+    }
+
+    /**
+     * These curves with their points replaced by samples of the polylines: sample {@code s} of a
+     * curve lies {@code along[curve][s]} of the way from point {@code segment[curve][s]} to the
+     * next, attributes interpolated alike and per-curve ones kept.
+     *
+     * @param offsets first sample of each curve, then the total
+     * @param segment per curve and sample, the curve-local point it starts from
+     * @param along   per curve and sample, the fraction toward the next point
+     * @return a new geometry with the same curve count and closed flags
+     */
+    private CurveGeometry atSamples(int[] offsets, int[][] segment, float[][] along) {
+        int curves = curveCount();
+        PackedPoints placed = new PackedPoints(offsets[curves]);
+        Map<String, float[]> placedAttributes = new TreeMap<>();
+        for (String name : pointAttributes.keySet()) {
+            placedAttributes.put(name, new float[offsets[curves]]);
+        }
+        for (int curve = 0; curve < curves; curve++) {
+            int count = offsets[curve + 1] - offsets[curve];
+            if (pointCount(curve) == 0 || count == 0) {
+                continue;
+            }
+            placed.slice(offsets[curve], count)
+                    .copyFrom(interpolatedPoints(firstPoint(curve), pointCount(curve), segment[curve], along[curve]));
             for (Map.Entry<String, float[]> attribute : pointAttributes.entrySet()) {
-                System.arraycopy(interpolated(attribute.getValue(), firstPoint(curve), points, segment, along), 0,
-                        placedAttributes.get(attribute.getKey()), offsets[curve], samples);
+                System.arraycopy(interpolated(attribute.getValue(), firstPoint(curve), pointCount(curve),
+                        segment[curve], along[curve]), 0, placedAttributes.get(attribute.getKey()), offsets[curve],
+                        count);
             }
         }
         return new CurveGeometry(placed, offsets, closed.clone(), placedAttributes, curveAttributes);
@@ -315,33 +401,24 @@ public final class CurveGeometry {
             }
             offsets[curve + 1] = offsets[curve] + placedCount;
         }
-        PackedPoints placed = new PackedPoints(offsets[curves]);
-        Map<String, float[]> placedAttributes = new TreeMap<>();
-        for (Map.Entry<String, float[]> attribute : pointAttributes.entrySet()) {
-            placedAttributes.put(attribute.getKey(), new float[offsets[curves]]);
-        }
+        int[][] segmentOf = new int[curves][];
+        float[][] alongOf = new float[curves][];
         for (int curve = 0; curve < curves; curve++) {
             int placedCount = offsets[curve + 1] - offsets[curve];
+            segmentOf[curve] = new int[placedCount];
+            alongOf[curve] = new float[placedCount];
             if (steps[curve] == null || placedCount == 0) {
                 continue;
             }
-            int[] segment = new int[placedCount];
-            float[] along = new float[placedCount];
             int written = 1;
             for (int span = 0; span < steps[curve].length; span++) {
                 for (int piece = 1; piece <= steps[curve][span] && written < placedCount; piece++) {
-                    segment[written] = span;
-                    along[written++] = piece / (float) steps[curve][span];
+                    segmentOf[curve][written] = span;
+                    alongOf[curve][written++] = piece / (float) steps[curve][span];
                 }
             }
-            placed.slice(offsets[curve], placedCount)
-                    .copyFrom(interpolatedPoints(firstPoint(curve), pointCount(curve), segment, along));
-            for (Map.Entry<String, float[]> attribute : pointAttributes.entrySet()) {
-                System.arraycopy(interpolated(attribute.getValue(), firstPoint(curve), pointCount(curve), segment,
-                        along), 0, placedAttributes.get(attribute.getKey()), offsets[curve], placedCount);
-            }
         }
-        return new CurveGeometry(placed, offsets, closed.clone(), placedAttributes, curveAttributes);
+        return atSamples(offsets, segmentOf, alongOf);
     }
 
     /**
