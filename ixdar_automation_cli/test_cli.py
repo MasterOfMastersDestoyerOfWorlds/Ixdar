@@ -1752,6 +1752,25 @@ class CliTest(unittest.TestCase):
         self.assertFalse(found)
         self.assertIn("Did you mean torus?", missing)
 
+    def test_nodes_like_ranks_the_node_whose_docs_say_what_the_sentence_asks(self):
+        catalog = dsl_skill.load_catalog()
+        expected = {
+            "all-quad capped cylinder": ("quad_cylinder", 1),
+            "sweep a circle along a path and vary its radius": ("curve_to_mesh", 3),
+            "a closed tube bent round into a ring": ("torus", 3),
+        }
+        for sentence, (node_id, within) in expected.items():
+            ranked, found = dsl_skill.like(catalog, sentence)
+            self.assertTrue(found, sentence)
+            top = [line.split("(")[0].split()[-1] for line in ranked.splitlines() if not line.startswith("    ")]
+            self.assertIn(node_id, top[:within], f"{sentence!r} ranked {top}")
+            self.assertEqual(ranked, dsl_skill.like(catalog, sentence)[0])
+        self.assertEqual(dsl_skill.stem("revolve"), dsl_skill.stem("revolution"))
+        self.assertEqual(dsl_skill.stem("revolved"), dsl_skill.stem("revolves"))
+        nothing, found = dsl_skill.like(catalog, "zzz qqq")
+        self.assertFalse(found)
+        self.assertIn("Primitives (", nothing)
+
     def test_dsl_skill_keeps_hand_written_text_and_spells_vectors_as_dsl(self):
         begin, end = dsl_skill.markers("dsl-nodes")
         text = f"intro\n{begin}\nstale\n{end}\noutro\n"

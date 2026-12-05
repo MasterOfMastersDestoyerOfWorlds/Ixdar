@@ -110,7 +110,7 @@ uv run ixdar-cli gen-docs --check  # CI/pre-commit drift gate
 | [`mesh-viewer`](#mesh-viewer) | Launch the mesh viewer headless, optionally overlay a reference OBJ, and screenshot. |
 | [`model-sweep`](#model-sweep) | Run models through one DSL graph in one quad-layout scene and tabulate how far each got. |
 | [`new-scene`](#new-scene) | Scaffold a new Scene class and its launch.json entry. |
-| [`nodes`](#nodes) | Look up DSL nodes in the catalog the build writes: categories, a category's signatures, or one node. |
+| [`nodes`](#nodes) | Look up DSL nodes in the catalog the build writes: categories, a category's signatures, one node, or the nodes that do what a sentence says. |
 | [`probe`](#probe) | Capture the core automation probe bundle. |
 | [`profile-report`](#profile-report) | Report self-time hot methods from an async-profiler HTML capture. |
 | [`quilt-mesh-compare`](#quilt-mesh-compare) | Compare mesh viewer canonical fingerprint to a reference OBJ (same algorithm as Java). |
@@ -1148,12 +1148,13 @@ Scaffold a new Scene class and its launch.json entry.
 
 ### `nodes`
 
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/nodes.py#L16)
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/nodes.py#L17)
 
-Look up DSL nodes in the catalog the build writes: categories, a category's signatures, or one node.
+Look up DSL nodes in the catalog the build writes: categories, a category's signatures, one node, or the nodes that do what a sentence says.
 
 - `query` — Empty for the categories; a category (any case or spacing) for its signatures; a node id for its ports and examples.
 - `--search` — Words that must all appear in a node's catalog entry; lists the matching signatures.
+- `--like` — What is needed, in a plain sentence; lists the nodes whose docs say most of it, best first, with a score. Search this way before writing a node.
 
 ### `probe`
 

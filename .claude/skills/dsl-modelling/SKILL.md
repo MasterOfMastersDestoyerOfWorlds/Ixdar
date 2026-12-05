@@ -19,6 +19,9 @@ Look nodes up a level at a time, straight from the catalog the build writes:
 - `ixdar-cli nodes <node>`: every port with its type, default and doc, and the bundled DSL files
   that call it. Read one of those before using a node you have not used.
 - `ixdar-cli nodes --search "words"`: nodes whose entry mentions every word.
+- `ixdar-cli nodes --like "what the part needs, in a sentence"`: every node ranked by how much
+  its docs say the same thing, best first. Use it before deciding a node is missing: a node's
+  name rarely matches the word you would guess.
 
 ## Method
 
@@ -36,7 +39,8 @@ Look nodes up a level at a time, straight from the catalog the build writes:
    where the scene supports it. Judge proportions from the orthographic views, not a perspective
    screenshot.
 5. **A broken or missing node is a ticket, not a note.** When a node gives wrong geometry,
-   refuses input its docs accept, or does not exist, do not work around it and do not write
+   refuses input its docs accept, or does not exist (after `nodes --like` with two or three
+   wordings of the need found nothing close), do not work around it and do not write
    the problem into a DSL comment, a plan or this skill. Check the open tickets for it, file
    one when none exists (`uv run python generate_board.py create ...` in
    `$REPO_HOME/ixdar-tickets`, with the smallest DSL that shows it and a screenshot), and name

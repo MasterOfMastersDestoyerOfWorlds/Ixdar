@@ -195,7 +195,7 @@ Run any command with `ixdar-cli <command> --help`. Install the global alias with
 - `ixdar-cli mesh-viewer` — Launch the mesh viewer headless, optionally overlay a reference OBJ, and screenshot.
 - `ixdar-cli model-sweep` — Run models through one DSL graph in one quad-layout scene and tabulate how far each got.
 - `ixdar-cli new-scene` — Scaffold a new Scene class and its launch.json entry.
-- `ixdar-cli nodes` — Look up DSL nodes in the catalog the build writes: categories, a category's signatures, or one node.
+- `ixdar-cli nodes` — Look up DSL nodes in the catalog the build writes: categories, a category's signatures, one node, or the nodes that do what a sentence says.
 - `ixdar-cli probe` — Capture the core automation probe bundle.
 - `ixdar-cli profile-report` — Report self-time hot methods from an async-profiler HTML capture.
 - `ixdar-cli quilt-mesh-compare` — Compare mesh viewer canonical fingerprint to a reference OBJ (same algorithm as Java).
