@@ -7,14 +7,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Map;
 
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.field.Vector3Value;
-import ixdar.nodegraph.nodes.curve.BirailLoftMeshNode;
+import ixdar.nodegraph.nodes.curve.BiRailLoftNode;
 import ixdar.nodegraph.nodes.curve.CircleCurveNode;
 import ixdar.nodegraph.nodes.curve.CurvePrimitiveBezierNode;
 import ixdar.nodegraph.nodes.curve.JoinCurvesNode;
@@ -43,6 +45,34 @@ class CurveGeometryTest {
     private static final int LOFT_V = 3;
 
     private static final float SHIFT = 2f;
+
+    private static final int OPEN_STATIONS = 7;
+
+    private static final int OPEN_ROWS = 4;
+
+    private static final float[] MASTER_OPEN_RULED = {
+        0.0f, 0.0f, 0.0f, 0.0f, 0.6666667f, 0.0f, 0.0f, 1.3333334f, 0.0f, 0.0f, 2.0f, 0.0f,
+        0.5805819f, 0.0f, 0.11611638f, 0.5184815f, 0.71923745f, 0.3402647f, 0.45638108f, 1.4384749f, 0.564413f,
+        0.39428067f, 2.1577122f, 0.78856134f,
+        1.0830121f, 0.049807243f, 0.3328193f, 1.1052532f, 0.73766106f, 0.55521286f, 1.1274943f, 1.4255148f,
+        0.7776064f, 1.1497355f, 2.1133687f, 1.0f,
+        1.3820574f, 0.22923447f, 0.8112919f, 1.5964481f, 0.8236946f, 0.8826044f, 1.8108388f, 1.4181547f,
+        0.9539169f, 2.0252295f, 2.0126147f, 1.0252295f,
+        1.8486351f, 0.230273f, 1.0464847f, 2.1065295f, 0.92390174f, 1.2384293f, 2.364424f, 1.6175305f,
+        1.4303739f, 2.6223185f, 2.3111591f, 1.6223185f,
+        2.4243176f, 0.115136474f, 1.1232424f, 2.7057846f, 0.8653046f, 1.4602814f, 2.9872515f, 1.6154727f,
+        1.7973204f, 3.2687185f, 2.3656406f, 2.1343594f,
+        3.0f, 0.0f, 1.2f, 3.3333333f, 0.6666667f, 1.6333334f, 3.6666667f, 1.3333334f, 2.0666666f, 4.0f, 2.0f, 2.5f,
+    };
+
+    private static final float[] MASTER_CLOSED_RULED = {
+        0.0f, 0.0f, 0.0f, 0.0f, 0.5f, 0.0f, 0.0f, 1.0f, 0.0f,
+        0.6666667f, 0.0f, 0.0f, 0.6666667f, 0.5f, 0.0f, 0.6666667f, 1.0f, 0.0f,
+        1.0f, 0.0f, 0.33333337f, 1.0f, 0.5f, 0.33333337f, 1.0f, 1.0f, 0.33333337f,
+        1.0f, 0.0f, 1.0f, 1.0f, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f,
+        0.33333325f, 0.0f, 1.0f, 0.33333325f, 0.5f, 1.0f, 0.33333325f, 1.0f, 1.0f,
+        0.0f, 0.0f, 0.66666675f, 0.0f, 0.5f, 0.66666675f, 0.0f, 1.0f, 0.66666675f,
+    };
 
     private static final float[] UNIT_SQUARE_IN_XZ = {
         0f, 0f, 0f,
@@ -199,11 +229,47 @@ class CurveGeometryTest {
         CurveGeometry upper = CurveGeometry.singlePolyline(points(raised), true);
         CurveGeometry openUpper = CurveGeometry.singlePolyline(points(raised), false);
 
-        assertEquals(LOFT_U * (LOFT_V - 1), loft(lower, upper).mesh().faceCount(), "a closed band wraps around");
+        assertEquals(LOFT_U * (LOFT_V - 1), loft(lower, upper, LOFT_U, LOFT_V).mesh().faceCount(),
+                "a closed band wraps around");
         assertEquals((LOFT_U - 1) * (LOFT_V - 1),
-                loft(CurveGeometry.singlePolyline(points(UNIT_SQUARE_IN_XZ), false), openUpper).mesh().faceCount(),
+                loft(CurveGeometry.singlePolyline(points(UNIT_SQUARE_IN_XZ), false), openUpper, LOFT_U, LOFT_V)
+                        .mesh().faceCount(),
                 "an open strip does not");
-        assertEquals(0, loft(lower, openUpper).mesh().faceCount(), "a closed rail and an open one make nothing");
+        assertEquals(0, loft(lower, openUpper, LOFT_U, LOFT_V).mesh().faceCount(),
+                "a closed rail and an open one make nothing");
+    }
+
+    /**
+     * Vertex positions that {@code birail_loft} gave on master for the same rails and counts,
+     * recorded before the node was folded into {@code bi_rail_loft}.
+     */
+    @Test
+    void biRailLoftWithoutProfileMatchesTheRetiredRuledLoft() {
+        CurveGeometry openA = CurveGeometry.singlePolyline(points(0f, 0f, 0f, 1f, 0f, 0.2f, 1.5f, 0.3f, 1f, 3f, 0f, 1.2f),
+                false);
+        CurveGeometry openB = CurveGeometry.singlePolyline(
+                points(0f, 2f, 0f, 0.5f, 2.2f, 1f, 2f, 2f, 1f, 3f, 2.5f, 2f, 4f, 2f, 2.5f), false);
+        float[] raised = UNIT_SQUARE_IN_XZ.clone();
+        for (int point = 0; point < 4; point++) {
+            raised[point * 3 + 1] = 1f;
+        }
+        float[][] expected = { MASTER_OPEN_RULED, MASTER_CLOSED_RULED };
+        GeometryBundle[] lofts = {
+            loft(openA, openB, OPEN_STATIONS, OPEN_ROWS),
+            loft(CurveGeometry.singlePolyline(points(UNIT_SQUARE_IN_XZ), true),
+                    CurveGeometry.singlePolyline(points(raised), true), LOFT_U, LOFT_V),
+        };
+
+        for (int which = 0; which < lofts.length; which++) {
+            HalfEdgeMesh mesh = (HalfEdgeMesh) lofts[which].mesh();
+            assertEquals(expected[which].length / PackedPoints.XYZ, mesh.vertexCount());
+            for (int vertex = 0; vertex < mesh.vertexCount(); vertex++) {
+                Vector3f position = mesh.vertexPosition(vertex);
+                assertEquals(expected[which][vertex * 3], position.x, EPSILON, "loft " + which + " vertex " + vertex);
+                assertEquals(expected[which][vertex * 3 + 1], position.y, EPSILON, "loft " + which + " vertex " + vertex);
+                assertEquals(expected[which][vertex * 3 + 2], position.z, EPSILON, "loft " + which + " vertex " + vertex);
+            }
+        }
     }
 
     /**
@@ -249,13 +315,15 @@ class CurveGeometryTest {
         return (CurveGeometry) bundle.slots().get(CurveGeometry.SLOT);
     }
 
-    private static GeometryBundle loft(CurveGeometry railA, CurveGeometry railB) {
-        return new MapNodeContext(new BirailLoftMeshNode())
-                .with(BirailLoftMeshNode.RAIL_A, bundle(railA))
-                .with(BirailLoftMeshNode.RAIL_B, bundle(railB))
-                .with(BirailLoftMeshNode.U_SEGMENTS, LOFT_U)
-                .with(BirailLoftMeshNode.V_SEGMENTS, LOFT_V)
+    private static GeometryBundle loft(CurveGeometry railA, CurveGeometry railB, int stations, int rows) {
+        return new MapNodeContext(new BiRailLoftNode())
+                .with(BiRailLoftNode.RAIL_A, bundle(railA))
+                .with(BiRailLoftNode.RAIL_B, bundle(railB))
+                .with(BiRailLoftNode.X_RESOLUTION, stations)
+                .with(BiRailLoftNode.Y_RESOLUTION, rows)
+                .with(BiRailLoftNode.THICKNESS, 0f)
                 .eval()
-                .output(BirailLoftMeshNode.GEOMETRY, GeometryBundle.class);
+                .output(BiRailLoftNode.GEOMETRY, GeometryBundle.class);
     }
+
 }

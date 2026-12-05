@@ -19,7 +19,7 @@ import ixdar.geometry.mesh.data.representation.PackedPoints;
  * Circle curve primitive: generates a closed circular polyline as a CurveGeometry.
  * Points are evenly spaced on a circle in the XZ plane.
  * <p>
- * Useful as a direct rail input for {@code birail_loft} and {@code curve_sweep}
+ * Useful as a direct rail input for {@code bi_rail_loft} and {@code curve_sweep}
  * without needing to construct a thin mesh strip first.
  */
 @MeshNodeAnnotation(id = "circle_curve", category = NodeCategory.CURVE_OPERATIONS)

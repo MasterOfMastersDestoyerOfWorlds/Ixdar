@@ -25,8 +25,8 @@ import ixdar.nodegraph.field.FieldBroadcast;
 /**
  * Bi-rail loft: sweeps a profile cross-section between two rail curves to build a quad mesh.
  *
- * <p>Rails are resampled to {@code x_resolution} stations by arc length and the profile to
- * {@code y_resolution} points, so the two inputs need not share a sample count.
+ * <p>Rails are resampled by arc length; with no profile the surface is ruled, straight lines from
+ * rail A to rail B.
  */
 @MeshNodeAnnotation(id = "bi_rail_loft", category = NodeCategory.CURVE_OPERATIONS)
 public class BiRailLoftNode implements MeshNode {
@@ -35,6 +35,7 @@ public class BiRailLoftNode implements MeshNode {
     public static final int MAX_RESOLUTION = 512;
     public static final float DEFAULT_THICKNESS = 0.001f;
     public static final float MIN_LENGTH = 1e-10f;
+    public static final float MIN_ARC_LENGTH = 1e-20f;
     public static final float MIN_TANGENT_LENGTH_SQUARED = 1e-20f;
     public static final float FALLBACK_RAIL_SPACING = 1e-5f;
     public static final float PARALLEL_LENGTH_SQUARED_THRESHOLD = 1e-8f;
@@ -56,7 +57,7 @@ public class BiRailLoftNode implements MeshNode {
 
     @Override
     public String description() {
-        return "Generates a surface by sweeping profile curves between two rail curves with optional profile blending, depth scaling, and solidification via thickness.";
+        return "Generates a surface between two rail curves, resampled by arc length. With a profile it sweeps that cross-section (optional profile blending, depth scaling); with no profile it is the ruled surface, straight lines from rail_a to rail_b (a ribbon, strip or band between two curves). Solidifies via thickness; set thickness 0 for an open sheet.";
     }
 
     @Override
@@ -64,7 +65,7 @@ public class BiRailLoftNode implements MeshNode {
         return Map.ofEntries(
                 Map.entry(RAIL_A.name, "First rail curve defining the surface boundary along one side."),
                 Map.entry(RAIL_B.name, "Second rail curve defining the opposing boundary."),
-                Map.entry(PROFILE.name, "Primary cross-section curve swept between rails."),
+                Map.entry(PROFILE.name, "Primary cross-section curve swept between rails. Leave unconnected for a ruled surface: straight lines from rail_a to rail_b."),
                 Map.entry(PROFILE_B.name, "Optional second cross-section. When set, the surface blends from `profile` at V=0 to `profile_b` at V=1."),
                 Map.entry(X_RESOLUTION.name, "Samples along the U direction (along the rails). Higher = smoother sweep."),
                 Map.entry(Y_RESOLUTION.name, "Samples along the V direction (across the profile). Higher = smoother cross-section."),
@@ -95,10 +96,11 @@ public class BiRailLoftNode implements MeshNode {
         CurveGeometry railBCg = extractCurve(ctx.getInput(RAIL_B.name, GeometryBundle.class));
         CurveGeometry profileCg = extractCurve(ctx.getInput(PROFILE.name, GeometryBundle.class));
         CurveGeometry profileBCg = extractCurve(ctx.getInput(PROFILE_B.name, GeometryBundle.class));
-        if (railACg == null || railBCg == null || profileCg == null) {
+        if (railACg == null || railBCg == null) {
             ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
             return;
         }
+        boolean ruled = profileCg == null;
 
         int xRes = FieldBroadcast.intAt(
                 FieldBroadcast.getInputOrDefault(ctx, X_RESOLUTION.name, X_RESOLUTION.defaultValue), 0, DEFAULT_X_RESOLUTION);
@@ -115,15 +117,17 @@ public class BiRailLoftNode implements MeshNode {
         PackedPoints railA = railACg.resampled(xRes).curvePositions(0);
         PackedPoints railB = railBCg.resampled(xRes).curvePositions(0);
 
-        PackedPoints profileA = profileCg.pointCount(0) == yRes ? profileCg.curvePositions(0)
-                : profileCg.resampled(yRes).curvePositions(0);
         float[] profileAU = new float[yRes];
         float[] profileAV = new float[yRes];
-        normalizeProfile(profileA, yRes, profileAU, profileAV);
+        if (!ruled) {
+            PackedPoints profileA = profileCg.pointCount(0) == yRes ? profileCg.curvePositions(0)
+                    : profileCg.resampled(yRes).curvePositions(0);
+            normalizeProfile(profileA, yRes, profileAU, profileAV);
+        }
 
         float[] profileBU;
         float[] profileBV;
-        if (profileBCg != null) {
+        if (!ruled && profileBCg != null) {
             PackedPoints profileB = profileBCg.pointCount(0) == yRes ? profileBCg.curvePositions(0)
                     : profileBCg.resampled(yRes).curvePositions(0);
             profileBU = new float[yRes];
@@ -189,7 +193,9 @@ public class BiRailLoftNode implements MeshNode {
                 float u = (profileAU[yi] * (1f - blend) + profileBU[yi] * blend) * railSpacing;
                 float v = (profileAV[yi] * (1f - blend) + profileBV[yi] * blend) * railSpacing * depthScale;
 
-                Vector3f point = new Vector3f(centre).fma(u, across).fma(v, up);
+                Vector3f point = ruled
+                        ? new Vector3f(pA).lerp(pB, yi / (float) (yRes - 1))
+                        : new Vector3f(centre).fma(u, across).fma(v, up);
                 vid[xi][yi] = mesh.addVertex(point);
 
                 if (isoCurvePositions != null && yi == isoRow) {
@@ -228,12 +234,29 @@ public class BiRailLoftNode implements MeshNode {
                 CurveGeometry.singlePolyline(boundaryBPositions, closedRails)));
     }
 
+    /**
+     * The curve in a bundle when its first polyline can be lofted.
+     *
+     * @param gb a bundle that may carry a curve
+     * @return the curve, or null when absent, shorter than two points, non-finite, or without extent
+     */
     private static CurveGeometry extractCurve(GeometryBundle gb) {
         Object raw = gb == null ? null : gb.slots().get(CurveGeometry.SLOT);
-        if (raw instanceof CurveGeometry cg && cg.pointCount() >= 2) {
-            return cg;
+        if (!(raw instanceof CurveGeometry cg) || cg.pointCount() < 2 || cg.pointCount(0) < 2) {
+            return null;
         }
-        return null;
+        Vector3f min = new Vector3f(Float.MAX_VALUE);
+        Vector3f max = new Vector3f(-Float.MAX_VALUE);
+        PackedPoints points = cg.curvePositions(0);
+        for (int at = 0; at < points.size(); at++) {
+            Vector3f point = points.at(at);
+            if (!point.isFinite()) {
+                return null;
+            }
+            min.min(point);
+            max.max(point);
+        }
+        return max.sub(min).length() >= MIN_ARC_LENGTH ? cg : null;
     }
 
     /**

@@ -622,7 +622,7 @@
         {
           "name": "profile",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Primary cross-section curve swept between rails.",
+          "description": "Primary cross-section curve swept between rails. Leave unconnected for a ruled surface: straight lines from rail_a to rail_b.",
           "defaultValue": null
         },
         {
@@ -690,49 +690,7 @@
           "description": "Ordered boundary curve on the rail_b side."
         }
       ],
-      "description": "Generates a surface by sweeping profile curves between two rail curves with optional profile blending, depth scaling, and solidification via thickness."
-    },
-    {
-      "id": "birail_loft",
-      "category": "Curve Operations",
-      "scopes": [
-        "mesh",
-        "dungeon"
-      ],
-      "inputs": [
-        {
-          "name": "rail_a",
-          "portType": "GEOMETRY_BUNDLE",
-          "description": "First rail curve defining one surface boundary.",
-          "defaultValue": null
-        },
-        {
-          "name": "rail_b",
-          "portType": "GEOMETRY_BUNDLE",
-          "description": "Second rail curve defining the opposing boundary.",
-          "defaultValue": null
-        },
-        {
-          "name": "u_segments",
-          "portType": "INT",
-          "description": "Samples along the rails. Higher \u003d smoother sweep.",
-          "defaultValue": 16
-        },
-        {
-          "name": "v_segments",
-          "portType": "INT",
-          "description": "Samples across (from rail_a to rail_b). Higher \u003d smoother cross-section.",
-          "defaultValue": 8
-        }
-      ],
-      "outputs": [
-        {
-          "name": "geometry",
-          "portType": "GEOMETRY_BUNDLE",
-          "description": "Ruled surface as a geometry bundle."
-        }
-      ],
-      "description": "Creates a ruled surface by linearly interpolating between two rail curves resampled by arc length, with configurable U and V segment counts."
+      "description": "Generates a surface between two rail curves, resampled by arc length. With a profile it sweeps that cross-section (optional profile blending, depth scaling); with no profile it is the ruled surface, straight lines from rail_a to rail_b (a ribbon, strip or band between two curves). Solidifies via thickness; set thickness 0 for an open sheet."
     },
     {
       "id": "boolean_math",
