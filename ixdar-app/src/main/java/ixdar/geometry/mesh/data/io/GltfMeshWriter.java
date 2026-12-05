@@ -1,5 +1,11 @@
 package ixdar.geometry.mesh.data.io;
 
+import static ixdar.geometry.mesh.data.io.GltfJson.array;
+import static ixdar.geometry.mesh.data.io.GltfJson.floats;
+import static ixdar.geometry.mesh.data.io.GltfJson.number;
+import static ixdar.geometry.mesh.data.io.GltfJson.object;
+import static ixdar.geometry.mesh.data.io.GltfJson.text;
+
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -8,14 +14,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 
 /**
  * Writes a bundle as binary glTF 2.0, the inverse of {@link GltfMeshParser} including its weld.
- * Sorted JSON keys and a fixed accessor order make the bytes depend on the geometry alone.
+ * Sorted JSON keys and a fixed accessor order make the bytes depend on the geometry alone. Labels
+ * become {@code _LABEL_<name>} attributes and one material per primitive.
  */
 public final class GltfMeshWriter {
 
@@ -31,17 +37,7 @@ public final class GltfMeshWriter {
 
     public static final int TARGET_ELEMENT_ARRAY_BUFFER = 34963;
 
-    public static final String JSON_MEMBER_SEPARATOR = ",";
-
-    public static final String ACCESSOR_TYPE = "type";
-
-    public static final String BYTE_LENGTH = "byteLength";
-
-    public static final String ACCESSOR_TYPE_VEC3 = "VEC3";
-
-    public static final String ACCESSOR_TYPE_VEC2 = "VEC2";
-
-    public static final String ACCESSOR_TYPE_SCALAR = "SCALAR";
+    public static final int SPARSE_WORDS_PER_MEMBER = 2;
 
     private GltfMeshWriter() {
     }
@@ -77,93 +73,117 @@ public final class GltfMeshWriter {
         if (geometry.triangleCount() == 0) {
             throw new IOException("glTF export needs at least one triangle");
         }
-        int vectorFloats = geometry.vertexCount() * MeshExport.FLOATS_PER_VERTEX;
-        int uvFloats = geometry.vertexUv == null ? 0
-                : geometry.vertexCount() * MeshExport.UV_COMPONENTS;
-        int keyFloats = geometry.weldKey == null ? 0 : geometry.vertexCount();
-        int binaryBytes = (2 * vectorFloats + uvFloats + keyFloats + geometry.triangleIndices.length)
-                * GltfMeshParser.BYTES_PER_WORD;
-        ByteBuffer buffer = ByteBuffer.allocate(binaryBytes).order(ByteOrder.LITTLE_ENDIAN);
+        int vertexCount = geometry.vertexCount();
+        int vectorFloats = vertexCount * MeshExport.FLOATS_PER_VERTEX;
+        boolean hasUv = geometry.vertexUv != null;
+        LabelExport labels = geometry.labels;
+        int labelCount = labels == null ? 0 : labels.names.length;
+        int[][] primitiveIndices = labels == null ? new int[][] { geometry.triangleIndices }
+                : labels.primitiveIndices;
+        int labelWords = 0;
+        for (int label = 0; label < labelCount; label++) {
+            labelWords += labels.sparseVertices[label] == null ? vertexCount
+                    : SPARSE_WORDS_PER_MEMBER * labels.sparseVertices[label].length;
+        }
+        int binaryWords = 2 * vectorFloats + labelWords + geometry.triangleIndices.length
+                + (hasUv ? vertexCount * MeshExport.UV_COMPONENTS : 0)
+                + (geometry.weldKey == null ? 0 : vertexCount);
+        ByteBuffer buffer = ByteBuffer.allocate(binaryWords * GltfMeshParser.BYTES_PER_WORD)
+                .order(ByteOrder.LITTLE_ENDIAN);
         FloatBuffer floats = buffer.asFloatBuffer();
         floats.put(geometry.positions.array(), 0, vectorFloats);
         floats.put(geometry.normals.array(), 0, vectorFloats);
-        for (int vertex = 0; vertex < geometry.vertexCount() && geometry.vertexUv != null; vertex++) {
+        for (int vertex = 0; vertex < vertexCount && hasUv; vertex++) {
             int offset = vertex * MeshExport.UV_COMPONENTS;
             floats.put(geometry.vertexUv[offset]);
             floats.put((float) (1.0 - geometry.vertexUv[offset + 1]));
         }
         if (geometry.weldKey != null) {
-            floats.put(geometry.weldKey, 0, keyFloats);
+            floats.put(geometry.weldKey, 0, vertexCount);
         }
         buffer.position(floats.position() * GltfMeshParser.BYTES_PER_WORD);
-        buffer.asIntBuffer().put(geometry.triangleIndices, 0, geometry.triangleIndices.length);
+        for (int label = 0; label < labelCount; label++) {
+            int[] members = labels.sparseVertices[label];
+            for (int vertex = 0; vertex < vertexCount && members == null; vertex++) {
+                buffer.putFloat(labels.memberOfVertex[label][vertex] ? 1f : 0f);
+            }
+            for (int member = 0; members != null && member < members.length; member++) {
+                buffer.putInt(members[member]);
+            }
+            for (int member = 0; members != null && member < members.length; member++) {
+                buffer.putFloat(1f);
+            }
+        }
+        for (int[] indices : primitiveIndices) {
+            for (int index : indices) {
+                buffer.putInt(index);
+            }
+        }
         byte[] binary = buffer.array();
 
-        int vectorBytes = vectorFloats * GltfMeshParser.BYTES_PER_WORD;
-        int uvBytes = uvFloats * GltfMeshParser.BYTES_PER_WORD;
-        int keyBytes = keyFloats * GltfMeshParser.BYTES_PER_WORD;
-        int indexBytes = geometry.triangleIndices.length * GltfMeshParser.BYTES_PER_WORD;
-        boolean hasUv = geometry.vertexUv != null;
-
-        List<String> accessors = new ArrayList<>();
-        List<String> views = new ArrayList<>();
+        GltfLayout layout = new GltfLayout();
         List<String> attributes = new ArrayList<>();
-        accessors.add(object(GltfMeshParser.BUFFER_VIEW, number(0),
-                GltfMeshParser.COMPONENT_TYPE, number(GltfMeshParser.COMPONENT_FLOAT),
-                GltfMeshParser.COUNT, number(geometry.vertexCount()),
-                "max", bound(geometry, true),
-                "min", bound(geometry, false),
-                ACCESSOR_TYPE, text(ACCESSOR_TYPE_VEC3)));
-        accessors.add(object(GltfMeshParser.BUFFER_VIEW, number(1),
-                GltfMeshParser.COMPONENT_TYPE, number(GltfMeshParser.COMPONENT_FLOAT),
-                GltfMeshParser.COUNT, number(geometry.vertexCount()),
-                ACCESSOR_TYPE, text(ACCESSOR_TYPE_VEC3)));
-        views.add(view(0, vectorBytes, TARGET_ARRAY_BUFFER));
-        views.add(view(vectorBytes, vectorBytes, TARGET_ARRAY_BUFFER));
+        int vectorBytes = vectorFloats * GltfMeshParser.BYTES_PER_WORD;
+        int scalarBytes = vertexCount * GltfMeshParser.BYTES_PER_WORD;
         attributes.add(GltfMeshParser.POSITION);
-        attributes.add(number(0));
+        attributes.add(number(layout.addAccessor(vertexCount, GltfMeshParser.COMPONENT_FLOAT,
+                GltfLayout.TYPE_VEC3, vectorBytes, TARGET_ARRAY_BUFFER, GltfLayout.DENSE,
+                "max", bound(geometry, true), "min", bound(geometry, false))));
         attributes.add(GltfMeshParser.NORMAL);
-        attributes.add(number(1));
-        int viewOffset = 2 * vectorBytes;
+        attributes.add(number(layout.addAccessor(vertexCount, GltfMeshParser.COMPONENT_FLOAT,
+                GltfLayout.TYPE_VEC3, vectorBytes, TARGET_ARRAY_BUFFER, GltfLayout.DENSE)));
         if (hasUv) {
             attributes.add(GltfMeshParser.TEXCOORD);
-            attributes.add(number(accessors.size()));
-            accessors.add(object(GltfMeshParser.BUFFER_VIEW, number(accessors.size()),
-                    GltfMeshParser.COMPONENT_TYPE, number(GltfMeshParser.COMPONENT_FLOAT),
-                    GltfMeshParser.COUNT, number(geometry.vertexCount()),
-                    ACCESSOR_TYPE, text(ACCESSOR_TYPE_VEC2)));
-            views.add(view(viewOffset, uvBytes, TARGET_ARRAY_BUFFER));
-            viewOffset += uvBytes;
+            attributes.add(number(layout.addAccessor(vertexCount, GltfMeshParser.COMPONENT_FLOAT,
+                    GltfLayout.TYPE_VEC2, 2 * scalarBytes, TARGET_ARRAY_BUFFER, GltfLayout.DENSE)));
         }
         if (geometry.weldKey != null) {
             attributes.add(GltfMeshParser.WELD_KEY);
-            attributes.add(number(accessors.size()));
-            accessors.add(object(GltfMeshParser.BUFFER_VIEW, number(accessors.size()),
-                    GltfMeshParser.COMPONENT_TYPE, number(GltfMeshParser.COMPONENT_FLOAT),
-                    GltfMeshParser.COUNT, number(geometry.vertexCount()),
-                    ACCESSOR_TYPE, text(ACCESSOR_TYPE_SCALAR)));
-            views.add(view(viewOffset, keyBytes, TARGET_ARRAY_BUFFER));
-            viewOffset += keyBytes;
+            attributes.add(number(layout.addAccessor(vertexCount, GltfMeshParser.COMPONENT_FLOAT,
+                    GltfLayout.TYPE_SCALAR, scalarBytes, TARGET_ARRAY_BUFFER, GltfLayout.DENSE)));
         }
-        int indexAccessor = accessors.size();
-        accessors.add(object(GltfMeshParser.BUFFER_VIEW, number(indexAccessor),
-                GltfMeshParser.COMPONENT_TYPE, number(GltfMeshParser.COMPONENT_UNSIGNED_INT),
-                GltfMeshParser.COUNT, number(geometry.triangleIndices.length),
-                ACCESSOR_TYPE, text(ACCESSOR_TYPE_SCALAR)));
-        views.add(view(viewOffset, indexBytes, TARGET_ELEMENT_ARRAY_BUFFER));
-
-        String primitive = object(GltfMeshParser.ATTRIBUTES,
-                object(attributes.toArray(new String[0])),
-                GltfMeshParser.INDICES, number(indexAccessor),
-                "mode", number(GltfMeshParser.MODE_TRIANGLES));
+        for (int label = 0; label < labelCount; label++) {
+            int[] members = labels.sparseVertices[label];
+            attributes.add(LabelExport.ATTRIBUTE_PREFIX + labels.names[label]);
+            attributes.add(number(members == null
+                    ? layout.addAccessor(vertexCount, GltfMeshParser.COMPONENT_FLOAT,
+                            GltfLayout.TYPE_SCALAR, scalarBytes, TARGET_ARRAY_BUFFER,
+                            GltfLayout.DENSE)
+                    : layout.addAccessor(vertexCount, GltfMeshParser.COMPONENT_FLOAT,
+                            GltfLayout.TYPE_SCALAR, SPARSE_WORDS_PER_MEMBER * members.length
+                                    * GltfMeshParser.BYTES_PER_WORD, GltfLayout.NO_TARGET,
+                            members.length)));
+        }
+        List<String> primitives = new ArrayList<>();
+        List<String> materials = new ArrayList<>();
+        String attributeObject = object(attributes.toArray(new String[0]));
+        for (int slot = 0; slot < primitiveIndices.length; slot++) {
+            int indexAccessor = layout.addAccessor(primitiveIndices[slot].length,
+                    GltfMeshParser.COMPONENT_UNSIGNED_INT, GltfLayout.TYPE_SCALAR,
+                    primitiveIndices[slot].length * GltfMeshParser.BYTES_PER_WORD,
+                    TARGET_ELEMENT_ARRAY_BUFFER, GltfLayout.DENSE);
+            List<String> members = new ArrayList<>(List.of(
+                    GltfMeshParser.ATTRIBUTES, attributeObject,
+                    GltfMeshParser.INDICES, number(indexAccessor),
+                    "mode", number(GltfMeshParser.MODE_TRIANGLES)));
+            if (labels != null) {
+                members.addAll(List.of("material", number(slot)));
+                materials.add(labels.materialJson(slot));
+            }
+            primitives.add(object(members.toArray(new String[0])));
+        }
+        List<String> meshMembers = new ArrayList<>(List.of(
+                GltfMeshParser.PRIMITIVES, array(primitives)));
+        if (labels != null) {
+            meshMembers.addAll(List.of("extras", labels.extrasJson()));
+        }
         String document = object(
-                "accessors", array(accessors),
+                "accessors", array(layout.accessors),
                 "asset", object("generator", text(ASSET_GENERATOR), "version", text(ASSET_VERSION)),
-                GltfMeshParser.BUFFER_VIEW + "s", array(views),
-                "buffers", array(List.of(object(BYTE_LENGTH, number(binary.length)))),
-                "materials", array(List.of()),
-                "meshes", array(List.of(object(GltfMeshParser.PRIMITIVES,
-                        array(List.of(primitive))))),
+                GltfMeshParser.BUFFER_VIEW + "s", array(layout.views),
+                "buffers", array(List.of(object(GltfLayout.BYTE_LENGTH, number(binary.length)))),
+                "materials", array(materials),
+                "meshes", array(List.of(object(meshMembers.toArray(new String[0])))),
                 GltfMeshParser.NODES, array(List.of(object(GltfMeshParser.MESH, number(0)))),
                 "scene", number(0),
                 "scenes", array(List.of(object(GltfMeshParser.NODES, array(List.of(number(0)))))));
@@ -190,21 +210,6 @@ public final class GltfMeshWriter {
     }
 
     /**
-     * One buffer view over the single binary buffer.
-     *
-     * @param byteOffset where the view starts
-     * @param byteLength how long it is
-     * @param target the {@code target} hint a renderer binds it to
-     * @return the view's JSON
-     */
-    private static String view(int byteOffset, int byteLength, int target) {
-        return object("buffer", number(0),
-                BYTE_LENGTH, number(byteLength),
-                GltfMeshParser.BYTE_OFFSET, number(byteOffset),
-                "target", number(target));
-    }
-
-    /**
      * The per-component extreme of the exported positions, which the POSITION accessor must carry.
      *
      * @param geometry a built {@link MeshExport}
@@ -213,7 +218,7 @@ public final class GltfMeshWriter {
      * @throws IOException if a position is not finite
      */
     private static String bound(MeshExport geometry, boolean maximum) throws IOException {
-        List<String> components = new ArrayList<>();
+        float[] components = new float[MeshExport.FLOATS_PER_VERTEX];
         for (int axis = 0; axis < MeshExport.FLOATS_PER_VERTEX; axis++) {
             float extreme = geometry.positions.get(0, axis);
             for (int vertex = 0; vertex < geometry.vertexCount(); vertex++) {
@@ -224,54 +229,8 @@ public final class GltfMeshWriter {
                 }
                 extreme = maximum ? Math.max(extreme, value) : Math.min(extreme, value);
             }
-            components.add(Float.toString(extreme));
+            components[axis] = extreme;
         }
-        return array(components);
-    }
-
-    /**
-     * A JSON object whose members are sorted by key, which is what keeps the document byte-stable
-     * whatever order the caller builds it in.
-     *
-     * @param keysAndValues alternating member name and already-rendered JSON value
-     * @return the object's text
-     */
-    private static String object(String... keysAndValues) {
-        String[] members = new String[keysAndValues.length / 2];
-        for (int pair = 0; pair < members.length; pair++) {
-            members[pair] = text(keysAndValues[pair * 2]) + ":" + keysAndValues[pair * 2 + 1];
-        }
-        Arrays.sort(members);
-        return "{" + String.join(JSON_MEMBER_SEPARATOR, members) + "}";
-    }
-
-    /**
-     * A JSON array of already-rendered values.
-     *
-     * @param items the values in order
-     * @return the array's text
-     */
-    private static String array(List<String> items) {
-        return "[" + String.join(JSON_MEMBER_SEPARATOR, items) + "]";
-    }
-
-    /**
-     * A JSON string. The writer only ever quotes its own fixed names, so nothing needs escaping.
-     *
-     * @param value the text
-     * @return the quoted text
-     */
-    private static String text(String value) {
-        return "\"" + value + "\"";
-    }
-
-    /**
-     * A JSON number.
-     *
-     * @param value the value
-     * @return its text
-     */
-    private static String number(int value) {
-        return Integer.toString(value);
+        return floats(components);
     }
 }

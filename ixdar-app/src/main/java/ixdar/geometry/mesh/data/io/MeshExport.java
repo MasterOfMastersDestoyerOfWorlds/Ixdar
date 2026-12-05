@@ -41,6 +41,9 @@ public final class MeshExport {
      */
     public boolean splitSeams = true;
 
+    /** Whether {@link #labels} is resolved; a format with no place for labels turns it off. */
+    public boolean resolveLabels = true;
+
     /**
      * {@code (u, v)} per exported vertex in the bottom-left origin the pipeline uses, or
      * {@code null} when the bundle carried no UV field or {@link #splitSeams} is off.
@@ -66,9 +69,19 @@ public final class MeshExport {
      */
     public int nonFiniteUvCount;
 
-    private final GeometryBundle bundle;
+    /** Dense index of each mesh vertex id, indexed by the id. */
+    public int[] denseOfVertexId = new int[0];
 
-    private int[] denseOfVertexId = new int[0];
+    /** Dense mesh vertex each exported vertex copies, which a seam split makes repeat. */
+    public int[] sourceVertex = new int[0];
+
+    /** Dense mesh face each exported triangle was fanned from. */
+    public int[] triangleFace = new int[0];
+
+    /** The bundle's labels resolved onto this export, or {@code null} when it carries none. */
+    public LabelExport labels;
+
+    private final GeometryBundle bundle;
 
     /**
      * Prepare an export of one bundle; {@link #build} does the work.
@@ -136,6 +149,7 @@ public final class MeshExport {
             }
         }
         triangleIndices = new int[corners];
+        triangleFace = new int[corners / CORNERS_PER_TRIANGLE];
         if (uv != null) {
             cornerU = new double[corners];
             cornerV = new double[corners];
@@ -151,6 +165,9 @@ public final class MeshExport {
             int triangles = mesh.faceTriangleCorners(faceId, TriangulationRule.FAN, faceCorners);
             for (int slot = 0; slot < CORNERS_PER_TRIANGLE * triangles; slot++) {
                 cursor = writeCorner(mesh, uv, faceId, faceCorners[slot], cursor);
+            }
+            for (int triangle = 0; triangle < triangles; triangle++) {
+                triangleFace[cursor / CORNERS_PER_TRIANGLE - triangles + triangle] = index;
             }
         }
 
@@ -201,26 +218,38 @@ public final class MeshExport {
         }
         weldKey = anyTwin ? keys : null;
 
-        if (!splitSeams || cornerU == null || triangleCount() == 0) {
-            return;
+        sourceVertex = new int[count];
+        for (int vertex = 0; vertex < count; vertex++) {
+            sourceVertex[vertex] = vertex;
         }
-        float[] splitUv = new float[CornerUvSplit.maxSplitUvLength(triangleCount())];
-        int[] splitCorners = new int[triangleIndices.length];
-        int[] weldedOfSplit = new int[triangleIndices.length];
-        int splitCount = CornerUvSplit.split(triangleIndices, new CornerUvField(cornerU, cornerV), null,
-                splitUv, splitCorners, weldedOfSplit);
-        int[] denseCorners = triangleIndices;
-        int[] welded = Arrays.copyOf(weldedOfSplit, splitCount);
-        positions = positions.gather(welded);
-        normals = normals.gather(welded);
-        triangleIndices = splitCorners;
-        vertexUv = Arrays.copyOf(splitUv, splitCount * UV_COMPONENTS);
-        if (weldKey != null) {
-            float[] splitKey = new float[splitCount];
-            for (int corner = 0; corner < triangleIndices.length; corner++) {
-                splitKey[triangleIndices[corner]] = weldKey[denseCorners[corner]];
+        if (splitSeams && cornerU != null && triangleCount() > 0) {
+            float[] splitUv = new float[CornerUvSplit.maxSplitUvLength(triangleCount())];
+            int[] splitCorners = new int[triangleIndices.length];
+            int[] weldedOfSplit = new int[triangleIndices.length];
+            int splitCount = CornerUvSplit.split(triangleIndices,
+                    new CornerUvField(cornerU, cornerV), null, splitUv, splitCorners,
+                    weldedOfSplit);
+            int[] denseCorners = triangleIndices;
+            int[] welded = Arrays.copyOf(weldedOfSplit, splitCount);
+            positions = positions.gather(welded);
+            normals = normals.gather(welded);
+            sourceVertex = welded;
+            triangleIndices = splitCorners;
+            vertexUv = Arrays.copyOf(splitUv, splitCount * UV_COMPONENTS);
+            if (weldKey != null) {
+                float[] splitKey = new float[splitCount];
+                for (int corner = 0; corner < triangleIndices.length; corner++) {
+                    splitKey[triangleIndices[corner]] = weldKey[denseCorners[corner]];
+                }
+                weldKey = splitKey;
             }
-            weldKey = splitKey;
+        }
+        if (resolveLabels) {
+            labels = new LabelExport(bundle);
+            labels.build(this);
+            if (!labels.hasLabels()) {
+                labels = null;
+            }
         }
     }
 

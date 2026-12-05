@@ -1765,7 +1765,7 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Input/output. The bundle is written and then passed on untouched, including its slots; the file carries positions, normals, triangles and the per-corner _uv field, with seam vertices re-split so a per-vertex format can hold it. Materials are not written yet.",
+          "description": "Input/output. The bundle is written and then passed on untouched, including its slots; the file carries positions, normals, triangles and the per-corner _uv field, with seam vertices re-split so a per-vertex format can hold it. A GLB also carries every label (add_label, ring_regions tag, tag_geometry) as a _LABEL_\u003cname\u003e 0/1 vertex attribute and one plain-colour material per label, with the label names in the mesh extras. Image textures are not written yet.",
           "defaultValue": null
         },
         {
@@ -1791,7 +1791,7 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Input/output. The bundle is written and then passed on untouched, including its slots; the file carries positions, normals, triangles and the per-corner _uv field, with seam vertices re-split so a per-vertex format can hold it. Materials are not written yet."
+          "description": "Input/output. The bundle is written and then passed on untouched, including its slots; the file carries positions, normals, triangles and the per-corner _uv field, with seam vertices re-split so a per-vertex format can hold it. A GLB also carries every label (add_label, ring_regions tag, tag_geometry) as a _LABEL_\u003cname\u003e 0/1 vertex attribute and one plain-colour material per label, with the label names in the mesh extras. Image textures are not written yet."
         }
       ],
       "description": "Writes the incoming geometry to a .glb or .ply file and passes the bundle through unchanged, so a graph can park an expensive result on disk and later graphs load it instead of recomputing it."

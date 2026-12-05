@@ -68,7 +68,10 @@ public class ExportMeshNode implements MeshNode {
                 GEOMETRY.name, "Input/output. The bundle is written and then passed on untouched,"
                         + " including its slots; the file carries positions, normals, triangles and"
                         + " the per-corner " + CornerUvField.SLOT + " field, with seam vertices"
-                        + " re-split so a per-vertex format can hold it. Materials are not written"
+                        + " re-split so a per-vertex format can hold it. A GLB also carries every"
+                        + " label (add_label, ring_regions tag, tag_geometry) as a _LABEL_<name>"
+                        + " 0/1 vertex attribute and one plain-colour material per label, with"
+                        + " the label names in the mesh extras. Image textures are not written"
                         + " yet.",
                 PATH.name, "File to write, absolute or relative to the working directory. Missing"
                         + " parent directories are created; an empty path writes nothing.",

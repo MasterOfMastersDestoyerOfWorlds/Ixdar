@@ -32,6 +32,7 @@ public final class PlyMeshWriter {
     public static MeshExport write(GeometryBundle bundle, Path file) throws IOException {
         MeshExport geometry = new MeshExport(bundle);
         geometry.splitSeams = false;
+        geometry.resolveLabels = false;
         geometry.build();
         byte[] bytes = ply(geometry);
         Path parent = file.toAbsolutePath().getParent();
