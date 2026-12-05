@@ -89,10 +89,13 @@ public final class DslStatementForms {
         forms.add(form("qualified call", "alias.group(port=value, ...)",
                 "Calls a group imported with import, as a statement or inline wherever a call may stand.",
                 "x = float_math(a=stone.measure(size=1.0).result, b=1.0)", SAME_AS_PYTHON));
-        forms.add(form("unknown characters", "+ - * / [ ] { } ' ; and any other symbol outside a string",
-                "Skipped silently by the lexer, so a + b reads as a b and [1, 2] as 1, 2.",
-                "# x = a + b  parses as  x = a b, which fails later or does something else",
-                "Python would raise a SyntaxError; here nothing is reported at the symbol."));
+        forms.add(form("unknown characters", "+ - / % [ ] { } ' ; and any other symbol outside a string or comment",
+                "Refused by the lexer with the line, the column, the character and a hint, so a + b and [1, 2] fail"
+                        + " at the symbol. A number is an optional -, digits, at most one . and an exponent; 1-2 and"
+                        + " 1.2.3 are refused too.",
+                "# x = a + b  fails: Line 1, column 7: unknown character '+', hint: arithmetic is not part of the"
+                        + " language; compute with float_math or vector_math",
+                "Python raises a SyntaxError at the symbol; so does the DSL."));
         return forms;
     }
 

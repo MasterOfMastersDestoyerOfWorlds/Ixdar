@@ -128,10 +128,10 @@
     },
     {
       "form": "unknown characters",
-      "syntax": "+ - * / [ ] { } \u0027 ; and any other symbol outside a string",
-      "meaning": "Skipped silently by the lexer, so a + b reads as a b and [1, 2] as 1, 2.",
-      "example": "# x \u003d a + b  parses as  x \u003d a b, which fails later or does something else",
-      "python": "Python would raise a SyntaxError; here nothing is reported at the symbol."
+      "syntax": "+ - / % [ ] { } \u0027 ; and any other symbol outside a string or comment",
+      "meaning": "Refused by the lexer with the line, the column, the character and a hint, so a + b and [1, 2] fail at the symbol. A number is an optional -, digits, at most one . and an exponent; 1-2 and 1.2.3 are refused too.",
+      "example": "# x \u003d a + b  fails: Line 1, column 7: unknown character \u0027+\u0027, hint: arithmetic is not part of the language; compute with float_math or vector_math",
+      "python": "Python raises a SyntaxError at the symbol; so does the DSL."
     }
   ],
   "nodes": [
