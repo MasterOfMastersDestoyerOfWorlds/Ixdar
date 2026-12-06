@@ -14,6 +14,7 @@ import ixdar.nodegraph.api.NodeContext;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
 import ixdar.nodegraph.field.Vector3Value;
+import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.GeometryBundles;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
@@ -26,7 +27,7 @@ public class BoundBoxNode implements MeshNode {
 
     @Override
     public String description() {
-        return "Computes the axis-aligned bounding box of a geometry, outputting its min and max corner vectors.";
+        return "Computes the axis-aligned bounding box of a geometry's mesh, or of its curve points when it has no mesh, outputting its min and max corner vectors.";
     }
 
     @Override
@@ -50,14 +51,23 @@ public class BoundBoxNode implements MeshNode {
 
     @Override
     public void evaluate(NodeContext ctx) {
-        MeshTopology mesh = GeometryBundles.meshPart(ctx.getInput(GEOMETRY.name, GeometryBundle.class));
-        if (mesh == null || mesh.vertexCount() == 0) {
-            ctx.setOutput(MIN.name, new Vector3Value(0f, 0f, 0f));
-            ctx.setOutput(MAX.name, new Vector3Value(0f, 0f, 0f));
-            return;
+        GeometryBundle geometry = ctx.getInput(GEOMETRY.name, GeometryBundle.class);
+        MeshTopology mesh = GeometryBundles.meshPart(geometry);
+        Vector3f min = new Vector3f();
+        Vector3f max = new Vector3f();
+        CurveGeometry curves = CurveGeometry.of(geometry);
+        if (mesh != null && mesh.vertexCount() > 0) {
+            mesh.boundsMin(min);
+            mesh.boundsMax(max);
+        } else if (curves != null && curves.pointCount() > 0) {
+            min.set(Float.MAX_VALUE);
+            max.set(-Float.MAX_VALUE);
+            for (int point = 0; point < curves.positions.size(); point++) {
+                Vector3f position = curves.positions.at(point);
+                min.min(position);
+                max.max(position);
+            }
         }
-        Vector3f min = mesh.boundsMin(new Vector3f());
-        Vector3f max = mesh.boundsMax(new Vector3f());
         ctx.setOutput(MIN.name, new Vector3Value(min.x, min.y, min.z));
         ctx.setOutput(MAX.name, new Vector3Value(max.x, max.y, max.z));
     }

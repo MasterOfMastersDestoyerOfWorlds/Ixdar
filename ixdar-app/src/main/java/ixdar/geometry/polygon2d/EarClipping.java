@@ -1,6 +1,7 @@
-package ixdar.geometry.mesh.quadlayout.embedding;
+package ixdar.geometry.polygon2d;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import ixdar.numeric.exact.ExactBarycentricOrient;
@@ -39,6 +40,23 @@ public final class EarClipping {
     }
 
     /**
+     * Prepares a counter-clockwise polygon given as packed xy points. The orientation predicate is a 3x3 determinant, so a
+     * point (x, y) stands in as the row (x, y, 1) and the same exact test serves the plane.
+     *
+     * @param points packed x then y of each corner, counter-clockwise
+     * @return the polygon, not yet triangulated; its triangles index the corners
+     */
+    public static EarClipping ofPoints(double[] points) {
+        double[][] rows = new double[points.length / 2][];
+        List<Integer> around = new ArrayList<>();
+        for (int corner = 0; corner < rows.length; corner++) {
+            rows[corner] = new double[] { points[2 * corner], points[2 * corner + 1], 1.0 };
+            around.add(corner);
+        }
+        return new EarClipping(rows, around);
+    }
+
+    /**
      * Clips ears until the polygon is a triangle, so that a region bent around an interior
      * vertex is triangulated without inverting anything.
      *
@@ -74,7 +92,8 @@ public final class EarClipping {
 
     /**
      * Whether three consecutive polygon vertices form an ear: wound like the face, and
-     * containing no other vertex of the polygon.
+     * containing no other vertex of the polygon. A vertex at the same place as one of the three is
+     * the other end of a bridge to a hole and does not block the ear.
      *
      * @param remaining polygon vertices still to be clipped
      * @param previous  local index before the candidate
@@ -88,7 +107,9 @@ public final class EarClipping {
             return false;
         }
         for (int other : remaining) {
-            if (other == previous || other == at || other == next) {
+            boolean sharesCorner = Arrays.equals(barycentric[other], barycentric[previous])
+                    || Arrays.equals(barycentric[other], barycentric[at]) || Arrays.equals(barycentric[other], barycentric[next]);
+            if (other == previous || other == at || other == next || sharesCorner) {
                 continue;
             }
             if (ExactBarycentricOrient.sign(barycentric[previous], barycentric[at],

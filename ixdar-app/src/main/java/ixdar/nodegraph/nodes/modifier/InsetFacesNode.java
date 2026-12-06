@@ -483,11 +483,12 @@ public class InsetFacesNode implements MeshNode {
     private static MeshTopology insetFaces(MeshTopology topology, float inset, Object selection) {
         int vertCount = topology.vertexCount();
         int faceCount = topology.faceCount();
-        int vpf = faceCount == 0 ? 4 : topology.faceVertexCount(topology.faceIdAt(0));
+        boolean allQuads = true;
+        int widestFace = 0;
         for (int fi = 0; fi < faceCount; fi++) {
-            if (topology.faceVertexCount(topology.faceIdAt(fi)) != vpf) {
-                throw new IllegalArgumentException("inset_faces: faces must have uniform vertex count");
-            }
+            int corners = topology.faceVertexCount(topology.faceIdAt(fi));
+            allQuads &= corners == 4;
+            widestFace = Math.max(widestFace, corners);
         }
         PackedPoints srcPos = SemanticPatchDecomposer.positionsById(topology);
         int[] activeVertexOfId = topology.activeIndexById();
@@ -504,19 +505,22 @@ public class InsetFacesNode implements MeshNode {
             return MeshVertexOffset.apply(topology, null);
         }
 
-        if (vpf == 4) {
+        if (allQuads) {
             return insetFacesQuadWithSharedEdgeMerge(topology, srcPos, activeVertexOfId,
                     vertCount, faceCount, selected, Math.min(inset, 1f));
         }
 
-        int newVertCount = selectedCount * vpf;
-        int sideFaceCount = selectedCount * vpf;
+        int newVertCount = 0;
+        for (int fi = 0; fi < faceCount; fi++) {
+            newVertCount += selected[fi] ? topology.faceVertexCount(topology.faceIdAt(fi)) : 0;
+        }
+        int sideFaceCount = newVertCount;
 
         HalfEdgeMesh out = new HalfEdgeMesh(
                 vertCount + newVertCount,
                 0,
                 faceCount + sideFaceCount,
-                (faceCount + sideFaceCount) * vpf * 2
+                (faceCount + sideFaceCount) * widestFace * 2
         );
 
         int[] sourceVertex = new int[vertCount + newVertCount];
@@ -532,6 +536,7 @@ public class InsetFacesNode implements MeshNode {
             if (!selected[fi]) continue;
             int fid = topology.faceIdAt(fi);
             Vector3f center = topology.faceCentroid(fid);
+            int vpf = topology.faceVertexCount(fid);
 
             int[] innerVerts = new int[vpf];
             for (int k = 0; k < vpf; k++) {
@@ -547,6 +552,7 @@ public class InsetFacesNode implements MeshNode {
             if (selected[fi]) {
                 sourceFace[out.addFace(faceInnerVerts[fi])] = fid;
             } else {
+                int vpf = topology.faceVertexCount(fid);
                 int[] vids = new int[vpf];
                 for (int k = 0; k < vpf; k++) {
                     vids[k] = activeVertexOfId[topology.faceVertexAt(fid, k)];
@@ -559,6 +565,7 @@ public class InsetFacesNode implements MeshNode {
             if (!selected[fi]) continue;
             int[] innerVerts = faceInnerVerts[fi];
             int fid = topology.faceIdAt(fi);
+            int vpf = innerVerts.length;
             for (int k = 0; k < vpf; k++) {
                 int next = (k + 1) % vpf;
                 int origA = activeVertexOfId[topology.faceVertexAt(fid, k)];

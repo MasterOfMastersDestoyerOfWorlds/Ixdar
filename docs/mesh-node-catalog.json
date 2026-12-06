@@ -773,7 +773,7 @@
           "description": "Upper corner: \u003cmax_x, max_y, max_z\u003e. Extent \u003d max - min."
         }
       ],
-      "description": "Computes the axis-aligned bounding box of a geometry, outputting its min and max corner vectors."
+      "description": "Computes the axis-aligned bounding box of a geometry\u0027s mesh, or of its curve points when it has no mesh, outputting its min and max corner vectors."
     },
     {
       "id": "breakpoint",
@@ -1410,6 +1410,55 @@
         }
       ],
       "description": "Creates a cubic or quadratic Bezier curve segment as a polyline from control points, with configurable resolution."
+    },
+    {
+      "id": "curve_boolean",
+      "category": "Curve Operations",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "a",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Closed planar curves, each a shape of its own and clipped on its own (a clockwise one is read counter-clockwise). Its first curve fixes the plane.",
+          "defaultValue": null
+        },
+        {
+          "name": "b",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Closed planar curves in the same plane; overlapping ones count as one area. The tool the shapes of a are clipped by.",
+          "defaultValue": null
+        },
+        {
+          "name": "operation",
+          "portType": "STRING",
+          "description": "INTERSECTION keeps the part of each a-shape inside b; DIFFERENCE keeps the part outside b, with a hole loop where b lies inside a shape; UNION merges all curves of a and b into outlines and ignores which input they came from.",
+          "defaultValue": "INTERSECTION",
+          "canonicalModes": [
+            "INTERSECTION",
+            "UNION",
+            "DIFFERENCE"
+          ],
+          "aliases": {},
+          "defaultMode": "INTERSECTION"
+        },
+        {
+          "name": "min_width",
+          "portType": "FLOAT",
+          "description": "A result piece (an outline without holes) thinner than this, across its narrowest direction, is merged into the piece it shares the longest boundary with; one touching no other piece stays, and one with holes is never merged away. 0 turns the cleanup off.",
+          "defaultValue": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "The resulting closed curves: counter-clockwise outlines and clockwise holes; a shape that nothing is left of gives no curve."
+        }
+      ],
+      "description": "2D boolean of closed planar curves, polygon clipping: clips every closed curve of a to the area of the curves of b (INTERSECTION), cuts that area out of it (DIFFERENCE, a cut-out or subtraction that leaves clockwise hole loops), or merges everything into one outline (UNION). Use it to trim shapes to an outline, cut openings out of a wall region, or join overlapping outlines. With min_width, result pieces thinner than it are merged into a neighbour, cleaning the slivers a cut leaves in a tiling."
     },
     {
       "id": "curve_deform",
@@ -2083,6 +2132,41 @@
         }
       ],
       "description": "Samples a float field at a given index or indices, enabling indirect/gather-style lookups into per-vertex data."
+    },
+    {
+      "id": "fill_curve",
+      "category": "Curve Operations",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "curves",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Closed planar curves in one plane: counter-clockwise outlines, and clockwise loops inside them as holes, as curve_boolean writes them.",
+          "defaultValue": null
+        },
+        {
+          "name": "inset",
+          "portType": "FLOAT",
+          "description": "Fraction in 0..1 each shape is pulled toward its centre before filling, one gap round the whole shape however many faces fill it; 0 leaves the outlines as they are.",
+          "defaultValue": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "One mesh island per shape, its faces facing the side the outline\u0027s counter-clockwise winding faces."
+        },
+        {
+          "name": "result",
+          "portType": "FLOAT",
+          "description": "Per-face index of the shape the face fills, counted in the order the outlines come in the input."
+        }
+      ],
+      "description": "Fills closed planar curves with flat faces, a cap or surface made from an outline: a counter-clockwise curve is a shape, a clockwise curve inside it a hole. A shape that one of its corners sees whole becomes one polygon face; a shape with holes or deep notches is triangulated and merged into convex faces. Every shape is an island of its own."
     },
     {
       "id": "fit_references",

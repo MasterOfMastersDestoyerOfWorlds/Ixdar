@@ -1,0 +1,86 @@
+package ixdar.nodegraph.nodes.curve;
+
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+import ixdar.annotations.meshnode.MeshNodeAnnotation;
+import ixdar.annotations.meshnode.NodeCategory;
+import ixdar.geometry.mesh.data.bundle.CurveGeometry;
+import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.polygon2d.CurvePlane;
+import ixdar.geometry.polygon2d.PolygonRegions;
+import ixdar.geometry.polygon2d.Polygons;
+import ixdar.geometry.mesh.data.representation.PlanarFaces;
+import ixdar.nodegraph.field.FieldBroadcast;
+import ixdar.nodegraph.api.InputPort;
+import ixdar.nodegraph.api.MeshNode;
+import ixdar.nodegraph.api.NodeContext;
+import ixdar.nodegraph.api.OutputPort;
+import ixdar.nodegraph.api.PortType;
+import ixdar.nodegraph.field.FloatField;
+
+/**
+ * Fills closed planar curves with flat faces, holes left open: one face per outline that a corner sees whole, convex faces for
+ * outlines with holes or deep notches.
+ */
+@MeshNodeAnnotation(id = "fill_curve", category = NodeCategory.CURVE_OPERATIONS)
+public class FillCurveNode implements MeshNode {
+    public static final InputPort CURVES = new InputPort("curves", PortType.GEOMETRY_BUNDLE, null);
+
+    public static final InputPort INSET = new InputPort("inset", PortType.FLOAT, 0f, 0f, 1f);
+
+    public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
+
+    public static final OutputPort RESULT = new OutputPort("result", PortType.FLOAT);
+
+    @Override
+    public List<InputPort> inputs() {
+        return List.of(CURVES, INSET);
+    }
+
+    @Override
+    public List<OutputPort> outputs() {
+        return List.of(GEOMETRY, RESULT);
+    }
+
+    @Override
+    public String description() {
+        return "Fills closed planar curves with flat faces, a cap or surface made from an outline: a counter-clockwise curve is a"
+                + " shape, a clockwise curve inside it a hole. A shape that one of its corners sees whole becomes one polygon face;"
+                + " a shape with holes or deep notches is triangulated and merged into convex faces. Every shape is an island of its own.";
+    }
+
+    @Override
+    public Map<String, String> socketDocs() {
+        Map<String, String> docs = new TreeMap<>();
+        docs.put(CURVES.name, "Closed planar curves in one plane: counter-clockwise outlines, and clockwise loops inside them as holes, as curve_boolean writes them.");
+        docs.put(INSET.name, "Fraction in 0..1 each shape is pulled toward its centre before filling, one gap round the whole shape however many faces fill it; 0 leaves the outlines as they are.");
+        docs.put(GEOMETRY.name, "One mesh island per shape, its faces facing the side the outline's counter-clockwise winding faces.");
+        docs.put(RESULT.name, "Per-face index of the shape the face fills, counted in the order the outlines come in the input.");
+        return docs;
+    }
+
+    @Override
+    public void evaluate(NodeContext ctx) {
+        CurveGeometry curves = CurveGeometry.of(ctx.getInput(CURVES.name, GeometryBundle.class));
+        CurvePlane plane = CurvePlane.of(curves);
+        if (plane == null) {
+            ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
+            ctx.setOutput(RESULT.name, new FloatField(new float[0]));
+            return;
+        }
+        float inset = FieldBroadcast.floatScalarOrDefault(FieldBroadcast.getInputOrDefault(ctx, INSET.name, INSET.defaultValue), 0f);
+        List<List<double[]>> regions = PolygonRegions.group(plane.loops(curves));
+        if (inset > 0f) {
+            regions = regions.stream().map(loops -> Polygons.shrunk(loops, Math.min(inset, 1f))).toList();
+        }
+        PlanarFaces faces = new PlanarFaces(plane, regions);
+        float[] shape = new float[faces.region.length];
+        for (int face = 0; face < shape.length; face++) {
+            shape[face] = faces.region[face];
+        }
+        ctx.setOutput(GEOMETRY.name, GeometryBundle.ofMesh(faces.mesh));
+        ctx.setOutput(RESULT.name, new FloatField(shape));
+    }
+}

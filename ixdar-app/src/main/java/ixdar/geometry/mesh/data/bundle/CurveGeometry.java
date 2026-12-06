@@ -2,6 +2,7 @@ package ixdar.geometry.mesh.data.bundle;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.IntStream;
@@ -132,6 +133,38 @@ public final class CurveGeometry {
      */
     public static CurveGeometry planarLoop(float[] drawnXy) {
         return planar(Arrays.copyOf(drawnXy, Math.max(0, drawnXy.length - XY)), true);
+    }
+
+    /**
+     * Several curves joined into one geometry.
+     *
+     * @param curves the points of each curve, a closed one's first point not repeated
+     * @param closed whether each curve's last point joins back to its first
+     * @return the geometry holding the curves in order, without attributes
+     */
+    public static CurveGeometry of(List<PackedPoints> curves, boolean[] closed) {
+        int[] offsets = new int[curves.size() + 1];
+        for (int curve = 0; curve < curves.size(); curve++) {
+            offsets[curve + 1] = offsets[curve] + curves.get(curve).size();
+        }
+        PackedPoints points = new PackedPoints(offsets[curves.size()]);
+        for (int curve = 0; curve < curves.size(); curve++) {
+            for (int point = 0; point < curves.get(curve).size(); point++) {
+                points.set(offsets[curve] + point, curves.get(curve).get(point, 0), curves.get(curve).get(point, 1),
+                        curves.get(curve).get(point, 2));
+            }
+        }
+        return new CurveGeometry(points, offsets, closed, Map.of(), Map.of());
+    }
+
+    /**
+     * The curves a bundle carries.
+     *
+     * @param bundle a geometry bundle, or null
+     * @return its curve slot, or null when it has none
+     */
+    public static CurveGeometry of(GeometryBundle bundle) {
+        return bundle != null && bundle.slots().get(SLOT) instanceof CurveGeometry curves ? curves : null;
     }
 
     /**

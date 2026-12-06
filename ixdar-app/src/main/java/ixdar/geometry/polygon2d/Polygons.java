@@ -1,0 +1,348 @@
+package ixdar.geometry.polygon2d;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+import ixdar.geometry.grid2d.PolygonScan;
+
+/**
+ * Measures of a simple planar polygon: area, extent, containment, width and tidying. Polygons are packed xy doubles, the last
+ * point joined to the first.
+ */
+public final class Polygons {
+
+    public static final double TOLERANCE = 1e-9;
+
+    private Polygons() {
+    }
+
+    /**
+     * The loops of one shape pulled toward the mean corner of its outline.
+     *
+     * @param loops    the outline first, then its holes, packed xy
+     * @param fraction how far each corner moves toward that centre, 0 to 1
+     * @return the moved loops
+     */
+    public static List<double[]> shrunk(List<double[]> loops, double fraction) {
+        double[] outline = loops.get(0);
+        int corners = size(outline);
+        double centreX = 0;
+        double centreY = 0;
+        for (int corner = 0; corner < corners; corner++) {
+            centreX += outline[2 * corner] / corners;
+            centreY += outline[2 * corner + 1] / corners;
+        }
+        List<double[]> pulled = new ArrayList<>();
+        for (double[] loop : loops) {
+            double[] moved = new double[loop.length];
+            for (int value = 0; value < loop.length; value += 2) {
+                moved[value] = loop[value] + (centreX - loop[value]) * fraction;
+                moved[value + 1] = loop[value + 1] + (centreY - loop[value + 1]) * fraction;
+            }
+            pulled.add(moved);
+        }
+        return pulled;
+    }
+
+    /**
+     * Number of points in a polygon.
+     *
+     * @param polygon packed xy
+     * @return half the array length
+     */
+    public static int size(double[] polygon) {
+        return polygon.length / 2;
+    }
+
+    /**
+     * Vector from a point of the polygon to the next one, along its edge.
+     *
+     * @param polygon packed xy
+     * @param edge    index of the edge's first point
+     * @param axis    0 for x, 1 for y
+     * @return that component of the edge vector
+     */
+    public static double edge(double[] polygon, int edge, int axis) {
+        int next = (edge + 1) % size(polygon);
+        return polygon[2 * next + axis] - polygon[2 * edge + axis];
+    }
+
+    /**
+     * An edge as its start and its vector.
+     *
+     * @param polygon packed xy
+     * @param edge    index of the edge's first point
+     * @return {start x, start y, vector x, vector y}
+     */
+    public static double[] segment(double[] polygon, int edge) {
+        return new double[] {polygon[2 * edge], polygon[2 * edge + 1], edge(polygon, edge, 0), edge(polygon, edge, 1)};
+    }
+
+    /**
+     * Every edge of every loop of a region.
+     *
+     * @param loops the region's loops, packed xy
+     * @return the edges, each {start x, start y, vector x, vector y}
+     */
+    public static List<double[]> sides(List<double[]> loops) {
+        List<double[]> sides = new ArrayList<>();
+        for (double[] loop : loops) {
+            for (int side = 0; side < size(loop); side++) {
+                sides.add(segment(loop, side));
+            }
+        }
+        return sides;
+    }
+
+    /**
+     * Signed area of a polygon.
+     *
+     * @param polygon packed xy
+     * @return the area, positive when counter-clockwise
+     */
+    public static double area(double[] polygon) {
+        double twice = 0;
+        for (int point = 0; point < size(polygon); point++) {
+            twice += polygon[2 * point] * edge(polygon, point, 1) - polygon[2 * point + 1] * edge(polygon, point, 0);
+        }
+        return twice / 2;
+    }
+
+    /**
+     * Axis-aligned extent of a polygon.
+     *
+     * @param polygon packed xy
+     * @return {minX, minY, maxX, maxY}
+     */
+    public static double[] bounds(double[] polygon) {
+        return bounds(List.of(polygon));
+    }
+
+    /**
+     * Axis-aligned extent of a region.
+     *
+     * @param loops the region's loops, packed xy
+     * @return {minX, minY, maxX, maxY}
+     */
+    public static double[] bounds(List<double[]> loops) {
+        double[] box = {Double.MAX_VALUE, Double.MAX_VALUE, -Double.MAX_VALUE, -Double.MAX_VALUE};
+        for (double[] polygon : loops) {
+            for (int point = 0; point < size(polygon); point++) {
+                box[0] = Math.min(box[0], polygon[2 * point]);
+                box[1] = Math.min(box[1], polygon[2 * point + 1]);
+                box[2] = Math.max(box[2], polygon[2 * point]);
+                box[3] = Math.max(box[3], polygon[2 * point + 1]);
+            }
+        }
+        return box;
+    }
+
+    /**
+     * Whether a point lies strictly inside a polygon, by the even-odd rule.
+     *
+     * @param polygon packed xy
+     * @param x       point x
+     * @param y       point y
+     * @return true when the point is inside; a point on the boundary may read either way
+     */
+    public static boolean contains(double[] polygon, double x, double y) {
+        boolean inside = false;
+        for (int point = 0; point < size(polygon); point++) {
+            double yFrom = polygon[2 * point + 1];
+            double yTo = yFrom + edge(polygon, point, 1);
+            if ((yFrom > y) != (yTo > y)) {
+                double crossing = polygon[2 * point] + (y - yFrom) / (yTo - yFrom) * edge(polygon, point, 0);
+                inside ^= x < crossing;
+            }
+        }
+        return inside;
+    }
+
+    /**
+     * Width of a polygon's convex hull across its narrowest direction: the thinnest slab of parallel lines that holds it.
+     *
+     * @param polygon packed xy
+     * @return the narrowest width, 0 for fewer than three distinct points
+     */
+    public static double minimumWidth(double[] polygon) {
+        double narrowest = Double.MAX_VALUE;
+        float[] single = new float[polygon.length];
+        for (int value = 0; value < polygon.length; value++) {
+            single[value] = (float) polygon[value];
+        }
+        int[] hull = PolygonScan.convexHull(single);
+        for (int corner = 0; corner < hull.length && hull.length >= 3; corner++) {
+            double[] side = {polygon[2 * hull[corner]], polygon[2 * hull[corner] + 1],
+                polygon[2 * hull[(corner + 1) % hull.length]] - polygon[2 * hull[corner]],
+                polygon[2 * hull[(corner + 1) % hull.length] + 1] - polygon[2 * hull[corner] + 1]};
+            double length = Math.hypot(side[2], side[3]);
+            if (length < TOLERANCE) {
+                continue;
+            }
+            double low = Double.MAX_VALUE;
+            double high = -Double.MAX_VALUE;
+            for (int point = 0; point < size(polygon); point++) {
+                double across = ((polygon[2 * point] - side[0]) * -side[3] + (polygon[2 * point + 1] - side[1]) * side[2]) / length;
+                low = Math.min(low, across);
+                high = Math.max(high, across);
+            }
+            narrowest = Math.min(narrowest, high - low);
+        }
+        return narrowest == Double.MAX_VALUE ? 0 : narrowest;
+    }
+
+    /**
+     * The polygon wound counter-clockwise.
+     *
+     * @param polygon packed xy, in either winding
+     * @return the polygon itself when it already runs counter-clockwise, else a reversed copy
+     */
+    public static double[] counterClockwise(double[] polygon) {
+        if (area(polygon) >= 0) {
+            return polygon;
+        }
+        double[] flipped = new double[polygon.length];
+        for (int point = 0; point < size(polygon); point++) {
+            flipped[2 * point] = polygon[polygon.length - 2 - 2 * point];
+            flipped[2 * point + 1] = polygon[polygon.length - 1 - 2 * point];
+        }
+        return flipped;
+    }
+
+    /**
+     * Length two edges share when they lie on one line and run in opposite directions, as the edges of two neighbouring stones do.
+     *
+     * @param first      a polygon, packed xy
+     * @param firstEdge  index of the first point of the edge of {@code first}
+     * @param second     another polygon, packed xy
+     * @param secondEdge index of the first point of the edge of {@code second}
+     * @param tolerance  how far from the line, relative to the edge lengths, still counts as on it
+     * @return the length of the stretch both edges cover, 0 when they are not facing along one line
+     */
+    public static double facingOverlap(double[] first, int firstEdge, double[] second, int secondEdge, double tolerance) {
+        double[] along = {edge(first, firstEdge, 0), edge(first, firstEdge, 1)};
+        double[] other = {edge(second, secondEdge, 0), edge(second, secondEdge, 1)};
+        double length = Math.hypot(along[0], along[1]);
+        double otherLength = Math.hypot(other[0], other[1]);
+        double offsetX = second[2 * secondEdge] - first[2 * firstEdge];
+        double offsetY = second[2 * secondEdge + 1] - first[2 * firstEdge + 1];
+        boolean facing = length > tolerance && otherLength > tolerance && along[0] * other[0] + along[1] * other[1] < 0
+                && Math.abs(along[0] * other[1] - along[1] * other[0]) <= tolerance * length * otherLength
+                && Math.abs(offsetX * along[1] - offsetY * along[0]) <= tolerance * length;
+        double start = (offsetX * along[0] + offsetY * along[1]) / Math.max(length, tolerance);
+        double end = start + (other[0] * along[0] + other[1] * along[1]) / Math.max(length, tolerance);
+        double low = Math.max(0, Math.min(start, end));
+        double high = Math.min(length, Math.max(start, end));
+        return facing ? Math.max(0, high - low) : 0;
+    }
+
+    /**
+     * Drops repeated points and points that lie on the straight line between their neighbours.
+     *
+     * @param polygon packed xy
+     * @return the polygon with no redundant points, or an empty array when fewer than three remain
+     */
+    public static double[] simplify(double[] polygon) {
+        double[] kept = Arrays.copyOf(polygon, polygon.length);
+        boolean changed = true;
+        while (changed && size(kept) >= 3) {
+            changed = false;
+            for (int point = 0; point < size(kept) && size(kept) >= 3; point++) {
+                int previous = (point + size(kept) - 1) % size(kept);
+                double inX = edge(kept, previous, 0);
+                double inY = edge(kept, previous, 1);
+                double outX = edge(kept, point, 0);
+                double outY = edge(kept, point, 1);
+                boolean repeated = Math.hypot(inX, inY) < TOLERANCE;
+                boolean straight = Math.abs(inX * outY - inY * outX) <= TOLERANCE * Math.max(Math.hypot(inX + outX, inY + outY), 1)
+                        && inX * outX + inY * outY >= 0;
+                if (repeated || straight) {
+                    System.arraycopy(kept, 2 * point + 2, kept, 2 * point, (size(kept) - point - 1) * 2);
+                    kept = Arrays.copyOf(kept, kept.length - 2);
+                    changed = true;
+                    point--;
+                }
+            }
+        }
+        return size(kept) < 3 ? new double[0] : kept;
+    }
+
+    /**
+     * The cross product of the edge into a point and the edge out of it: positive when the path turns left there.
+     *
+     * @param polygon packed xy
+     * @param from    index of the point before
+     * @param through index of the point turned at
+     * @param to      index of the point after
+     * @return twice the signed area of the triangle the three points make
+     */
+    public static double turn(double[] polygon, int from, int through, int to) {
+        return (polygon[2 * through] - polygon[2 * from]) * (polygon[2 * to + 1] - polygon[2 * through + 1])
+                - (polygon[2 * through + 1] - polygon[2 * from + 1]) * (polygon[2 * to] - polygon[2 * through]);
+    }
+
+    /**
+     * Whether a loop of points through a polygon's points turns left, or runs straight, at every one.
+     *
+     * @param polygon packed xy
+     * @param loop    indices of the points, in order
+     * @return true when the loop is convex
+     */
+    public static boolean convexLoop(double[] polygon, int[] loop) {
+        for (int corner = 0; corner < loop.length; corner++) {
+            if (turn(polygon, loop[corner], loop[(corner + 1) % loop.length], loop[(corner + 2) % loop.length]) < -TOLERANCE) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Joins two loops of point indices that share a diagonal traversed in opposite directions.
+     *
+     * @param first  indices of one loop, counter-clockwise
+     * @param second indices of another loop, counter-clockwise
+     * @return the joined loop, or null when the loops share no such edge
+     */
+    public static int[] joinAcrossDiagonal(int[] first, int[] second) {
+        for (int edge = 0; edge < first.length; edge++) {
+            for (int other = 0; other < second.length; other++) {
+                if (second[other] == first[(edge + 1) % first.length] && second[(other + 1) % second.length] == first[edge]) {
+                    int[] joined = new int[first.length + second.length - 2];
+                    for (int step = 1; step <= first.length; step++) {
+                        joined[step - 1] = first[(edge + step) % first.length];
+                    }
+                    for (int step = 2; step < second.length; step++) {
+                        joined[first.length + step - 2] = second[(other + step) % second.length];
+                    }
+                    return joined;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The first point from which every triangle of a fan over the polygon winds counter-clockwise, so a consumer that takes a
+     * face's normal from its first three corners or triangulates it as a fan from its first corner gets it right.
+     *
+     * @param polygon counter-clockwise packed xy
+     * @return the point's index, or -1 when no point sees the whole polygon
+     */
+    public static int fanStart(double[] polygon) {
+        int count = size(polygon);
+        for (int start = 0; start < count; start++) {
+            boolean fans = true;
+            for (int step = 1; step + 1 < count && fans; step++) {
+                int second = (start + step) % count;
+                int third = (start + step + 1) % count;
+                fans = turn(polygon, start, second, third) > TOLERANCE;
+            }
+            if (fans) {
+                return start;
+            }
+        }
+        return -1;
+    }
+}

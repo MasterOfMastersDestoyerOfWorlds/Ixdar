@@ -1,9 +1,12 @@
 package ixdar.nodegraph.nodes.curve;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.joml.Vector3f;
 
@@ -94,19 +97,20 @@ public class MeshToCurveNode implements MeshNode {
     }
 
     /**
-     * One ordered loop or polyline along manifold boundary edges, marked closed when the walk
-     * returns to its start.
+     * One ordered loop or polyline per boundary along manifold boundary edges, each marked closed when its
+     * walk returns to its start.
      *
      * @param mesh the mesh whose boundary is walked
-     * @return the boundary curve, or null when there is no boundary or it has fewer than two points
+     * @return the boundary curves, or null when there is no boundary or it has fewer than two points
      */
     private static CurveGeometry boundaryPolyline(MeshTopology mesh) {
         HashMap<Integer, ArrayList<Integer>> adj = new HashMap<>();
         for (int ei = 0; ei < mesh.edgeCount(); ei++) {
-            if (!mesh.isBoundaryEdge(ei)) {
+            int edge = mesh.edgeIdAt(ei);
+            if (!mesh.isBoundaryEdge(edge)) {
                 continue;
             }
-            int he = mesh.edgeHalfEdge(ei);
+            int he = mesh.edgeHalfEdge(edge);
             int va = mesh.halfEdgeVertex(he);
             int vb = mesh.halfEdgeEndVertex(he);
             adj.computeIfAbsent(va, k -> new ArrayList<>(2)).add(vb);
@@ -115,57 +119,64 @@ public class MeshToCurveNode implements MeshNode {
         if (adj.isEmpty()) {
             return null;
         }
-        int start = -1;
-        for (Map.Entry<Integer, ArrayList<Integer>> e : adj.entrySet()) {
-            if (e.getValue().size() == 1) {
-                start = e.getKey();
-                break;
-            }
-        }
-        if (start == -1) {
-            start = adj.keySet().stream().min(Integer::compareTo).orElse(-1);
-        }
-        ArrayList<Integer> order = new ArrayList<>();
-        int prev = MeshTopology.NONE;
-        int cur = start;
-        int guard = 0;
+        List<Integer> starts = new ArrayList<>(adj.keySet());
+        starts.sort(Comparator.comparingInt((Integer vertex) -> adj.get(vertex).size() == 1 ? 0 : 1).thenComparingInt(vertex -> vertex));
+        Set<Integer> seen = new HashSet<>();
+        List<List<Integer>> walks = new ArrayList<>();
+        List<Boolean> closedFlags = new ArrayList<>();
         int maxGuard = mesh.vertexCount() * BOUNDARY_WALK_GUARD_MULTIPLIER + BOUNDARY_WALK_GUARD_PADDING;
-        boolean closed = false;
-        while (true) {
-            order.add(cur);
-            ArrayList<Integer> nbs = adj.get(cur);
-            if (nbs == null) {
-                break;
+        for (int start : starts) {
+            if (seen.contains(start)) {
+                continue;
             }
-            int next = MeshTopology.NONE;
-            for (int nb : nbs) {
-                if (nb != prev) {
-                    next = nb;
+            ArrayList<Integer> order = new ArrayList<>();
+            int prev = MeshTopology.NONE;
+            int cur = start;
+            int guard = 0;
+            boolean closed = false;
+            while (true) {
+                order.add(cur);
+                seen.add(cur);
+                int next = MeshTopology.NONE;
+                for (int nb : adj.get(cur)) {
+                    if (nb != prev) {
+                        next = nb;
+                        break;
+                    }
+                }
+                if (next == MeshTopology.NONE) {
+                    break;
+                }
+                if (next == start && order.size() > 1) {
+                    closed = true;
+                    break;
+                }
+                prev = cur;
+                cur = next;
+                guard++;
+                if (guard > maxGuard) {
                     break;
                 }
             }
-            if (next == MeshTopology.NONE) {
-                break;
-            }
-            if (next == start && order.size() > 1) {
-                closed = true;
-                break;
-            }
-            prev = cur;
-            cur = next;
-            guard++;
-            if (guard > maxGuard) {
-                break;
+            if (order.size() >= 2) {
+                walks.add(order);
+                closedFlags.add(closed);
             }
         }
-        if (order.size() < 2) {
+        if (walks.isEmpty()) {
             return null;
         }
-        PackedPoints pos = new PackedPoints(order.size());
+        boolean[] closedCurves = new boolean[walks.size()];
+        List<PackedPoints> curves = new ArrayList<>();
         Vector3f p = new Vector3f();
-        for (int i = 0; i < order.size(); i++) {
-            pos.set(i, mesh.vertexPosition(order.get(i), p));
+        for (int walk = 0; walk < walks.size(); walk++) {
+            closedCurves[walk] = closedFlags.get(walk);
+            PackedPoints pos = new PackedPoints(walks.get(walk).size());
+            for (int i = 0; i < pos.size(); i++) {
+                pos.set(i, mesh.vertexPosition(walks.get(walk).get(i), p));
+            }
+            curves.add(pos);
         }
-        return CurveGeometry.singlePolyline(pos, closed);
+        return CurveGeometry.of(curves, closedCurves);
     }
 }

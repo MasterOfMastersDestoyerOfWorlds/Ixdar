@@ -13,7 +13,7 @@ import org.joml.Vector3f;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
-import ixdar.geometry.mesh.quadlayout.embedding.EarClipping;
+import ixdar.geometry.polygon2d.EarClipping;
 import ixdar.numeric.exact.ExactBarycentricOrient;
 import ixdar.numeric.graph.UnionFind;
 

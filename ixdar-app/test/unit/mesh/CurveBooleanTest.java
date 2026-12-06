@@ -1,0 +1,111 @@
+package unit.mesh;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.polygon2d.Polygons;
+import ixdar.nodegraph.api.MapNodeContext;
+import ixdar.nodegraph.nodes.curve.CurveBooleanNode;
+
+/**
+ * curve_boolean clips each closed curve of its first input on its own against the area of the second, and merges on union.
+ */
+class CurveBooleanTest {
+
+    private static final double AREA_TOLERANCE = 1e-5;
+
+    private static final List<double[]> TILING = List.of(PlanarFixtures.rectangle(0, 0, 4, 1), PlanarFixtures.rectangle(0, 1, 4, 1.02),
+            PlanarFixtures.rectangle(1, 1.02, 3, 2));
+
+    private static final List<double[]> TILING_FRAME = List.of(PlanarFixtures.rectangle(-1, -1, 5, 3));
+
+    @Test
+    void everyShapeIsClippedOnItsOwn() {
+        assertShapes(3, 2.0, run(List.of(PlanarFixtures.rectangle(0, 0, 2, 1), PlanarFixtures.rectangle(2, 0, 4, 1),
+                PlanarFixtures.rectangle(4, 0, 6, 1)), List.of(PlanarFixtures.rectangle(1, 0.5, 5, 3)), CurveBooleanNode.INTERSECTION, 0f));
+    }
+
+    @Test
+    void differenceLeavesAClockwiseHoleWhereTheToolLiesInside() {
+        List<double[]> result = run(List.of(PlanarFixtures.rectangle(0, 0, 4, 4)), List.of(PlanarFixtures.rectangle(1, 1, 2, 2)),
+                CurveBooleanNode.DIFFERENCE, 0f);
+        assertShapes(2, 15.0, result);
+        assertEquals(1, result.stream().filter(loop -> Polygons.area(loop) < 0).count());
+    }
+
+    @Test
+    void overlappingToolsCountAsOneArea() {
+        List<double[]> tools = List.of(PlanarFixtures.rectangle(0, 0, 2, 2), PlanarFixtures.rectangle(1, 0, 3, 2));
+        assertShapes(1, 4.0, run(List.of(PlanarFixtures.rectangle(0, 0, 5, 2)), tools, CurveBooleanNode.DIFFERENCE, 0f));
+    }
+
+    @Test
+    void unionMergesOverlappingOutlinesIntoOne() {
+        assertShapes(1, 7.0, run(List.of(PlanarFixtures.rectangle(0, 0, 2, 2)), List.of(PlanarFixtures.rectangle(1, 1, 3, 3)),
+                CurveBooleanNode.UNION, 0f));
+    }
+
+    @Test
+    void aWallRegionWithItsOpeningsCutOutKeepsTheRestOfTheWall() {
+        List<double[]> wall = List.of(PlanarFixtures.gable(1));
+        List<double[]> openings = PlanarFixtures.gableOpenings(1);
+        double expected = Polygons.area(wall.get(0)) - openings.stream().mapToDouble(Polygons::area).sum();
+        List<double[]> stones = List.of(PlanarFixtures.rectangle(-6, -1, 6, 4.5), PlanarFixtures.rectangle(-6, 4.5, 6, 9));
+        List<double[]> clipped = run(run(stones, wall, CurveBooleanNode.INTERSECTION, 0f), openings, CurveBooleanNode.DIFFERENCE, 0f);
+        assertEquals(expected, clipped.stream().mapToDouble(Polygons::area).sum(), AREA_TOLERANCE);
+    }
+
+    @Test
+    void aThinPieceJoinsTheNeighbourItSharesTheLongestBoundaryWith() {
+        List<double[]> result = run(TILING, TILING_FRAME, CurveBooleanNode.INTERSECTION, 0.05f);
+        assertEquals(2, result.size());
+        assertEquals(List.of(1.96, 4.08), result.stream().map(Polygons::area).map(area -> Math.round(area * 100) / 100.0).sorted().toList());
+    }
+
+    @Test
+    void aThinPieceNoOtherPieceTouchesStays() {
+        assertShapes(1, 0.08, run(List.of(TILING.get(1)), TILING_FRAME, CurveBooleanNode.INTERSECTION, 0.05f));
+    }
+
+    @Test
+    void zeroMinWidthLeavesEveryPieceAlone() {
+        assertEquals(3, run(TILING, TILING_FRAME, CurveBooleanNode.INTERSECTION, 0f).size());
+    }
+
+    @Test
+    void noCurvesGiveNoCurves() {
+        MapNodeContext context = new MapNodeContext(new CurveBooleanNode());
+        new CurveBooleanNode().evaluate(context);
+        assertTrue(context.getOutput(CurveBooleanNode.GEOMETRY.name, GeometryBundle.class).slots().isEmpty());
+    }
+
+    /**
+     * Runs the node on two sets of polygons.
+     *
+     * @param shapes    the first input
+     * @param tools     the second input
+     * @param operation the operation
+     * @param minWidth  the node's min_width
+     * @return the loops of the output
+     */
+    private static List<double[]> run(List<double[]> shapes, List<double[]> tools, String operation, float minWidth) {
+        CurveBooleanNode node = new CurveBooleanNode();
+        MapNodeContext context = new MapNodeContext(node);
+        context.setInput(CurveBooleanNode.A.name, PlanarFixtures.curves(shapes));
+        context.setInput(CurveBooleanNode.B.name, PlanarFixtures.curves(tools));
+        context.setInput(CurveBooleanNode.OPERATION.name, operation);
+        context.setInput(CurveBooleanNode.MIN_WIDTH.name, minWidth);
+        node.evaluate(context);
+        return PlanarFixtures.loops(context.getOutput(CurveBooleanNode.GEOMETRY.name, GeometryBundle.class));
+    }
+
+    private static void assertShapes(int loops, double area, List<double[]> result) {
+        assertEquals(loops, result.size());
+        assertEquals(area, result.stream().mapToDouble(Polygons::area).sum(), AREA_TOLERANCE);
+    }
+}
