@@ -11,8 +11,6 @@ import ixdar.nodegraph.api.NodeContext;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
-import ixdar.geometry.mesh.data.representation.MeshTopology;
-import ixdar.geometry.mesh.data.ops.MeshAppend;
 import ixdar.geometry.mesh.data.ops.MeshMergeByDistance;
 import ixdar.geometry.mesh.data.bundle.SlotCarry;
 
@@ -35,7 +33,7 @@ public class JoinGeometryNode implements MeshNode {
 
     @Override
     public String description() {
-        return "Combines two geometry inputs into one mesh, merging tags and bone weights. Optionally welds nearby vertices within merge_distance.";
+        return "Combines two geometry inputs into one mesh, merging tags and bone weights. Optionally welds nearby vertices within merge_distance. A chain of joins copies each face once: the mesh is built when first read.";
     }
 
     @Override
@@ -52,9 +50,7 @@ public class JoinGeometryNode implements MeshNode {
     public void evaluate(NodeContext ctx) {
         GeometryBundle ga = ctx.getInput(A.name, GeometryBundle.class);
         GeometryBundle gb = ctx.getInput(B.name, GeometryBundle.class);
-        MeshTopology ma = ga == null ? null : ga.mesh();
-        MeshTopology mb = gb == null ? null : gb.mesh();
-        if (ma == null || ma.vertexCount() == 0) {
+        if (ga == null || !ga.hasVertices()) {
             if (gb != null) {
                 ctx.setOutput(GEOMETRY.name, gb);
             } else {
@@ -62,15 +58,14 @@ public class JoinGeometryNode implements MeshNode {
             }
             return;
         }
-        if (mb == null || mb.vertexCount() == 0) {
+        if (gb == null || !gb.hasVertices()) {
             ctx.setOutput(GEOMETRY.name, ga);
             return;
         }
         Number mergeDist = ctx.getInput(MERGE_DISTANCE.name, Number.class);
         float md = mergeDist == null ? 0f : mergeDist.floatValue();
 
-        GeometryBundle result = SlotCarry.carry(List.of(ga, gb),
-                GeometryBundle.ofMesh(MeshAppend.join(ma, mb)));
+        GeometryBundle result = GeometryBundle.joinOf(List.of(ga, gb));
         if (md > 0f) {
             result = SlotCarry.carry(List.of(result),
                     GeometryBundle.ofMesh(MeshMergeByDistance.merge(result.mesh(), md)));

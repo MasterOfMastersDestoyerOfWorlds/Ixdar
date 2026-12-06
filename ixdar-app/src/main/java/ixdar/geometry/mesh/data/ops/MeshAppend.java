@@ -8,6 +8,8 @@ import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 
 import java.util.HashMap;
+import java.util.List;
+
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 
@@ -67,18 +69,29 @@ public final class MeshAppend {
      * @return combined mesh
      */
     public static MeshTopology join(MeshTopology a, MeshTopology b) {
-        MeshTopology first = a == null ? new HalfEdgeMesh() : a;
-        MeshTopology second = b == null ? new HalfEdgeMesh() : b;
-        MeshTopology[] parts = { first, second };
+        return join(List.of(a == null ? new HalfEdgeMesh() : a, b == null ? new HalfEdgeMesh() : b));
+    }
+
+    /**
+     * Concatenate meshes without welding, in one pass: each part's vertices and faces in active
+     * order, normals recomputed, each element's operand (its part's index) and source recorded.
+     *
+     * @param parts the meshes, in order
+     * @return combined mesh
+     */
+    public static MeshTopology join(List<MeshTopology> parts) {
         int corners = 0;
+        int vertexTotal = 0;
+        int faceTotal = 0;
         for (MeshTopology part : parts) {
             for (int activeFace = 0; activeFace < part.faceCount(); activeFace++) {
                 corners += part.faceVertexCount(part.faceIdAt(activeFace));
             }
+            vertexTotal += part.vertexCount();
+            faceTotal += part.faceCount();
         }
-        int vertexTotal = first.vertexCount() + second.vertexCount();
         PackedPoints positions = new PackedPoints(vertexTotal);
-        int[] faceSizes = new int[first.faceCount() + second.faceCount()];
+        int[] faceSizes = new int[faceTotal];
         int[] faceCorners = new int[corners];
         int[] sourceVertex = new int[vertexTotal];
         int[] vertexOperand = new int[vertexTotal];
@@ -88,8 +101,8 @@ public final class MeshAppend {
         int outVertex = 0;
         int outFace = 0;
         int outCorner = 0;
-        for (int operand = 0; operand < parts.length; operand++) {
-            MeshTopology part = parts[operand];
+        for (int operand = 0; operand < parts.size(); operand++) {
+            MeshTopology part = parts.get(operand);
             int[] outVertexOfId = new int[part.vertexIdBound()];
             for (int activeVertex = 0; activeVertex < part.vertexCount(); activeVertex++) {
                 int vertexId = part.vertexIdAt(activeVertex);

@@ -2964,7 +2964,7 @@
           "description": "Combined bundle."
         }
       ],
-      "description": "Combines two geometry inputs into one mesh, merging tags and bone weights. Optionally welds nearby vertices within merge_distance."
+      "description": "Combines two geometry inputs into one mesh, merging tags and bone weights. Optionally welds nearby vertices within merge_distance. A chain of joins copies each face once: the mesh is built when first read."
     },
     {
       "id": "keep_largest_part",

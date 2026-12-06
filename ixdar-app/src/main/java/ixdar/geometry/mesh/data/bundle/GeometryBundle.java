@@ -1,9 +1,12 @@
 package ixdar.geometry.mesh.data.bundle;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import ixdar.geometry.mesh.data.ops.MeshAppend;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 
@@ -13,8 +16,14 @@ import ixdar.geometry.mesh.data.representation.MeshTopology;
  */
 public final class GeometryBundle {
 
-    private final MeshTopology mesh;
-    private final Map<String, Object> slots;
+    private MeshTopology mesh;
+    private Map<String, Object> slots;
+
+    /**
+     * A deferred join's parts, each a built bundle, in order; null once built and for every other
+     * bundle. A chain of joins extends this list instead of copying.
+     */
+    private volatile List<GeometryBundle> pendingParts;
 
     /**
      * Wrap a mesh and a slot map; the slot map is defensively copied as immutable.
@@ -25,6 +34,47 @@ public final class GeometryBundle {
     public GeometryBundle(MeshTopology mesh, Map<String, Object> slots) {
         this.mesh = mesh;
         this.slots = Map.copyOf(slots);
+    }
+
+    /**
+     * A join built on first read, by one concatenation of the parts' meshes and one slot carry. An
+     * unbuilt join among the parts adds its own parts, so a chain of joins copies each face once.
+     *
+     * @param parts the bundles to join, in order; each non-null and with vertices
+     * @return the deferred join
+     */
+    public static GeometryBundle joinOf(List<GeometryBundle> parts) {
+        List<GeometryBundle> flat = new ArrayList<>();
+        for (GeometryBundle part : parts) {
+            List<GeometryBundle> inner = part.pendingParts;
+            if (inner != null) {
+                flat.addAll(inner);
+            } else {
+                flat.add(part);
+            }
+        }
+        GeometryBundle joined = new GeometryBundle(null, Map.of());
+        joined.pendingParts = List.copyOf(flat);
+        return joined;
+    }
+
+    /**
+     * Whether the bundle's mesh has any vertex, answered for an unbuilt join without building it.
+     *
+     * @return true when the mesh has at least one vertex
+     */
+    public boolean hasVertices() {
+        List<GeometryBundle> parts = pendingParts;
+        if (parts == null) {
+            MeshTopology built = mesh();
+            return built != null && built.vertexCount() > 0;
+        }
+        for (GeometryBundle part : parts) {
+            if (part.hasVertices()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -50,9 +100,24 @@ public final class GeometryBundle {
     /**
      * Underlying topology.
      *
-     * @return mesh passed at construction
+     * @return mesh passed at construction, or a deferred join's, built on this first read
      */
     public MeshTopology mesh() {
+        if (pendingParts != null) {
+            synchronized (this) {
+                List<GeometryBundle> parts = pendingParts;
+                if (parts != null) {
+                    List<MeshTopology> meshes = new ArrayList<>(parts.size());
+                    for (GeometryBundle part : parts) {
+                        meshes.add(part.mesh());
+                    }
+                    GeometryBundle built = SlotCarry.carry(parts, ofMesh(MeshAppend.join(meshes)));
+                    slots = built.slots;
+                    mesh = built.mesh;
+                    pendingParts = null;
+                }
+            }
+        }
         return mesh;
     }
 
@@ -62,6 +127,7 @@ public final class GeometryBundle {
      * @return slot map (read-only)
      */
     public Map<String, Object> slots() {
+        mesh();
         return slots;
     }
 
@@ -73,7 +139,7 @@ public final class GeometryBundle {
      * @return new bundle sharing this mesh
      */
     public GeometryBundle withSlot(String key, Object value) {
-        HashMap<String, Object> next = new HashMap<>(slots);
+        HashMap<String, Object> next = new HashMap<>(slots());
         next.put(key, value);
         return new GeometryBundle(mesh, next);
     }
@@ -85,7 +151,7 @@ public final class GeometryBundle {
      * @return new bundle sharing this mesh
      */
     public GeometryBundle withoutSlot(String key) {
-        if (!slots.containsKey(key)) {
+        if (!slots().containsKey(key)) {
             return this;
         }
         HashMap<String, Object> next = new HashMap<>(slots);
@@ -100,6 +166,6 @@ public final class GeometryBundle {
      * @return new bundle sharing this slot map
      */
     public GeometryBundle withMesh(MeshTopology newMesh) {
-        return new GeometryBundle(newMesh, slots);
+        return new GeometryBundle(newMesh, slots());
     }
 }
