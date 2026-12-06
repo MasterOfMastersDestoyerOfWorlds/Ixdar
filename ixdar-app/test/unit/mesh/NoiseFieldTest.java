@@ -89,7 +89,7 @@ class NoiseFieldTest {
                 .with(NoiseFieldNode.GEOMETRY, curve)
                 .with(NoiseFieldNode.SCALE, scale)
                 .with(NoiseFieldNode.SEED, 11)
-                .eval().output(NoiseFieldNode.VALUE, FloatField.class).data();
+                .eval().output(NoiseFieldNode.RESULT, FloatField.class).data();
 
         assertEquals(50, values.length, "one value per point");
         GradientNoise noise = new GradientNoise(11);
@@ -103,7 +103,7 @@ class NoiseFieldTest {
                 .with(NoiseFieldNode.GEOMETRY, curve)
                 .with(NoiseFieldNode.SCALE, scale)
                 .with(NoiseFieldNode.SEED, 12)
-                .eval().output(NoiseFieldNode.VALUE, FloatField.class).data();
+                .eval().output(NoiseFieldNode.RESULT, FloatField.class).data();
         assertNotEquals(values[7], other[7], "another seed, another value");
     }
 }

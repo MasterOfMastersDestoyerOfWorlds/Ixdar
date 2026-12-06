@@ -48,7 +48,7 @@ class ScatterPointsTest {
     }
 
     private static PackedPoints pointsOf(MapNodeContext run) {
-        return ((CurveGeometry) run.output(ScatterPointsNode.POINTS, GeometryBundle.class).slots()
+        return ((CurveGeometry) run.output(ScatterPointsNode.GEOMETRY, GeometryBundle.class).slots()
                 .get(CurveGeometry.SLOT)).positions;
     }
 

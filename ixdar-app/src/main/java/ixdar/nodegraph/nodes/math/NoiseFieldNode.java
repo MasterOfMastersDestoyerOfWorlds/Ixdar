@@ -29,7 +29,7 @@ public class NoiseFieldNode implements MeshNode {
     public static final InputPort POSITION = new InputPort("position", PortType.VECTOR3, null);
     public static final InputPort SCALE = new InputPort("scale", PortType.FLOAT, 1f, 0.0001f, 1000f);
     public static final InputPort SEED = new InputPort("seed", PortType.INT, 0, 0f, 1000000f);
-    public static final OutputPort VALUE = new OutputPort("value", PortType.FLOAT);
+    public static final OutputPort RESULT = new OutputPort("result", PortType.FLOAT);
 
     @Override
     public List<InputPort> inputs() {
@@ -38,7 +38,7 @@ public class NoiseFieldNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(VALUE);
+        return List.of(RESULT);
     }
 
     @Override
@@ -53,7 +53,7 @@ public class NoiseFieldNode implements MeshNode {
                 POSITION.name, "Sample positions, a Vector3 field or one vector, instead of the geometry's own points.",
                 SCALE.name, "Feature size: the noise repeats its character every `scale` units, so larger is smoother and broader. 1 means one lattice cell per unit.",
                 SEED.name, "Which noise: the same seed gives the same field, another seed an unrelated one.",
-                VALUE.name, "Float field, one value per point, smooth in position, in [-1, 1]."
+                RESULT.name, "Float field, one value per point, smooth in position, in [-1, 1]."
         );
     }
 
@@ -80,6 +80,6 @@ public class NoiseFieldNode implements MeshNode {
             values[point] = noise.value(points.get(point, 0) * frequency, points.get(point, 1) * frequency,
                     points.get(point, 2) * frequency);
         }
-        ctx.setOutput(VALUE.name, new FloatField(values));
+        ctx.setOutput(RESULT.name, new FloatField(values));
     }
 }

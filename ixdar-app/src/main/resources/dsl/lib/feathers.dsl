@@ -8,7 +8,7 @@
 #   from lib.feathers import *
 #   roots = scatter_points(surface=body.mesh, count=400, direction=<0.0, 0.0, -1.0>)
 #   aim = align_rotation_to_vector(vector=roots.heading, reference=roots.normal)
-#   plumage = instance_on_points(points=roots.points, instance=covert_feather().mesh, rotation=aim.rotation)
+#   plumage = instance_on_points(points=roots.geometry, instance=covert_feather().mesh, rotation=aim.rotation)
 
 # A covert feather 0.085 long. `droop` is how far its tip hangs below the vane plane, `cup` how
 # far its edges curl up.

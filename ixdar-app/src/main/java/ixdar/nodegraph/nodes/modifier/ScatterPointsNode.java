@@ -38,7 +38,7 @@ public class ScatterPointsNode implements MeshNode {
     public static final InputPort DIRECTION = new InputPort("direction", PortType.VECTOR3, NO_DIRECTION);
     public static final InputPort MIN_DISTANCE = new InputPort("min_distance", PortType.FLOAT, 0f, 0f, 1000f);
     public static final InputPort SEED = new InputPort("seed", PortType.INT, 0, 0f, 1000000f);
-    public static final OutputPort POINTS = new OutputPort("points", PortType.GEOMETRY_BUNDLE);
+    public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
     public static final OutputPort NORMAL = new OutputPort("normal", PortType.VECTOR3);
     public static final OutputPort DIRECTION_OUT = new OutputPort("heading", PortType.VECTOR3);
     public static final OutputPort FACE_INDEX = new OutputPort(FACE_INDEX_NAME, PortType.INT);
@@ -51,7 +51,7 @@ public class ScatterPointsNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(POINTS, NORMAL, DIRECTION_OUT, FACE_INDEX, INDEX);
+        return List.of(GEOMETRY, NORMAL, DIRECTION_OUT, FACE_INDEX, INDEX);
     }
 
     @Override
@@ -68,7 +68,7 @@ public class ScatterPointsNode implements MeshNode {
                 Map.entry(DIRECTION.name, "Growth direction: a vector or a Vector3 field with one element per vertex of `surface`, interpolated across faces, then projected onto the surface plane at each point. <0,0,0> (default) gives a fixed direction along the surface."),
                 Map.entry(MIN_DISTANCE.name, "Closest two points may lie (Poisson-disk). 0 derives it from the surface area and `count`."),
                 Map.entry(SEED.name, "Same seed, same points."),
-                Map.entry(POINTS.name, "The points as single-point curves, with point attributes `face_index` and `index`; name this as the points of instance_on_points and as the `geometry` port of the fields built over them."),
+                Map.entry(GEOMETRY.name, "The points as single-point curves, with point attributes `face_index` and `index`; name this as the points of instance_on_points and as the `geometry` port of the fields built over them."),
                 Map.entry(NORMAL.name, "Vector3 field, one unit surface normal per point."),
                 Map.entry(DIRECTION_OUT.name, "Vector3 field, one unit vector per point: the input `direction` projected onto the surface plane there (for align_rotation_to_vector, with `normal` as its reference)."),
                 Map.entry(FACE_INDEX.name, "Int field, the index in the surface's face order of the face each point lies on."),
@@ -81,7 +81,7 @@ public class ScatterPointsNode implements MeshNode {
         GeometryBundle input = ctx.getInput(SURFACE.name, GeometryBundle.class);
         MeshTopology surface = input == null ? null : input.mesh();
         if (surface == null || surface.vertexCount() == 0 || surface.faceCount() == 0) {
-            ctx.setOutput(POINTS.name, GeometryBundle.empty());
+            ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
             return;
         }
         SurfaceScatter scatter = new SurfaceScatter();
@@ -126,7 +126,7 @@ public class ScatterPointsNode implements MeshNode {
             faceAttribute[point] = scatter.faceIndices[point];
             indexAttribute[point] = point;
         }
-        ctx.setOutput(POINTS.name, GeometryBundle.empty().withSlot(CurveGeometry.SLOT,
+        ctx.setOutput(GEOMETRY.name, GeometryBundle.empty().withSlot(CurveGeometry.SLOT,
                 new CurveGeometry(scatter.positions, offsets, new boolean[points],
                         Map.of(FACE_INDEX_NAME, faceAttribute, INDEX_NAME, indexAttribute), Map.of())));
         ctx.setOutput(NORMAL.name, new Vector3Field(scatter.normals));

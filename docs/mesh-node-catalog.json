@@ -4084,7 +4084,7 @@
       ],
       "outputs": [
         {
-          "name": "value",
+          "name": "result",
           "portType": "FLOAT",
           "description": "Float field, one value per point, smooth in position, in [-1, 1]."
         }
@@ -4846,7 +4846,7 @@
       ],
       "outputs": [
         {
-          "name": "points",
+          "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
           "description": "The points as single-point curves, with point attributes `face_index` and `index`; name this as the points of instance_on_points and as the `geometry` port of the fields built over them."
         },

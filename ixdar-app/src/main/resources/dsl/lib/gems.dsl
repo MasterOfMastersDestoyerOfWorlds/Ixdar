@@ -286,7 +286,7 @@ def gem_pearl_baroque(size: FLOAT = 1.0, drop: FLOAT = 0.3, irregularity: FLOAT 
     position = input_position(geometry=base.mesh)
     axes = separate_xyz(vector=position.vector)
     lobes = noise_field(geometry=base.mesh, scale=float_math(operation="MULTIPLY", a=size, b=lobe_size).result, seed=seed)
-    grow = float_math(operation="MULTIPLY", a=lobes.value, b=irregularity)
+    grow = float_math(operation="MULTIPLY", a=lobes.result, b=irregularity)
     offset = combine_xyz(x=float_math(operation="MULTIPLY", a=axes.x, b=grow.result).result, y=float_math(operation="MULTIPLY", a=axes.y, b=grow.result).result, z=float_math(operation="MULTIPLY", a=axes.z, b=grow.result).result)
     rough = set_position(geometry=base.mesh, offset=offset.vector)
     return(mesh=rough.geometry)

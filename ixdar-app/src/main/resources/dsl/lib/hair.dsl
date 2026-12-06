@@ -55,8 +55,8 @@ def hair(surface: GEOMETRY_BUNDLE, count: INT = 500, length: FLOAT = 0.2, length
     roots = scatter_points(surface=surface, count=count, seed=seed)
     strand = hair_strand(length=length, radius=radius, tip=tip, curl=curl, sides=sides, points=points)
     lowest = float_math(operation="SUBTRACT", a=1.0, b=length_jitter)
-    shorten = random_value(mode="FLOAT", domain="POINT", geometry=roots.points, min=lowest.result, max=1.0, seed=seed)
+    shorten = random_value(mode="FLOAT", domain="POINT", geometry=roots.geometry, min=lowest.result, max=1.0, seed=seed)
     stand = align_rotation_to_vector(vector=roots.normal)
-    fur = instance_on_points(points=roots.points, instance=strand.mesh, rotation=stand.rotation, uniform_scale=shorten.float_out)
+    fur = instance_on_points(points=roots.geometry, instance=strand.mesh, rotation=stand.rotation, uniform_scale=shorten.float_out)
     return(geometry=fur.geometry)
 end
