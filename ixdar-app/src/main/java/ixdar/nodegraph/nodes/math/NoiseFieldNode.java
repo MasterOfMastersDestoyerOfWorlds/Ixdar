@@ -13,7 +13,6 @@ import ixdar.nodegraph.api.NodeContext;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
 import ixdar.nodegraph.field.FieldBroadcast;
-import ixdar.nodegraph.field.FieldContext;
 import ixdar.nodegraph.field.FloatField;
 import ixdar.nodegraph.field.PointDomain;
 import ixdar.nodegraph.field.Vector3Field;
@@ -50,7 +49,7 @@ public class NoiseFieldNode implements MeshNode {
     @Override
     public Map<String, String> socketDocs() {
         return Map.of(
-                GEOMETRY.name, "Geometry whose points are sampled (curve points, else mesh vertices): name the geometry the field is consumed with, as input_position does. With neither this nor `position`, the nearest earlier mesh.",
+                GEOMETRY.name, "Geometry whose points are sampled (curve points, else mesh vertices): name the geometry the field is used with, as input_position does. Required unless `position` is given.",
                 POSITION.name, "Sample positions, a Vector3 field or one vector, instead of the geometry's own points.",
                 SCALE.name, "Feature size: the noise repeats its character every `scale` units, so larger is smoother and broader. 1 means one lattice cell per unit.",
                 SEED.name, "Which noise: the same seed gives the same field, another seed an unrelated one.",
@@ -62,19 +61,17 @@ public class NoiseFieldNode implements MeshNode {
     public void evaluate(NodeContext ctx) {
         PackedPoints points;
         Object position = ctx.getInputValue(POSITION.name);
-        GeometryBundle domain = ctx.getInput(GEOMETRY.name, GeometryBundle.class);
-        FieldContext fieldContext = ctx.fieldContext();
         if (position instanceof Vector3Field field) {
             points = field.points();
         } else if (position instanceof Vector3Value value) {
             points = new PackedPoints(1);
             points.set(0, value.x(), value.y(), value.z());
-        } else if (domain != null) {
-            points = PointDomain.points(domain);
-        } else if (fieldContext != null && fieldContext.elementCount() > 0) {
-            points = fieldContext.positions().points();
         } else {
-            points = new PackedPoints(0);
+            GeometryBundle domain = PointDomain.required(ctx, GEOMETRY);
+            if (domain == null) {
+                return;
+            }
+            points = PointDomain.points(domain);
         }
         GradientNoise noise = new GradientNoise(FieldBroadcast.numberInput(ctx, SEED).longValue());
         float frequency = 1f / Math.max(FieldBroadcast.numberInput(ctx, SCALE).floatValue(), SCALE.minValue);

@@ -14,7 +14,7 @@
 # far its edges curl up.
 def covert_feather(droop: FLOAT = 0.0187, cup: FLOAT = 0.0152, tiles_across: INT = 14, tiles_along: INT = 48) -> GEOMETRY_BUNDLE:
     grid = mesh_grid(u_tiles=tiles_across, v_tiles=tiles_along, u_total_size=0.038, v_total_size=0.085)
-    pos = input_position()
+    pos = input_position(geometry=grid.mesh)
     xyz = separate_xyz(vector=pos.vector)
     t1 = float_math(operation=ADD, a=xyz.z / 0.085, b=0.5)
     t2 = float_math(operation=MAXIMUM, a=t1.result, b=0.0)

@@ -11,9 +11,9 @@ base = uv_sphere(radius=1.0, segments=64, rings=48)
 cranium = transform_geometry(geometry=base.mesh, translation=<0.0, -0.12, 0.0>, scale=<1.05, 1.35, 1.2>)
 
 # ── Displacement: shape the skull profile ─────────────────────────────
-pos = input_position()
+pos = input_position(geometry=cranium.geometry)
 pos_xyz = separate_xyz(vector=pos.vector)
-nrm = input_normal()
+nrm = input_normal(geometry=cranium.geometry)
 
 # Normalize coordinates to [-1, 1] range relative to skull center
 nx = float_math(operation=DIVIDE, a=pos_xyz.x, b=1.1)

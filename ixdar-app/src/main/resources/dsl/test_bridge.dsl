@@ -1,7 +1,7 @@
 # Test adaptive_bridge_loops
 
 palm_cube = cube(size=1.0)
-fidx = input_face_index()
+fidx = input_face_index(geometry=palm_cube.mesh)
 sel_top = compare(a=fidx.result, b=3.0, mode=EQUAL)
 palm_inset = inset_faces(geometry=palm_cube.mesh, inset=0.3, selection=sel_top.value)
 palm_with_hole = separate_geometry(geometry=palm_inset.geometry, selection=sel_top.value)

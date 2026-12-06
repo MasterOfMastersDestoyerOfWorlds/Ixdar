@@ -13,7 +13,7 @@ subdivisions = input_int(name="subdivisions", default=4, min=1, max=8)
 base_grid = mesh_grid(u_tiles=24, v_tiles=24, u_total_size=petal_width.result, v_total_size=petal_length.result)
 subdivided = subdivision_surface(mesh=base_grid.mesh, levels=subdivisions.result, smooth=false)
 
-pos = input_position()
+pos = input_position(geometry=subdivided.geometry)
 separated = separate_xyz(vector=pos.vector)
 
 half_width = float_math(operation=DIVIDE, a=petal_width.result, b=2.0)

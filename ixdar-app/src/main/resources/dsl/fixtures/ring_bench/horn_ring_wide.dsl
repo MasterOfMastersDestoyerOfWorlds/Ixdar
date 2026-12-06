@@ -6,7 +6,7 @@ ball = icosphere(radius=1.0, subdivisions=5)
 # The cone is a tube of quads narrowed toward its top, so it has even rows of vertices all the
 # way up; its tip is left a twentieth of its base wide.
 tube = quad_cylinder(radius=0.4, height=1.2, segments=32, rings=16, cap_rings=2)
-pos = input_position()
+pos = input_position(geometry=tube.geometry)
 xyz = separate_xyz(vector=pos.vector)
 up = float_math(operation=ADD, a=float_math(operation=DIVIDE, a=xyz.y, b=1.2).result, b=0.5)
 narrow = float_math(operation=MULTIPLY, a=up.result, b=-0.95)

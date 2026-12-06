@@ -58,7 +58,7 @@ palm = transform_geometry(geometry=palm_cut.geometry, scale=palm_scale.vector)
 # FACE SELECTIONS
 # ══════════════════════════════════════════════════════════════════════
 
-fidx = input_face_index()
+fidx = input_face_index(geometry=palm.geometry)
 
 # Top faces 6-9: individual finger bases
 sel_6 = compare(a=fidx.result, b=6.0, mode=EQUAL)

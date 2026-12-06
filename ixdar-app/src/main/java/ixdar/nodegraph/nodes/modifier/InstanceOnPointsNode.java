@@ -9,6 +9,7 @@ import org.joml.Vector3f;
 
 import ixdar.annotations.meshnode.MeshNodeAnnotation;
 import ixdar.annotations.meshnode.NodeCategory;
+import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.GeometryBundles;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
@@ -65,7 +66,7 @@ public class InstanceOnPointsNode implements MeshNode {
                 ROTATION.name, "Per-point rotation applied to each instance: a rotation or rotation field (align_rotation_to_vector), or Euler XYZ angles in radians as transform_geometry takes them, a vector or a Vector3 field; fields have one element per point.",
                 SCALE.name, "Per-point scale <x,y,z> applied before rotation: a single vector or a Vector3 field with one element per point. Default <1,1,1>.",
                 UNIFORM_SCALE.name, "Per-point uniform scale multiplying `scale`: a number or a float field with one element per point. Default 1.",
-                GEOMETRY.name, "Output bundle containing all instances. Call realize_instances to flatten to a single mesh."
+                GEOMETRY.name, "Output bundle containing all instances, without the points' curve, so field nodes read its vertices. Call realize_instances to flatten to a single mesh."
         );
     }
 
@@ -94,9 +95,9 @@ public class InstanceOnPointsNode implements MeshNode {
         for (int port = 0; port < fieldLengths.length; port++) {
             if (fieldLengths[port] != points.size()) {
                 ctx.reportFailure("instance_on_points: the " + fieldPorts[port] + " field has " + fieldLengths[port]
-                        + " elements but the points have " + points.size() + ". A field is over whatever mesh was"
-                        + " declared before it, not over these points: give the field node (input_tangent,"
-                        + " input_normal, input_position, random_value) a geometry port naming the points input.");
+                        + " elements but the points have " + points.size() + ": the field node (input_tangent,"
+                        + " input_normal, input_position, random_value) must name the points input as its"
+                        + " geometry.");
                 return;
             }
         }
@@ -143,6 +144,6 @@ public class InstanceOnPointsNode implements MeshNode {
         }
         HalfEdgeMesh out = HalfEdgeMeshOps.bulkAllocateMixed(placed, placedSizes, placedCorners);
         out.computeNormals();
-        ctx.setOutput(GEOMETRY.name, pts.withMesh(out).withSlot(INSTANCE_MESH, inst));
+        ctx.setOutput(GEOMETRY.name, pts.withoutSlot(CurveGeometry.SLOT).withMesh(out).withSlot(INSTANCE_MESH, inst));
     }
 }

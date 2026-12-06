@@ -50,6 +50,12 @@ Look nodes up a level at a time, straight from the catalog the build writes:
 
 ## Idioms
 
+- **Fields name their geometry**: `input_position`, `input_normal`, `input_tangent`,
+  `input_vertex_index`, `input_face_index`, `input_mesh_edge_vertices`,
+  `input_shortest_edge_paths` and `edge_paths_to_selection` need `geometry=`, the mesh or curve
+  whose points the values are over, normally the one the field is applied to
+  (`pos = input_position(geometry=grid.mesh)` before `set_position(geometry=grid.mesh, ...)`).
+  Without it the run fails; nothing is guessed from earlier statements.
 - **Thin organic shapes** (leaves, petals, feathers): a flat sheet, bent by a `set_position`
   field, then `solidify_mesh` for thickness.
 - **Repeats along a curve** (beads, crockets, a cornice): `resample_curve` for the points,

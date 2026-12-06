@@ -19,7 +19,8 @@ import ixdar.nodegraph.api.PortType;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.numeric.graph.Dijkstra;
 import ixdar.numeric.graph.ShortestPathForest;
-import ixdar.nodegraph.field.MeshFieldContext;
+import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.nodegraph.field.PointDomain;
 import ixdar.nodegraph.field.FieldBroadcast;
 
 @MeshNodeAnnotation(id = "input_shortest_edge_paths", category = NodeCategory.FIELD_DATA)
@@ -29,7 +30,8 @@ public class InputShortestEdgePathsNode implements MeshNode {
     public static final int MAX_ID_DENSITY_MULTIPLIER = 4;
     public static final int MAX_ID_DENSITY_PADDING = 1024;
 
-    public static final InputPort END = new InputPort("end", PortType.BOOLEAN, false);
+    public static final InputPort GEOMETRY = new InputPort("geometry", PortType.GEOMETRY_BUNDLE, null);
+    public static final InputPort END =new InputPort("end", PortType.BOOLEAN, false);
     public static final InputPort EDGE_COST = new InputPort("edge_cost", PortType.FLOAT, 1.0f, 0.001f, 1000f);
     public static final OutputPort NEXT_VERTEX = new OutputPort("next_vertex", PortType.INT);
     public static final OutputPort TOTAL_COST = new OutputPort("total_cost", PortType.FLOAT);
@@ -42,6 +44,7 @@ public class InputShortestEdgePathsNode implements MeshNode {
     @Override
     public Map<String, String> socketDocs() {
         return Map.of(
+                GEOMETRY.name, "Required. Mesh whose edges the paths run along: name the mesh the fields are used with.",
                 END.name, "Per-vertex BoolField marking source (start) vertices. Paths are computed FROM these TO every other vertex.",
                 EDGE_COST.name, "Per-edge FloatField of edge traversal costs. Scalar = uniform graph distance.",
                 NEXT_VERTEX.name, "Per-vertex IntField: the next hop toward the nearest source.",
@@ -51,7 +54,7 @@ public class InputShortestEdgePathsNode implements MeshNode {
 
     @Override
     public List<InputPort> inputs() {
-        return List.of(END, EDGE_COST);
+        return List.of(GEOMETRY, END, EDGE_COST);
     }
 
     @Override
@@ -61,13 +64,11 @@ public class InputShortestEdgePathsNode implements MeshNode {
 
     @Override
     public void evaluate(NodeContext ctx) {
-        var fc = ctx.fieldContext();
-        if (fc == null || !(fc instanceof MeshFieldContext mfc)) {
-            ctx.setOutput(NEXT_VERTEX.name, 0);
-            ctx.setOutput(TOTAL_COST.name, 0f);
+        GeometryBundle domain = PointDomain.required(ctx, GEOMETRY);
+        if (domain == null) {
             return;
         }
-        MeshTopology mesh = mfc.mesh();
+        MeshTopology mesh = domain.mesh();
         if (mesh == null || mesh.vertexCount() == 0) {
             ctx.setOutput(NEXT_VERTEX.name, 0);
             ctx.setOutput(TOTAL_COST.name, 0f);

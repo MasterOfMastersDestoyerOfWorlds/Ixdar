@@ -250,7 +250,7 @@ palm = transform_geometry(geometry=palm_cut.geometry, scale=palm_scale.vector)
 # FOREARM — extrude from palm bottom faces
 # ══════════════════════════════════════════════════════════════════════
 
-fidx = input_face_index()
+fidx = input_face_index(geometry=palm.geometry)
 
 sel_2 = compare(a=fidx.result, b=2.0, mode=EQUAL)
 sel_3 = compare(a=fidx.result, b=3.0, mode=EQUAL)

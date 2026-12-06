@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import ixdar.nodegraph.field.FieldContext;
 import ixdar.nodegraph.api.MeshNode;
 import ixdar.nodegraph.api.NodeContext;
 
@@ -95,7 +94,6 @@ public class GraphNodeContext implements NodeContext {
     private final Map<String, Object> inputs = new LinkedHashMap<>();
     private final Map<String, Object> outputs = new HashMap<>();
     private final Set<String> releasedOutputs = new HashSet<>();
-    private FieldContext fieldContext;
     private String nodeAssignmentId;
 
     /**
@@ -202,26 +200,6 @@ public class GraphNodeContext implements NodeContext {
     }
 
     /**
-     * Sets the field context (vertex domain) that nodes can read from
-     * {@link #fieldContext()}.
-     *
-     * @param ctx active field context, or null
-     */
-    public void setFieldContext(FieldContext ctx) {
-        this.fieldContext = ctx;
-    }
-
-    /**
-     * {@inheritDoc}.
-     *
-     * @return field context most recently set on this node, or null
-     */
-    @Override
-    public FieldContext fieldContext() {
-        return fieldContext;
-    }
-
-    /**
      * {@inheritDoc}.
      *
      * @param name binding name
@@ -316,7 +294,7 @@ public class GraphNodeContext implements NodeContext {
     }
 
     /**
-     * For runtime introspection (e.g. implicit field context after evaluate).
+     * For runtime introspection (e.g. the meshes still alive after evaluate).
      *
      * @return read-only view of the output bag
      */

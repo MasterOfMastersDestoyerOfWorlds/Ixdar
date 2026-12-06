@@ -6,7 +6,7 @@ raw = sphere(size=1.0, resolution=256)
 # The primitive emits each quad with its own corners; welding gives smooth vertex normals.
 base = merge_by_distance(geometry=raw.mesh, distance=0.0001)
 
-pos = input_position()
+pos = input_position(geometry=base.geometry)
 xyz = separate_xyz(vector=pos.vector)
 # Unit direction components (the sphere's radius is 0.5).
 ux = float_math(operation=MULTIPLY, a=xyz.x, b=2.0)

@@ -68,7 +68,7 @@ public class CurveToMeshNode implements MeshNode {
                 RADIUS_CLOSURE.name, "Optional float closure mapping t∈[0,1] along the path to a per-station radius multiplier. null = uniform.",
                 RADIUS_PROFILE.name, "Optional curve whose points are (radius, distance along the path from its first point), one ring per point in order, so corners are exact and two rings may sit at one distance (a flat step). Past either end of the path the end tangent continues. The cross-section (`profile_face`, else `profile_curve`, a closing repeat of its first point dropped; the face's plane axes are U and V) is then drawn for radius 1 and scaled by each ring's radius (`radius`, `radius_closure` are ignored, and only the first curve of `curve` is swept). A point at radius 0 is one pole vertex; with fill_caps an end off the axis gets a flat polygon. Along +Y the cross-section's x is world +X and its y is world -Z.",
                 TWIST.name, "With radius_profile: rotation of each ring about the path in radians (counterclockwise looking against the path), one value for all rings or a float field with one value per radius_profile point (build it with a `geometry` port naming that curve). Rings twisted against each other join in triangles along the shorter diagonal.",
-                GEOMETRY.name, "Tube mesh as a geometry bundle."
+                GEOMETRY.name, "Tube mesh as a geometry bundle, without the path curve, so field and placement nodes read the tube's vertices."
         );
     }
 
@@ -193,7 +193,7 @@ public class CurveToMeshNode implements MeshNode {
         }
 
         mesh.computeNormals();
-        ctx.setOutput(GEOMETRY.name, curveGb.withMesh(mesh));
+        ctx.setOutput(GEOMETRY.name, curveGb.withoutSlot(CurveGeometry.SLOT).withMesh(mesh));
     }
 
     private static float[] circleU(int n, float radius) {

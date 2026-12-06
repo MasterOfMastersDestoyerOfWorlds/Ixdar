@@ -9,7 +9,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,7 +21,6 @@ import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.InvalidMeshTopologyException;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
-import ixdar.nodegraph.field.FieldContext;
 import ixdar.nodegraph.api.InputPort;
 import ixdar.nodegraph.api.MeshNode;
 import ixdar.nodegraph.api.OutputPort;
@@ -31,7 +29,6 @@ import ixdar.nodegraph.api.SteppableNode;
 import ixdar.nodegraph.field.Vector3Value;
 import ixdar.platform.Platforms;
 
-import ixdar.nodegraph.field.FieldContextImpl;
 /**
  * Executes a program, a {@link NodeGroup} of registered {@link MeshNode}s and node groups, over a
  * node tree it builds afresh for every run under {@link #root}: each node a record wired to the
@@ -148,9 +145,6 @@ public class NodeGraphRuntime {
 
     /** Overrides by node path, then by port (or {@code port.x}). */
     private final Map<String, Map<String, Object>> overridesByPath = new HashMap<>();
-
-    /** Field context each record's mesh output opens, built once per record. */
-    private final Map<GraphNodeContext, FieldContext> meshContexts = new IdentityHashMap<>();
 
     /** Samples used heap while a node runs, so the peak can be attributed to that node. */
     private final HeapSampler heapSampler = new HeapSampler();
@@ -548,7 +542,6 @@ public class NodeGraphRuntime {
         root = new GraphNodeContext();
         root.graphInputs = graphInputs;
         deferredFailures.clear();
-        meshContexts.clear();
         overrides.clear();
         overridesByPath.clear();
         program.build(new GroupBuilder(this, root));
@@ -840,23 +833,6 @@ public class NodeGraphRuntime {
             record.input(override.getKey().substring(0, dot), overridden);
         }
 
-        FieldContext fieldContext = null;
-        for (int earlier = scope.declared.indexOf(record) - 1; earlier >= 0 && fieldContext == null; earlier--) {
-            GraphNodeContext previous = scope.declared.get(earlier);
-            if (scope.childrenById.get(previous.nodeAssignmentId()) != previous) {
-                continue;
-            }
-            fieldContext = meshContexts.get(previous);
-            if (fieldContext == null) {
-                MeshTopology mesh = meshFromNodeOutputs(previous);
-                if (mesh != null && mesh.vertexCount() > 0) {
-                    fieldContext = new FieldContextImpl(mesh);
-                    meshContexts.put(previous, fieldContext);
-                }
-            }
-        }
-
-        record.setFieldContext(fieldContext == null ? scope.fieldContext() : fieldContext);
         for (Map.Entry<String, Object> resolved : arguments.entrySet()) {
             record.setInputValue(resolved.getKey(), resolved.getValue());
         }
@@ -923,6 +899,9 @@ public class NodeGraphRuntime {
             record.elapsedNanos += System.nanoTime() - started;
         }
         readGroupOutputs(record);
+        if (releasing()) {
+            release.groupFinished(record);
+        }
         return record;
     }
 
@@ -985,6 +964,9 @@ public class NodeGraphRuntime {
         beginEvaluation();
         try {
             readGroupOutputs(record);
+            if (releasing()) {
+                release.groupFinished(record);
+            }
         } finally {
             endEvaluation();
         }
@@ -1102,16 +1084,6 @@ public class NodeGraphRuntime {
             }
         }
         return readOutput(evaluate(record), port);
-    }
-
-    private static MeshTopology meshFromNodeOutputs(GraphNodeContext context) {
-        for (Object v : context.getOutputsSnapshot().values()) {
-            MeshTopology m = meshFromValue(v);
-            if (m != null) {
-                return m;
-            }
-        }
-        return null;
     }
 
     private static MeshTopology meshFromValue(Object v) {

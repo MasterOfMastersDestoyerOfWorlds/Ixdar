@@ -6,6 +6,8 @@ import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
+import ixdar.nodegraph.api.InputPort;
+import ixdar.nodegraph.api.NodeContext;
 
 /**
  * The points of a geometry bundle as a field domain: curve points when the bundle carries a curve,
@@ -17,6 +19,44 @@ public final class PointDomain {
     public static final float MIN_LENGTH_SQUARED = 1e-20f;
 
     private PointDomain() {
+    }
+
+    /**
+     * A field node's {@code geometry} input, the points or mesh its values are over, or a failure
+     * naming the missing argument when the statement gives none.
+     *
+     * @param ctx  the field node's context
+     * @param port the node's geometry port
+     * @return the geometry, or null after reporting the failure
+     */
+    public static GeometryBundle required(NodeContext ctx, InputPort port) {
+        GeometryBundle geometry = ctx.getInput(port.name, GeometryBundle.class);
+        if (geometry == null) {
+            ctx.reportFailure("a field node needs " + port.name + "=, the mesh or curve whose points its values"
+                    + " are over, e.g. input_position(" + port.name + "=grid.mesh)");
+        }
+        return geometry;
+    }
+
+    /**
+     * The identity index field {@code data[i] = i} over a geometry's elements: a curve's points,
+     * else the larger of its mesh's vertex and face counts, so one field indexes either domain.
+     *
+     * @param bundle geometry to count
+     * @return a {@link FloatField} of indices, or {@code 0f} when there are no elements
+     */
+    public static Object indices(GeometryBundle bundle) {
+        MeshTopology mesh = bundle.mesh();
+        int count = bundle.slots().get(CurveGeometry.SLOT) instanceof CurveGeometry curve ? curve.pointCount()
+                : mesh == null ? 0 : Math.max(mesh.vertexCount(), mesh.faceCount());
+        if (count == 0) {
+            return 0f;
+        }
+        float[] data = new float[count];
+        for (int index = 0; index < count; index++) {
+            data[index] = index;
+        }
+        return new FloatField(data);
     }
 
     /**

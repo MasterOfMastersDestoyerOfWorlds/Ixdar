@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.nodegraph.api.OutputPort;
 
 /**
@@ -67,8 +66,8 @@ final class ValueRelease {
         countReaders(root);
         if (keptReferences == null) {
             for (GraphNodeContext statement : root.declared) {
+                keptRecords.add(statement);
                 if (!(statement.node instanceof NodeGroup group)) {
-                    keptRecords.add(statement);
                     continue;
                 }
                 boolean computesOwn = false;
@@ -101,9 +100,8 @@ final class ValueRelease {
             String port = reference.substring(dot + 1);
             if (record.node instanceof NodeGroup) {
                 needGroupOutput(record, port);
-            } else {
-                slot(record, port).kept = true;
             }
+            slot(record, port).kept = true;
         }
     }
 
@@ -128,7 +126,7 @@ final class ValueRelease {
      */
     public void readsFinished(GraphNodeContext record) {
         for (Map.Entry<String, Object> wire : record.inputSources.entrySet()) {
-            if (wire.getValue() instanceof GraphNodeContext source && isNodeOutput(record, source)) {
+            if (wire.getValue() instanceof GraphNodeContext source && isOutsideOf(source, record)) {
                 readFinished(source, record.inputSourcePorts.get(wire.getKey()));
             }
         }
@@ -137,21 +135,30 @@ final class ValueRelease {
         }
         Map<String, Slot> bySource = slots.get(record);
         for (String port : List.copyOf(record.getOutputsSnapshot().keySet())) {
-            if ((bySource == null || !bySource.containsKey(port)) && isReleasable(record.getOutput(port))) {
+            if (bySource == null || !bySource.containsKey(port)) {
                 record.releaseOutput(port);
             }
         }
     }
 
     /**
-     * Whether a value may be released: anything but a mesh bundle, which a later statement's field
-     * nodes may still take as their domain from the nearest earlier statement holding one.
+     * Releases the outputs of a finished group call that wires none and that nothing reads, with
+     * the last body node's copies they were taken from; a field node's domain has been settled by
+     * then.
      *
-     * @param value the output's value
-     * @return false for a {@link GeometryBundle}
+     * @param group a group call whose body and outputs have been computed
      */
-    private static boolean isReleasable(Object value) {
-        return !(value instanceof GeometryBundle);
+    public void groupFinished(GraphNodeContext group) {
+        if (!group.outputWires.isEmpty()) {
+            return;
+        }
+        for (String port : List.copyOf(group.getOutputsSnapshot().keySet())) {
+            Map<String, Slot> bySource = slots.get(group);
+            if (bySource == null || !bySource.containsKey(port)) {
+                slot(group, port).pendingReads = 1;
+                readFinished(group, port);
+            }
+        }
     }
 
     /**
@@ -163,7 +170,7 @@ final class ValueRelease {
      * @param sourcePort the source's port
      */
     public void groupOutputRead(GraphNodeContext group, String port, Object source, String sourcePort) {
-        if (isNeeded(group, port) && source instanceof GraphNodeContext record && isNodeOutput(group, record)) {
+        if (isNeeded(group, port) && source instanceof GraphNodeContext record && isOutsideOf(record, group)) {
             readFinished(record, sourcePort);
         }
     }
@@ -200,7 +207,6 @@ final class ValueRelease {
         }
         if (record.node instanceof NodeGroup) {
             needGroupOutput(record, sourcePort);
-            return;
         }
         Slot slot = slot(record, sourcePort);
         if (reader.node instanceof NodeGroup && inputPort != null) {
@@ -267,13 +273,20 @@ final class ValueRelease {
         Map<String, Slot> bySource = slots.get(source);
         Slot slot = bySource == null ? null : bySource.get(port);
         if (slot == null || --slot.pendingReads > 0 || slot.kept || keptRecords.contains(source)
-                || !source.hasOutput(port) || !isReleasable(source.getOutput(port))) {
+                || !source.hasOutput(port)) {
             return;
         }
         Object value = source.getOutput(port);
         source.releaseOutput(port);
         for (int reader = 0; reader < slot.readers.size(); reader++) {
             slot.readers.get(reader).forgetInput(slot.readerPorts.get(reader), value);
+        }
+        Object exposed = source.node instanceof NodeGroup && source.outputWires.isEmpty()
+                ? source.outputSources.get(port) : null;
+        while (exposed instanceof GraphNodeContext body) {
+            body.releaseOutput(port);
+            exposed = body.node instanceof NodeGroup && body.outputWires.isEmpty()
+                    ? body.outputSources.get(port) : null;
         }
     }
 
@@ -287,18 +300,6 @@ final class ValueRelease {
     private Slot slot(GraphNodeContext record, String port) {
         return slots.computeIfAbsent(record, unused -> new HashMap<>())
                 .computeIfAbsent(port, unused -> new Slot());
-    }
-
-    /**
-     * Whether a wire's source is a node output rather than a parameter of the reader or a call
-     * enclosing it.
-     *
-     * @param reader the reading record
-     * @param source the wire's source record
-     * @return true for a node record outside the reader's enclosing calls
-     */
-    private static boolean isNodeOutput(GraphNodeContext reader, GraphNodeContext source) {
-        return !(source.node instanceof NodeGroup) && isOutsideOf(source, reader);
     }
 
     /**

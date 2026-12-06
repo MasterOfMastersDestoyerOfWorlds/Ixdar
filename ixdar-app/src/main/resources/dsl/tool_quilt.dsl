@@ -16,8 +16,8 @@ base_cube = cube(size=2.0)
 subdivided = subdivision_surface(mesh=base_cube.mesh, levels=subdivisions.result, smooth=false)
 
 # --- Tangent frame ---
-norm = input_normal()
-pos = input_position()
+norm = input_normal(geometry=subdivided.geometry)
+pos = input_position(geometry=subdivided.geometry)
 z_axis = combine_xyz(x=0.0, y=0.0, z=1.0)
 x_axis = combine_xyz(x=1.0, y=0.0, z=0.0)
 n_dot_z = vector_math(operation=DOT_PRODUCT, a=norm.vector, b=z_axis.vector)
@@ -94,11 +94,11 @@ not_corner = boolean_math(a=is_corner.value, operation=NOT)
 start_verts = boolean_math(a=on_seam.value, b=not_corner.value, operation=AND)
 
 # --- Shortest paths and edge selection ---
-paths = input_shortest_edge_paths(end=is_corner.value, edge_cost=dist.result + 0.001)
-edge_sel = edge_paths_to_selection(start=start_verts.value, next_vertex=paths.next_vertex)
+paths = input_shortest_edge_paths(geometry=quilted.geometry, end=is_corner.value, edge_cost=dist.result + 0.001)
+edge_sel = edge_paths_to_selection(geometry=quilted.geometry, start=start_verts.value, next_vertex=paths.next_vertex)
 
 # --- Filter: keep edges where both endpoints are near seams ---
-edge_verts = input_mesh_edge_vertices()
+edge_verts = input_mesh_edge_vertices(geometry=quilted.geometry)
 dist_v1 = field_at_index(value=dist.result, index=edge_verts.vertex_a)
 dist_v2 = field_at_index(value=dist.result, index=edge_verts.vertex_b)
 v1_near = compare(a=dist_v1.result, b=seam_thresh.result, mode=LESS_THAN)

@@ -23,6 +23,8 @@ import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.io.ObjMeshParser;
 import ixdar.geometry.mesh.data.ops.MeshRepairReport;
 import ixdar.geometry.mesh.data.paths.query.SurfacePicker;
+import ixdar.nodegraph.api.OutputPort;
+import ixdar.nodegraph.runtime.GraphNodeContext;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.graphics.render.color.Palette;
 import ixdar.graphics.render.model.HalfEdgeMeshRuntime;
@@ -991,9 +993,8 @@ public class MeshNodeViewerScene extends ModelScene {
     }
 
     /**
-     * Executes a viewer graph as the scene's {@link #graph} with the overrides the collection gives
-     * the current model, then {@code extraOverrides} over them, logs its timing, and returns the
-     * value on the chosen output.
+     * Runs a viewer graph with the model's overrides and returns the chosen output, keeping only
+     * the last statement's outputs and the mesh the result falls back to.
      *
      * @param dslCode        graph source
      * @param finalNode      id of the node whose output is shown, or empty for the last statement
@@ -1012,6 +1013,26 @@ public class MeshNodeViewerScene extends ModelScene {
         Map<String, Object> overrides = new LinkedHashMap<>(current == null
                 ? modelCollection.overrides : modelCollection.overridesFor(current));
         overrides.putAll(extraOverrides);
+        String lastNode = run.lastId();
+        List<String> shown = new ArrayList<>(List.of(resolvedNode + NodeGraphRuntime.PORT_SEPARATOR + finalPort));
+        GraphNodeContext last = lastNode == null ? null : run.statementAt(lastNode);
+        if (last != null) {
+            for (OutputPort port : last.node.outputs()) {
+                shown.add(lastNode + NodeGraphRuntime.PORT_SEPARATOR + port.name);
+            }
+        }
+        List<String> probed = List.of(finalPort, NodeGraphRuntime.MESH, NodeGraphRuntime.GEOMETRY,
+                NodeGraphRuntime.RESULT);
+        int fallbacks = shown.size();
+        for (int index = run.root.declared.size() - 1; index >= 0 && shown.size() == fallbacks; index--) {
+            GraphNodeContext statement = run.root.declared.get(index);
+            for (OutputPort port : statement.node.outputs()) {
+                if (probed.contains(port.name)) {
+                    shown.add(statement.nodeAssignmentId() + NodeGraphRuntime.PORT_SEPARATOR + port.name);
+                }
+            }
+        }
+        run.releaseAfterLastReader(shown);
         Object result = run.executeGraphResult(resolvedNode, finalPort, overrides);
         run.logTimings(TIMING_PREFIX);
         return result;

@@ -1,7 +1,5 @@
 package ixdar.nodegraph.api;
 
-import ixdar.nodegraph.field.FieldContext;
-
 public interface NodeContext {
     /**
      * Read a typed input value by port name, cast to the requested type.
@@ -36,17 +34,6 @@ public interface NodeContext {
      * @param value value to publish; must satisfy the port's type contract
      */
     void setOutput(String name, Object value);
-
-    /**
-     * Current implicit mesh domain for field nodes ({@code input_position}, etc.).
-     * Null when no geometry has been established yet in the graph.
-     *
-     * @return the active field context, or {@code null} if no geometry domain is
-     *         currently in scope
-     */
-    default FieldContext fieldContext() {
-        return null;
-    }
 
     /**
      * Raw input value (scalar or field) without type erasure; {@code null} if

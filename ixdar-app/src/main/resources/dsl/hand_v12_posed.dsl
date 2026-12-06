@@ -124,8 +124,8 @@ pk_dist = dual_radial_segment(
 
 pk_cap = segment_cap(geometry=pk_dist.geometry, segments=seg_count.result)
 
-# Face index field for pinky (evaluated with pk_cap mesh context)
-pk_fidx = input_face_index()
+# Face index field for pinky
+pk_fidx = input_face_index(geometry=pk_cap.geometry)
 pk_mid_sel = compare(a=pk_fidx.result, b=mid_face_thresh.result, mode=GREATER)
 pk_dist_sel = compare(a=pk_fidx.result, b=dist_face_thresh.result, mode=GREATER)
 
@@ -167,7 +167,7 @@ rg_dist = dual_radial_segment(
 
 rg_cap = segment_cap(geometry=rg_dist.geometry, segments=seg_count.result)
 
-rg_fidx = input_face_index()
+rg_fidx = input_face_index(geometry=rg_cap.geometry)
 rg_mid_sel = compare(a=rg_fidx.result, b=mid_face_thresh.result, mode=GREATER)
 rg_dist_sel = compare(a=rg_fidx.result, b=dist_face_thresh.result, mode=GREATER)
 
@@ -208,7 +208,7 @@ md_dist = dual_radial_segment(
 
 md_cap = segment_cap(geometry=md_dist.geometry, segments=seg_count.result)
 
-md_fidx = input_face_index()
+md_fidx = input_face_index(geometry=md_cap.geometry)
 md_mid_sel = compare(a=md_fidx.result, b=mid_face_thresh.result, mode=GREATER)
 md_dist_sel = compare(a=md_fidx.result, b=dist_face_thresh.result, mode=GREATER)
 
@@ -249,7 +249,7 @@ ix_dist = dual_radial_segment(
 
 ix_cap = segment_cap(geometry=ix_dist.geometry, segments=seg_count.result)
 
-ix_fidx = input_face_index()
+ix_fidx = input_face_index(geometry=ix_cap.geometry)
 ix_mid_sel = compare(a=ix_fidx.result, b=mid_face_thresh.result, mode=GREATER)
 ix_dist_sel = compare(a=ix_fidx.result, b=dist_face_thresh.result, mode=GREATER)
 
@@ -290,7 +290,7 @@ th_dist = dual_radial_segment(
 
 th_cap = segment_cap(geometry=th_dist.geometry, segments=seg_count.result)
 
-th_fidx = input_face_index()
+th_fidx = input_face_index(geometry=th_cap.geometry)
 th_mid_sel = compare(a=th_fidx.result, b=mid_face_thresh.result, mode=GREATER)
 th_dist_sel = compare(a=th_fidx.result, b=dist_face_thresh.result, mode=GREATER)
 
@@ -324,7 +324,7 @@ th_finger = transform_geometry(geometry=th_tagged.geometry, translation=thumb_at
 # attach_to_surface preserves face ordering for indices < hitFace (10+)
 # ══════════════════════════════════════════════════════════════════════
 
-fidx = input_face_index()
+fidx = input_face_index(geometry=th_finger.geometry)
 
 sel_2 = compare(a=fidx.result, b=2.0, mode=EQUAL)
 sel_3 = compare(a=fidx.result, b=3.0, mode=EQUAL)

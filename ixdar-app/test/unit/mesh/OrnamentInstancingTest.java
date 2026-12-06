@@ -1,7 +1,6 @@
 package unit.mesh;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
@@ -27,6 +26,7 @@ import ixdar.nodegraph.nodes.data.InputTangentNode;
 import ixdar.nodegraph.nodes.modifier.InstanceOnPointsNode;
 import ixdar.nodegraph.nodes.transform.AlignRotationToVectorNode;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
+import unit.graph.RootCause;
 
 /**
  * Per-point rotation, scale and alignment on {@code instance_on_points}, and the field domains
@@ -117,16 +117,12 @@ class OrnamentInstancingTest {
     @Test
     void aFieldOverAnotherMeshIsRefusedNotAppliedToTheWrongPoints() {
         NodeGraphRuntime runtime = NodeGraphRuntime.fromSource(LEAF_AND_RING + """
-                tangent = input_tangent()
+                tangent = input_tangent(geometry=leaf.mesh)
                 align = align_rotation_to_vector(vector=tangent.vector)
                 placed = instance_on_points(points=ring.geometry, instance=leaf.mesh, rotation=align.rotation)
                 """);
-        Exception failure = assertThrows(Exception.class, () -> runtime.executeGraphResult(PLACED, GEOMETRY));
-        Throwable cause = failure;
-        while (cause.getCause() != null) {
-            cause = cause.getCause();
-        }
-        assertTrue(cause.getMessage().contains("geometry port"), cause.getMessage());
+        String message = RootCause.messageOf(() -> runtime.executeGraphResult(PLACED, GEOMETRY));
+        assertTrue(message.contains("name the points input as its geometry"), message);
     }
 
     @Test

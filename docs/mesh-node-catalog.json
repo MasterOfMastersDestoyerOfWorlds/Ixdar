@@ -1552,7 +1552,7 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Tube mesh as a geometry bundle."
+          "description": "Tube mesh as a geometry bundle, without the path curve, so field and placement nodes read the tube\u0027s vertices."
         }
       ],
       "description": "The one sweep node: sweeps a cross-section along a curve path on parallel-transported frames to make a tube, pipe, rail, moulding or extrusion. The cross-section is a circle, a profile curve, or the first face of a profile mesh, with optional radius closure for per-station scaling and cap filling; a radius_profile of (radius, distance) corners with a twist per corner makes surfaces of revolution along a straight path, closing to poles."
@@ -1847,6 +1847,12 @@
         "dungeon"
       ],
       "inputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Required. Mesh whose edges are selected, the one the paths were found on.",
+          "defaultValue": null
+        },
         {
           "name": "start",
           "portType": "BOOLEAN",
@@ -2386,7 +2392,14 @@
         "mesh",
         "dungeon"
       ],
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Required. Mesh whose faces are counted (the larger of its face and vertex counts): name the mesh the field is used with.",
+          "defaultValue": null
+        }
+      ],
       "outputs": [
         {
           "name": "result",
@@ -2487,7 +2500,14 @@
         "mesh",
         "dungeon"
       ],
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Required. Mesh whose edges are listed: name the mesh the fields are used with.",
+          "defaultValue": null
+        }
+      ],
       "outputs": [
         {
           "name": "vertex_a",
@@ -2513,7 +2533,7 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Geometry whose points the field is over. Name the geometry a field is consumed with (the points of instance_on_points): with none, the field covers the nearest earlier declared mesh, whatever that is.",
+          "description": "Required. Geometry whose points the field is over: name the geometry the field is used with (the mesh of set_position, the points of instance_on_points).",
           "defaultValue": null
         }
       ],
@@ -2524,7 +2544,7 @@
           "description": "Per-point Vector3field of unit normals. For a curve: perpendicular to the tangent in the curve\u0027s plane, pointing away from its centroid."
         }
       ],
-      "description": "Provides the per-point normal vectors of a geometry (mesh vertex normals, or a curve\u0027s in-plane outward normals), or of the nearest earlier mesh when none is given."
+      "description": "Provides the per-point normal vectors of a geometry (mesh vertex normals, or a curve\u0027s in-plane outward normals)."
     },
     {
       "id": "input_position",
@@ -2537,7 +2557,7 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Geometry whose points the field is over. Name the geometry a field is consumed with (the points of instance_on_points): with none, the field covers the nearest earlier declared mesh, whatever that is.",
+          "description": "Required. Geometry whose points the field is over: name the geometry the field is used with (the mesh of set_position, the points of instance_on_points).",
           "defaultValue": null
         }
       ],
@@ -2548,7 +2568,7 @@
           "description": "Per-point Vector3field of world-space positions."
         }
       ],
-      "description": "Provides the per-point position vectors of a geometry (curve points or mesh vertices), or of the nearest earlier mesh when none is given."
+      "description": "Provides the per-point position vectors of a geometry (curve points or mesh vertices)."
     },
     {
       "id": "input_shortest_edge_paths",
@@ -2558,6 +2578,12 @@
         "dungeon"
       ],
       "inputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Required. Mesh whose edges the paths run along: name the mesh the fields are used with.",
+          "defaultValue": null
+        },
         {
           "name": "end",
           "portType": "BOOLEAN",
@@ -2596,7 +2622,7 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Geometry whose points the field is over. Name the geometry a field is consumed with (the points of instance_on_points): with none, the field covers the nearest earlier declared mesh, whatever that is.",
+          "description": "Required. Geometry whose points the field is over: name the geometry the field is used with (the mesh of set_position, the points of instance_on_points).",
           "defaultValue": null
         }
       ],
@@ -2656,7 +2682,7 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Geometry whose points are counted (curve points, else mesh vertices), such as a lathe profile or the points of instance_on_points; with none, the nearest earlier mesh.",
+          "description": "Required. Geometry whose elements are counted: a curve\u0027s points, else the larger of a mesh\u0027s vertex and face counts, so the field indexes either domain.",
           "defaultValue": null
         }
       ],
@@ -2762,7 +2788,7 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Output bundle containing all instances. Call realize_instances to flatten to a single mesh."
+          "description": "Output bundle containing all instances, without the points\u0027 curve, so field nodes read its vertices. Call realize_instances to flatten to a single mesh."
         }
       ],
       "description": "Places a copy of an instance mesh at each point of a curve or mesh, each copy with its own rotation and scale taken from fields over the same points."
@@ -4034,7 +4060,7 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Geometry whose points are sampled (curve points, else mesh vertices): name the geometry the field is consumed with, as input_position does. With neither this nor `position`, the nearest earlier mesh.",
+          "description": "Geometry whose points are sampled (curve points, else mesh vertices): name the geometry the field is used with, as input_position does. Required unless `position` is given.",
           "defaultValue": null
         },
         {

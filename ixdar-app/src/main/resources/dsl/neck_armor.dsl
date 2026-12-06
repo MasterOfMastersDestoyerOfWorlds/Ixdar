@@ -71,7 +71,7 @@ j3 = join_geometry(a=j2.geometry, b=rivets_a.geometry)
 j4 = join_geometry(a=j3.geometry, b=rivets_b.geometry)
 
 # ── Trim to left half (X ≤ 0) to match Blender output ───────────────
-pos = input_position()
+pos = input_position(geometry=j4.geometry)
 pos_xyz = separate_xyz(vector=pos.vector)
 x_positive = compare(a=pos_xyz.x, b=0.0, mode=GREATER)
 collar_trimmed = delete_geometry(geometry=j4.geometry, selection=x_positive.value, domain=POINT)

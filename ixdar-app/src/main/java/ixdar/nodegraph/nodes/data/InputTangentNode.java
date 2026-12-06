@@ -6,16 +6,12 @@ import java.util.Map;
 import ixdar.annotations.meshnode.MeshNodeAnnotation;
 import ixdar.annotations.meshnode.NodeCategory;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
-import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.nodegraph.api.InputPort;
 import ixdar.nodegraph.api.MeshNode;
 import ixdar.nodegraph.api.NodeContext;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
-import ixdar.nodegraph.field.MeshFieldContext;
 import ixdar.nodegraph.field.PointDomain;
-import ixdar.nodegraph.field.Vector3Field;
-import ixdar.nodegraph.field.Vector3Value;
 
 @MeshNodeAnnotation(id = "input_tangent", category = NodeCategory.FIELD_DATA)
 public class InputTangentNode implements MeshNode {
@@ -30,7 +26,7 @@ public class InputTangentNode implements MeshNode {
     @Override
     public Map<String, String> socketDocs() {
         return Map.of(
-                GEOMETRY.name, "Geometry whose points the field is over. Name the geometry a field is consumed with (the points of instance_on_points): with none, the field covers the nearest earlier declared mesh, whatever that is.",
+                GEOMETRY.name, "Required. Geometry whose points the field is over: name the geometry the field is used with (the mesh of set_position, the points of instance_on_points).",
                 VECTOR.name, "Per-point Vector3field of unit tangents (central difference along a curve; first outgoing half-edge on a mesh)."
         );
     }
@@ -47,20 +43,9 @@ public class InputTangentNode implements MeshNode {
 
     @Override
     public void evaluate(NodeContext ctx) {
-        GeometryBundle domain = ctx.getInput(GEOMETRY.name, GeometryBundle.class);
+        GeometryBundle domain = PointDomain.required(ctx, GEOMETRY);
         if (domain != null) {
             ctx.setOutput(VECTOR.name, PointDomain.tangents(domain));
-            return;
         }
-        if (!(ctx.fieldContext() instanceof MeshFieldContext meshContext)) {
-            ctx.setOutput(VECTOR.name, new Vector3Value(1f, 0f, 0f));
-            return;
-        }
-        MeshTopology mesh = meshContext.mesh();
-        if (mesh == null || mesh.vertexCount() == 0) {
-            ctx.setOutput(VECTOR.name, new Vector3Value(1f, 0f, 0f));
-            return;
-        }
-        ctx.setOutput(VECTOR.name, new Vector3Field(mesh.firstEdgeDirections()));
     }
 }

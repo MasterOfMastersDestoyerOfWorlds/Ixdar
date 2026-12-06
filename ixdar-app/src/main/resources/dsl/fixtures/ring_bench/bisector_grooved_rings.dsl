@@ -4,7 +4,7 @@
 # into the groove, ends and all.
 carrier = torus(major_radius=2.0, minor_radius=0.5, major_segments=160, minor_segments=40, triangulate=true)
 
-pos = input_position()
+pos = input_position(geometry=carrier.mesh)
 xyz = separate_xyz(vector=pos.vector)
 rho2 = float_math(operation=ADD, a=xyz.x * xyz.x, b=xyz.z * xyz.z)
 rho = float_math(operation=SQRT, a=rho2.result)

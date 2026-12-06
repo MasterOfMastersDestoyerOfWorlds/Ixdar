@@ -12,11 +12,13 @@ import ixdar.annotations.meshnode.NodeCategory;
 import ixdar.nodegraph.api.NodeContext;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
+import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
-import ixdar.nodegraph.field.MeshFieldContext;
+import ixdar.nodegraph.field.PointDomain;
 
 @MeshNodeAnnotation(id = "input_mesh_edge_vertices", category = NodeCategory.FIELD_DATA)
 public class InputMeshEdgeVerticesNode implements MeshNode {
+    public static final InputPort GEOMETRY = new InputPort("geometry", PortType.GEOMETRY_BUNDLE, null);
     public static final OutputPort VERTEX_A = new OutputPort("vertex_a", PortType.INT);
     public static final OutputPort VERTEX_B = new OutputPort("vertex_b", PortType.INT);
 
@@ -28,6 +30,7 @@ public class InputMeshEdgeVerticesNode implements MeshNode {
     @Override
     public Map<String, String> socketDocs() {
         return Map.of(
+                GEOMETRY.name, "Required. Mesh whose edges are listed: name the mesh the fields are used with.",
                 VERTEX_A.name, "Per-edge IntField: the start vertex index of each edge.",
                 VERTEX_B.name, "Per-edge IntField: the end vertex index of each edge."
         );
@@ -35,7 +38,7 @@ public class InputMeshEdgeVerticesNode implements MeshNode {
 
     @Override
     public List<InputPort> inputs() {
-        return List.of();
+        return List.of(GEOMETRY);
     }
 
     @Override
@@ -45,13 +48,11 @@ public class InputMeshEdgeVerticesNode implements MeshNode {
 
     @Override
     public void evaluate(NodeContext ctx) {
-        var fc = ctx.fieldContext();
-        if (fc == null || !(fc instanceof MeshFieldContext mfc)) {
-            ctx.setOutput(VERTEX_A.name, 0);
-            ctx.setOutput(VERTEX_B.name, 0);
+        GeometryBundle domain = PointDomain.required(ctx, GEOMETRY);
+        if (domain == null) {
             return;
         }
-        MeshTopology mesh = mfc.mesh();
+        MeshTopology mesh = domain.mesh();
         if (mesh == null || mesh.edgeCount() == 0) {
             ctx.setOutput(VERTEX_A.name, 0);
             ctx.setOutput(VERTEX_B.name, 0);

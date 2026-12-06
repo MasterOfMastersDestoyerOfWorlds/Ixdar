@@ -228,7 +228,7 @@ commas between test names, never `+`.
 - **ixdar.nodegraph.analysis**: Static checks and introspection of parsed graphs: `GraphValidator` (node types, ports, edge types) and `GraphAnalyzer`.
 - **ixdar.nodegraph.api**: The node contract surface: `MeshNode`, `InputPort`/`OutputPort`/`PortType`, `MeshNodeSchema`, `NodeContext`, `MapNodeContext` and `CanonicalPortNames`. Moved from the annotations module so port types can reference app classes; only the annotation and its processor stay there.
 - **ixdar.nodegraph.catalog**: Node metadata: `MeshNodeCatalog` exports every node to the checked-in JSON each compile (sorted, byte-stable), and `NodeInspector` walks the graph a model scene ran.
-- **ixdar.nodegraph.field**: Per-element fields and their values: the typed `*Field` and `*Value` records, `FieldContext` and its mesh implementations, `FieldBroadcast` for constant-or-field inputs, and `FloatCurveKernel`.
+- **ixdar.nodegraph.field**: Per-element fields and their values: the typed `*Field` and `*Value` records, `PointDomain` (the points a field node's geometry gives), `FieldBroadcast` for constant-or-field inputs, and `FloatCurveKernel`.
 - **ixdar.nodegraph.nodes**: Every DSL node pack, one subpackage each; the algorithms the nodes call stay in their domains.
 - **ixdar.nodegraph.nodes.closure**: Nodes wrapping reusable sub-graph closures defined in the DSL (`def` group support).
 - **ixdar.nodegraph.nodes.control**: Graph control-flow nodes: switches and selection between inputs by index or condition.
