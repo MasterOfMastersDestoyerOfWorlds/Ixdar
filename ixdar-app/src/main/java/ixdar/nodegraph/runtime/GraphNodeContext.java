@@ -36,6 +36,9 @@ public class GraphNodeContext implements NodeContext {
      */
     public MeshNode node;
 
+    /** The source line of the statement this record was declared from, 0 when built in Java. */
+    public int sourceLine;
+
     /** The record whose scope holds this one; {@code null} for the root. */
     public GraphNodeContext parent;
 
@@ -108,9 +111,9 @@ public class GraphNodeContext implements NodeContext {
 
     /**
      * Adds the failure to the running graph's list, which the runtime throws once every
-     * statement has run.
+     * statement has run, led by {@link #location()} so it names the statement whatever the node says.
      *
-     * @param failure what failed, naming the statement and the offending input
+     * @param failure what failed, naming the offending input
      * @throws IllegalArgumentException when no graph run collects failures for this context
      */
     @Override
@@ -118,7 +121,37 @@ public class GraphNodeContext implements NodeContext {
         if (deferredFailures == null) {
             throw new IllegalArgumentException(failure);
         }
-        deferredFailures.add(failure);
+        deferredFailures.add(location() + ": " + failure);
+    }
+
+    /**
+     * Where this record's statement stands: the def calls it ran inside, outermost first, then
+     * its assignment id and node id, then the source line and the included file where known.
+     *
+     * @return e.g. {@code in a (lancet), pos = input_position (line 12 of lib/lancet.dsl)}
+     */
+    public String location() {
+        StringBuilder text = new StringBuilder();
+        List<GraphNodeContext> calls = new ArrayList<>();
+        for (GraphNodeContext call = parent; call != null && call.parent != null; call = call.parent) {
+            calls.add(0, call);
+        }
+        for (GraphNodeContext call : calls) {
+            text.append("in ").append(call.nodeAssignmentId).append(" (").append(call.type).append("), ");
+        }
+        text.append(nodeAssignmentId).append(" = ").append(type);
+        if (sourceLine > 0) {
+            text.append(" (line ").append(sourceLine);
+            GraphNodeContext scope = parent;
+            while (scope != null && scope.includedFrom() == null) {
+                scope = scope.parent;
+            }
+            if (scope != null) {
+                text.append(" of ").append(scope.includedFrom());
+            }
+            text.append(')');
+        }
+        return text.toString();
     }
 
     /**

@@ -261,6 +261,7 @@ public final class GroupLibrary {
         GraphNodeContext scope = group.scope;
         for (PythonParser.ParsedNode statement : body) {
             GraphNodeContext record = group.node(statement.id, statement.type);
+            record.sourceLine = statement.line;
             for (Map.Entry<String, Object> argument : statement.arguments.entrySet()) {
                 wire(scope, argument.getValue(), scope.declared.size() - 1, argument.getKey(),
                         record.inputSources, record.inputSourcePorts);
