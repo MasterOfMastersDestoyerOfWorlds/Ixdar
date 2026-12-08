@@ -155,7 +155,7 @@ public final class OffMeshParser {
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
-        return buildMesh(positions, faces);
+        return buildMesh(positions, null, faces);
     }
 
     /**
@@ -188,7 +188,7 @@ public final class OffMeshParser {
                 faces.clear();
                 if (readBinaryBody(content, bodyStart, bigEndian,
                         fixedFloatsPerVertex + colorComponents, positions, faces)) {
-                    return buildMesh(positions, faces);
+                    return buildMesh(positions, null, faces);
                 }
             }
         }
@@ -289,14 +289,15 @@ public final class OffMeshParser {
     }
 
     /**
-     * Assemble the mesh both bodies produce: positions, the mesh's own area-weighted normals, and
-     * either the quads as authored or a fan triangulation of every face.
+     * Assemble the mesh a file's vertices and faces describe: either the quads as authored or a
+     * fan triangulation of every face. Shared by the OFF and PLY readers.
      *
      * @param positions one point per vertex, in file order; the mesh keeps it
+     * @param normals   one normal per vertex, or {@code null} for the mesh's own area-weighted ones
      * @param faces     vertex indices of each face, in file order
      * @return the assembled mesh, empty when there are no positions or no faces
      */
-    private static MeshTopology buildMesh(PackedPoints positions, List<int[]> faces) {
+    public static MeshTopology buildMesh(PackedPoints positions, PackedPoints normals, List<int[]> faces) {
         if (positions.size() == 0) {
             return new HalfEdgeMesh();
         }
@@ -317,7 +318,7 @@ public final class OffMeshParser {
                 faceIndices[fi++] = face[2];
                 faceIndices[fi++] = face[MeshLoader.FLOATS_PER_VERTEX];
             }
-            return MeshLoader.indexedMesh(positions, null, faceIndices, 4);
+            return MeshLoader.indexedMesh(positions, normals, faceIndices, 4);
         }
 
         int totalTriIndices = 0;
@@ -343,6 +344,6 @@ public final class OffMeshParser {
         if (triangleIndices.length == 0) {
             return new HalfEdgeMesh();
         }
-        return MeshLoader.indexedMesh(positions, null, triangleIndices, MeshLoader.FLOATS_PER_VERTEX);
+        return MeshLoader.indexedMesh(positions, normals, triangleIndices, MeshLoader.FLOATS_PER_VERTEX);
     }
 }

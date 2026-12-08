@@ -1,19 +1,21 @@
 package ixdar.geometry.mesh.data.io;
 
 import java.io.IOException;
+import java.nio.BufferUnderflowException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
-import ixdar.geometry.mesh.data.representation.TriangulationRule;
 
 /**
- * Reads ASCII PLY into a mesh ({@link MeshLoader#indexedMesh}): vertex positions, optional {@code nx/ny/nz} normals,
- * and a face list. Faces keep their arity when every face agrees on three or four corners, and are
- * fanned into triangles otherwise.
+ * Reads ASCII and binary (little- and big-endian) PLY into a mesh ({@link MeshLoader#indexedMesh}):
+ * vertex positions, optional {@code nx/ny/nz} normals (computed from the faces when absent), and a
+ * face list assembled by {@link OffMeshParser#buildMesh}.
  */
 public final class PlyMeshParser {
 
@@ -25,127 +27,171 @@ public final class PlyMeshParser {
 
     public static final String ASCII = "ascii";
 
+    public static final String BINARY_LITTLE_ENDIAN = "binary_little_endian";
+
+    public static final String BINARY_BIG_ENDIAN = "binary_big_endian";
+
+    public static final String LIST = "list";
+
     public static final String VERTEX_ELEMENT = "vertex";
 
     public static final String FACE_ELEMENT = "face";
 
-    public static final int QUAD_CORNERS = 4;
+    private static final String LINE_BREAK = "\n";
 
-    public static final int TRIANGLE_CORNERS = 3;
+    private static final List<String> VERTEX_FIELDS = List.of("x", "y", "z", "nx", "ny", "nz");
 
-    private static final List<String> POSITION_PROPERTIES = List.of("x", "y", "z");
+    private static final int NORMAL_FIELD = 3;
 
-    private static final List<String> NORMAL_PROPERTIES = List.of("nx", "ny", "nz");
+    private static final int BYTE_MASK = 0xFF;
+
+    private static final int SHORT_MASK = 0xFFFF;
+
+    private static final long INT_MASK = 0xFFFFFFFFL;
 
     private PlyMeshParser() {
     }
 
     /**
-     * Parse a PLY document.
+     * Parse a PLY file, ASCII or binary of either byte order.
      *
-     * @param content the file's text
-     * @return the mesh, or an empty one when the document declares no vertices
-     * @throws IOException if the document is binary PLY, which this parser does not read, or a
-     *     body line is malformed
+     * @param content the file's bytes
+     * @return the mesh, or an empty one when the file declares no vertices; vertex normals are
+     *     computed from the faces when the file carries none
+     * @throws IOException if the format is unknown, the body ends early, or an ASCII body line is
+     *     malformed
      */
-    public static MeshTopology load(String content) throws IOException {
-        String[] lines = content.split("\n");
-        List<String> vertexProperties = new ArrayList<>();
-        int vertexCount = 0;
-        int faceCount = 0;
-        String element = "";
-        int bodyStart = 0;
-        while (bodyStart < lines.length) {
-            String line = lines[bodyStart++].trim();
-            if (line.isEmpty() || line.startsWith(MeshLoader.COMMENT_PREFIX)) {
-                continue;
-            }
-            if (line.equals(MeshLoader.END_HEADER)) {
-                break;
-            }
-            String[] parts = line.split(MeshLoader.S);
-            if (parts[0].equals(FORMAT) && (parts.length < 2 || !parts[1].equals(ASCII))) {
-                throw new IOException("Only ASCII PLY is supported, not: " + line);
-            }
-            if (parts[0].equals(ELEMENT) && parts.length >= TRIANGLE_CORNERS) {
-                element = parts[1];
-                if (element.equals(VERTEX_ELEMENT)) {
-                    vertexCount = Integer.parseInt(parts[2]);
-                } else if (element.equals(FACE_ELEMENT)) {
-                    faceCount = Integer.parseInt(parts[2]);
-                }
-            } else if (parts[0].equals(PROPERTY) && element.equals(VERTEX_ELEMENT)) {
-                vertexProperties.add(parts[parts.length - 1]);
+    public static MeshTopology load(byte[] content) throws IOException {
+        String format = ASCII;
+        List<String> elementNames = new ArrayList<>();
+        List<Integer> elementCounts = new ArrayList<>();
+        List<List<String[]>> elementProperties = new ArrayList<>();
+        String text = new String(content, StandardCharsets.ISO_8859_1);
+        int headerEnd = text.indexOf(MeshLoader.END_HEADER);
+        int lineStart = headerEnd < 0 ? text.length() : text.indexOf('\n', headerEnd) + 1;
+        if (lineStart == 0) {
+            lineStart = text.length();
+        }
+        for (String line : text.substring(0, Math.max(headerEnd, 0)).split(LINE_BREAK)) {
+            String[] parts = line.trim().split(MeshLoader.S);
+            if (parts[0].equals(FORMAT)) {
+                format = parts.length < 2 ? "" : parts[1];
+            } else if (parts[0].equals(ELEMENT) && parts.length >= HalfEdgeMesh.TRIANGLE_CORNERS) {
+                elementNames.add(parts[1]);
+                elementCounts.add(Integer.parseInt(parts[2]));
+                elementProperties.add(new ArrayList<>());
+            } else if (parts[0].equals(PROPERTY) && !elementNames.isEmpty()) {
+                elementProperties.get(elementNames.size() - 1).add(parts);
             }
         }
-        if (vertexCount == 0) {
+        boolean ascii = format.equals(ASCII);
+        if (!ascii && !format.equals(BINARY_LITTLE_ENDIAN) && !format.equals(BINARY_BIG_ENDIAN)) {
+            throw new IOException("Unknown PLY format: " + format);
+        }
+        int vertexElement = elementNames.indexOf(VERTEX_ELEMENT);
+        if (vertexElement < 0 || elementCounts.get(vertexElement) == 0) {
             return new HalfEdgeMesh();
         }
-
+        List<String> vertexProperties = new ArrayList<>();
+        for (String[] declaration : elementProperties.get(vertexElement)) {
+            vertexProperties.add(declaration[declaration.length - 1]);
+        }
+        int vertexCount = elementCounts.get(vertexElement);
         PackedPoints positions = new PackedPoints(vertexCount);
         PackedPoints normals = new PackedPoints(vertexCount);
-        int[] positionColumns = columns(vertexProperties, POSITION_PROPERTIES);
-        int[] normalColumns = columns(vertexProperties, NORMAL_PROPERTIES);
-        int cursor = bodyStart;
-        for (int vertex = 0; vertex < vertexCount; vertex++) {
-            String[] parts = bodyLine(lines, cursor, vertex, VERTEX_ELEMENT);
-            cursor = nextLine(lines, cursor);
-            positions.set(vertex, component(parts, positionColumns[0]), component(parts, positionColumns[1]),
-                    component(parts, positionColumns[2]));
-            normals.set(vertex, component(parts, normalColumns[0]), component(parts, normalColumns[1]),
-                    component(parts, normalColumns[2]));
-        }
+        List<int[]> faces = new ArrayList<>();
 
-        int[] faceSizes = new int[faceCount];
-        int[] faceCorners = new int[faceCount * TRIANGLE_CORNERS];
-        int corners = 0;
-        for (int face = 0; face < faceCount; face++) {
-            String[] parts = bodyLine(lines, cursor, face, FACE_ELEMENT);
-            cursor = nextLine(lines, cursor);
-            int size = Integer.parseInt(parts[0]);
-            faceSizes[face] = size;
-            if (corners + size > faceCorners.length) {
-                faceCorners = Arrays.copyOf(faceCorners, Math.max(corners + size,
-                        faceCorners.length * 2));
+        if (ascii) {
+            String[] lines = text.substring(lineStart).split(LINE_BREAK);
+            int[] columns = new int[VERTEX_FIELDS.size()];
+            for (int field = 0; field < columns.length; field++) {
+                columns[field] = vertexProperties.indexOf(VERTEX_FIELDS.get(field));
             }
-            for (int corner = 0; corner < size; corner++) {
-                faceCorners[corners + corner] = Integer.parseInt(parts[corner + 1]);
+            int cursor = 0;
+            for (int vertex = 0; vertex < vertexCount; vertex++) {
+                String[] parts = bodyLine(lines, cursor, vertex, VERTEX_ELEMENT);
+                cursor = nextLine(lines, cursor);
+                positions.set(vertex, component(parts, columns[0]), component(parts, columns[1]),
+                        component(parts, columns[2]));
+                normals.set(vertex, component(parts, columns[NORMAL_FIELD]),
+                        component(parts, columns[NORMAL_FIELD + 1]),
+                        component(parts, columns[NORMAL_FIELD + 2]));
             }
-            corners += size;
+            int faceElement = elementNames.indexOf(FACE_ELEMENT);
+            int faceCount = faceElement < 0 ? 0 : elementCounts.get(faceElement);
+            for (int face = 0; face < faceCount; face++) {
+                String[] parts = bodyLine(lines, cursor, face, FACE_ELEMENT);
+                cursor = nextLine(lines, cursor);
+                int[] corners = new int[Integer.parseInt(parts[0])];
+                for (int corner = 0; corner < corners.length; corner++) {
+                    corners[corner] = Integer.parseInt(parts[corner + 1]);
+                }
+                faces.add(corners);
+            }
+        } else {
+            ByteBuffer data = ByteBuffer.wrap(content).order(format.equals(BINARY_LITTLE_ENDIAN)
+                    ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN);
+            data.position(lineStart);
+            float[] row = new float[VERTEX_FIELDS.size()];
+            try {
+                for (int element = 0; element < elementNames.size(); element++) {
+                    boolean vertexRows = element == vertexElement;
+                    boolean faceRows = elementNames.get(element).equals(FACE_ELEMENT);
+                    for (int index = 0; index < elementCounts.get(element); index++) {
+                        boolean faceListRead = false;
+                        for (String[] declaration : elementProperties.get(element)) {
+                            if (!declaration[1].equals(LIST)) {
+                                double value = readValue(data, declaration[1]);
+                                int slot = vertexRows ? VERTEX_FIELDS.indexOf(declaration[2]) : -1;
+                                if (slot >= 0) {
+                                    row[slot] = (float) value;
+                                }
+                                continue;
+                            }
+                            int[] corners = new int[(int) readValue(data, declaration[2])];
+                            for (int corner = 0; corner < corners.length; corner++) {
+                                corners[corner] = (int) readValue(data, declaration[3]);
+                            }
+                            if (faceRows && !faceListRead) {
+                                faces.add(corners);
+                                faceListRead = true;
+                            }
+                        }
+                        if (vertexRows) {
+                            positions.set(index, row[0], row[1], row[2]);
+                            normals.set(index, row[NORMAL_FIELD], row[NORMAL_FIELD + 1],
+                                    row[NORMAL_FIELD + 2]);
+                        }
+                    }
+                }
+            } catch (BufferUnderflowException truncated) {
+                throw new IOException("PLY body ends before the header's counts are satisfied", truncated);
+            }
         }
+        boolean hasNormals = vertexProperties.contains(VERTEX_FIELDS.get(NORMAL_FIELD));
+        return OffMeshParser.buildMesh(positions, hasNormals ? normals : null, faces);
+    }
 
-        int uniform = faceSizes.length == 0 ? 0 : faceSizes[0];
-        for (int size : faceSizes) {
-            if (size != uniform) {
-                uniform = 0;
-            }
-        }
-        if (uniform == TRIANGLE_CORNERS || uniform == QUAD_CORNERS) {
-            return MeshLoader.indexedMesh(positions, normals, Arrays.copyOf(faceCorners, corners), uniform);
-        }
-        int triangleCorners = 0;
-        for (int size : faceSizes) {
-            triangleCorners += size < TRIANGLE_CORNERS ? 0 : (size - 2) * TRIANGLE_CORNERS;
-        }
-        if (triangleCorners == 0) {
-            return new HalfEdgeMesh();
-        }
-        int[] triangles = new int[triangleCorners];
-        int[] polygonCorners = new int[0];
-        int read = 0;
-        int write = 0;
-        for (int size : faceSizes) {
-            if (polygonCorners.length < TRIANGLE_CORNERS * size) {
-                polygonCorners = new int[TRIANGLE_CORNERS * size];
-            }
-            int polygonTriangles = MeshTopology.triangleCorners(TriangulationRule.FAN, size, true,
-                    polygonCorners);
-            for (int slot = 0; slot < TRIANGLE_CORNERS * polygonTriangles; slot++) {
-                triangles[write++] = faceCorners[read + polygonCorners[slot]];
-            }
-            read += size;
-        }
-        return MeshLoader.indexedMesh(positions, normals, triangles, TRIANGLE_CORNERS);
+    /**
+     * One scalar of a binary body.
+     *
+     * @param data the body, positioned at the value
+     * @param type PLY type name, {@code float} and {@code float32} spellings alike
+     * @return the value widened to double, unsigned types as their unsigned value
+     * @throws IOException if the type is not a PLY scalar type
+     */
+    private static double readValue(ByteBuffer data, String type) throws IOException {
+        return switch (type) {
+            case "char", "int8" -> data.get();
+            case "uchar", "uint8" -> data.get() & BYTE_MASK;
+            case "short", "int16" -> data.getShort();
+            case "ushort", "uint16" -> data.getShort() & SHORT_MASK;
+            case "int", "int32" -> data.getInt();
+            case "uint", "uint32" -> data.getInt() & INT_MASK;
+            case "float", "float32" -> data.getFloat();
+            case "double", "float64" -> data.getDouble();
+            default -> throw new IOException("Unknown PLY property type: " + type);
+        };
     }
 
     /**
@@ -183,21 +229,6 @@ public final class PlyMeshParser {
             at++;
         }
         return at + 1;
-    }
-
-    /**
-     * Column of each named property, in the order the names are given.
-     *
-     * @param vertexProperties property names in column order
-     * @param names properties to locate
-     * @return the column of each name, {@code -1} where the document declares none
-     */
-    private static int[] columns(List<String> vertexProperties, List<String> names) {
-        int[] found = new int[names.size()];
-        for (int slot = 0; slot < found.length; slot++) {
-            found[slot] = vertexProperties.indexOf(names.get(slot));
-        }
-        return found;
     }
 
     /**

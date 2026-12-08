@@ -135,7 +135,7 @@ public final class MeshLoader {
                     ObjMeshParser.load(new String(bytes, StandardCharsets.UTF_8)));
         } else if (lower.endsWith(PLY_EXTENSION)) {
             return GeometryBundle.ofMesh(
-                    PlyMeshParser.load(new String(bytes, StandardCharsets.UTF_8)));
+                    PlyMeshParser.load(bytes));
         }
         return GeometryBundle.ofMesh(OffMeshParser.load(bytes));
     }
