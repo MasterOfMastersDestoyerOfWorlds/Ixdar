@@ -3,6 +3,7 @@ package ixdar.geometry.mesh.data.sculpt;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.IntStream;
 
 import org.joml.Vector3f;
@@ -11,7 +12,9 @@ import ixdar.geometry.mesh.data.bundle.EdgeMarks;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.ops.MeshFolds;
 import ixdar.geometry.mesh.data.ops.MeshSmoothing;
+import ixdar.geometry.mesh.data.ops.MeshTopologyAnalysis;
 import ixdar.geometry.mesh.data.ops.MeshVertexOffset;
+import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 
@@ -23,6 +26,8 @@ import ixdar.geometry.mesh.data.representation.PackedPoints;
 public final class StrokeSculpt {
 
     public static final String CREASE_LABEL = "crease";
+
+    public static final int REPORTED_EDGES = 5;
 
     public static final String STROKE_SEPARATOR = ";";
 
@@ -110,8 +115,8 @@ public final class StrokeSculpt {
      * @param base    geometry to sculpt; its float crease marks are carried over
      * @param strokes strokes, each a header then its lifted points (silhouettes: view rays) with
      *                optional weights
-     * @throws IllegalArgumentException when a stroke names no radius, its eye flag is malformed, or a
-     *                                  silhouette has none
+     * @throws IllegalArgumentException when a stroke names no radius, its eye flag is malformed, a
+     *                                  silhouette has none, or the base has non-manifold edges
      * @return the sculpted geometry with the strokes' crease marks merged in
      */
     public GeometryBundle apply(GeometryBundle base, String strokes) {
@@ -125,6 +130,23 @@ public final class StrokeSculpt {
         refined = mesh;
         if (mesh == null || mesh.vertexCount() == 0 || strokeTexts.length == 0) {
             return base;
+        }
+        if (!(mesh instanceof HalfEdgeMesh)) {
+            MeshTopologyAnalysis analysis = new MeshTopologyAnalysis();
+            analysis.analyze(mesh);
+            float[] ends = analysis.unpairableEdgePositions(REPORTED_EDGES);
+            StringBuilder where = new StringBuilder();
+            for (int at = 0; at < ends.length; at += MeshTopologyAnalysis.FLOATS_PER_EDGE_ENDS) {
+                where.append(String.format(Locale.ROOT, "%n  (%.4f %.4f %.4f) to (%.4f %.4f %.4f)", ends[at],
+                        ends[at + 1], ends[at + 2], ends[at + 3], ends[at + 4], ends[at + 5]));
+            }
+            throw new IllegalArgumentException(String.format(Locale.ROOT, "stroke_sculpt's base has no half-edge form: "
+                    + "%d non-manifold edges (three or more faces) and %d edges two faces wind the same way, in %d shells "
+                    + "(several shells alone are fine). First %d offending edges:%s%nSculpting would have to change the base "
+                    + "(and the sidecar anchors the strokes hold on its faces), so it does not: put repair_mesh between "
+                    + "the loader and stroke_sculpt, draw the strokes on its output, or remesh the base from a volume.",
+                    analysis.nonManifoldEdgeCount, analysis.unorientedEdgeCount, analysis.shellCount,
+                    ends.length / MeshTopologyAnalysis.FLOATS_PER_EDGE_ENDS, where));
         }
         List<SculptStroke> copies = copies(strokeTexts, symmetryAxis);
         SculptStroke.refineTargets(copies, refinement.minimumEdgeLength, refinement.edgesPerWidth);

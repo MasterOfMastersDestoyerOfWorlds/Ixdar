@@ -19,6 +19,8 @@ import ixdar.numeric.graph.UnionFind;
  */
 public final class MeshTopologyAnalysis {
 
+    public static final int FLOATS_PER_EDGE_ENDS = 6;
+
     private static final int KEY_SHIFT = 32;
 
     private static final long KEY_MASK = 0xffffffffL;
@@ -152,6 +154,12 @@ public final class MeshTopologyAnalysis {
 
     /** One incident face per edge. */
     private int[] edgeFirstFace = new int[0];
+
+    /** Lower dense vertex of each edge. */
+    private int[] edgeLowVertex = new int[0];
+
+    /** Higher dense vertex of each edge. */
+    private int[] edgeHighVertex = new int[0];
 
     /** Face sides that run their edge from its lower dense vertex to its higher one. */
     private int[] edgeForwardUses = new int[0];
@@ -340,6 +348,8 @@ public final class MeshTopologyAnalysis {
         edgeOfFaceSide = new int[faceSideCount];
         edgeFaceUses = new int[faceSideCount];
         edgeFirstFace = new int[faceSideCount];
+        edgeLowVertex = new int[faceSideCount];
+        edgeHighVertex = new int[faceSideCount];
         edgeForwardUses = new int[faceSideCount];
         Arrays.fill(edgeFirstFace, -1);
         edgeCount = 0;
@@ -359,6 +369,8 @@ public final class MeshTopologyAnalysis {
                 if (slotKeys[slot] == Long.MIN_VALUE) {
                     slotKeys[slot] = key;
                     slotEdge[slot] = edgeCount++;
+                    edgeLowVertex[slotEdge[slot]] = Math.min(from, to);
+                    edgeHighVertex[slotEdge[slot]] = Math.max(from, to);
                 }
                 int edge = slotEdge[slot];
                 edgeOfFaceSide[start + corner] = edge;
@@ -385,6 +397,33 @@ public final class MeshTopologyAnalysis {
             }
         }
         markBoundaryTraversal();
+    }
+
+    /**
+     * The edges a half-edge mesh cannot hold, in edge order: three or more faces on one edge, or two
+     * faces that run it the same way.
+     *
+     * @param limit most edges to return
+     * @return six floats per edge, its two end positions, at most {@code limit} edges
+     */
+    public float[] unpairableEdgePositions(int limit) {
+        float[] ends = new float[limit * FLOATS_PER_EDGE_ENDS];
+        int found = 0;
+        for (int edge = 0; edge < edgeCount && found < limit; edge++) {
+            boolean unpairable = edgeFaceUses[edge] > 2 || edgeFaceUses[edge] == 2 && edgeForwardUses[edge] != 1;
+            if (unpairable) {
+                int low = edgeLowVertex[edge];
+                int high = edgeHighVertex[edge];
+                int at = found++ * FLOATS_PER_EDGE_ENDS;
+                ends[at] = positionX[low];
+                ends[at + 1] = positionY[low];
+                ends[at + 2] = positionZ[low];
+                ends[at + 3] = positionX[high];
+                ends[at + 4] = positionY[high];
+                ends[at + 5] = positionZ[high];
+            }
+        }
+        return Arrays.copyOf(ends, found * FLOATS_PER_EDGE_ENDS);
     }
 
     /** Records, per vertex, the boundary edge that leaves it, and where two of them collide. */
