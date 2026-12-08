@@ -24,6 +24,7 @@ import time
 
 from ..automation_client import AutomationClient, process_alive
 from ..build_state import REPO_DIR
+from ..checkout import dsl_path
 from ..cli_registry import CliCommandResult, cli_command
 from ..mesh_catalog import resolve_mesh
 from ..scene_host import DATA_ROOT_VARIABLE, local_data_root
@@ -541,7 +542,7 @@ def model_sweep(
         for model in chosen:
             dsl = os.path.join(out, "dsl", model["name"] + ".dsl")
             with open(dsl, "w", encoding="utf-8") as handle:
-                handle.write(template.replace(MODEL_PLACEHOLDER, model["path"].replace("\\", "/"))
+                handle.write(template.replace(MODEL_PLACEHOLDER, dsl_path(model["path"]))
                              .replace(NAME_PLACEHOLDER, model["name"]))
             if scene is None:
                 header["jvmStarts"] += 1

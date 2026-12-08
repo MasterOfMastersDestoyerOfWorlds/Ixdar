@@ -37,6 +37,15 @@ def checkout_root() -> str:
         current = parent
 
 
+def dsl_path(path: str) -> str:
+    """A file path as the DSL string parser reads it: forward slashes, since a backslash starts an escape.
+
+    :param path: a path as the operating system writes it
+    :return: the same path with every backslash turned into a forward slash
+    """
+    return path.replace("\\", "/")
+
+
 def maven_executable() -> str:
     """Find Maven on ``PATH``, honouring Windows' ``PATHEXT`` so ``mvn.cmd`` is found there.
 

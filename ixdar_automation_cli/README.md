@@ -1123,7 +1123,7 @@ Launch the mesh viewer headless, optionally overlay a reference OBJ, and screens
 
 ### `model-sweep`
 
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/model_sweep.py#L485)
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/model_sweep.py#L486)
 
 Run models through one DSL graph in one quad-layout scene and tabulate how far each got.
 

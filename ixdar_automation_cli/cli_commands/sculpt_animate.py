@@ -24,7 +24,7 @@ import shutil
 import subprocess
 
 from ..automation_client import AutomationClient
-from ..checkout import checkout_root
+from ..checkout import checkout_root, dsl_path
 from ..cli_registry import CliCommandResult, cli_command
 from .sculpt_dsl import dsl_nodes, resolve_resource
 
@@ -152,7 +152,7 @@ def _animate_rounds(client: AutomationClient, ffmpeg: str, rounds_dir: str, out_
             local = os.path.join(snapshot, os.path.basename(svg.group(1)))
             if not os.path.isfile(local):
                 return frames, rows, f"{snapshot} has no {os.path.basename(svg.group(1))} for layer {node.group(1)}"
-            lines[index] = line.replace(svg.group(0), f'svg="{os.path.abspath(local)}"')
+            lines[index] = line.replace(svg.group(0), f'svg="{dsl_path(os.path.abspath(local))}"')
             text = open(local, encoding="utf-8").read()
             layers[node.group(1)] = text
             if previous.get(node.group(1)) != text:

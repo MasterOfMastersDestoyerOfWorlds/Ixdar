@@ -18,7 +18,7 @@ import re
 import shutil
 from pathlib import Path
 
-from ..checkout import checkout_root
+from ..checkout import checkout_root, dsl_path
 from ..cli_registry import CliCommandResult, cli_command
 from .sculpt_dsl import FILE_ARGUMENTS, dsl_nodes, resolve_resource, unquoted
 
@@ -43,7 +43,7 @@ def sculpt_snapshot(dsl: str, rounds: str = "tmp/rounds", number: int = 0) -> Cl
     :param number: Round number to write; default one past the highest existing.
     """
     root = str(checkout_root())
-    dsl_path = resolve_resource(dsl, root)
+    source_dsl = resolve_resource(dsl, root)
     rounds_dir = rounds if os.path.isabs(rounds) else os.path.join(root, rounds)
     os.makedirs(rounds_dir, exist_ok=True)
     existing = [int(match.group(1)) for name in os.listdir(rounds_dir) if (match := ROUND_DIRECTORY.match(name))]
@@ -52,7 +52,7 @@ def sculpt_snapshot(dsl: str, rounds: str = "tmp/rounds", number: int = 0) -> Cl
     if os.path.exists(snapshot):
         return CliCommandResult(payload={"ok": False, "error": f"{snapshot} exists; pass another --number"},
                                 exit_code=2)
-    lines = open(dsl_path, encoding="utf-8").read().splitlines()
+    lines = open(source_dsl, encoding="utf-8").read().splitlines()
     copies: dict[str, str] = {}
     for node in dsl_nodes(lines):
         argument = FILE_ARGUMENTS.get(node["type"])
@@ -70,11 +70,11 @@ def sculpt_snapshot(dsl: str, rounds: str = "tmp/rounds", number: int = 0) -> Cl
                                                  f"{file}"}, exit_code=2)
             copies[name] = file
         target = os.path.abspath(os.path.join(snapshot, os.path.basename(source)))
-        lines[node["line"]] = lines[node["line"]].replace(f'{argument}="{written}"', f'{argument}="{target}"', 1)
+        lines[node["line"]] = lines[node["line"]].replace(f'{argument}="{written}"', f'{argument}="{dsl_path(target)}"', 1)
     os.makedirs(snapshot)
     for name, source in copies.items():
         shutil.copy2(source, os.path.join(snapshot, name))
-    out = os.path.join(snapshot, os.path.basename(dsl_path))
+    out = os.path.join(snapshot, os.path.basename(source_dsl))
     with open(out, "w", encoding="utf-8") as handle:
         handle.write("\n".join(lines) + "\n")
     unloadable = [name for name in copies if name.endswith(".svg") and SYNCED_MARK in Path(

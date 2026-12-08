@@ -943,7 +943,25 @@ class SculptSnapshotTest(unittest.TestCase):
             snapshot = payload["snapshot"]
             self.assertEqual(sorted(payload["files"] + ["skull.dsl"]), sorted(os.listdir(snapshot)))
             copied = Path(payload["dsl"]).read_text(encoding="utf-8")
-            self.assertIn(f'svg="{os.path.join(snapshot, "skull.svg")}"', copied)
+            self.assertIn(f'svg="{os.path.join(snapshot, "skull.svg")}"'.replace("\\", "/"), copied)
+
+    def test_the_copied_dsl_names_files_with_forward_slashes_on_windows_style_paths(self):
+        # tmp\rounds\round01\ read as DSL escapes is \r and a tab-less mangling: the copy must hold no backslash.
+        from ixdar_automation_cli.checkout import dsl_path
+        from ixdar_automation_cli.cli_commands import sculpt_snapshot
+        windows_target = "C:\\Code\\Ixdar\\tmp\\rounds\\round01\\skull.svg"
+        self.assertEqual("C:/Code/Ixdar/tmp/rounds/round01/skull.svg", dsl_path(windows_target))
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(sculpt_snapshot, "checkout_root", return_value=Path(make_checkout(directory))):
+            dsl = self._sculpt(os.path.realpath(directory))
+            with open(os.path.join(os.path.dirname(dsl), "skull.strokes"), "w", encoding="utf-8") as handle:
+                handle.write("base 1 1\nwritten\n" + self.SYNCED_SVG)
+            with patch.object(os.path, "abspath", side_effect=lambda path: path.replace("/", "\\")):
+                payload = sculpt_snapshot.sculpt_snapshot(dsl=dsl, rounds="tmp\\trounds\\rounds").payload
+            self.assertTrue(payload["ok"], payload)
+            copied = Path(payload["dsl"]).read_text(encoding="utf-8")
+            self.assertNotIn("\\", copied)
+            self.assertIn('svg="', copied)
 
     def test_a_synced_svg_without_its_sidecar_is_refused(self):
         from ixdar_automation_cli.cli_commands import sculpt_snapshot
@@ -1594,7 +1612,7 @@ class CliTest(unittest.TestCase):
                              "the graph is a member and the collection.dsl beside it is not")
             self.assertEqual([True, False], [member["keep"] for member in rescanned["members"]])
             reloaded = collection_manifest.read_manifest(rescanned["manifest"])
-            self.assertEqual(os.path.join(directory, "bravo.dsl"), reloaded["members"][1]["path"])
+            self.assertEqual(os.path.join(directory, "bravo.dsl").replace("\\", "/"), reloaded["members"][1]["path"])
 
     def test_collection_manifest_rewrite_is_byte_stable(self):
         with tempfile.TemporaryDirectory() as directory:

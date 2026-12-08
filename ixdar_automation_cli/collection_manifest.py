@@ -13,6 +13,7 @@ The ``*.settings.json`` sidecars beside the scans are Trellis metadata: read her
 import json
 import os
 
+from .checkout import dsl_path
 from .mesh_catalog import MESH_EXTENSIONS, MODEL_DIR_VARIABLE
 
 MANIFEST_NAME = "collection.dsl"
@@ -263,7 +264,7 @@ def render(collection: dict) -> str:
     lines.append("")
     for member in members:
         lines.append(f'{member_statement_id(member["name"])} = load_mesh('
-                     f'path="{member["path"]}")')
+                     f'path="{dsl_path(member["path"])}")')
     return "\n".join(lines) + "\n"
 
 
