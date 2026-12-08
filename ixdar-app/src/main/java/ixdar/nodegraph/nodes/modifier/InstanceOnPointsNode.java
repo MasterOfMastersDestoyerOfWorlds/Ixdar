@@ -110,6 +110,8 @@ public class InstanceOnPointsNode implements MeshNode {
         int[] faceSizes = buffers[0];
         int[] corners = buffers[1];
         int cornerCount = corners.length;
+        int[] mirroredCorners = corners.clone();
+        HalfEdgeMeshOps.reverseWinding(faceSizes, mirroredCorners);
 
         Quaternionf quaternion = new Quaternionf();
         PackedPoints placed = new PackedPoints(points.size() * vertices);
@@ -138,8 +140,9 @@ public class InstanceOnPointsNode implements MeshNode {
                         vertex.z + points.get(point, 2));
             }
             System.arraycopy(faceSizes, 0, placedSizes, point * faces, faces);
+            int[] sourceCorners = scaleAt.x * scaleAt.y * scaleAt.z < 0f ? mirroredCorners : corners;
             for (int c = 0; c < cornerCount; c++) {
-                placedCorners[point * cornerCount + c] = corners[c] + point * vertices;
+                placedCorners[point * cornerCount + c] = sourceCorners[c] + point * vertices;
             }
         }
         HalfEdgeMesh out = HalfEdgeMeshOps.bulkAllocateMixed(placed, placedSizes, placedCorners);

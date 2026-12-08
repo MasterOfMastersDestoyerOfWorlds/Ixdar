@@ -18,6 +18,7 @@ import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.bundle.CornerUvField;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
@@ -610,6 +611,10 @@ public final class GltfMeshParser {
             readIndices(accessors.item(indicesAccessor), indexCursor,
                     triangleCount * VERTICES_PER_TRIANGLE, vertexCursor);
             indexCursor += triangleCount * VERTICES_PER_TRIANGLE;
+        }
+        if (HalfEdgeMeshOps.mirrors(world.get3x3(new Matrix3f()))) {
+            int firstIndex = indexCursor - triangleCount * VERTICES_PER_TRIANGLE;
+            HalfEdgeMeshOps.reverseWinding(triangleIndices, firstIndex, VERTICES_PER_TRIANGLE, triangleCount);
         }
         primitiveFaceStart.add(faceCursor);
         primitiveFaceCount.add(triangleCount);

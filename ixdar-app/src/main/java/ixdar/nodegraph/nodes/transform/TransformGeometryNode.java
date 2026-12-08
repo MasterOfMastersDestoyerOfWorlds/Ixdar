@@ -17,6 +17,7 @@ import ixdar.nodegraph.api.NodeContext;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
 import ixdar.nodegraph.field.Vector3Value;
+import ixdar.geometry.mesh.data.bundle.CornerUvField;
 import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
@@ -106,6 +107,12 @@ public class TransformGeometryNode implements MeshNode {
             PackedPoints newPositions = mesh.packedPositions(activeVertexOfId);
             newPositions.transformPositions(mat);
             int[][] cornerBuffers = mesh.faceCornerBuffers(activeVertexOfId);
+            if (HalfEdgeMeshOps.mirrors(mat.get3x3(new Matrix3f()))) {
+                HalfEdgeMeshOps.reverseWinding(cornerBuffers[0], cornerBuffers[1]);
+                if (result.slots().get(CornerUvField.SLOT) instanceof CornerUvField uv) {
+                    result = result.withSlot(CornerUvField.SLOT, uv.withReversedWinding());
+                }
+            }
             out = HalfEdgeMeshOps.bulkAllocateMixed(newPositions, cornerBuffers[0], cornerBuffers[1]);
             out.computeNormals();
             result = result.withMesh(out);

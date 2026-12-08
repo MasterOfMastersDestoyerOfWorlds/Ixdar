@@ -4,6 +4,7 @@ import java.util.Arrays;
 import java.util.function.IntUnaryOperator;
 import java.util.stream.IntStream;
 
+import org.joml.Matrix3fc;
 import org.joml.Vector3f;
 
 
@@ -713,6 +714,53 @@ public class HalfEdgeMeshOps {
         }
         return packedBuild(positions, uniformFaceStarts(faceIndices.length, vertsPerFace),
                 faceIndices, null);
+    }
+
+    /**
+     * Whether a linear map turns a surface inside out: a negative determinant is a mirror, and
+     * the faces it moves must be wound the other way to keep their normals outward.
+     *
+     * @param linear the linear part of the transform
+     * @return true when the determinant is negative
+     */
+    public static boolean mirrors(Matrix3fc linear) {
+        return linear.determinant() < 0f;
+    }
+
+    /**
+     * Reverses the corner order of every face in a flat corner buffer, in place, so each face
+     * keeps its outward side under a mirroring transform.
+     *
+     * @param faceSizes corner count per face
+     * @param corners all faces' corners end to end
+     */
+    public static void reverseWinding(int[] faceSizes, int[] corners) {
+        int first = 0;
+        for (int size : faceSizes) {
+            reverseWinding(corners, first, size, 1);
+            first += size;
+        }
+    }
+
+    /**
+     * Reverses the corner order of {@code faceCount} equal-sized faces in a flat corner buffer,
+     * in place.
+     *
+     * @param corners flat corner buffer
+     * @param first index of the first corner of the first face
+     * @param faceSize corners per face
+     * @param faceCount faces to reverse
+     */
+    public static void reverseWinding(int[] corners, int first, int faceSize, int faceCount) {
+        for (int face = 0; face < faceCount; face++) {
+            int low = first + face * faceSize;
+            int high = low + faceSize - 1;
+            while (low < high) {
+                int swapped = corners[low];
+                corners[low++] = corners[high];
+                corners[high--] = swapped;
+            }
+        }
     }
 
     /**

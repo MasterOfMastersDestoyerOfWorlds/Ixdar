@@ -1,5 +1,6 @@
 package ixdar.geometry.mesh.data.ops;
 
+import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
@@ -47,6 +48,7 @@ public final class MeshAppend {
             int nid = out.addVertex(ph.x, ph.y, ph.z);
             idMap.put(vid, nid);
         }
+        boolean mirrors = HalfEdgeMeshOps.mirrors(transform.get3x3(new Matrix3f()));
         for (int fi = 0; fi < src.faceCount(); fi++) {
             int fid = src.faceIdAt(fi);
             int fc = src.faceVertexCount(fid);
@@ -54,6 +56,9 @@ public final class MeshAppend {
             for (int k = 0; k < fc; k++) {
                 int ov = src.faceVertexAt(fid, k);
                 nv[k] = idMap.get(ov);
+            }
+            if (mirrors) {
+                HalfEdgeMeshOps.reverseWinding(nv, 0, fc, 1);
             }
             out.addFace(nv);
         }

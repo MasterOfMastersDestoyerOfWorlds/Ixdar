@@ -70,6 +70,25 @@ public final class CornerUvField implements UvField {
         return faceId * CORNERS_PER_FACE + corner;
     }
 
+    /**
+     * This field after every triangle's corners are reversed, as a mirroring transform reverses
+     * the winding the corners are read in.
+     *
+     * @return a new field whose corner {@code c} of each face is this field's corner {@code 2 - c}
+     */
+    public CornerUvField withReversedWinding() {
+        double[] reversedU = cornerU.clone();
+        double[] reversedV = cornerV.clone();
+        for (int face = 0; face < faceCount(); face++) {
+            for (int corner = 0; corner < CORNERS_PER_FACE; corner++) {
+                int source = offset(face, CORNERS_PER_FACE - 1 - corner);
+                reversedU[offset(face, corner)] = cornerU[source];
+                reversedV[offset(face, corner)] = cornerV[source];
+            }
+        }
+        return new CornerUvField(reversedU, reversedV);
+    }
+
     @Override
     public double u(int faceId, int corner) {
         return cornerU[offset(faceId, corner)];
