@@ -295,8 +295,14 @@ def _drive_keys(client: AutomationClient, process: subprocess.Popen, log_path: s
     return results
 
 
+# Windows: no console of its own and not in the caller's process group, so the JVM outlives both.
+WINDOWS_DETACHED = (getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+                    | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200))
+
+
 def start_scene(command: list[str], cwd: str, log_handle, scene: str, port: int,
-                host: SceneHost | None, root: str = "") -> subprocess.Popen:
+                host: SceneHost | None, root: str = "", headless: bool = True,
+                detached: bool = False) -> subprocess.Popen:
     """Start a scene's JVM, here or on the checkout's scene host, and record it.
 
     :param command: The JVM argv as it would run here.
@@ -306,6 +312,9 @@ def start_scene(command: list[str], cwd: str, log_handle, scene: str, port: int,
     :param port: The automation port the command asks for.
     :param host: The checkout's scene host, or None to run locally.
     :param root: Checkout root; empty uses the checkout this call was made from.
+    :param headless: Whether the JVM runs off-screen, as the scene's record says.
+    :param detached: Whether the JVM must outlive this command: on Windows it gets no console and its
+        own process group, elsewhere its own session. Only for a local scene.
     :return: The local process: the JVM, or the ssh session carrying a remote one.
     :raises SceneHostError: When the scene host cannot take the build or a path.
     """
@@ -316,9 +325,11 @@ def start_scene(command: list[str], cwd: str, log_handle, scene: str, port: int,
             # MKL loads libiomp5md for PARDISO, and Intel's runtime aborts the JVM on the second
             # OpenMP copy unless told to allow it.
             env = {**os.environ, "KMP_DUPLICATE_LIB_OK": "TRUE"}
+        detaching = ({"creationflags": WINDOWS_DETACHED} if detached and sys.platform == "win32"
+                     else {"start_new_session": True})
         process = subprocess.Popen(command, cwd=cwd, env=env, stdout=log_handle,
-                                   stderr=subprocess.STDOUT, start_new_session=True)
-        register_launch(process.pid, scene, headless=True, root=root)
+                                   stderr=subprocess.STDOUT, **detaching)
+        register_launch(process.pid, scene, headless=headless, root=root)
         return process
     process, fields = host.start(command, cwd, port, log_handle)
     register_launch(process.pid, scene, headless=True, root=root, remote=fields)

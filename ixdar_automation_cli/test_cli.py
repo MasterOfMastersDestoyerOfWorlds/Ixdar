@@ -745,6 +745,48 @@ class LaunchEntryTest(unittest.TestCase):
         self.assertEqual([ours], agents)
         self.assertIn("-Xmx4g", command)
 
+    def test_launch_command_for_a_window_omits_the_headless_switch_and_keeps_the_port(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = self._checkout(directory)
+            classpath_file = os.path.join(directory, "CP")
+            with open(classpath_file, "w", encoding="utf-8") as handle:
+                handle.write("/lib/gson.jar\n")
+            configuration = launch_entry.find_configuration(
+                launch_entry.read_configurations(root), "Mesh Node Viewer")
+            with patch.object(launch_entry, "CLASSPATH_FILE", classpath_file):
+                command = launch_entry.launch_command(configuration, root, 47913, "", headless=False)
+        self.assertNotIn("-Dixdar.headless=true", command)
+        self.assertIn("-Dixdar.automation.port=47913", command)
+        self.assertIn("-Xmx4g", command)
+        self.assertEqual("mesh-viewer", command[-1])
+
+    def test_launch_window_detaches_the_jvm_and_records_it_as_not_headless(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = make_checkout(directory)
+            self._checkout(root)
+            previous = os.getcwd()
+            os.chdir(root)
+            self.addCleanup(os.chdir, previous)
+            with patch.object(launch_entry, "ensure_build", return_value=[]), \
+                    patch.object(launch_entry, "launch_command", return_value=["java", "-version"]), \
+                    patch.object(launch_entry, "free_port", return_value=47916), \
+                    patch.object(launch_entry, "_terminate") as terminate, \
+                    patch.object(subprocess, "Popen", return_value=FakeProcess()) as popen, \
+                    patch("sys.stderr", new_callable=io.StringIO):
+                payload = launch_entry.launch(entry="Mesh Node Viewer", window=True).payload
+            os.chdir(previous)
+            self.assertTrue(payload["ok"])
+            self.assertEqual(47916, payload["port"])
+            terminate.assert_not_called()
+            detaching = popen.call_args.kwargs
+            if sys.platform == "win32":
+                self.assertEqual(run_scene.WINDOWS_DETACHED, detaching["creationflags"])
+            else:
+                self.assertTrue(detaching["start_new_session"])
+            record = os.path.join(root, "tmp", "automation", f"{payload['pid']}.json")
+            with open(record, encoding="utf-8") as handle:
+                self.assertFalse(json.load(handle)["headless"])
+
     def test_launch_takes_its_entry_as_a_positional_argument(self):
         parsed = ixdar_cli._build_parser().parse_args(["launch", "Mesh Node Viewer"])
         self.assertEqual("Mesh Node Viewer", parsed.entry)

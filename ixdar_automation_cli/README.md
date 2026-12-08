@@ -1052,7 +1052,7 @@ Install a global ixdar-cli wrapper into ~/.local/bin (ixdar-cli.cmd on Windows).
 
 ### `launch`
 
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/launch_entry.py#L290)
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/launch_entry.py#L293)
 
 Run a .vscode/launch.json entry headless, then report its first log lines and a screenshot.
 
@@ -1064,6 +1064,7 @@ Run a .vscode/launch.json entry headless, then report its first log lines and a 
 - `--log` — Log path (default: next free tmp/logs/<scene>-<entry>-<n>.log; latest-<scene>.log links the newest).
 - `--skip-build` — Launch the classes on disk even if stale; by default the build state decides, as for run-scene.
 - `--keep-alive` — Leave the scene running instead of shutting it down; stop it with ``ixdar-cli shutdown``.
+- `--window` — Open the entry in a real desktop window instead: the JVM is detached and keeps its automation port, and the command returns at once with its pid and port (screenshot it with ``--pid``; stop it with ``ixdar-cli shutdown``).
 
 ### `link-profiler`
 
@@ -1184,7 +1185,7 @@ Compare mesh viewer canonical fingerprint to a reference OBJ (same algorithm as 
 
 ### `run-scene`
 
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/run_scene.py#L565)
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/run_scene.py#L576)
 
 Build, launch, profile, wait for, optionally screenshot, then shut down a scene.
 

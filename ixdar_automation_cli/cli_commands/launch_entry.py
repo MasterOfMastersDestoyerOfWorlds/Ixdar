@@ -217,7 +217,8 @@ def _agent_library_exists(argument: str) -> bool:
     return any(os.path.exists(library + suffix) for suffix in ("", ".so", ".dylib", ".dll"))
 
 
-def launch_command(configuration: dict, root: str, port: int, profiler_argument: str) -> list[str]:
+def launch_command(configuration: dict, root: str, port: int, profiler_argument: str,
+                   headless: bool = True) -> list[str]:
     """Assemble the JVM command line for a launch entry.
 
     The classpath is this checkout's built one rather than the one the IDE computes, and the
@@ -233,6 +234,7 @@ def launch_command(configuration: dict, root: str, port: int, profiler_argument:
     :param profiler_argument: The ``-agentpath`` from :func:`profiler_agent_argument`, empty only
         when async-profiler is not installed (the entry's own agent is then kept if its
         library exists, and dropped if not).
+    :param headless: False leaves out the off-screen switch, so the scene opens a real window.
     :return: The full argv.
     :raises ValueError: When the entry names no main class.
     """
@@ -251,7 +253,8 @@ def launch_command(configuration: dict, root: str, port: int, profiler_argument:
         arguments = [argument for argument in arguments
                      if not (_is_profiler_agent(argument) and not _agent_library_exists(argument))]
     command = ["java", *arguments]
-    command.append(f"-D{HEADLESS_PROPERTY}=true")
+    if headless:
+        command.append(f"-D{HEADLESS_PROPERTY}=true")
     command.append(f"-D{AUTOMATION_PORT_PROPERTY}={port}")
     command.append(f"-D{LAUNCHER_PROPERTY}={CLI_LAUNCHER}")
     command.extend([
@@ -297,6 +300,7 @@ def launch(
     log: str = "",
     skip_build: bool = False,
     keep_alive: bool = False,
+    window: bool = False,
 ) -> CliCommandResult:
     """Run a .vscode/launch.json entry headless, then report its first log lines and a screenshot.
 
@@ -315,6 +319,7 @@ def launch(
     :param log: Log path (default: next free tmp/logs/<scene>-<entry>-<n>.log; latest-<scene>.log links the newest).
     :param skip_build: Launch the classes on disk even if stale; by default the build state decides, as for run-scene.
     :param keep_alive: Leave the scene running instead of shutting it down; stop it with ``ixdar-cli shutdown``.
+    :param window: Open the entry in a real desktop window instead: the JVM is detached and keeps its automation port, and the command returns at once with its pid and port (screenshot it with ``--pid``; stop it with ``ixdar-cli shutdown``).
     """
     root = checkout_root()
     configurations = read_configurations(root)
@@ -342,13 +347,20 @@ def launch(
     base_url = f"http://{LOOPBACK_HOST}:{port}"
     client = AutomationClient(base_url=base_url)
     profiler_argument, profile_pattern = profiler_agent_argument(scene, root=root)
-    command = launch_command(configuration, root, port, profiler_argument)
+    command = launch_command(configuration, root, port, profiler_argument, headless=not window)
     cwd = working_directory(configuration, root)
     print(f"Launching entry {name!r} in {cwd}", file=sys.stderr)
     print(f"  automation: {base_url}", file=sys.stderr)
 
+    if window and host:
+        raise ValueError("--window opens a window on this desktop, but the checkout's scene host is remote")
     with open(log_path, "w", encoding="utf-8") as log_handle:
-        process = start_scene(command, cwd, log_handle, name, port, host, root)
+        process = start_scene(command, cwd, log_handle, name, port, host, root,
+                              headless=not window, detached=window)
+        if window:
+            return CliCommandResult(payload={
+                "ok": True, "pid": process.pid, "port": port, "baseUrl": base_url, "entry": name,
+                "cwd": cwd, "log": log_path, "window": True})
         status = _await_scene(client, process, log_path, "", timeout)
         payload: dict = {
             "port": int(client.base_url.rsplit(":", 1)[1]),
