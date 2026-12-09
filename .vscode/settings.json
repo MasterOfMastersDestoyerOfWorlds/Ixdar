@@ -34,5 +34,6 @@
   "github.copilot.nextEditSuggestions.fixes": false,
   "github.copilot.renameSuggestions.triggerAutomatically": false,
   "java.compile.nullAnalysis.mode": "disabled",
-  "java.import.generatesMetadataFilesAtProjectRoot": true
+  "java.import.generatesMetadataFilesAtProjectRoot": true,
+  "java.import.maven.projectNameTemplate": "[artifactId]"
 }
