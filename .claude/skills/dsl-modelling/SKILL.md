@@ -26,7 +26,8 @@ Look nodes up a level at a time, straight from the catalog the build writes:
 ## Method
 
 1. **Plan before writing.** Break the object into parts and write the plan down first: each
-   part, the node chain that makes it, the nodes that are missing, the reference you work from
+   part, the node chain that makes it, the nodes that are missing (each with the composition of
+   existing nodes you ran and where it failed; see the create-node skill), the reference you work from
    and the views you will check it in. A project may fix the plan's form (Cromwell's Nightmare:
    `$REPO_HOME/cromwell_movie/PARTS.md`). A repeated part is a `def ... end` group called once
    per placement, never a copied block of statements.
