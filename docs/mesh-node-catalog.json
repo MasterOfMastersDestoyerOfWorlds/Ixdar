@@ -1535,6 +1535,48 @@
       "description": "Deforms curve points by mapping a source axis coordinate through a float curve closure and adding the scaled result to a target axis."
     },
     {
+      "id": "curve_through_points",
+      "category": "Curve Operations",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "points",
+          "portType": "STRING",
+          "description": "The points to pass through as \"x,y,z; x,y,z; ...\", in order. Used when no geometry is connected.",
+          "defaultValue": ""
+        },
+        {
+          "name": "source",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "A geometry whose points are passed through in order: its first curve\u0027s points, or its mesh vertices in index order when it has no curve. Replaces points.",
+          "defaultValue": null
+        },
+        {
+          "name": "closed",
+          "portType": "BOOLEAN",
+          "description": "Join the last point back to the first with a smooth span, making a loop with no corner at the join.",
+          "defaultValue": false
+        },
+        {
+          "name": "resolution",
+          "portType": "INT",
+          "description": "Polyline segments per span between two consecutive points; higher is smoother.",
+          "defaultValue": 16
+        }
+      ],
+      "outputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "The curve as a polyline: every input point exactly, smooth tangent at each; repeated points are dropped, one point gives a single-point curve, none gives an empty geometry."
+        }
+      ],
+      "description": "Makes a smooth open or closed curve (spline, interpolating curve) that passes through every one of an ordered list of 3D points, written as literal points or taken in order from a geometry; a centripetal Catmull-Rom spline, so it is a sweep path for curve_to_mesh."
+    },
+    {
       "id": "curve_to_mesh",
       "category": "Curve Operations",
       "scopes": [
