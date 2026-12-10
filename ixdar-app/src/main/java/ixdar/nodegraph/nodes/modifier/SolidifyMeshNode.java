@@ -1,27 +1,29 @@
 package ixdar.nodegraph.nodes.modifier;
 
-import java.util.Objects;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 import org.joml.Vector3f;
 
-import ixdar.geometry.mesh.data.representation.PackedPoints;
-import ixdar.nodegraph.api.InputPort;
-
-import java.util.Map;
-import ixdar.nodegraph.api.MeshNode;
 import ixdar.annotations.meshnode.MeshNodeAnnotation;
 import ixdar.annotations.meshnode.NodeCategory;
-import ixdar.nodegraph.api.NodeContext;
-import ixdar.nodegraph.api.OutputPort;
-import ixdar.nodegraph.api.PortType;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.SlotCarry;
 import ixdar.geometry.mesh.data.ops.MeshVertexOffset;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
+import ixdar.geometry.mesh.data.representation.PackedPoints;
+import ixdar.nodegraph.api.InputPort;
+import ixdar.nodegraph.api.MeshNode;
+import ixdar.nodegraph.api.NodeContext;
+import ixdar.nodegraph.api.OutputPort;
+import ixdar.nodegraph.api.PortType;
 import ixdar.nodegraph.field.FieldBroadcast;
+import ixdar.numeric.graph.UnionFind;
 
 @MeshNodeAnnotation(id = "solidify_mesh", category = NodeCategory.MODIFIERS)
 public class SolidifyMeshNode implements MeshNode {
@@ -42,13 +44,13 @@ public class SolidifyMeshNode implements MeshNode {
 
     @Override
     public String description() {
-        return "Gives thickness to an open polygon mesh by duplicating and offsetting it along vertex normals, with side walls on its boundary edges, creating a watertight shell.";
+        return "Gives thickness to an open polygon mesh by duplicating and offsetting it along vertex normals, with side walls on its boundary edges, creating a watertight shell; a corner where two holes or cuts touch is split so each gets its own walls.";
     }
 
     @Override
     public Map<String, String> socketDocs() {
         return Map.of(
-                GEOMETRY.name, "Input/output. Flat (or near-flat) polygon surface becomes a closed shell wrapped in a GeometryBundle.",
+                GEOMETRY.name, "Input/output. Flat (or near-flat) polygon surface becomes a closed shell wrapped in a GeometryBundle; a vertex shared by two holes' edges becomes one copy per hole.",
                 THICKNESS.name, "Offset distance along the averaged vertex normal. 0 = no thickness; positive = outward shell."
         );
     }
@@ -68,42 +70,45 @@ public class SolidifyMeshNode implements MeshNode {
     }
 
     /**
-     * Gives an open polygon sheet thickness: each vertex copied inward along its summed face
-     * normals, each face reversed on the copy, one side quad per boundary edge, sources recorded.
+     * Gives an open polygon sheet thickness: an offset copy joined to it by side quads on every
+     * boundary edge. A vertex pinched by two holes is split, one copy per fan of faces.
      *
      * @param in        polygon sheet, faces of any corner count
      * @param thickness offset distance; its absolute value is used, and 0 returns a copy
-     * @return the solidified mesh with normals computed; output vertex {@code i} is the input's
-     *         active vertex {@code i}, its offset copy is {@code vertexCount + i}
+     * @return the closed shell; fan copies follow the input's vertices in each layer
      */
     public static MeshTopology solidify(MeshTopology in, float thickness) {
         float depth = Math.abs(thickness);
         if (depth == 0f) {
             return MeshVertexOffset.apply(in, null);
         }
-        int vertexCount = in.vertexCount();
         int faceCount = in.faceCount();
-        int[] outputVertexOfId = new int[in.vertexIdBound()];
-        PackedPoints positions = new PackedPoints(vertexCount * 2);
-        Vector3f position = new Vector3f();
-        for (int activeVertex = 0; activeVertex < vertexCount; activeVertex++) {
-            int vertexId = in.vertexIdAt(activeVertex);
-            outputVertexOfId[vertexId] = activeVertex;
-            positions.set(activeVertex, in.vertexPosition(vertexId, position));
+        int[] cornerStart = new int[faceCount + 1];
+        for (int activeFace = 0; activeFace < faceCount; activeFace++) {
+            cornerStart[activeFace + 1] = cornerStart[activeFace] + in.faceVertexCount(in.faceIdAt(activeFace));
         }
+        int cornerCount = cornerStart[faceCount];
+        int[] cornerOutput = new int[cornerCount];
+        int[] cornerSource = new int[cornerCount];
+        int outerCount = splitFans(in, cornerStart, cornerOutput, cornerSource);
 
-        PackedPoints normalSums = new PackedPoints(vertexCount);
-        int cornerCount = 0;
+        PackedPoints positions = new PackedPoints(outerCount * 2);
+        Vector3f position = new Vector3f();
+        for (int corner = 0; corner < cornerCount; corner++) {
+            positions.set(cornerOutput[corner], in.vertexPosition(cornerSource[corner], position));
+        }
+        PackedPoints normalSums = new PackedPoints(outerCount);
+        boolean[] boundaryCorner = new boolean[cornerCount];
         int boundaryEdges = 0;
-        Vector3f corner = new Vector3f();
+        Vector3f origin = new Vector3f();
         Vector3f edgeA = new Vector3f();
         Vector3f edgeB = new Vector3f();
         for (int activeFace = 0; activeFace < faceCount; activeFace++) {
-            int faceId = in.faceIdAt(activeFace);
-            int corners = in.faceVertexCount(faceId);
-            in.vertexPosition(in.faceVertexAt(faceId, 0), corner);
-            in.vertexPosition(in.faceVertexAt(faceId, 1), edgeA).sub(corner);
-            in.vertexPosition(in.faceVertexAt(faceId, 2), edgeB).sub(corner);
+            int corners = cornerStart[activeFace + 1] - cornerStart[activeFace];
+            int first = cornerStart[activeFace];
+            in.vertexPosition(cornerSource[first], origin);
+            in.vertexPosition(cornerSource[first + 1], edgeA).sub(origin);
+            in.vertexPosition(cornerSource[first + 2], edgeB).sub(origin);
             edgeA.cross(edgeB);
             float length = edgeA.length();
             if (length > NORMAL_LENGTH_EPSILON) {
@@ -112,27 +117,27 @@ public class SolidifyMeshNode implements MeshNode {
                 edgeA.set(0f, 1f, 0f);
             }
             for (int slot = 0; slot < corners; slot++) {
-                int vertexId = in.faceVertexAt(faceId, slot);
-                normalSums.add(outputVertexOfId[vertexId], edgeA);
-                if (in.isBoundaryEdge(in.edgeBetween(vertexId, in.faceVertexAt(faceId, (slot + 1) % corners)))) {
+                normalSums.add(cornerOutput[first + slot], edgeA);
+                int next = first + (slot + 1) % corners;
+                boundaryCorner[first + slot] = in.isBoundaryEdge(in.edgeBetween(cornerSource[first + slot], cornerSource[next]));
+                if (boundaryCorner[first + slot]) {
                     boundaryEdges++;
                 }
             }
-            cornerCount += corners;
         }
-        for (int outputVertex = 0; outputVertex < vertexCount; outputVertex++) {
+        for (int outputVertex = 0; outputVertex < outerCount; outputVertex++) {
             Vector3f normal = normalSums.at(outputVertex);
             float inverseLength = 1.0f / Math.max(NORMAL_LENGTH_EPSILON, normal.length());
-            positions.set(vertexCount + outputVertex,
+            positions.set(outerCount + outputVertex,
                     positions.at(outputVertex).fma(-inverseLength * depth, normal));
         }
 
         int[] faceSizes = new int[faceCount * 2 + boundaryEdges];
         int[] faceIndices = new int[cornerCount * 2 + boundaryEdges * 4];
-        int[] sourceVertex = new int[vertexCount * 2];
-        for (int activeVertex = 0; activeVertex < vertexCount; activeVertex++) {
-            sourceVertex[activeVertex] = in.vertexIdAt(activeVertex);
-            sourceVertex[vertexCount + activeVertex] = sourceVertex[activeVertex];
+        int[] sourceVertex = new int[outerCount * 2];
+        for (int corner = 0; corner < cornerCount; corner++) {
+            sourceVertex[cornerOutput[corner]] = cornerSource[corner];
+            sourceVertex[outerCount + cornerOutput[corner]] = cornerSource[corner];
         }
         int[] sourceFace = new int[faceSizes.length];
         int bottomCursor = cornerCount;
@@ -141,32 +146,91 @@ public class SolidifyMeshNode implements MeshNode {
         int sideFace = faceCount * 2;
         for (int activeFace = 0; activeFace < faceCount; activeFace++) {
             int faceId = in.faceIdAt(activeFace);
-            int corners = in.faceVertexCount(faceId);
+            int first = cornerStart[activeFace];
+            int corners = cornerStart[activeFace + 1] - first;
             faceSizes[activeFace] = corners;
             faceSizes[faceCount + activeFace] = corners;
             sourceFace[activeFace] = faceId;
             sourceFace[faceCount + activeFace] = faceId;
             for (int slot = 0; slot < corners; slot++) {
-                int vertexId = in.faceVertexAt(faceId, slot);
-                int nextVertexId = in.faceVertexAt(faceId, (slot + 1) % corners);
-                int start = outputVertexOfId[vertexId];
+                int start = cornerOutput[first + slot];
+                int end = cornerOutput[first + (slot + 1) % corners];
                 faceIndices[topCursor++] = start;
-                faceIndices[bottomCursor++] =
-                        outputVertexOfId[in.faceVertexAt(faceId, (corners - slot) % corners)] + vertexCount;
-                if (in.isBoundaryEdge(in.edgeBetween(vertexId, nextVertexId))) {
-                    int end = outputVertexOfId[nextVertexId];
+                faceIndices[bottomCursor++] = cornerOutput[first + (corners - slot) % corners] + outerCount;
+                if (boundaryCorner[first + slot]) {
                     sourceFace[sideFace] = faceId;
                     faceSizes[sideFace++] = 4;
                     faceIndices[sideCursor++] = start;
-                    faceIndices[sideCursor++] = start + vertexCount;
-                    faceIndices[sideCursor++] = end + vertexCount;
+                    faceIndices[sideCursor++] = start + outerCount;
+                    faceIndices[sideCursor++] = end + outerCount;
                     faceIndices[sideCursor++] = end;
                 }
             }
         }
-        HalfEdgeMesh out = HalfEdgeMeshOps.bulkAllocateMixed(positions,faceSizes, faceIndices);
+        HalfEdgeMesh out = HalfEdgeMeshOps.bulkAllocateMixed(positions, faceSizes, faceIndices);
         out.computeNormals();
         out.recordSources(sourceVertex, null, sourceFace);
         return out;
     }
+
+    /**
+     * Numbers the outer vertices of a solidified sheet by fan: the corners of one vertex that
+     * edges shared between faces chain together get one number, so a vertex that two holes pinch
+     * gets one number per fan. The first fan met at each vertex keeps the vertex's active index.
+     *
+     * @param in           the sheet
+     * @param cornerStart  first corner index of each active face, with the corner total last
+     * @param cornerOutput filled with each corner's outer vertex number
+     * @param cornerSource filled with each corner's vertex id
+     * @return the outer vertex count: the sheet's vertex count plus the extra fan copies
+     */
+    public static int splitFans(MeshTopology in, int[] cornerStart, int[] cornerOutput, int[] cornerSource) {
+        int faceCount = in.faceCount();
+        int cornerCount = cornerStart[faceCount];
+        int[] activeOfId = new int[in.vertexIdBound()];
+        for (int activeVertex = 0; activeVertex < in.vertexCount(); activeVertex++) {
+            activeOfId[in.vertexIdAt(activeVertex)] = activeVertex;
+        }
+        int[] nextCorner = new int[cornerCount];
+        int[] parent = UnionFind.singletons(cornerCount);
+        Map<Long, Integer> cornerOfDirectedEdge = new HashMap<>();
+        for (int activeFace = 0; activeFace < faceCount; activeFace++) {
+            int faceId = in.faceIdAt(activeFace);
+            int first = cornerStart[activeFace];
+            int corners = cornerStart[activeFace + 1] - first;
+            for (int slot = 0; slot < corners; slot++) {
+                cornerSource[first + slot] = in.faceVertexAt(faceId, slot);
+                nextCorner[first + slot] = first + (slot + 1) % corners;
+            }
+        }
+        for (int corner = 0; corner < cornerCount; corner++) {
+            cornerOfDirectedEdge.put((long) cornerSource[corner] << Integer.SIZE | cornerSource[nextCorner[corner]], corner);
+        }
+        for (int corner = 0; corner < cornerCount; corner++) {
+            Integer twin = cornerOfDirectedEdge.get((long) cornerSource[nextCorner[corner]] << Integer.SIZE | cornerSource[corner]);
+            if (twin != null) {
+                UnionFind.union(parent, corner, nextCorner[twin]);
+                UnionFind.union(parent, nextCorner[corner], twin);
+            }
+        }
+        boolean[] baseTaken = new boolean[in.vertexCount()];
+        int[] outputOfRoot = new int[cornerCount];
+        Arrays.fill(outputOfRoot, -1);
+        int outerCount = in.vertexCount();
+        for (int corner = 0; corner < cornerCount; corner++) {
+            int root = UnionFind.find(parent, corner);
+            if (outputOfRoot[root] < 0) {
+                int base = activeOfId[cornerSource[corner]];
+                if (baseTaken[base]) {
+                    outputOfRoot[root] = outerCount++;
+                } else {
+                    baseTaken[base] = true;
+                    outputOfRoot[root] = base;
+                }
+            }
+            cornerOutput[corner] = outputOfRoot[root];
+        }
+        return outerCount;
+    }
+
 }

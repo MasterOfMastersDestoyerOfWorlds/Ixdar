@@ -39,7 +39,7 @@ public final class UniqueShortestPath {
             trivial.add(fromVertex);
             return trivial;
         }
-        ShortestPathForest forest = Dijkstra.forest(mesh, new int[] { fromVertex }, edgeLengths(mesh));
+        ShortestPathForest forest = Dijkstra.forest(mesh, new int[] { fromVertex }, Dijkstra.edgeLengths(mesh));
         double[] distance = forest.distance;
         if (distance[toVertex] == Double.POSITIVE_INFINITY) {
             throw new IllegalStateException("no path between vertices " + fromVertex
@@ -111,24 +111,5 @@ public final class UniqueShortestPath {
         }
         Collections.reverse(path);
         return path;
-    }
-
-    /**
-     * The geometric length of every live edge, indexed by edge id.
-     *
-     * @param mesh mesh whose edges are measured
-     * @return per-edge-id lengths; slots of dead edge ids stay zero
-     */
-    private static double[] edgeLengths(HalfEdgeMesh mesh) {
-        int bound = 0;
-        for (int index = 0; index < mesh.edgeCount(); index++) {
-            bound = Math.max(bound, mesh.edgeIdAt(index) + 1);
-        }
-        double[] lengths = new double[bound];
-        for (int index = 0; index < mesh.edgeCount(); index++) {
-            int edgeId = mesh.edgeIdAt(index);
-            lengths[edgeId] = mesh.edgeLength(edgeId);
-        }
-        return lengths;
     }
 }

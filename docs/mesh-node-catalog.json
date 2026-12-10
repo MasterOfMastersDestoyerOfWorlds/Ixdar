@@ -1012,6 +1012,114 @@
       "description": "Generates a circular polyline: by default a closed circle in the XZ plane with configurable radius, resolution and center; with start and end angles an open arc of it (a circle segment, a round curve); in THREE_POINTS mode an exact arc through three points in any plane."
     },
     {
+      "id": "cloth_drape",
+      "category": "Modifiers",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Input/output. The sheet at rest; topology is kept and every edge length is the length the stretch constraint holds.",
+          "defaultValue": null
+        },
+        {
+          "name": "body",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "The surface the sheet may not enter, wound outward; empty means no collider.",
+          "defaultValue": null
+        },
+        {
+          "name": "pinned",
+          "portType": "BOOLEAN",
+          "description": "BOOLEAN field: vertices where it is true never move, such as a collar.",
+          "defaultValue": false
+        },
+        {
+          "name": "gravity",
+          "portType": "FLOAT",
+          "description": "Downward acceleration along -Y, in units per second squared; a frame is 1/30 s.",
+          "defaultValue": 9.8
+        },
+        {
+          "name": "frames",
+          "portType": "INT",
+          "description": "Frames simulated; more frames let the sheet settle further.",
+          "defaultValue": 60
+        },
+        {
+          "name": "iterations",
+          "portType": "INT",
+          "description": "Constraint passes per frame; more makes the sheet stiffer and slower.",
+          "defaultValue": 8
+        },
+        {
+          "name": "stretch",
+          "portType": "FLOAT",
+          "description": "0..1 share of each edge or diagonal error removed per pass.",
+          "defaultValue": 1.0
+        },
+        {
+          "name": "bend",
+          "portType": "FLOAT",
+          "description": "0..1 share of the error removed per pass from the distance between the far corners of two neighbouring triangles: higher keeps the sheet\u0027s shape and stops mesh-scale creases.",
+          "defaultValue": 0.2
+        },
+        {
+          "name": "offset",
+          "portType": "FLOAT",
+          "description": "Clearance kept from the body surface; points inside the body are pushed out.",
+          "defaultValue": 0.01
+        },
+        {
+          "name": "friction",
+          "portType": "FLOAT",
+          "description": "0..1 share of sliding along the body removed on contact.",
+          "defaultValue": 0.3
+        },
+        {
+          "name": "damping",
+          "portType": "FLOAT",
+          "description": "0..1 share of velocity lost each frame.",
+          "defaultValue": 0.05
+        },
+        {
+          "name": "self_distance",
+          "portType": "FLOAT",
+          "description": "Least distance between vertices of different parts of the sheet, so folds do not pass through each other; 0 is off. Keep it under the vertex spacing.",
+          "defaultValue": 0.0
+        },
+        {
+          "name": "triangle_collision",
+          "portType": "BOOLEAN",
+          "description": "Also push out the cloth between its vertices: a body point inside a cloth triangle and a cloth edge cutting a body triangle. Off checks the vertices alone.",
+          "defaultValue": true
+        },
+        {
+          "name": "seam",
+          "portType": "BOOLEAN",
+          "description": "BOOLEAN field: boundary vertices to sew. A run of them (a loop or an open edge) is stitched to the nearest run on another piece of the sheet, vertex to the vertex at the same share of its length (zero rest length stitch), so seams of different lengths gather. Paired vertices end at one position, for merge_by_distance to weld.",
+          "defaultValue": false
+        },
+        {
+          "name": "seam_group",
+          "portType": "FLOAT",
+          "description": "FLOAT field rounded to a seam number: boundary vertices to sew, 0 for none. The runs numbered alike are sewn to each other and to no other number\u0027s, so each seam names its two edges, as a crotch seam does, however many pieces lie near.",
+          "defaultValue": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Input/output. The sheet at rest; topology is kept and every edge length is the length the stretch constraint holds."
+        }
+      ],
+      "description": "Lets a sheet fall under gravity from its pinned vertices and settle against a body: edge and diagonal lengths are kept, the body is not entered, and with `self_distance` above 0 its vertices keep that far from each other\u0027s. One settle, no time output."
+    },
+    {
       "id": "combine_xyz",
       "category": "Math \u0026 Logic",
       "scopes": [
@@ -2790,6 +2898,36 @@
         }
       ],
       "description": "Computes shortest paths from source vertices across mesh edges using Dijkstra. Outputs per-vertex next-hop index and total cost fields."
+    },
+    {
+      "id": "input_tag",
+      "category": "Field \u0026 Data",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Required. Geometry whose vertices carry tags from tag_geometry, joined and welded since.",
+          "defaultValue": null
+        },
+        {
+          "name": "tag",
+          "portType": "STRING",
+          "description": "The tag to read; a tag the geometry does not carry gives false everywhere.",
+          "defaultValue": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "result",
+          "portType": "BOOLEAN",
+          "description": "Per-vertex BoolField: true where the vertex carries the tag. Feed into delete_geometry."
+        }
+      ],
+      "description": "Outputs a per-vertex BOOLEAN field that is true where the geometry carries the tag, for selecting the pieces of a joined and welded sheet by name."
     },
     {
       "id": "input_tangent",
@@ -5310,6 +5448,42 @@
       "description": "Produces a per-face boolean selection: true for faces whose normal dotted with a direction exceeds threshold (default 0.7)."
     },
     {
+      "id": "select_inside",
+      "category": "Selection",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Geometry whose vertices are tested.",
+          "defaultValue": null
+        },
+        {
+          "name": "target",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "One closed surface wound outward, such as a body whose parts were unioned; overlapping shells joined without a union give wrong answers near their crossings. Empty selects nothing.",
+          "defaultValue": null
+        },
+        {
+          "name": "depth",
+          "portType": "FLOAT",
+          "description": "Least distance below the target surface a selected vertex lies; 0 selects every vertex inside, a negative depth also selects those within that distance outside.",
+          "defaultValue": 0.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "selection",
+          "portType": "BOOLEAN",
+          "description": "Per-point BOOLEAN mask, for delete_geometry with domain POINT."
+        }
+      ],
+      "description": "Produces a per-point boolean selection: true for vertices inside a closed target mesh (buried in a body, penetrating, intersecting it) by more than depth, measured to the nearest surface point."
+    },
+    {
       "id": "separate_geometry",
       "category": "Geometry Operations",
       "scopes": [
@@ -5672,7 +5846,7 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Input/output. Flat (or near-flat) polygon surface becomes a closed shell wrapped in a GeometryBundle.",
+          "description": "Input/output. Flat (or near-flat) polygon surface becomes a closed shell wrapped in a GeometryBundle; a vertex shared by two holes\u0027 edges becomes one copy per hole.",
           "defaultValue": null
         },
         {
@@ -5686,10 +5860,10 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Input/output. Flat (or near-flat) polygon surface becomes a closed shell wrapped in a GeometryBundle."
+          "description": "Input/output. Flat (or near-flat) polygon surface becomes a closed shell wrapped in a GeometryBundle; a vertex shared by two holes\u0027 edges becomes one copy per hole."
         }
       ],
-      "description": "Gives thickness to an open polygon mesh by duplicating and offsetting it along vertex normals, with side walls on its boundary edges, creating a watertight shell."
+      "description": "Gives thickness to an open polygon mesh by duplicating and offsetting it along vertex normals, with side walls on its boundary edges, creating a watertight shell; a corner where two holes or cuts touch is split so each gets its own walls."
     },
     {
       "id": "sphere",

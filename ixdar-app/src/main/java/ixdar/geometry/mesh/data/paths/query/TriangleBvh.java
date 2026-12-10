@@ -3,6 +3,7 @@ package ixdar.geometry.mesh.data.paths.query;
 import java.util.Arrays;
 import java.util.stream.IntStream;
 
+import org.joml.Intersectionf;
 import org.joml.Matrix3f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
@@ -148,6 +149,15 @@ public final class TriangleBvh {
     /** Ray parameter of the last {@link #nearestHit}'s hit, its bound when it met nothing. */
     public double hitParameter;
 
+    /** Distance of the last {@link #nearestSurfacePoint}, infinity when the tree held no triangle. */
+    public float nearestDistance;
+
+    /**
+     * What the last {@link #nearestSurfacePoint} touched, one of {@link Intersectionf}'s
+     * {@code POINT_ON_TRIANGLE_*} values: a corner, an edge, or the face's inside.
+     */
+    public int nearestFeature;
+
     /**
      * Per triangle, which side the last {@link #facing} call found open to infinity along the axis
      * it cast, on a line crossing the soup an odd number of times: {@link #FACING_OUT_OF_VOLUME}
@@ -194,6 +204,8 @@ public final class TriangleBvh {
 
     /** Per entry of {@link #triangleOrder}, that triangle's three corners, point three times the entry on. */
     private PackedPoints packedCorners = new PackedPoints(0);
+    /** Candidate point of the triangle {@link #nearestSurfacePoint} is measuring. */
+    private final Vector3f nearestScratch = new Vector3f();
     /** Node stack of the top-down build. */
     private int[] pending = new int[0];
 
@@ -355,6 +367,77 @@ public final class TriangleBvh {
             hitParameter = nearest;
         }
         return nearestTriangle;
+    }
+
+    /**
+     * The point of the surface nearest a point; boxes farther than the best triangle so far are
+     * skipped, nearer children first, and each triangle is measured by JOML's
+     * {@link Intersectionf#findClosestPointOnTriangle} (Ericson, Real-Time Collision Detection,
+     * 5.1.5). Like {@link #nearestHit} it leaves its answers in fields, so one thread uses a tree.
+     *
+     * @param point   the query point
+     * @param closest receives the nearest surface point; unchanged when the tree is empty
+     * @param stack   scratch node stack of at least {@link #nodeCount} entries
+     * @return the nearest triangle, or -1; its distance is left in {@link #nearestDistance} and the
+     *         kind of surface point (face, edge or corner) in {@link #nearestFeature}
+     */
+    public int nearestSurfacePoint(Vector3f point, Vector3f closest, int[] stack) {
+        int nearestTriangle = -1;
+        float best = Float.POSITIVE_INFINITY;
+        int top = 0;
+        if (nodeCount > 0) {
+            stack[top++] = 0;
+        }
+        while (top > 0) {
+            int node = stack[--top];
+            if (boxDistanceSquared(node, point) >= best) {
+                continue;
+            }
+            int left = nodeLeftChild[node];
+            if (left >= 0) {
+                boolean leftFirst = boxDistanceSquared(left, point) <= boxDistanceSquared(left + 1, point);
+                stack[top++] = leftFirst ? left + 1 : left;
+                stack[top++] = leftFirst ? left : left + 1;
+                continue;
+            }
+            for (int index = nodeTriangleStart[node]; index < nodeTriangleStart[node] + nodeTriangleCount[node];
+                    index++) {
+                int corner = index * TRIANGLE_CORNERS;
+                int feature = Intersectionf.findClosestPointOnTriangle(
+                        packedCorners.get(corner, 0), packedCorners.get(corner, 1), packedCorners.get(corner, 2),
+                        packedCorners.get(corner + 1, 0), packedCorners.get(corner + 1, 1),
+                        packedCorners.get(corner + 1, 2), packedCorners.get(corner + 2, 0),
+                        packedCorners.get(corner + 2, 1), packedCorners.get(corner + 2, 2),
+                        point.x, point.y, point.z, nearestScratch);
+                float distanceSquared = nearestScratch.distanceSquared(point);
+                if (distanceSquared < best && (retired == null || !retired[triangleOrder[index]])) {
+                    best = distanceSquared;
+                    nearestTriangle = triangleOrder[index];
+                    nearestFeature = feature;
+                    closest.set(nearestScratch);
+                }
+            }
+        }
+        nearestDistance = (float) Math.sqrt(best);
+        return nearestTriangle;
+    }
+
+    /**
+     * Squared distance from a point to a node's box, zero inside it.
+     *
+     * @param node  node whose box is measured
+     * @param point the point
+     * @return the squared distance
+     */
+    private float boxDistanceSquared(int node, Vector3f point) {
+        float sum = 0f;
+        for (int axis = 0; axis < TRIANGLE_CORNERS; axis++) {
+            float coordinate = point.get(axis);
+            float outside = Math.max(Math.max(nodeMin.get(node, axis) - coordinate, 0f),
+                    coordinate - nodeMax.get(node, axis));
+            sum += outside * outside;
+        }
+        return sum;
     }
 
     /**

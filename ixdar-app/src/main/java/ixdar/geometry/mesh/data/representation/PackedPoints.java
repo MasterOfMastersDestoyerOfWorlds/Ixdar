@@ -177,10 +177,48 @@ public final class PackedPoints {
      * @param offset added to it
      */
     public void add(int point, Vector3f offset) {
+        add(point, offset, 1f);
+    }
+
+    /**
+     * Move a point by a multiple of an offset, allocating nothing.
+     *
+     * @param point  point index
+     * @param offset direction
+     * @param scale  how far along it
+     */
+    public void add(int point, Vector3f offset, float scale) {
         int at = first + point * stride;
-        xyz[at] += offset.x;
-        xyz[at + 1] += offset.y;
-        xyz[at + 2] += offset.z;
+        xyz[at] += offset.x * scale;
+        xyz[at + 1] += offset.y * scale;
+        xyz[at + 2] += offset.z * scale;
+    }
+
+    /**
+     * A point, written into a vector the caller owns so a solver loop allocates nothing.
+     *
+     * @param point point index
+     * @param out   receives it
+     * @return {@code out}
+     */
+    public Vector3f get(int point, Vector3f out) {
+        int at = first + point * stride;
+        return out.set(xyz[at], xyz[at + 1], xyz[at + 2]);
+    }
+
+    /**
+     * Point {@code to} minus point {@code from}, written into {@code out}.
+     *
+     * @param from the point subtracted
+     * @param to   the point subtracted from
+     * @param out  receives the difference
+     * @return the difference's squared length
+     */
+    public float difference(int from, int to, Vector3f out) {
+        int a = first + from * stride;
+        int b = first + to * stride;
+        out.set(xyz[b] - xyz[a], xyz[b + 1] - xyz[a + 1], xyz[b + 2] - xyz[a + 2]);
+        return out.lengthSquared();
     }
 
     /**

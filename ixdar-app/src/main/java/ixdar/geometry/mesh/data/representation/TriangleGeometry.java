@@ -278,6 +278,42 @@ public final class TriangleGeometry {
     }
 
     /**
+     * Where a point's projection onto a triangle's plane lies (Ericson, Real-Time Collision Detection,
+     * 3.4), as weights of the three corners that sum to 1.
+     *
+     * @param a       first corner
+     * @param b       second corner
+     * @param c       third corner
+     * @param point   the point to weigh
+     * @param weights receives the weights of a, b and c
+     * @return false when the triangle has no area
+     */
+    public static boolean barycentric(Vector3f a, Vector3f b, Vector3f c, Vector3f point, float[] weights) {
+        float abX = b.x - a.x;
+        float abY = b.y - a.y;
+        float abZ = b.z - a.z;
+        float acX = c.x - a.x;
+        float acY = c.y - a.y;
+        float acZ = c.z - a.z;
+        float toX = point.x - a.x;
+        float toY = point.y - a.y;
+        float toZ = point.z - a.z;
+        float lengthAb = abX * abX + abY * abY + abZ * abZ;
+        float cross = abX * acX + abY * acY + abZ * acZ;
+        float lengthAc = acX * acX + acY * acY + acZ * acZ;
+        float alongAb = toX * abX + toY * abY + toZ * abZ;
+        float alongAc = toX * acX + toY * acY + toZ * acZ;
+        float denominator = lengthAb * lengthAc - cross * cross;
+        if (denominator <= (float) RAY_EPSILON) {
+            return false;
+        }
+        weights[1] = (lengthAc * alongAb - cross * alongAc) / denominator;
+        weights[2] = (lengthAb * alongAc - cross * alongAb) / denominator;
+        weights[0] = 1f - weights[1] - weights[2];
+        return true;
+    }
+
+    /**
      * Whether a direction points out of a triangle's front, the side its counter-clockwise
      * winding faces.
      *

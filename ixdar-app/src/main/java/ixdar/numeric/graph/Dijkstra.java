@@ -93,6 +93,25 @@ public final class Dijkstra {
     }
 
     /**
+     * The geometric length of every live edge, indexed by edge id: the usual {@code edgeCost}.
+     *
+     * @param mesh mesh whose edges are measured
+     * @return per-edge-id lengths; slots of dead edge ids stay zero
+     */
+    public static double[] edgeLengths(MeshTopology mesh) {
+        int bound = 0;
+        for (int index = 0; index < mesh.edgeCount(); index++) {
+            bound = Math.max(bound, mesh.edgeIdAt(index) + 1);
+        }
+        double[] lengths = new double[bound];
+        for (int index = 0; index < mesh.edgeCount(); index++) {
+            int edgeId = mesh.edgeIdAt(index);
+            lengths[edgeId] = mesh.edgeLength(edgeId);
+        }
+        return lengths;
+    }
+
+    /**
      * Begins a run over nodes {@code [0, nodeBound)}: every node unreached, the frontier empty.
      *
      * @param nodeBound one past the largest node the run may reach
