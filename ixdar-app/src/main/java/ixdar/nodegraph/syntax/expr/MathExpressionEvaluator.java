@@ -6,9 +6,8 @@ import java.util.List;
 /**
  * Recursive-descent evaluator for math expressions in the single variable {@code x}.
  *
- * <p>Supports arithmetic ({@code + - * / ^}), constants ({@code pi e tau}) and a broad set of
- * functions for procedural curve definitions. Exponentiation is right-associative; unary sign
- * binds tighter than any binary operator.
+ * <p>Exponentiation is right-associative and binds tighter than unary sign, so {@code -x^2} is
+ * {@code -(x^2)}.
  */
 public final class MathExpressionEvaluator {
     public static final String AT_POSITION = "' at position ";
@@ -70,26 +69,17 @@ public final class MathExpressionEvaluator {
     }
 
     private double parseTerm() {
-        double v = parsePower();
+        double v = parseUnary();
         while (true) {
             skipWs();
             if (match('*')) {
-                v *= parsePower();
+                v *= parseUnary();
             } else if (match('/')) {
-                v /= parsePower();
+                v /= parseUnary();
             } else {
                 return v;
             }
         }
-    }
-
-    private double parsePower() {
-        double base = parseUnary();
-        skipWs();
-        if (match('^')) {
-            return Math.pow(base, parsePower()); // right-associative
-        }
-        return base;
     }
 
     private double parseUnary() {
@@ -100,7 +90,12 @@ public final class MathExpressionEvaluator {
         if (match('+')) {
             return parseUnary();
         }
-        return parseAtom();
+        double base = parseAtom();
+        skipWs();
+        if (match('^')) {
+            return Math.pow(base, parseUnary());
+        }
+        return base;
     }
 
     private double parseAtom() {
