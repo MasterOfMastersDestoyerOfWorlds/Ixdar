@@ -1185,7 +1185,7 @@ Compare mesh viewer canonical fingerprint to a reference OBJ (same algorithm as 
 
 ### `run-scene`
 
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/run_scene.py#L576)
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/run_scene.py#L581)
 
 Build, launch, profile, wait for, optionally screenshot, then shut down a scene.
 

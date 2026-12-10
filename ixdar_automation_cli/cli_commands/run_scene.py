@@ -357,12 +357,17 @@ def _terminate(process: subprocess.Popen, client: AutomationClient) -> None:
         try:
             process.wait(timeout=30)
         except subprocess.TimeoutExpired:
-            signal_remote_scene(record, signal.SIGKILL)
+            # Windows has no SIGKILL (its SIGTERM already calls TerminateProcess) and no process groups.
+            signal_remote_scene(record, getattr(signal, "SIGKILL", signal.SIGTERM))
             try:
                 os.killpg(os.getpgid(process.pid), signal.SIGTERM)
                 process.wait(timeout=10)
             except Exception:
                 process.kill()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    pass
     if process.poll() is not None:
         collect_remote_outputs(record)
         forget_scene(process.pid)

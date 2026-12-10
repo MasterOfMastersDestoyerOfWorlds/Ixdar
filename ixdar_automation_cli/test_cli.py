@@ -2448,6 +2448,40 @@ class SceneHostTest(unittest.TestCase):
                          scene_host.rsync_filters([os.path.join("tmp", "a.png"), "pom.xml"]))
 
 
+class TerminateWithoutPosixTest(unittest.TestCase):
+    """A timed-out scene is killed on a platform with neither ``SIGKILL`` nor process groups."""
+
+    def test_a_scene_that_ignores_request_exit_is_killed_where_sigkill_is_absent(self):
+        class Stubborn:
+            """A real child whose first, long wait reports a timeout at once instead of after 30 s."""
+
+            def __init__(self, process):
+                self.process = process
+                self.pid = process.pid
+
+            def poll(self):
+                return self.process.poll()
+
+            def kill(self):
+                self.process.kill()
+
+            def wait(self, timeout=None):
+                if timeout == 30:
+                    raise subprocess.TimeoutExpired("scene", timeout)
+                return self.process.wait(timeout)
+
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+        self.addCleanup(lambda: child.poll() is None and child.kill())
+        windows_signals = type("WindowsSignals", (), {"SIGTERM": run_scene.signal.SIGTERM})
+        no_groups = {name: patch.object(os, name, create=True, side_effect=AttributeError(name))
+                     for name in ("killpg", "getpgid")}
+        client = patch.object(run_scene.AutomationClient, "call", side_effect=OSError("no scene"))
+        with patch.object(run_scene, "signal", windows_signals), no_groups["killpg"], \
+                no_groups["getpgid"], client:
+            run_scene._terminate(Stubborn(child), run_scene.AutomationClient("http://127.0.0.1:1"))
+        self.assertIsNotNone(child.wait(timeout=10), "the JVM stand-in is gone once _terminate returns")
+
+
 class ModelSweepTests(unittest.TestCase):
     def test_a_second_writer_is_refused_while_the_first_lives(self):
         with tempfile.TemporaryDirectory() as out:
