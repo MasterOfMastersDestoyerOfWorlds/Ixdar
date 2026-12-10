@@ -160,6 +160,24 @@ public final class Polygons {
     }
 
     /**
+     * Distance from a point to the nearest edge of a polygon.
+     *
+     * @param polygon packed xy
+     * @param x       point x
+     * @param y       point y
+     * @return the distance to the boundary, 0 on it
+     */
+    public static double distanceToBoundary(double[] polygon, double x, double y) {
+        double nearest = Double.MAX_VALUE;
+        for (double[] side : sides(List.of(polygon))) {
+            double length = Math.hypot(side[2], side[3]);
+            double reach = Math.min(length, Math.max(0, ((x - side[0]) * side[2] + (y - side[1]) * side[3]) / length));
+            nearest = Math.min(nearest, Math.hypot(x - side[0] - side[2] / length * reach, y - side[1] - side[3] / length * reach));
+        }
+        return nearest;
+    }
+
+    /**
      * Width of a polygon's convex hull across its narrowest direction: the thinnest slab of parallel lines that holds it.
      *
      * @param polygon packed xy
@@ -199,9 +217,16 @@ public final class Polygons {
      * @return the polygon itself when it already runs counter-clockwise, else a reversed copy
      */
     public static double[] counterClockwise(double[] polygon) {
-        if (area(polygon) >= 0) {
-            return polygon;
-        }
+        return area(polygon) >= 0 ? polygon : reversed(polygon);
+    }
+
+    /**
+     * The polygon with its points in the opposite order.
+     *
+     * @param polygon packed xy
+     * @return a reversed copy, which winds the other way
+     */
+    public static double[] reversed(double[] polygon) {
         double[] flipped = new double[polygon.length];
         for (int point = 0; point < size(polygon); point++) {
             flipped[2 * point] = polygon[polygon.length - 2 - 2 * point];

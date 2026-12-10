@@ -4218,6 +4218,60 @@
       "description": "Smooth 3D gradient noise (Perlin\u0027s improved noise) sampled at each point, a float field in [-1, 1] with a feature size and a seed; the same seed and position always give the same value."
     },
     {
+      "id": "offset_curve",
+      "category": "Curve Operations",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "curves",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Closed planar curves in one plane, as fill_curve and curve_boolean read them. A curve inside an odd number of others is a hole, whichever way it winds.",
+          "defaultValue": null
+        },
+        {
+          "name": "distance",
+          "portType": "FLOAT",
+          "description": "Distance each edge moves, in the curves\u0027 units: positive grows shapes (outward), negative shrinks them (inward); 0 gives the curves back, tidied.",
+          "defaultValue": 0.1
+        },
+        {
+          "name": "join",
+          "portType": "STRING",
+          "description": "ROUND joins the offset edges of a corner that opens up with an arc about the corner; MITRE extends them to meet at a point, bevelled when that point is further than mitre_limit.",
+          "defaultValue": "ROUND",
+          "canonicalModes": [
+            "ROUND",
+            "MITRE"
+          ],
+          "aliases": {},
+          "defaultMode": "ROUND"
+        },
+        {
+          "name": "mitre_limit",
+          "portType": "FLOAT",
+          "description": "Longest mitre point kept, as a multiple of the distance (the SVG and Clipper convention, 2 by default); a sharper corner is bevelled. Only used by MITRE.",
+          "defaultValue": 2.0
+        },
+        {
+          "name": "arc_resolution",
+          "portType": "INT",
+          "description": "Straight segments in an arc of a quarter turn. Only used by ROUND.",
+          "defaultValue": 8
+        }
+      ],
+      "outputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "The offset closed curves: counter-clockwise outlines and clockwise holes, never crossing themselves."
+        }
+      ],
+      "description": "Offsets closed planar curves by a distance, a parallel curve, outline offset, buffer, inset, outset, grow or shrink: every edge moves sideways, corners are joined round or mitred and the self-intersections that leaves are removed. Use it for a border, margin, gem seat, rim, or strap width round an outline. Holes move the other way, so growing a shape shrinks the holes in it, and a hole that closes or a shape that vanishes leaves no curve."
+    },
+    {
       "id": "patch_surfaces",
       "category": "Quad Layout",
       "scopes": [
