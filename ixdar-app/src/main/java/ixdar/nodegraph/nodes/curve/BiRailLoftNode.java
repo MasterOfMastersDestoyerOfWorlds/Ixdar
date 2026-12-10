@@ -26,7 +26,7 @@ import ixdar.nodegraph.field.FieldBroadcast;
  * Bi-rail loft: sweeps a profile cross-section between two rail curves to build a quad mesh.
  *
  * <p>Rails are resampled by arc length; with no profile the surface is ruled, straight lines from
- * rail A to rail B.
+ * rail A to rail B. Where the rails meet the section collapses to one shared apex vertex.
  */
 @MeshNodeAnnotation(id = "bi_rail_loft", category = NodeCategory.CURVE_OPERATIONS)
 public class BiRailLoftNode implements MeshNode {
@@ -37,7 +37,6 @@ public class BiRailLoftNode implements MeshNode {
     public static final float MIN_LENGTH = 1e-10f;
     public static final float MIN_ARC_LENGTH = 1e-20f;
     public static final float MIN_TANGENT_LENGTH_SQUARED = 1e-20f;
-    public static final float FALLBACK_RAIL_SPACING = 1e-5f;
     public static final float PARALLEL_LENGTH_SQUARED_THRESHOLD = 1e-8f;
 
     public static final InputPort RAIL_A = new InputPort("rail_a", PortType.GEOMETRY_BUNDLE, null);
@@ -120,22 +119,15 @@ public class BiRailLoftNode implements MeshNode {
         float[] profileAU = new float[yRes];
         float[] profileAV = new float[yRes];
         if (!ruled) {
-            PackedPoints profileA = profileCg.pointCount(0) == yRes ? profileCg.curvePositions(0)
-                    : profileCg.resampled(yRes).curvePositions(0);
-            normalizeProfile(profileA, yRes, profileAU, profileAV);
+            normalizeProfile(profileCg, yRes, profileAU, profileAV);
         }
 
-        float[] profileBU;
-        float[] profileBV;
+        float[] profileBU = profileAU;
+        float[] profileBV = profileAV;
         if (!ruled && profileBCg != null) {
-            PackedPoints profileB = profileBCg.pointCount(0) == yRes ? profileBCg.curvePositions(0)
-                    : profileBCg.resampled(yRes).curvePositions(0);
             profileBU = new float[yRes];
             profileBV = new float[yRes];
-            normalizeProfile(profileB, yRes, profileBU, profileBV);
-        } else {
-            profileBU = profileAU;
-            profileBV = profileAV;
+            normalizeProfile(profileBCg, yRes, profileBU, profileBV);
         }
 
         FloatCurveKernel blendKernel = ctx.getInput(BLEND_CLOSURE.name, FloatCurveKernel.class);
@@ -171,8 +163,12 @@ public class BiRailLoftNode implements MeshNode {
 
             across.set(pB).sub(pA);
             float railSpacing = across.length();
-            if (railSpacing < MIN_LENGTH) railSpacing = FALLBACK_RAIL_SPACING;
-            across.normalize();
+            boolean pinched = railSpacing < MIN_LENGTH;
+            if (pinched) {
+                across.set(1, 0, 0);
+            } else {
+                across.normalize();
+            }
 
             up.set(tangent).cross(across);
             if (up.lengthSquared() < PARALLEL_LENGTH_SQUARED_THRESHOLD) {
@@ -196,7 +192,13 @@ public class BiRailLoftNode implements MeshNode {
                 Vector3f point = ruled
                         ? new Vector3f(pA).lerp(pB, yi / (float) (yRes - 1))
                         : new Vector3f(centre).fma(u, across).fma(v, up);
-                vid[xi][yi] = mesh.addVertex(point);
+                if (yi == 0) {
+                    vid[xi][yi] = mesh.addVertex(point);
+                } else if (pinched || (yi == yRes - 1 && point.equals(mesh.vertexPosition(vid[xi][0]), 0f))) {
+                    vid[xi][yi] = vid[xi][0];
+                } else {
+                    vid[xi][yi] = mesh.addVertex(point);
+                }
 
                 if (isoCurvePositions != null && yi == isoRow) {
                     isoCurvePositions.set(xi, point);
@@ -213,7 +215,17 @@ public class BiRailLoftNode implements MeshNode {
         for (int xi = 0; xi < spans; xi++) {
             int next = (xi + 1) % xRes;
             for (int yi = 0; yi < yRes - 1; yi++) {
-                mesh.addFace(vid[xi][yi], vid[xi][yi + 1], vid[next][yi + 1], vid[next][yi]);
+                int startEdgeLow = vid[xi][yi];
+                int startEdgeHigh = vid[xi][yi + 1];
+                int nextEdgeHigh = vid[next][yi + 1];
+                int nextEdgeLow = vid[next][yi];
+                if (startEdgeLow == startEdgeHigh && nextEdgeLow != nextEdgeHigh) {
+                    mesh.addFace(startEdgeLow, nextEdgeHigh, nextEdgeLow);
+                } else if (nextEdgeLow == nextEdgeHigh && startEdgeLow != startEdgeHigh) {
+                    mesh.addFace(startEdgeLow, startEdgeHigh, nextEdgeHigh);
+                } else if (startEdgeLow != startEdgeHigh) {
+                    mesh.addFace(startEdgeLow, startEdgeHigh, nextEdgeHigh, nextEdgeLow);
+                }
             }
         }
         mesh.computeNormals();
@@ -260,11 +272,18 @@ public class BiRailLoftNode implements MeshNode {
     }
 
     /**
-     * Normalizes the profile to local 2D coordinates (U across, V up), centred and scaled so U
-     * fills [-0.5, 0.5]. V takes the same scale factor, so a profile taller than it is wide keeps
-     * its aspect ratio and extends past the rail spacing.
+     * Resamples the profile to n points and normalizes it to local 2D coordinates (U across, V up),
+     * centred and scaled so U fills [-0.5, 0.5]; V keeps the same scale, so a tall profile extends
+     * past the rail spacing.
+     *
+     * @param profile the cross-section curve
+     * @param n       the point count wanted
+     * @param outU    receives the n U coordinates
+     * @param outV    receives the n V coordinates
      */
-    private static void normalizeProfile(PackedPoints points, int n, float[] outU, float[] outV) {
+    private static void normalizeProfile(CurveGeometry profile, int n, float[] outU, float[] outV) {
+        PackedPoints points = profile.pointCount(0) == n ? profile.curvePositions(0)
+                : profile.resampled(n).curvePositions(0);
         float cx = 0, cy = 0;
         for (int i = 0; i < n; i++) {
             cx += points.get(i, 0);

@@ -44,6 +44,14 @@ class CurveGeometryTest {
 
     private static final int LOFT_V = 3;
 
+    private static final int DIAMOND_ROWS = 5;
+
+    private static final int MEETING_STATIONS = 5;
+
+    private static final float[] MEETING_ABOVE = { 0f, 0f, 0f, 1f, 1f, 0f, 2f, 1.5f, 0f, 3f, 1f, 0f, 4f, 0f, 0f };
+
+    private static final float[] MEETING_BELOW = { 0f, 0f, 0f, 1f, -1f, 0f, 2f, -1.5f, 0f, 3f, -1f, 0f, 4f, 0f, 0f };
+
     private static final float SHIFT = 2f;
 
     private static final int OPEN_STATIONS = 7;
@@ -272,6 +280,27 @@ class CurveGeometryTest {
         }
     }
 
+    @Test
+    void biRailLoftOfRailsMeetingAtBothEndsPinchesToTwoApexesAndCloses() {
+        float[] diamond = { 0.5f, 0f, 0f, 0f, 0.3f, 0f, -0.5f, 0f, 0f, 0f, -0.3f, 0f, 0.5f, 0f, 0f };
+        GeometryBundle lofted = loft(CurveGeometry.singlePolyline(points(MEETING_ABOVE), false),
+                CurveGeometry.singlePolyline(points(MEETING_BELOW), false), MEETING_STATIONS, DIAMOND_ROWS,
+                CurveGeometry.singlePolyline(points(diamond), false));
+        HalfEdgeMesh mesh = (HalfEdgeMesh) lofted.mesh();
+
+        int atStart = 0;
+        int atEnd = 0;
+        for (int vertex = 0; vertex < mesh.vertexCount(); vertex++) {
+            Vector3f position = mesh.vertexPosition(vertex);
+            assertTrue(position.isFinite(), "vertex " + vertex + " is finite");
+            atStart += position.x == 0f ? 1 : 0;
+            atEnd += position.x == 4f ? 1 : 0;
+        }
+        assertEquals(1, atStart, "one apex vertex at the first tip");
+        assertEquals(1, atEnd, "one apex vertex at the last tip");
+        assertEquals(0, mesh.boundaryEdgeCount(), "the pinched loft is closed");
+    }
+
     /**
      * The curve with a point attribute counting its points and a curve attribute of 2.
      *
@@ -315,8 +344,13 @@ class CurveGeometryTest {
         return (CurveGeometry) bundle.slots().get(CurveGeometry.SLOT);
     }
 
-    private static GeometryBundle loft(CurveGeometry railA, CurveGeometry railB, int stations, int rows) {
-        return new MapNodeContext(new BiRailLoftNode())
+    private static GeometryBundle loft(CurveGeometry railA, CurveGeometry railB, int stations, int rows,
+            CurveGeometry... profile) {
+        MapNodeContext context = new MapNodeContext(new BiRailLoftNode());
+        if (profile.length > 0) {
+            context.with(BiRailLoftNode.PROFILE, bundle(profile[0]));
+        }
+        return context
                 .with(BiRailLoftNode.RAIL_A, bundle(railA))
                 .with(BiRailLoftNode.RAIL_B, bundle(railB))
                 .with(BiRailLoftNode.X_RESOLUTION, stations)
