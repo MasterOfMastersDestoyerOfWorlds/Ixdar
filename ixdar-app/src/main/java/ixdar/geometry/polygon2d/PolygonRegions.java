@@ -39,8 +39,8 @@ public final class PolygonRegions {
     }
 
     /**
-     * Joins a solid and its holes into one polygon: each hole, rightmost first, is connected to the solid by a bridge from its
-     * rightmost point to a corner it can see, the bridge's two ends repeated.
+     * Joins a solid and its holes into one polygon: each hole, rightmost first, is bridged from its rightmost point to a corner it
+     * sees, the bridge's two ends repeated. A corner level with that point is the one seen; of repeated copies, the one facing it.
      *
      * @param solid counter-clockwise packed xy
      * @param holes clockwise packed xy loops inside the solid
@@ -61,25 +61,40 @@ public final class PolygonRegions {
             int hit = 0;
             for (int edge = 0; edge < Polygons.size(polygon); edge++) {
                 double[] side = Polygons.segment(polygon, edge);
+                int end = (edge + 1) % Polygons.size(polygon);
                 boolean crosses = side[1] <= y && side[1] + side[3] > y || side[1] > y && side[1] + side[3] <= y;
-                double at = crosses ? side[0] + (y - side[1]) / side[3] * side[2] : Double.MAX_VALUE;
+                boolean atStart = polygon[2 * edge + 1] == y;
+                boolean atEnd = polygon[2 * end + 1] == y;
+                double at = !crosses ? Double.MAX_VALUE : atStart ? polygon[2 * edge] : atEnd ? polygon[2 * end]
+                        : side[0] + (y - side[1]) / side[3] * side[2];
                 if (crosses && at >= x - Polygons.TOLERANCE && at < nearest) {
                     nearest = at;
-                    hit = side[2] > 0 ? (edge + 1) % Polygons.size(polygon) : edge;
+                    hit = atStart ? edge : atEnd ? end : side[2] > 0 ? end : edge;
                 }
             }
             double[] triangle = {x, y, nearest, y, polygon[2 * hit], polygon[2 * hit + 1]};
             int meet = hit;
             double bestAngle = Double.MAX_VALUE;
+            double bestReach = Double.MAX_VALUE;
             for (int corner = 0; corner < Polygons.size(polygon); corner++) {
                 int before = (corner + Polygons.size(polygon) - 1) % Polygons.size(polygon);
                 int after = (corner + 1) % Polygons.size(polygon);
                 boolean reflex = Polygons.turn(polygon, before, corner, after) < 0;
                 double angle = Math.abs(Math.atan2(polygon[2 * corner + 1] - y, polygon[2 * corner] - x));
-                if (reflex && corner != hit && Polygons.contains(triangle, polygon[2 * corner], polygon[2 * corner + 1])
-                        && angle < bestAngle) {
+                double reach = Math.hypot(polygon[2 * corner] - x, polygon[2 * corner + 1] - y);
+                boolean touchesRay = polygon[2 * corner + 1] == y && polygon[2 * corner] >= x && polygon[2 * corner] < nearest;
+                if (reflex && corner != hit && (touchesRay || Polygons.contains(triangle, polygon[2 * corner], polygon[2 * corner + 1]))
+                        && (angle < bestAngle || angle == bestAngle && reach < bestReach)) {
                     meet = corner;
                     bestAngle = angle;
+                    bestReach = reach;
+                }
+            }
+            for (int copy = 0; copy < Polygons.size(polygon); copy++) {
+                if (polygon[2 * copy] == polygon[2 * meet] && polygon[2 * copy + 1] == polygon[2 * meet + 1]
+                        && Polygons.opensToward(polygon, copy, x, y)) {
+                    meet = copy;
+                    break;
                 }
             }
             double[] joined = new double[polygon.length + 2 * Polygons.size(hole) + 4];

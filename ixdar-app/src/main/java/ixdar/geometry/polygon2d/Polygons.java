@@ -433,6 +433,28 @@ public final class Polygons {
     }
 
     /**
+     * Whether the polygon's inside, at one of its points, lies in the direction of another point: the wedge between the edge out
+     * of the point and the edge into it, which for a point where a bridge repeats a corner is the one copy that faces the bridge.
+     *
+     * @param polygon counter-clockwise packed xy
+     * @param corner  index of the point
+     * @param x       x of the point looked towards
+     * @param y       y of the point looked towards
+     * @return true when the direction lies strictly inside the interior wedge
+     */
+    public static boolean opensToward(double[] polygon, int corner, double x, double y) {
+        int count = size(polygon);
+        int before = (corner + count - 1) % count;
+        int after = (corner + 1) % count;
+        double[] out = {polygon[2 * after] - polygon[2 * corner], polygon[2 * after + 1] - polygon[2 * corner + 1]};
+        double[] back = {polygon[2 * before] - polygon[2 * corner], polygon[2 * before + 1] - polygon[2 * corner + 1]};
+        double[] to = {x - polygon[2 * corner], y - polygon[2 * corner + 1]};
+        boolean leftOfOut = out[0] * to[1] - out[1] * to[0] > 0;
+        boolean rightOfBack = to[0] * back[1] - to[1] * back[0] > 0;
+        return out[0] * back[1] - out[1] * back[0] > 0 ? leftOfOut && rightOfBack : leftOfOut || rightOfBack;
+    }
+
+    /**
      * Whether a loop of points through a polygon's points turns left, or runs straight, at every one.
      *
      * @param polygon packed xy
