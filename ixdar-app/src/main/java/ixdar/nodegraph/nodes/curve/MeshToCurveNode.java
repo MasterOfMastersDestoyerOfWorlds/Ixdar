@@ -1,12 +1,11 @@
 package ixdar.nodegraph.nodes.curve;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import org.joml.Vector3f;
 
@@ -25,8 +24,6 @@ import ixdar.geometry.mesh.data.representation.MeshTopology;
 @MeshNodeAnnotation(id = "mesh_to_curve", category = NodeCategory.CURVE_OPERATIONS)
 public class MeshToCurveNode implements MeshNode {
     public static final String ALL_EDGES = "ALL_EDGES";
-    public static final int BOUNDARY_WALK_GUARD_MULTIPLIER = 8;
-    public static final int BOUNDARY_WALK_GUARD_PADDING = 16;
 
     public static final InputPort GEOMETRY = new InputPort("geometry", PortType.GEOMETRY_BUNDLE, null);
     public static final InputPort SOURCE = new InputPort("source", PortType.STRING, ALL_EDGES);
@@ -97,70 +94,70 @@ public class MeshToCurveNode implements MeshNode {
     }
 
     /**
-     * One ordered loop or polyline per boundary along manifold boundary edges, each marked closed when its
-     * walk returns to its start.
+     * The boundary as loops running with the faces' winding, outlines counter-clockwise and holes clockwise. A loop never repeats a
+     * vertex: where the boundary touches itself it splits into two loops.
      *
      * @param mesh the mesh whose boundary is walked
      * @return the boundary curves, or null when there is no boundary or it has fewer than two points
      */
     private static CurveGeometry boundaryPolyline(MeshTopology mesh) {
         HashMap<Integer, ArrayList<Integer>> adj = new HashMap<>();
+        Map<Long, Double> winding = new HashMap<>();
+        long stride = mesh.vertexIdBound();
         for (int ei = 0; ei < mesh.edgeCount(); ei++) {
             int edge = mesh.edgeIdAt(ei);
             if (!mesh.isBoundaryEdge(edge)) {
                 continue;
             }
             int he = mesh.edgeHalfEdge(edge);
+            he = mesh.halfEdgeFace(he) == MeshTopology.NONE ? mesh.halfEdgeTwin(he) : he;
             int va = mesh.halfEdgeVertex(he);
             int vb = mesh.halfEdgeEndVertex(he);
             adj.computeIfAbsent(va, k -> new ArrayList<>(2)).add(vb);
             adj.computeIfAbsent(vb, k -> new ArrayList<>(2)).add(va);
+            double faceArea = mesh.faceArea(mesh.halfEdgeFace(he));
+            winding.put(Math.min(va, vb) * stride + Math.max(va, vb), va < vb ? faceArea : -faceArea);
         }
         if (adj.isEmpty()) {
             return null;
         }
         List<Integer> starts = new ArrayList<>(adj.keySet());
         starts.sort(Comparator.comparingInt((Integer vertex) -> adj.get(vertex).size() == 1 ? 0 : 1).thenComparingInt(vertex -> vertex));
-        Set<Integer> seen = new HashSet<>();
         List<List<Integer>> walks = new ArrayList<>();
         List<Boolean> closedFlags = new ArrayList<>();
-        int maxGuard = mesh.vertexCount() * BOUNDARY_WALK_GUARD_MULTIPLIER + BOUNDARY_WALK_GUARD_PADDING;
         for (int start : starts) {
-            if (seen.contains(start)) {
-                continue;
-            }
-            ArrayList<Integer> order = new ArrayList<>();
-            int prev = MeshTopology.NONE;
+            ArrayList<Integer> order = new ArrayList<>(List.of(start));
+            Map<Integer, Integer> position = new HashMap<>(Map.of(start, 0));
             int cur = start;
-            int guard = 0;
-            boolean closed = false;
-            while (true) {
-                order.add(cur);
-                seen.add(cur);
-                int next = MeshTopology.NONE;
-                for (int nb : adj.get(cur)) {
-                    if (nb != prev) {
-                        next = nb;
-                        break;
+            while (!adj.get(cur).isEmpty()) {
+                int next = adj.get(cur).remove(0);
+                adj.get(next).remove(Integer.valueOf(cur));
+                Integer back = position.get(next);
+                if (back == null) {
+                    position.put(next, order.size());
+                    order.add(next);
+                } else {
+                    List<Integer> loop = new ArrayList<>(order.subList(back, order.size()));
+                    double along = 0;
+                    for (int corner = 0; corner < loop.size(); corner++) {
+                        int from = loop.get(corner);
+                        int to = loop.get((corner + 1) % loop.size());
+                        along += (from < to ? 1 : -1) * winding.get(Math.min(from, to) * stride + Math.max(from, to));
+                    }
+                    if (along < 0) {
+                        Collections.reverse(loop);
+                    }
+                    walks.add(loop);
+                    closedFlags.add(true);
+                    while (order.size() > back + 1) {
+                        position.remove(order.remove(order.size() - 1));
                     }
                 }
-                if (next == MeshTopology.NONE) {
-                    break;
-                }
-                if (next == start && order.size() > 1) {
-                    closed = true;
-                    break;
-                }
-                prev = cur;
                 cur = next;
-                guard++;
-                if (guard > maxGuard) {
-                    break;
-                }
             }
             if (order.size() >= 2) {
                 walks.add(order);
-                closedFlags.add(closed);
+                closedFlags.add(false);
             }
         }
         if (walks.isEmpty()) {

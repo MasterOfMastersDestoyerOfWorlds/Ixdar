@@ -2,7 +2,9 @@ package ixdar.geometry.polygon2d;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The edge-level steps of a polygon boolean: where one boundary must be cut by another, how a cut piece lies against that other
@@ -23,6 +25,8 @@ public final class PolygonEdges {
     private static final double PARALLEL_SINE = 1e-14;
 
     private static final double CHAIN_SNAP = 1e-7;
+
+    private static final long CHAIN_ROW_STRIDE = 1_000_003L;
 
     private PolygonEdges() {
     }
@@ -124,6 +128,11 @@ public final class PolygonEdges {
     public static List<double[]> chain(List<double[]> edges) {
         List<double[]> loops = new ArrayList<>();
         boolean[] used = new boolean[edges.size()];
+        Map<Long, List<Integer>> starts = new HashMap<>();
+        for (int edge = 0; edge < edges.size(); edge++) {
+            long key = (long) Math.floor(edges.get(edge)[0] / CHAIN_SNAP) * CHAIN_ROW_STRIDE + (long) Math.floor(edges.get(edge)[1] / CHAIN_SNAP);
+            starts.computeIfAbsent(key, unused -> new ArrayList<>()).add(edge);
+        }
         for (int first = 0; first < edges.size(); first++) {
             if (used[first]) {
                 continue;
@@ -140,12 +149,18 @@ public final class PolygonEdges {
                 }
                 int best = -1;
                 double bestDistance = CHAIN_SNAP;
-                for (int candidate = 0; candidate < edges.size(); candidate++) {
-                    double distance = used[candidate] ? Double.MAX_VALUE
-                            : Math.hypot(edges.get(candidate)[0] - current[2], edges.get(candidate)[1] - current[3]);
-                    if (distance < bestDistance) {
-                        bestDistance = distance;
-                        best = candidate;
+                for (int column = -1; column <= 1; column++) {
+                    for (int row = -1; row <= 1; row++) {
+                        long key = (long) Math.floor((current[2] + column * CHAIN_SNAP) / CHAIN_SNAP) * CHAIN_ROW_STRIDE
+                                + (long) Math.floor((current[3] + row * CHAIN_SNAP) / CHAIN_SNAP);
+                        for (int candidate : starts.getOrDefault(key, List.of())) {
+                            double distance = used[candidate] ? Double.MAX_VALUE
+                                    : Math.hypot(edges.get(candidate)[0] - current[2], edges.get(candidate)[1] - current[3]);
+                            if (distance < bestDistance || distance == bestDistance && distance < CHAIN_SNAP && candidate < best) {
+                                bestDistance = distance;
+                                best = candidate;
+                            }
+                        }
                     }
                 }
                 if (best < 0) {

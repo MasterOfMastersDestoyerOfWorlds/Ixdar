@@ -3,6 +3,7 @@ package unit.mesh;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,8 @@ import ixdar.nodegraph.nodes.curve.CurveBooleanNode;
 class CurveBooleanTest {
 
     private static final double AREA_TOLERANCE = 1e-5;
+
+    private static final int OVERLAPPING_GRID = 3;
 
     private static final List<double[]> TILING = List.of(PlanarFixtures.rectangle(0, 0, 4, 1), PlanarFixtures.rectangle(0, 1, 4, 1.02),
             PlanarFixtures.rectangle(1, 1.02, 3, 2));
@@ -78,6 +81,20 @@ class CurveBooleanTest {
     }
 
     @Test
+    void aGridOfOverlappingToolsCountsAsOneArea() {
+        List<double[]> tools = new ArrayList<>();
+        for (int column = 0; column < OVERLAPPING_GRID; column++) {
+            for (int row = 0; row < OVERLAPPING_GRID; row++) {
+                tools.add(PlanarFixtures.rectangle(column, row, column + 1.5, row + 1.5));
+            }
+        }
+        List<double[]> frame = List.of(PlanarFixtures.rectangle(-1, -1, 5, 5));
+        assertArea(36.0 - 12.25, frame, tools, CurveBooleanNode.DIFFERENCE);
+        assertArea(4.0, List.of(PlanarFixtures.rectangle(0.5, 0.5, 2.5, 2.5)), tools, CurveBooleanNode.INTERSECTION);
+        assertArea(36.0, frame, tools, CurveBooleanNode.UNION);
+    }
+
+    @Test
     void unionMergesOverlappingOutlinesIntoOne() {
         assertShapes(1, 7.0, run(List.of(PlanarFixtures.rectangle(0, 0, 2, 2)), List.of(PlanarFixtures.rectangle(1, 1, 3, 3)),
                 CurveBooleanNode.UNION, 0f));
@@ -135,6 +152,10 @@ class CurveBooleanTest {
         context.setInput(CurveBooleanNode.MIN_WIDTH.name, minWidth);
         node.evaluate(context);
         return PlanarFixtures.loops(context.getOutput(CurveBooleanNode.GEOMETRY.name, GeometryBundle.class));
+    }
+
+    private static void assertArea(double area, List<double[]> shapes, List<double[]> tools, String operation) {
+        assertEquals(area, run(shapes, tools, operation, 0f).stream().mapToDouble(Polygons::area).sum(), AREA_TOLERANCE);
     }
 
     private static void assertShapes(int loops, double area, List<double[]> result) {

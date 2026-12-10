@@ -52,6 +52,55 @@ public final class PolygonBoolean {
         return combine(a, b, DIFFERENCE);
     }
 
+    /**
+     * Everything that lies in any of the regions, in one pass over every edge: each edge is cut only by the regions whose box it
+     * meets, found through a grid, and kept where no other region covers it, so the cost does not grow with the regions' number
+     * squared.
+     *
+     * @param regions regions, each a list of loops with solids counter-clockwise and holes clockwise
+     * @return the loops of the union, clockwise for a hole
+     */
+    public static List<double[]> unionAll(List<List<double[]>> regions) {
+        double[][] boxes = Polygons.regionBounds(regions);
+        int[][] neighbours = Polygons.overlapping(boxes, boxes);
+        List<double[]> kept = new ArrayList<>();
+        for (int own = 0; own < regions.size(); own++) {
+            for (double[] loop : regions.get(own)) {
+                for (int edge = 0; edge < Polygons.size(loop); edge++) {
+                    double dx = Polygons.edge(loop, edge, 0);
+                    double dy = Polygons.edge(loop, edge, 1);
+                    double[] reach = {Math.min(loop[2 * edge], loop[2 * edge] + dx), Math.min(loop[2 * edge + 1], loop[2 * edge + 1] + dy),
+                        Math.max(loop[2 * edge], loop[2 * edge] + dx), Math.max(loop[2 * edge + 1], loop[2 * edge + 1] + dy)};
+                    List<Integer> near = new ArrayList<>();
+                    List<double[]> nearLoops = new ArrayList<>();
+                    for (int other : neighbours[own]) {
+                        if (other != own && Polygons.boxesTouch(boxes[other], reach)) {
+                            near.add(other);
+                            nearLoops.addAll(regions.get(other));
+                        }
+                    }
+                    double[] cuts = near.isEmpty() ? new double[] {0, 1} : PolygonEdges.splitParameters(loop, edge, nearLoops);
+                    for (int piece = 0; piece + 1 < cuts.length; piece++) {
+                        double startX = loop[2 * edge];
+                        double startY = loop[2 * edge + 1];
+                        double[] ends = {startX + dx * cuts[piece], startY + dy * cuts[piece], startX + dx * cuts[piece + 1],
+                            startY + dy * cuts[piece + 1]};
+                        boolean covered = false;
+                        for (int other : near) {
+                            int relation = PolygonEdges.classify((ends[0] + ends[2]) / 2, (ends[1] + ends[3]) / 2, dx, dy, regions.get(other));
+                            covered |= relation == PolygonEdges.INSIDE || relation == PolygonEdges.OPPOSITE_DIRECTION
+                                    || relation == PolygonEdges.SAME_DIRECTION && other < own;
+                        }
+                        if (!covered) {
+                            kept.add(ends);
+                        }
+                    }
+                }
+            }
+        }
+        return PolygonEdges.chain(kept);
+    }
+
     private static List<double[]> combine(List<double[]> a, List<double[]> b, int operation) {
         List<double[]> result = new ArrayList<>();
         double[] boxA = Polygons.bounds(a);

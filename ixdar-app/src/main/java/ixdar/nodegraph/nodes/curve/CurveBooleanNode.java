@@ -94,14 +94,16 @@ public class CurveBooleanNode implements MeshNode {
         if (union) {
             tools.addAll(subjects);
         }
-        List<double[]> area = new ArrayList<>();
-        for (List<double[]> shape : tools) {
-            area = area.isEmpty() ? shape : PolygonBoolean.union(area, shape);
-        }
-        List<double[]> result = new ArrayList<>(union ? area : List.of());
-        for (List<double[]> subject : union ? List.<List<double[]>>of() : subjects) {
-            result.addAll(INTERSECTION.equals(operation) ? PolygonBoolean.intersection(subject, area)
-                    : PolygonBoolean.difference(subject, area));
+        List<double[]> result = new ArrayList<>(union ? PolygonBoolean.unionAll(tools) : List.of());
+        int[][] reaching = Polygons.overlapping(Polygons.regionBounds(tools), Polygons.regionBounds(union ? List.of() : subjects));
+        for (int subject = 0; subject < reaching.length; subject++) {
+            List<List<double[]>> nearby = new ArrayList<>();
+            for (int tool : reaching[subject]) {
+                nearby.add(tools.get(tool));
+            }
+            List<double[]> area = nearby.size() > 1 ? PolygonBoolean.unionAll(nearby) : nearby.isEmpty() ? List.of() : nearby.get(0);
+            result.addAll(INTERSECTION.equals(operation) ? PolygonBoolean.intersection(subjects.get(subject), area)
+                    : PolygonBoolean.difference(subjects.get(subject), area));
         }
         double minWidth = FieldBroadcast.floatScalarOrDefault(FieldBroadcast.getInputOrDefault(ctx, MIN_WIDTH.name, MIN_WIDTH.defaultValue), 0f);
         ctx.setOutput(GEOMETRY.name, plane.bundle(minWidth > 0 ? SmallFaces.merge(result, minWidth) : result));

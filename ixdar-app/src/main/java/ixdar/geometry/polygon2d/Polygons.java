@@ -2,7 +2,11 @@ package ixdar.geometry.polygon2d;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 import ixdar.geometry.grid2d.PolygonScan;
 
@@ -13,6 +17,10 @@ import ixdar.geometry.grid2d.PolygonScan;
 public final class Polygons {
 
     public static final double TOLERANCE = 1e-9;
+
+    private static final int MAX_GRID_CELLS_PER_AXIS = 4096;
+
+    private static final long GRID_ROW_STRIDE = 1L << 32;
 
     private Polygons() {
     }
@@ -236,6 +244,82 @@ public final class Polygons {
     }
 
     /**
+     * Axis-aligned extent of each region.
+     *
+     * @param regions regions, each a list of loops packed xy
+     * @return per region {minX, minY, maxX, maxY}
+     */
+    public static double[][] regionBounds(List<List<double[]>> regions) {
+        double[][] boxes = new double[regions.size()][];
+        Arrays.setAll(boxes, region -> bounds(regions.get(region)));
+        return boxes;
+    }
+
+    /**
+     * Whether two boxes overlap or touch, within tolerance.
+     *
+     * @param first  a box {minX, minY, maxX, maxY}
+     * @param second another box, same layout
+     * @return true when they share a point, or lie within tolerance of doing so
+     */
+    public static boolean boxesTouch(double[] first, double[] second) {
+        return first[0] <= second[2] + TOLERANCE && second[0] <= first[2] + TOLERANCE && first[1] <= second[3] + TOLERANCE
+                && second[1] <= first[3] + TOLERANCE;
+    }
+
+    /**
+     * For each query box, the boxes it overlaps, found through a uniform grid whose cell is the mean extent of the boxes, so a
+     * lookup meets only the boxes near it however many there are.
+     *
+     * @param boxes   the boxes to look in, each {minX, minY, maxX, maxY}
+     * @param queries the boxes to look for, same layout
+     * @return per query, the indices into {@code boxes} of the boxes it overlaps or touches within tolerance, ascending
+     */
+    public static int[][] overlapping(double[][] boxes, double[][] queries) {
+        double lowX = Double.MAX_VALUE;
+        double lowY = Double.MAX_VALUE;
+        double highX = -Double.MAX_VALUE;
+        double highY = -Double.MAX_VALUE;
+        double extent = 0;
+        for (double[] box : boxes) {
+            lowX = Math.min(lowX, box[0]);
+            lowY = Math.min(lowY, box[1]);
+            highX = Math.max(highX, box[2]);
+            highY = Math.max(highY, box[3]);
+            extent += Math.max(box[2] - box[0], box[3] - box[1]) / boxes.length;
+        }
+        double cell = Math.max(extent, Math.max(highX - lowX, highY - lowY) / MAX_GRID_CELLS_PER_AXIS);
+        cell = cell > 0 ? cell : 1;
+        Map<Long, List<Integer>> grid = new HashMap<>();
+        int[][] found = new int[queries.length][];
+        for (int pass = 0; pass < 2; pass++) {
+            for (int item = 0; item < (pass == 0 ? boxes.length : queries.length); item++) {
+                double[] box = pass == 0 ? boxes[item] : queries[item];
+                Set<Integer> hits = new TreeSet<>();
+                long lastColumn = (long) Math.floor((box[2] + TOLERANCE) / cell);
+                long lastRow = (long) Math.floor((box[3] + TOLERANCE) / cell);
+                for (long column = (long) Math.floor((box[0] - TOLERANCE) / cell); column <= lastColumn; column++) {
+                    for (long row = (long) Math.floor((box[1] - TOLERANCE) / cell); row <= lastRow; row++) {
+                        long key = column * GRID_ROW_STRIDE + row;
+                        if (pass == 0) {
+                            grid.computeIfAbsent(key, unused -> new ArrayList<>()).add(item);
+                        }
+                        for (int index : pass == 0 ? List.<Integer>of() : grid.getOrDefault(key, List.of())) {
+                            if (boxesTouch(boxes[index], box)) {
+                                hits.add(index);
+                            }
+                        }
+                    }
+                }
+                if (pass == 1) {
+                    found[item] = hits.stream().mapToInt(Integer::intValue).toArray();
+                }
+            }
+        }
+        return found;
+    }
+
+    /**
      * Groups loops into shapes by winding: each counter-clockwise loop is a solid, and a clockwise loop lying inside a solid is a hole
      * of the smallest solid around it. A clockwise loop inside no solid is a solid itself, wound the other way.
      *
@@ -252,9 +336,16 @@ public final class Polygons {
         for (double[] solid : solids) {
             regions.add(new ArrayList<>(List.of(solid)));
         }
-        for (double[] loop : clockwise) {
+        double[][] holeStarts = new double[clockwise.size()][];
+        for (int hole = 0; hole < holeStarts.length; hole++) {
+            holeStarts[hole] = new double[] {clockwise.get(hole)[0], clockwise.get(hole)[1], clockwise.get(hole)[0], clockwise.get(hole)[1]};
+        }
+        int[][] nearby = overlapping(regionBounds(regions), holeStarts);
+        for (int hole = 0; hole < clockwise.size(); hole++) {
+            double[] loop = clockwise.get(hole);
             List<double[]> home = null;
-            for (List<double[]> region : regions) {
+            for (int solid : nearby[hole]) {
+                List<double[]> region = regions.get(solid);
                 boolean around = contains(region.get(0), loop[0], loop[1]);
                 if (around && (home == null || area(region.get(0)) < area(home.get(0)))) {
                     home = region;
