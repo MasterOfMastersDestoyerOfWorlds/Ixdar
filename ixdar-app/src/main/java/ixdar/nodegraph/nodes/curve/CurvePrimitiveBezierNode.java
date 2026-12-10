@@ -12,7 +12,10 @@ import ixdar.nodegraph.api.NodeContext;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
 import ixdar.nodegraph.field.Vector3Value;
+import org.joml.Vector3d;
+
 import ixdar.geometry.mesh.data.bundle.CurveGeometry;
+import ixdar.geometry.mesh.data.bundle.CurveSegmentsBuilder;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.field.FieldBroadcast;
@@ -122,7 +125,19 @@ public class CurvePrimitiveBezierNode implements MeshNode {
             positions.set(i, x, y, z);
         }
 
-        CurveGeometry curve = CurveGeometry.singlePolyline(positions, false);
+        Vector3d start = new Vector3d(p0.x(), p0.y(), p0.z());
+        Vector3d firstHandle = new Vector3d(p1.x(), p1.y(), p1.z());
+        Vector3d end = new Vector3d(p3.x(), p3.y(), p3.z());
+        CurveSegmentsBuilder shape = new CurveSegmentsBuilder();
+        if (resolution == 1) {
+            shape.line(start, end);
+        } else if (quadratic) {
+            shape.quadratic(start, firstHandle, end, 1.0);
+        } else {
+            shape.cubic(start, firstHandle, new Vector3d(p2.x(), p2.y(), p2.z()), end);
+        }
+        shape.endCurve(false);
+        CurveGeometry curve = CurveGeometry.singlePolyline(positions, false, shape.build());
         ctx.setOutput(GEOMETRY.name, GeometryBundle.empty().withSlot(CurveGeometry.SLOT, curve));
     }
 }

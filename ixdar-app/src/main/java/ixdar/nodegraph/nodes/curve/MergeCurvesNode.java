@@ -8,6 +8,7 @@ import java.util.TreeMap;
 import ixdar.annotations.meshnode.MeshNodeAnnotation;
 import ixdar.annotations.meshnode.NodeCategory;
 import ixdar.geometry.mesh.data.bundle.CurveGeometry;
+import ixdar.geometry.mesh.data.bundle.CurveSegments;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.api.InputPort;
@@ -107,6 +108,7 @@ public class MergeCurvesNode implements MeshNode {
         }
         ctx.setOutput(GEOMETRY.name, curveTotal == 0 ? GeometryBundle.empty()
                 : GeometryBundle.empty().withSlot(CurveGeometry.SLOT,
-                        new CurveGeometry(positions, offsets, closed, pointAttributes, curveAttributes)));
+                        new CurveGeometry(positions, offsets, closed, pointAttributes, curveAttributes,
+                                CurveSegments.merged(sets.stream().map(set -> set.segments).toList()))));
     }
 }

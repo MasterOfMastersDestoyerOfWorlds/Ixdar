@@ -178,18 +178,85 @@ public class CurveToMeshNode implements MeshNode {
 
         for (int ci = 0; ci < cg.curveCount(); ci++) {
             int off0 = cg.firstPoint(ci);
-            int nPts = cg.pointCount(ci);
-            if (nPts < 2) continue;
+            int nSamples = cg.pointCount(ci);
+            if (nSamples < 2) continue;
 
-            Vector3f[] pts = new Vector3f[nPts];
-            for (int i = 0; i < nPts; i++) {
+            Vector3f[] pts = new Vector3f[nSamples];
+            for (int i = 0; i < nSamples; i++) {
                 pts[i] = pos.at(off0 + i);
             }
 
-            boolean closed = cg.closed[ci] && nPts > 2;
+            boolean closed = cg.closed[ci] && nSamples > 2;
             int m = profileU.length;
-            sweepAlongCurve(mesh, pts, nPts, closed, profileU, profileV, m, fillCaps, radiusClosure,
-                    faceNormal, faceUAxis);
+            double[] shapeTangents = cg.shapeTangents(ci);
+            Vector3f[] tangents = new Vector3f[nSamples];
+            for (int i = 0; i < nSamples; i++) {
+                if (shapeTangents != null) {
+                    tangents[i] = new Vector3f((float) shapeTangents[i * CurveGeometry.XYZ],
+                            (float) shapeTangents[i * CurveGeometry.XYZ + 1],
+                            (float) shapeTangents[i * CurveGeometry.XYZ + 2]);
+                } else if (closed) {
+                    tangents[i] = new Vector3f(pts[(i + 1) % nSamples]).sub(pts[(i - 1 + nSamples) % nSamples]);
+                } else if (i == 0) {
+                    tangents[i] = new Vector3f(pts[1]).sub(pts[0]);
+                } else if (i == nSamples - 1) {
+                    tangents[i] = new Vector3f(pts[i]).sub(pts[i - 1]);
+                } else {
+                    tangents[i] = new Vector3f(pts[i + 1]).sub(pts[i - 1]);
+                }
+            }
+            Vector3f w = tangents[0];
+            if (w.lengthSquared() < DEGENERATE_TANGENT_LENGTH_SQ) continue;
+            w.normalize();
+
+            Vector3f uDir = new Vector3f();
+            Vector3f vDir = new Vector3f();
+            if (faceNormal == null) {
+                MeshTopology.tangentFrame(w).getColumn(0, uDir);
+            } else {
+                new Quaternionf().rotateTo(faceNormal, w).transform(faceUAxis, uDir);
+            }
+
+            int[][] vid = new int[nSamples][m];
+
+            for (int i = 0; i < nSamples; i++) {
+                if (i > 0) {
+                    w = tangents[i];
+                    if (w.lengthSquared() < DEGENERATE_TANGENT_LENGTH_SQ) w.set(0, 1, 0);
+                    w.normalize();
+                }
+                if (MeshTopology.projectOffAxis(uDir, w, DEGENERATE_TRANSPORT_LENGTH_SQ)) uDir.normalize();
+                else MeshTopology.tangentFrame(w).getColumn(0, uDir);
+                vDir.set(w).cross(uDir).normalize();
+                uDir.set(vDir).cross(w).normalize();
+
+                Vector3f p = pts[i];
+                float scale = 1.0f;
+                if (radiusClosure != null) {
+                    float t = (nSamples > 1) ? (float) i / (nSamples - 1) : 0.5f;
+                    scale = radiusClosure.evaluate(t);
+                }
+                for (int k = 0; k < m; k++) {
+                    float pu = profileU[k] * scale;
+                    float pv = profileV[k] * scale;
+                    float x = p.x + uDir.x * pu + vDir.x * pv;
+                    float y = p.y + uDir.y * pu + vDir.y * pv;
+                    float z = p.z + uDir.z * pu + vDir.z * pv;
+                    vid[i][k] = mesh.addVertex(x, y, z);
+                }
+            }
+
+            for (int i = 0; i < (closed ? nSamples : nSamples - 1); i++) {
+                int inext = (i + 1) % nSamples;
+                for (int j = 0; j < m; j++) {
+                    int jn = (j + 1) % m;
+                    mesh.addFace(vid[i][j], vid[i][jn], vid[inext][jn], vid[inext][j]);
+                }
+            }
+            if (!closed && fillCaps && m >= 3) {
+                addCap(mesh, vid[0], m, false);
+                addCap(mesh, vid[nSamples - 1], m, true);
+            }
         }
 
         mesh.computeNormals();
@@ -212,84 +279,6 @@ public class CurveToMeshNode implements MeshNode {
             v[i] = (float) (Math.sin(angle) * radius);
         }
         return v;
-    }
-
-    private static void sweepAlongCurve(HalfEdgeMesh mesh, Vector3f[] pts, int nSamples,
-                                         boolean closed, float[] profileU, float[] profileV,
-                                         int m, boolean fillCaps, FloatCurveKernel radiusClosure,
-                                         Vector3f faceNormal, Vector3f faceUAxis) {
-        Vector3f w = tangent(pts, 0, nSamples, closed);
-        if (w.lengthSquared() < DEGENERATE_TANGENT_LENGTH_SQ) return;
-        w.normalize();
-
-        Vector3f uDir = new Vector3f();
-        Vector3f vDir = new Vector3f();
-        if (faceNormal == null) {
-            MeshTopology.tangentFrame(w).getColumn(0, uDir);
-        } else {
-            new Quaternionf().rotateTo(faceNormal, w).transform(faceUAxis, uDir);
-        }
-
-        int[][] vid = new int[nSamples][m];
-
-        for (int i = 0; i < nSamples; i++) {
-            if (i > 0) {
-                w = tangent(pts, i, nSamples, closed);
-                if (w.lengthSquared() < DEGENERATE_TANGENT_LENGTH_SQ) w.set(0, 1, 0);
-                w.normalize();
-            }
-            if (MeshTopology.projectOffAxis(uDir, w, DEGENERATE_TRANSPORT_LENGTH_SQ)) uDir.normalize();
-            else MeshTopology.tangentFrame(w).getColumn(0, uDir);
-            vDir.set(w).cross(uDir).normalize();
-            uDir.set(vDir).cross(w).normalize();
-
-            Vector3f p = pts[i];
-            float scale = 1.0f;
-            if (radiusClosure != null) {
-                float t = (nSamples > 1) ? (float) i / (nSamples - 1) : 0.5f;
-                scale = radiusClosure.evaluate(t);
-            }
-            for (int k = 0; k < m; k++) {
-                float pu = profileU[k] * scale;
-                float pv = profileV[k] * scale;
-                float x = p.x + uDir.x * pu + vDir.x * pv;
-                float y = p.y + uDir.y * pu + vDir.y * pv;
-                float z = p.z + uDir.z * pu + vDir.z * pv;
-                vid[i][k] = mesh.addVertex(x, y, z);
-            }
-        }
-
-        if (closed) {
-            for (int i = 0; i < nSamples; i++) {
-                int inext = (i + 1) % nSamples;
-                for (int j = 0; j < m; j++) {
-                    int jn = (j + 1) % m;
-                    mesh.addFace(vid[i][j], vid[i][jn], vid[inext][jn], vid[inext][j]);
-                }
-            }
-        } else {
-            for (int i = 0; i < nSamples - 1; i++) {
-                for (int j = 0; j < m; j++) {
-                    int jn = (j + 1) % m;
-                    mesh.addFace(vid[i][j], vid[i][jn], vid[i + 1][jn], vid[i + 1][j]);
-                }
-            }
-            if (fillCaps && m >= 3) {
-                addCap(mesh, vid[0], m, false);
-                addCap(mesh, vid[nSamples - 1], m, true);
-            }
-        }
-    }
-
-    private static Vector3f tangent(Vector3f[] pts, int i, int n, boolean closed) {
-        if (closed) {
-            int prev = (i - 1 + n) % n;
-            int next = (i + 1) % n;
-            return new Vector3f(pts[next]).sub(pts[prev]);
-        }
-        if (i == 0) return new Vector3f(pts[1]).sub(pts[0]);
-        if (i == n - 1) return new Vector3f(pts[i]).sub(pts[i - 1]);
-        return new Vector3f(pts[i + 1]).sub(pts[i - 1]);
     }
 
     private static void addCap(HalfEdgeMesh mesh, int[] ring, int m, boolean flip) {

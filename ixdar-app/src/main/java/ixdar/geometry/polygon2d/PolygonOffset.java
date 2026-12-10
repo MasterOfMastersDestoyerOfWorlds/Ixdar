@@ -3,6 +3,10 @@ package ixdar.geometry.polygon2d;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.joml.Vector3d;
+
+import ixdar.geometry.mesh.data.bundle.CurveArc;
+
 /**
  * Offsets of planar regions by a distance, holes included: edges moved sideways, joined round or mitred, folds removed by keeping
  * the positive winding area. After Clipper (https://www.angusj.com/clipper2, Boost Software License 1.0), written from its description.
@@ -12,6 +16,8 @@ public final class PolygonOffset {
     private static final double SAMPLE_STEP_RATIO = 1e-6;
 
     private static final double REVERSAL_SINE = 1e-9;
+
+    private static final Vector3d PLANE_NORMAL = new Vector3d(0.0, 0.0, 1.0);
 
     private static final double MITRE_DENOMINATOR_FLOOR = 1e-12;
 
@@ -85,10 +91,12 @@ public final class PolygonOffset {
             } else if (round) {
                 double sweep = reversal ? -leftSign * Math.PI : Math.atan2(cross, dot);
                 int steps = (int) Math.ceil(Math.abs(sweep) / (Math.PI / 2 / quarterSegments));
+                CurveArc arc = CurveArc.fromAngles(new Vector3d(x, y, 0.0), distance, Math.atan2(inNormal[1], inNormal[0]),
+                        sweep, PLANE_NORMAL);
+                Vector3d onArc = new Vector3d();
                 for (int step = 0; step <= steps; step++) {
-                    double angle = sweep * step / steps;
-                    points.add(shifted(x, y, inNormal[0] * Math.cos(angle) - inNormal[1] * Math.sin(angle),
-                            inNormal[0] * Math.sin(angle) + inNormal[1] * Math.cos(angle)));
+                    arc.pointAt(sweep * step / steps, onArc);
+                    points.add(new double[] {onArc.x, onArc.y});
                 }
             } else if (1 + dot > MITRE_DENOMINATOR_FLOOR && 2 / (1 + dot) <= miterLimit * miterLimit) {
                 points.add(shifted(x, y, (inNormal[0] + outNormal[0]) / (1 + dot), (inNormal[1] + outNormal[1]) / (1 + dot)));

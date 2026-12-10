@@ -1,5 +1,6 @@
 package ixdar.geometry.mesh.data.bundle;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -7,12 +8,17 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.IntStream;
 
+import org.joml.Matrix4d;
+import org.joml.Matrix4f;
+
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.representation.TriangleGeometry;
 
 /**
- * The one curve type: packed xyz polylines with a closed flag and optional float attributes per
- * curve and per point. A closed curve stores each point once; picture outlines lie in z = 0.
+ * The one curve type: packed xyz polylines with a closed flag, optional float attributes per curve
+ * and per point, and optionally each curve's exact shape ({@link #segments}: lines, rational
+ * quadratic and cubic Beziers as packed control points with kind and weight arrays). A closed
+ * curve stores each point once.
  */
 public final class CurveGeometry {
 
@@ -30,6 +36,8 @@ public final class CurveGeometry {
 
     public static final String POSITIONS = "positions";
 
+    public static final String SEGMENTS = "segments";
+
     /** Every point of every curve, curve by curve. */
     public final PackedPoints positions;
 
@@ -46,8 +54,15 @@ public final class CurveGeometry {
     public final Map<String, float[]> curveAttributes;
 
     /**
-     * Hold the points and arrays directly (no defensive copy); the attribute maps are copied, not
-     * their arrays.
+     * Each curve's exact shape, which the points sample; none on a curve means the points are all
+     * there is. Whatever makes new points without new segments leaves them out, and the
+     * constructor refuses segments whose ends miss the points.
+     */
+    public final CurveSegments segments;
+
+    /**
+     * Curves without an exact shape: hold the points and arrays directly (no defensive copy); the
+     * attribute maps are copied, not their arrays.
      *
      * @param positions       every point of every curve
      * @param curveOffsets    curve start offsets; at least 2 entries (one curve)
@@ -58,6 +73,24 @@ public final class CurveGeometry {
      */
     public CurveGeometry(PackedPoints positions, int[] curveOffsets, boolean[] closed,
             Map<String, float[]> pointAttributes, Map<String, float[]> curveAttributes) {
+        this(positions, curveOffsets, closed, pointAttributes, curveAttributes, null);
+    }
+
+    /**
+     * Curves with their exact shapes: as the five-argument constructor, plus segments that the
+     * points are samples of.
+     *
+     * @param positions       every point of every curve
+     * @param curveOffsets    curve start offsets; at least 2 entries (one curve)
+     * @param closed          one flag per curve
+     * @param pointAttributes per-point attributes, each one value per point
+     * @param curveAttributes per-curve attributes, each one value per curve
+     * @param segments        one entry per curve, empty for a curve with no exact shape; null for none at all
+     * @throws IllegalArgumentException if an argument is null or has the wrong length, or a curve's
+     *                                  segments do not start and end where its points do
+     */
+    public CurveGeometry(PackedPoints positions, int[] curveOffsets, boolean[] closed,
+            Map<String, float[]> pointAttributes, Map<String, float[]> curveAttributes, CurveSegments segments) {
         if (positions == null) {
             throw new IllegalArgumentException(POSITIONS);
         }
@@ -77,11 +110,21 @@ public final class CurveGeometry {
                 throw new IllegalArgumentException("curveAttributes");
             }
         }
+        if (segments != null && segments.curveCount() != closed.length) {
+            throw new IllegalArgumentException(SEGMENTS);
+        }
+        for (int curve = 0; segments != null && curve < closed.length; curve++) {
+            if (!segments.endsAt(curve, positions, curveOffsets[curve], curveOffsets[curve + 1] - curveOffsets[curve],
+                    closed[curve])) {
+                throw new IllegalArgumentException("segments of curve " + curve + " no longer meet its points");
+            }
+        }
         this.positions = positions;
         this.curveOffsets = curveOffsets;
         this.closed = closed;
         this.pointAttributes = Collections.unmodifiableMap(new TreeMap<>(pointAttributes));
         this.curveAttributes = Collections.unmodifiableMap(new TreeMap<>(curveAttributes));
+        this.segments = segments == null ? CurveSegments.none(closed.length) : segments;
     }
 
     /**
@@ -106,6 +149,20 @@ public final class CurveGeometry {
     public static CurveGeometry singlePolyline(PackedPoints positions, boolean closed) {
         return new CurveGeometry(positions, new int[] { 0, positions.size() }, new boolean[] { closed }, Map.of(),
                 Map.of());
+    }
+
+    /**
+     * A single-curve geometry over {@code positions} that samples an exact shape.
+     *
+     * @param positions the polyline's points, a closed one's first point not repeated
+     * @param closed    whether the last point joins back to the first
+     * @param shape     the curve's segments, as one curve
+     * @return geometry with one curve covering all points
+     * @throws IllegalArgumentException if the shape's ends miss the points
+     */
+    public static CurveGeometry singlePolyline(PackedPoints positions, boolean closed, CurveSegments shape) {
+        return new CurveGeometry(positions, new int[] { 0, positions.size() }, new boolean[] { closed }, Map.of(),
+                Map.of(), shape);
     }
 
     /**
@@ -247,7 +304,8 @@ public final class CurveGeometry {
     }
 
     /**
-     * The same curves, flags and attributes over moved points.
+     * The same curves, flags and attributes over moved points, without exact shapes: nothing says
+     * the shape moved with the points.
      *
      * @param movedPositions as many points as this geometry has
      * @return a new geometry sharing this one's offsets, flags and attribute arrays
@@ -258,6 +316,133 @@ public final class CurveGeometry {
             throw new IllegalArgumentException(POSITIONS);
         }
         return new CurveGeometry(movedPositions, curveOffsets, closed, pointAttributes, curveAttributes);
+    }
+
+    /**
+     * The same curves under an affine transform, points and exact shapes moved together.
+     *
+     * @param matrix an affine transform
+     * @return a new geometry whose points are the transformed points and whose segments the transformed segments
+     */
+    public CurveGeometry transformed(Matrix4f matrix) {
+        PackedPoints moved = positions.copy();
+        moved.transformPositions(matrix);
+        return new CurveGeometry(moved, curveOffsets, closed, pointAttributes, curveAttributes,
+                segments.any() ? segments.transformed(new Matrix4d(matrix)) : null);
+    }
+
+    /**
+     * Whether resampling can read the exact shape: every curve has one, and there are no
+     * per-point attributes that only the points can interpolate.
+     *
+     * @return true when {@link #sampledOnShape} would use the segments
+     */
+    public boolean samplesOnShape() {
+        return segments.all() && pointAttributes.isEmpty();
+    }
+
+    /**
+     * Each curve's unit tangent at its points, from its exact shape.
+     *
+     * @param curve curve index
+     * @return xyz per point of the curve, or null when it has no exact shape
+     */
+    public double[] shapeTangents(int curve) {
+        return segments.has(curve)
+                ? segments.tangentsAtPoints(curve, positions, firstPoint(curve), pointCount(curve), closed[curve])
+                : null;
+    }
+
+    /**
+     * New points on the exact shapes at given arc lengths from each curve's start; the points are
+     * only samples, so the result has no segments. Needs {@link #samplesOnShape}.
+     *
+     * @param arcLengths per curve, the lengths to place a point at, in non-decreasing order
+     * @return a new geometry with the same curve count and closed flags
+     */
+    public CurveGeometry sampledOnShape(double[][] arcLengths) {
+        PackedPoints placed = new PackedPoints();
+        int[] offsets = new int[arcLengths.length + 1];
+        for (int curve = 0; curve < arcLengths.length; curve++) {
+            double[] xyz = segments.pointsAtLengths(curve, arcLengths[curve]);
+            for (int point = 0; point < arcLengths[curve].length; point++) {
+                placed.append((float) xyz[point * XYZ], (float) xyz[point * XYZ + 1], (float) xyz[point * XYZ + 2]);
+            }
+            offsets[curve + 1] = placed.size();
+        }
+        return new CurveGeometry(placed, offsets, closed.clone(), Map.of(), curveAttributes);
+    }
+
+    /**
+     * The arc lengths that put {@code samples} points evenly along each curve's exact shape, ends
+     * included on an open curve and the first point not repeated on a closed one.
+     *
+     * @param samples points per curve
+     * @return per curve, the lengths for {@link #sampledOnShape}
+     */
+    public double[][] evenArcLengths(int samples) {
+        double[][] lengths = new double[curveCount()][samples];
+        for (int curve = 0; curve < lengths.length; curve++) {
+            double total = segments.curveLength(curve);
+            double step = closed[curve] ? total / samples : total / Math.max(1, samples - 1);
+            for (int sample = 0; sample < samples; sample++) {
+                lengths[curve][sample] = step * sample;
+            }
+        }
+        return lengths;
+    }
+
+    /**
+     * The arc lengths that put points {@code spacing} apart along each curve's exact shape, as
+     * {@link #resampledBySpacing} does along the polyline: an open curve keeps both ends, a closed
+     * one takes the nearest whole number of equal gaps.
+     *
+     * @param spacing arc length between points, positive
+     * @return per curve, the lengths for {@link #sampledOnShape}
+     */
+    public double[][] spacedArcLengths(double spacing) {
+        double[][] lengths = new double[curveCount()][];
+        for (int curve = 0; curve < lengths.length; curve++) {
+            double total = segments.curveLength(curve);
+            double whole = Math.floor(total / spacing + RESAMPLE_SPACING_TOLERANCE);
+            boolean remainder = total - whole * spacing > RESAMPLE_SPACING_TOLERANCE * spacing;
+            int samples = closed[curve] ? Math.max(1, (int) Math.round(total / spacing))
+                    : (int) whole + 1 + (remainder ? 1 : 0);
+            lengths[curve] = new double[samples];
+            for (int sample = 0; sample < samples; sample++) {
+                boolean end = !closed[curve] && sample == samples - 1 && samples > 1 && remainder;
+                lengths[curve][sample] = end ? total : closed[curve] ? total * sample / samples : sample * spacing;
+            }
+        }
+        return lengths;
+    }
+
+    /**
+     * The arc lengths that split each exact segment into {@code ceil(length / spacing)} equal
+     * pieces, every segment joint kept, as {@link #subdivided} does along the polyline.
+     *
+     * @param spacing longest piece a segment is split into
+     * @return per curve, the lengths for {@link #sampledOnShape}
+     */
+    public double[][] subdividedArcLengths(double spacing) {
+        double[][] lengths = new double[curveCount()][];
+        for (int curve = 0; curve < lengths.length; curve++) {
+            List<Double> stations = new ArrayList<>();
+            double start = 0.0;
+            for (int segment = segments.curveOffsets[curve]; segment < segments.curveOffsets[curve + 1]; segment++) {
+                double length = segments.lengthTo(segment, 1.0);
+                int pieces = length < MIN_SEGMENT_LENGTH ? 0 : Math.max(1, (int) Math.ceil(length / spacing));
+                for (int piece = 0; piece < pieces; piece++) {
+                    stations.add(start + length * piece / pieces);
+                }
+                start += length;
+            }
+            if (!closed[curve]) {
+                stations.add(start);
+            }
+            lengths[curve] = stations.stream().mapToDouble(Double::doubleValue).toArray();
+        }
+        return lengths;
     }
 
     /**

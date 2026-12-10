@@ -17,9 +17,9 @@ import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.field.FieldBroadcast;
 
 /**
- * Resamples every curve by one of three rules: SUBDIVIDE splits segments and keeps every input
- * point, COUNT places an exact number of evenly spaced points, SPACING places points an exact
- * arc length apart. COUNT and SPACING drop input points between samples and keep open ends.
+ * Resamples every curve: SUBDIVIDE splits segments keeping every point, COUNT places an exact
+ * number of evenly spaced points, SPACING an exact arc length apart. A curve with an exact shape is
+ * sampled on the shape, not its polyline, and the samples carry no shape.
  */
 @MeshNodeAnnotation(id = "resample_curve", category = NodeCategory.CURVE_OPERATIONS)
 public class ResampleCurveNode implements MeshNode {
@@ -86,11 +86,20 @@ public class ResampleCurveNode implements MeshNode {
         }
 
         int count = FieldBroadcast.intScalarOrDefault(FieldBroadcast.getInputOrDefault(ctx, COUNT.name, COUNT.defaultValue), 1);
-        CurveGeometry resampled = switch (mode) {
-            case COUNT_MODE -> cg.resampled(Math.max(count, 1));
-            case SPACING -> cg.resampledBySpacing(segLen);
-            default -> cg.subdivided(segLen);
-        };
+        CurveGeometry resampled;
+        if (cg.samplesOnShape()) {
+            resampled = cg.sampledOnShape(switch (mode) {
+                case COUNT_MODE -> cg.evenArcLengths(Math.max(count, 1));
+                case SPACING -> cg.spacedArcLengths(segLen);
+                default -> cg.subdividedArcLengths(segLen);
+            });
+        } else {
+            resampled = switch (mode) {
+                case COUNT_MODE -> cg.resampled(Math.max(count, 1));
+                case SPACING -> cg.resampledBySpacing(segLen);
+                default -> cg.subdivided(segLen);
+            };
+        }
         if (resampled.pointCount() == 0) {
             resampled = CurveGeometry.singlePolyline(new PackedPoints(), false);
         }

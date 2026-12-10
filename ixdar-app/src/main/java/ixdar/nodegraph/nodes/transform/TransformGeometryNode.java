@@ -145,9 +145,7 @@ public class TransformGeometryNode implements MeshNode {
 
         Object curveObj = base.slots().get(CurveGeometry.SLOT);
         if (curveObj instanceof CurveGeometry cg) {
-            PackedPoints dstPos = cg.positions.copy();
-            dstPos.transformPositions(mat);
-            result = result.withSlot(CurveGeometry.SLOT, cg.withPositions(dstPos));
+            result = result.withSlot(CurveGeometry.SLOT, cg.transformed(mat));
         }
 
         ctx.setOutput(GEOMETRY.name, result);

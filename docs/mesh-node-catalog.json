@@ -928,7 +928,7 @@
         {
           "name": "radius",
           "portType": "FLOAT",
-          "description": "Distance from center to each polyline vertex. The circle has diameter 2r in the XZ plane (extent 2r on those axes).",
+          "description": "Distance from center to each polyline vertex in ANGLES mode. The circle has diameter 2r in the XZ plane (extent 2r on those axes).",
           "defaultValue": 0.1
         },
         {
@@ -940,9 +940,63 @@
         {
           "name": "center",
           "portType": "VECTOR3",
-          "description": "World-space position of the circle\u0027s center.",
+          "description": "World-space position of the circle\u0027s center in ANGLES mode.",
           "defaultValue": {
             "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        {
+          "name": "mode",
+          "portType": "STRING",
+          "description": "ANGLES (default: center, radius, start_angle, end_angle) or THREE_POINTS (start, middle, end; radius and center are then fixed by the points).",
+          "defaultValue": "ANGLES",
+          "canonicalModes": [
+            "ANGLES",
+            "THREE_POINTS"
+          ],
+          "aliases": {},
+          "defaultMode": "ANGLES"
+        },
+        {
+          "name": "start_angle",
+          "portType": "FLOAT",
+          "description": "Where the arc starts, in degrees from +X toward +Z, ANGLES mode.",
+          "defaultValue": 0.0
+        },
+        {
+          "name": "end_angle",
+          "portType": "FLOAT",
+          "description": "Where the arc ends, in degrees; below start_angle it turns the other way. A sweep of 360 or more (the default) is the full closed circle.",
+          "defaultValue": 360.0
+        },
+        {
+          "name": "start",
+          "portType": "VECTOR3",
+          "description": "First point of the arc in THREE_POINTS mode.",
+          "defaultValue": {
+            "x": 1.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        {
+          "name": "middle",
+          "portType": "VECTOR3",
+          "description": "A point the arc passes through between its ends, THREE_POINTS mode; it fixes the plane and which way round the arc goes.",
+          "defaultValue": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        {
+          "name": "end",
+          "portType": "VECTOR3",
+          "description": "Last point of the arc in THREE_POINTS mode.",
+          "defaultValue": {
+            "x": -1.0,
             "y": 0.0,
             "z": 0.0
           }
@@ -952,10 +1006,10 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Closed curve geometry bundle (polyline in XZ plane)."
+          "description": "Curve geometry bundle: closed for a full circle, open for an arc."
         }
       ],
-      "description": "Generates a closed circular polyline in the XZ plane with configurable radius, resolution, and center position."
+      "description": "Generates a circular polyline: by default a closed circle in the XZ plane with configurable radius, resolution and center; with start and end angles an open arc of it (a circle segment, a round curve); in THREE_POINTS mode an exact arc through three points in any plane."
     },
     {
       "id": "combine_xyz",
@@ -3045,16 +3099,40 @@
           "portType": "BOOLEAN",
           "description": "If true (default), drop b\u0027s start vertex when it coincides with a\u0027s end, keeping the join clean.",
           "defaultValue": true
+        },
+        {
+          "name": "radius",
+          "portType": "FLOAT",
+          "description": "Rounds the corner where b starts at a\u0027s end with a circular arc of this radius, tangent to a\u0027s last side and b\u0027s first; 0 (default) leaves it sharp. Needs b to start where a ends.",
+          "defaultValue": 0.0
+        },
+        {
+          "name": "resolution",
+          "portType": "INT",
+          "description": "Chords along each rounding arc; every point is exactly on the circle.",
+          "defaultValue": 8
+        },
+        {
+          "name": "close",
+          "portType": "BOOLEAN",
+          "description": "Close the joined curve into an outline, the last point joining the first (a last point repeating the first is dropped).",
+          "defaultValue": false
+        },
+        {
+          "name": "close_radius",
+          "portType": "FLOAT",
+          "description": "With close, rounds the corner at the outline\u0027s first point, where it closes, like radius does at the join; 0 (default) leaves it sharp.",
+          "defaultValue": 0.0
         }
       ],
       "outputs": [
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Combined curve."
+          "description": "Combined curve. A rounding that needs more of a side than the side has, after any rounding already on it, is refused."
         }
       ],
-      "description": "Concatenates two curve polylines into a single continuous curve, optionally deduplicating the shared endpoint at the join."
+      "description": "Appends one curve to another (concatenate, chain, add a segment to an outline), optionally rounding the corner where they meet with an exact circular arc tangent to both sides (a fillet, a rounded corner), and optionally closing the outline, rounding the corner where it meets its start."
     },
     {
       "id": "join_geometry",
