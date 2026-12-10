@@ -236,6 +236,40 @@ public final class Polygons {
     }
 
     /**
+     * Groups loops into shapes by winding: each counter-clockwise loop is a solid, and a clockwise loop lying inside a solid is a hole
+     * of the smallest solid around it. A clockwise loop inside no solid is a solid itself, wound the other way.
+     *
+     * @param loops packed xy loops in either winding
+     * @return one region per solid, its outline first and its holes after, solids counter-clockwise and holes clockwise
+     */
+    public static List<List<double[]>> regions(List<double[]> loops) {
+        List<double[]> solids = new ArrayList<>();
+        List<double[]> clockwise = new ArrayList<>();
+        for (double[] loop : loops) {
+            (area(loop) >= 0 ? solids : clockwise).add(loop);
+        }
+        List<List<double[]>> regions = new ArrayList<>();
+        for (double[] solid : solids) {
+            regions.add(new ArrayList<>(List.of(solid)));
+        }
+        for (double[] loop : clockwise) {
+            List<double[]> home = null;
+            for (List<double[]> region : regions) {
+                boolean around = contains(region.get(0), loop[0], loop[1]);
+                if (around && (home == null || area(region.get(0)) < area(home.get(0)))) {
+                    home = region;
+                }
+            }
+            if (home == null) {
+                regions.add(new ArrayList<>(List.of(counterClockwise(loop))));
+            } else {
+                home.add(loop);
+            }
+        }
+        return regions;
+    }
+
+    /**
      * Length two edges share when they lie on one line and run in opposite directions, as the edges of two neighbouring stones do.
      *
      * @param first      a polygon, packed xy

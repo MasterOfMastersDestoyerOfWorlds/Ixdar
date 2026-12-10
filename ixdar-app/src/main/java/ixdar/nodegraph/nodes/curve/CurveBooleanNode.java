@@ -66,8 +66,8 @@ public class CurveBooleanNode implements MeshNode {
     @Override
     public Map<String, String> socketDocs() {
         Map<String, String> docs = new TreeMap<>();
-        docs.put(A.name, "Closed planar curves, each a shape of its own and clipped on its own (a clockwise one is read counter-clockwise). Its first curve fixes the plane.");
-        docs.put(B.name, "Closed planar curves in the same plane; overlapping ones count as one area. The tool the shapes of a are clipped by.");
+        docs.put(A.name, "Closed planar curves, each a shape of its own and clipped on its own (a clockwise loop inside a counter-clockwise one is its hole, a lone clockwise one is read counter-clockwise). Its first curve fixes the plane.");
+        docs.put(B.name, "Closed planar curves in the same plane; overlapping ones count as one area, and a clockwise loop inside a counter-clockwise one is a hole in it. The tool the shapes of a are clipped by.");
         docs.put(OPERATION.name, "INTERSECTION keeps the part of each a-shape inside b; DIFFERENCE keeps the part outside b, with a hole loop"
                 + " where b lies inside a shape; UNION merges all curves of a and b into outlines and ignores which input they came from.");
         docs.put(MIN_WIDTH.name, "A result piece (an outline without holes) thinner than this, across its narrowest direction, is merged into the"
@@ -86,29 +86,22 @@ public class CurveBooleanNode implements MeshNode {
             ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
             return;
         }
-        List<double[]> subjects = new ArrayList<>();
-        for (double[] loop : plane.loops(shapes)) {
-            subjects.add(Polygons.counterClockwise(loop));
-        }
-        List<double[]> tools = new ArrayList<>();
-        if (cutters != null) {
-            for (double[] loop : plane.loops(cutters)) {
-                tools.add(Polygons.counterClockwise(loop));
-            }
-        }
+        List<List<double[]>> subjects = Polygons.regions(plane.loops(shapes));
+        List<List<double[]>> tools = cutters == null ? new ArrayList<>() : Polygons.regions(plane.loops(cutters));
         Object modeInput = FieldBroadcast.getInputOrDefault(ctx, OPERATION.name, OPERATION.defaultValue);
         String operation = modeInput instanceof String text ? text.toUpperCase() : INTERSECTION;
-        if (UNION.equals(operation)) {
+        boolean union = UNION.equals(operation);
+        if (union) {
             tools.addAll(subjects);
         }
         List<double[]> area = new ArrayList<>();
-        for (double[] shape : tools) {
-            area = area.isEmpty() ? List.of(shape) : PolygonBoolean.union(area, List.of(shape));
+        for (List<double[]> shape : tools) {
+            area = area.isEmpty() ? shape : PolygonBoolean.union(area, shape);
         }
-        List<double[]> result = new ArrayList<>(UNION.equals(operation) ? area : List.of());
-        for (double[] subject : UNION.equals(operation) ? List.<double[]>of() : subjects) {
-            result.addAll(INTERSECTION.equals(operation) ? PolygonBoolean.intersection(List.of(subject), area)
-                    : PolygonBoolean.difference(List.of(subject), area));
+        List<double[]> result = new ArrayList<>(union ? area : List.of());
+        for (List<double[]> subject : union ? List.<List<double[]>>of() : subjects) {
+            result.addAll(INTERSECTION.equals(operation) ? PolygonBoolean.intersection(subject, area)
+                    : PolygonBoolean.difference(subject, area));
         }
         double minWidth = FieldBroadcast.floatScalarOrDefault(FieldBroadcast.getInputOrDefault(ctx, MIN_WIDTH.name, MIN_WIDTH.defaultValue), 0f);
         ctx.setOutput(GEOMETRY.name, plane.bundle(minWidth > 0 ? SmallFaces.merge(result, minWidth) : result));

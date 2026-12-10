@@ -1422,13 +1422,13 @@
         {
           "name": "a",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Closed planar curves, each a shape of its own and clipped on its own (a clockwise one is read counter-clockwise). Its first curve fixes the plane.",
+          "description": "Closed planar curves, each a shape of its own and clipped on its own (a clockwise loop inside a counter-clockwise one is its hole, a lone clockwise one is read counter-clockwise). Its first curve fixes the plane.",
           "defaultValue": null
         },
         {
           "name": "b",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Closed planar curves in the same plane; overlapping ones count as one area. The tool the shapes of a are clipped by.",
+          "description": "Closed planar curves in the same plane; overlapping ones count as one area, and a clockwise loop inside a counter-clockwise one is a hole in it. The tool the shapes of a are clipped by.",
           "defaultValue": null
         },
         {

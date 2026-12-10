@@ -24,6 +24,10 @@ class CurveBooleanTest {
 
     private static final List<double[]> TILING_FRAME = List.of(PlanarFixtures.rectangle(-1, -1, 5, 3));
 
+    private static final double[] CLOCKWISE_HOLE = {4, 4, 4, 6, 6, 6, 6, 4};
+
+    private static final List<double[]> HOLED_TOOL = List.of(PlanarFixtures.rectangle(0, 0, 10, 10), CLOCKWISE_HOLE);
+
     @Test
     void everyShapeIsClippedOnItsOwn() {
         assertShapes(3, 2.0, run(List.of(PlanarFixtures.rectangle(0, 0, 2, 1), PlanarFixtures.rectangle(2, 0, 4, 1),
@@ -36,6 +40,35 @@ class CurveBooleanTest {
                 CurveBooleanNode.DIFFERENCE, 0f);
         assertShapes(2, 15.0, result);
         assertEquals(1, result.stream().filter(loop -> Polygons.area(loop) < 0).count());
+    }
+
+    @Test
+    void aHoleInTheToolIsKeptByIntersection() {
+        assertShapes(2, 32.0, run(List.of(PlanarFixtures.rectangle(2, 2, 8, 8)), HOLED_TOOL, CurveBooleanNode.INTERSECTION, 0f));
+    }
+
+    @Test
+    void aHoleInTheToolIsLeftForDifferenceToKeep() {
+        assertShapes(1, 4.0, run(List.of(PlanarFixtures.rectangle(2, 2, 8, 8)), HOLED_TOOL, CurveBooleanNode.DIFFERENCE, 0f));
+    }
+
+    @Test
+    void aHoleInTheToolIsKeptByUnion() {
+        assertShapes(2, 116.0, run(List.of(PlanarFixtures.rectangle(10, 0, 12, 10)), HOLED_TOOL, CurveBooleanNode.UNION, 0f));
+    }
+
+    @Test
+    void aHoleInTheShapeIsKeptByEveryOperation() {
+        List<double[]> frame = List.of(PlanarFixtures.rectangle(-1, -1, 11, 11));
+        List<double[]> neighbour = List.of(PlanarFixtures.rectangle(10, 0, 12, 10));
+        assertShapes(2, 96.0, run(HOLED_TOOL, frame, CurveBooleanNode.INTERSECTION, 0f));
+        assertShapes(2, 116.0, run(HOLED_TOOL, neighbour, CurveBooleanNode.UNION, 0f));
+        assertShapes(3, 48.0, run(frame, HOLED_TOOL, CurveBooleanNode.DIFFERENCE, 0f));
+    }
+
+    @Test
+    void aLoneClockwiseLoopStaysASolid() {
+        assertShapes(1, 4.0, run(List.of(CLOCKWISE_HOLE), List.of(PlanarFixtures.rectangle(0, 0, 10, 10)), CurveBooleanNode.INTERSECTION, 0f));
     }
 
     @Test
