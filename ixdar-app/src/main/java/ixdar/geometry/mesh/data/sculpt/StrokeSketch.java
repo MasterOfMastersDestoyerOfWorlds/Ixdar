@@ -133,6 +133,8 @@ public final class StrokeSketch {
 
     public static final Pattern KIND_ATTRIBUTE = Pattern.compile("\\bdata-kind\\s*=\\s*\"([a-z]+)\"");
 
+    public static final Pattern PAIR_ATTRIBUTE = Pattern.compile("\\bdata-pair\\s*=\\s*\"([^\"]*)\"");
+
     public static final Pattern SMOOTH_ATTRIBUTE = Pattern.compile("\\bdata-op\\s*=\\s*\"smooth\"");
 
     public static final Pattern VIEWBOX_ATTRIBUTE = Pattern.compile("\\bviewBox\\s*=\\s*\"([^\"]*)\"");

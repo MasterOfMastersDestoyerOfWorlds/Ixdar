@@ -6299,6 +6299,12 @@
           "portType": "STRING",
           "description": "SVG text, or a path resolved as stroke_sculpt resolves its svg.",
           "defaultValue": ""
+        },
+        {
+          "name": "match",
+          "portType": "STRING",
+          "description": "How the two strokes of a data-pair are lined up along the axis their cells share (front and side share height, front and top share x; found from the cells\u0027 cameras): \"path\" (default) pairs the points at the same fraction of each stroke\u0027s total travel along that axis, back and forth counted, so a curl or hook whose height returns on itself stays in order and the strokes may differ a little in extent; \"value\" pairs the points at the same coordinate (beyond the partner\u0027s stretch it takes the partner\u0027s end depth) and refuses a stroke that turns back, the pair\u0027s name and the point in the message. Either way, where the shared coordinate is nearly flat (a turn) depth is only as exact as the traces\u0027 sampling, so trace a curl from the view pair whose shared axis rises steadily.",
+          "defaultValue": "path"
         }
       ],
       "outputs": [
@@ -6306,9 +6312,14 @@
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
           "description": "One world curve per shape, closed for a polygon or a polyline ending where it starts, with curve attributes view (its cell), depth and radius (data-depth and data-radius, 0 when absent) and silhouette (1 for data-kind\u003d\"silhouette\"), and the SVG as the template that sees them."
+        },
+        {
+          "name": "paired",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "One open world curve per data-pair name, in the order the names first appear, with attribute view (the first stroke\u0027s cell) and the template. Draw both strokes of a pair as polylines with the same data-pair\u003d\"name\" in two different cells, either direction (matched end to end by which way the shared coordinate travels). The curve has one point per vertex of the first stroke (draw the more detailed trace first), each lifted along the first cell\u0027s view direction to the depth the second stroke has there: front and side give x and y from the front and z from the side. A name on one stroke, three, a polygon, two strokes in one cell, two views sharing no axis, or a stroke that never moves along the shared axis is refused with the name. Strokes without data-pair stay flat curves in `geometry`, where a paired stroke also appears flat. Exact for orthographic cells; a perspective cell lays its stroke on the plane through its orbit centre as `geometry` does."
         }
       ],
-      "description": "Reads a multiview SVG template (multiview --svg, fit_references, or one drawn by hand) into world curves: every polyline and polygon placed on the plane through its cell\u0027s orbit centre facing that cell\u0027s camera, so drawn and traced outlines can be used in 3D or fed to silhouette_hull\u0027s outlines."
+      "description": "Reads a multiview SVG template (multiview --svg, fit_references, or one drawn by hand) into world curves: every polyline and polygon placed on the plane through its cell\u0027s orbit centre facing that cell\u0027s camera, so drawn and traced outlines can be used in 3D or fed to silhouette_hull\u0027s outlines. Also builds a 3D curve from the same stroke traced in two views (a front and a side trace, or front and top): two strokes with one data-pair name give one curve in `paired`, the first stroke\u0027s two coordinates plus the depth the second shows at the same place along the axis the two views share."
     },
     {
       "id": "switch_float",
