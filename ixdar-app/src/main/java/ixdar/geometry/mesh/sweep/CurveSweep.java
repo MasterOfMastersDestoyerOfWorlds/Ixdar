@@ -1,0 +1,100 @@
+package ixdar.geometry.mesh.sweep;
+
+import java.util.function.DoubleUnaryOperator;
+
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+
+import ixdar.geometry.mesh.data.bundle.CurveGeometry;
+import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
+
+/**
+ * Sweeps a cross-section along curves on their {@link CurveFrames}: a ring of vertices at every
+ * point, a quad between consecutive rings, and a disc at each end of an open curve.
+ */
+public final class CurveSweep {
+
+    private CurveSweep() {
+    }
+
+    /**
+     * The tube a cross-section makes along every curve. A curve with fewer than two points, or
+     * whose first tangent has no length, sweeps nothing.
+     *
+     * @param curves       the paths
+     * @param section      the cross-section's first-axis and second-axis coordinates, one per corner
+     * @param faceNormal   normal of the profile face the section came from, turned onto the path's start
+     *                     tangent to place it, or null for a section placed by the frame's own start
+     * @param faceUAxis    the profile face's first plane axis, or null with {@code faceNormal}
+     * @param stationScale maps the position along the path in 0 to 1 to a scale for the section, or null for 1
+     * @param fillCaps     whether an open curve gets a disc at each end
+     * @return the swept mesh, normals not yet computed
+     */
+    public static HalfEdgeMesh sweep(CurveGeometry curves, float[][] section, Vector3f faceNormal,
+            Vector3f faceUAxis, DoubleUnaryOperator stationScale, boolean fillCaps) {
+        HalfEdgeMesh mesh = new HalfEdgeMesh();
+        float[] profileU = section[0];
+        float[] profileV = section[1];
+        int m = profileU.length;
+        for (int curve = 0; curve < curves.curveCount(); curve++) {
+            int stations = curves.pointCount(curve);
+            if (stations < 2) {
+                continue;
+            }
+            Vector3f[] points = new Vector3f[stations];
+            for (int i = 0; i < stations; i++) {
+                points[i] = curves.positions.at(curves.firstPoint(curve) + i);
+            }
+            boolean closed = curves.closed[curve] && stations > 2;
+            CurveFrames frames = new CurveFrames(points, curves.shapeTangents(curve), closed);
+            Vector3f start = frames.startDirection();
+            if (start == null) {
+                continue;
+            }
+            frames.transport(faceNormal == null ? null
+                    : new Quaternionf().rotateTo(faceNormal, start).transform(faceUAxis, new Vector3f()));
+            int[][] vid = new int[stations][m];
+            for (int i = 0; i < stations; i++) {
+                Vector3f p = points[i];
+                Vector3f uDir = frames.sides[i];
+                Vector3f vDir = frames.outwards[i];
+                float scale = 1.0f;
+                if (stationScale != null) {
+                    scale = (float) stationScale.applyAsDouble((float) i / (stations - 1));
+                }
+                for (int k = 0; k < m; k++) {
+                    float pu = profileU[k] * scale;
+                    float pv = profileV[k] * scale;
+                    vid[i][k] = mesh.addVertex(p.x + uDir.x * pu + vDir.x * pv, p.y + uDir.y * pu + vDir.y * pv,
+                            p.z + uDir.z * pu + vDir.z * pv);
+                }
+            }
+            for (int i = 0; i < (closed ? stations : stations - 1); i++) {
+                int inext = (i + 1) % stations;
+                for (int j = 0; j < m; j++) {
+                    int jn = (j + 1) % m;
+                    mesh.addFace(vid[i][j], vid[i][jn], vid[inext][jn], vid[inext][j]);
+                }
+            }
+            for (int end = 0; end < 2 && !closed && fillCaps && m >= 3; end++) {
+                int[] ring = vid[end == 0 ? 0 : stations - 1];
+                Vector3f centroid = new Vector3f();
+                Vector3f corner = new Vector3f();
+                for (int k = 0; k < m; k++) {
+                    centroid.add(mesh.vertexPosition(ring[k], corner));
+                }
+                centroid.mul(1f / m);
+                int centre = mesh.addVertex(centroid.x, centroid.y, centroid.z);
+                for (int j = 0; j < m; j++) {
+                    int jn = (j + 1) % m;
+                    if (end == 1) {
+                        mesh.addFace(centre, ring[j], ring[jn]);
+                    } else {
+                        mesh.addFace(centre, ring[jn], ring[j]);
+                    }
+                }
+            }
+        }
+        return mesh;
+    }
+}

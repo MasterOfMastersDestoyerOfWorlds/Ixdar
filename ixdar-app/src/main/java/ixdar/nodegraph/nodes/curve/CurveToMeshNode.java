@@ -4,10 +4,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
-import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.api.InputPort;
 import ixdar.nodegraph.api.MeshNode;
 import ixdar.annotations.meshnode.MeshNodeAnnotation;
@@ -21,6 +19,7 @@ import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.GeometryBundles;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
+import ixdar.geometry.mesh.sweep.CurveSweep;
 import ixdar.geometry.mesh.sweep.ProfileSweep;
 import ixdar.nodegraph.field.FieldBroadcast;
 
@@ -37,8 +36,7 @@ public class CurveToMeshNode implements MeshNode {
     public static final int DEFAULT_RESOLUTION = 12;
     public static final int MIN_RESOLUTION = 3;
     public static final int MAX_RESOLUTION = 128;
-    public static final float DEGENERATE_TANGENT_LENGTH_SQ = 1e-20f;
-    public static final float DEGENERATE_TRANSPORT_LENGTH_SQ = 1e-12f;
+    public static final int MIN_PROFILE_POINTS = 3;
 
     public static final InputPort CURVE = new InputPort("curve", PortType.GEOMETRY_BUNDLE, null);
     public static final InputPort PROFILE_CURVE = new InputPort("profile_curve", PortType.GEOMETRY_BUNDLE, null);
@@ -85,12 +83,8 @@ public class CurveToMeshNode implements MeshNode {
     @Override
     public void evaluate(NodeContext ctx) {
         GeometryBundle curveGb = ctx.getInput(CURVE.name, GeometryBundle.class);
-        if (curveGb == null) {
-            ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
-            return;
-        }
-        Object rawCurve = curveGb.slots().get(CurveGeometry.SLOT);
-        if (!(rawCurve instanceof CurveGeometry cg) || cg.curveCount() == 0) {
+        CurveGeometry cg = CurveGeometry.of(curveGb);
+        if (cg == null || cg.curveCount() == 0) {
             ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
             return;
         }
@@ -103,47 +97,31 @@ public class CurveToMeshNode implements MeshNode {
         boolean fillCaps = FieldBroadcast.boolAt(
                 FieldBroadcast.getInputOrDefault(ctx, FILL_CAPS.name, FILL_CAPS.defaultValue), 0, true);
 
-        FloatCurveKernel radiusClosure = ctx.getInput(RADIUS_CLOSURE.name, FloatCurveKernel.class);
-
-        float[] profileU;
-        float[] profileV;
-        Vector3f faceNormal = null;
-        Vector3f faceUAxis = null;
         MeshTopology faceProfile = GeometryBundles.meshPart(ctx.getInput(PROFILE_FACE.name, GeometryBundle.class));
-        GeometryBundle profileGb = ctx.getInput(PROFILE_CURVE.name, GeometryBundle.class);
-        if (faceProfile != null && faceProfile.faceCount() > 0) {
-            faceNormal = new Vector3f();
-            faceUAxis = new Vector3f();
-            float[][] faceCoordinates = faceProfile.facePlanarCoordinates(faceProfile.faceIdAt(0), faceNormal, faceUAxis);
-            if (faceCoordinates == null) {
-                ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
-                return;
-            }
-            profileU = faceCoordinates[0];
-            profileV = faceCoordinates[1];
-        } else if (profileGb != null) {
-            Object rawProfile = profileGb.slots().get(CurveGeometry.SLOT);
-            if (rawProfile instanceof CurveGeometry profileCg && profileCg.pointCount() >= 3) {
-                int pn = profileCg.pointCount();
-                PackedPoints profilePoints = profileCg.positions;
-                profileU = new float[pn];
-                profileV = new float[pn];
-                for (int i = 0; i < pn; i++) {
-                    profileU[i] = profilePoints.get(i, 0); // X as U
-                    profileV[i] = profilePoints.get(i, 1); // Y as V
-                }
-            } else {
-                profileU = circleU(resolution, radius);
-                profileV = circleV(resolution, radius);
+        boolean fromFace = faceProfile != null && faceProfile.faceCount() > 0;
+        Vector3f faceNormal = fromFace ? new Vector3f() : null;
+        Vector3f faceUAxis = fromFace ? new Vector3f() : null;
+        CurveGeometry drawnProfile = CurveGeometry.of(ctx.getInput(PROFILE_CURVE.name, GeometryBundle.class));
+        boolean drawnSection = fromFace || drawnProfile != null && drawnProfile.pointCount() >= MIN_PROFILE_POINTS;
+        float[][] section;
+        if (fromFace) {
+            section = faceProfile.facePlanarCoordinates(faceProfile.faceIdAt(0), faceNormal, faceUAxis);
+        } else if (drawnSection) {
+            section = new float[2][drawnProfile.pointCount()];
+            for (int point = 0; point < drawnProfile.pointCount(); point++) {
+                section[0][point] = drawnProfile.positions.get(point, 0);
+                section[1][point] = drawnProfile.positions.get(point, 1);
             }
         } else {
-            profileU = circleU(resolution, radius);
-            profileV = circleV(resolution, radius);
+            section = new float[][] { circleU(resolution, radius), circleV(resolution, radius) };
+        }
+        if (section == null) {
+            ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
+            return;
         }
 
-        GeometryBundle radiusProfileGb = ctx.getInput(RADIUS_PROFILE.name, GeometryBundle.class);
-        if (radiusProfileGb != null && radiusProfileGb.slots().get(CurveGeometry.SLOT) instanceof CurveGeometry corners
-                && corners.pointCount() > 0 && cg.pointCount(0) >= 2) {
+        CurveGeometry corners = CurveGeometry.of(ctx.getInput(RADIUS_PROFILE.name, GeometryBundle.class));
+        if (corners != null && corners.pointCount() > 0 && cg.pointCount(0) >= 2) {
             int rings = corners.pointCount();
             float[] ringRadius = new float[rings];
             float[] ringDistance = new float[rings];
@@ -158,10 +136,8 @@ public class CurveToMeshNode implements MeshNode {
             for (int point = 0; point < path.length; point++) {
                 path[point] = cg.positions.at(cg.firstPoint(0) + point);
             }
-            boolean drawnSection = faceNormal != null || profileGb != null
-                    && profileGb.slots().get(CurveGeometry.SLOT) instanceof CurveGeometry drawn && drawn.pointCount() >= 3;
-            float[] sectionU = drawnSection ? profileU : circleU(resolution, 1f);
-            float[] sectionV = drawnSection ? profileV : circleV(resolution, 1f);
+            float[] sectionU = drawnSection ? section[0] : circleU(resolution, 1f);
+            float[] sectionV = drawnSection ? section[1] : circleV(resolution, 1f);
             int sectionLast = sectionU.length - 1;
             if (sectionLast > 2 && sectionU[sectionLast] == sectionU[0] && sectionV[sectionLast] == sectionV[0]) {
                 sectionU = Arrays.copyOf(sectionU, sectionLast);
@@ -173,92 +149,9 @@ public class CurveToMeshNode implements MeshNode {
             return;
         }
 
-        HalfEdgeMesh mesh = new HalfEdgeMesh();
-        PackedPoints pos = cg.positions;
-
-        for (int ci = 0; ci < cg.curveCount(); ci++) {
-            int off0 = cg.firstPoint(ci);
-            int nSamples = cg.pointCount(ci);
-            if (nSamples < 2) continue;
-
-            Vector3f[] pts = new Vector3f[nSamples];
-            for (int i = 0; i < nSamples; i++) {
-                pts[i] = pos.at(off0 + i);
-            }
-
-            boolean closed = cg.closed[ci] && nSamples > 2;
-            int m = profileU.length;
-            double[] shapeTangents = cg.shapeTangents(ci);
-            Vector3f[] tangents = new Vector3f[nSamples];
-            for (int i = 0; i < nSamples; i++) {
-                if (shapeTangents != null) {
-                    tangents[i] = new Vector3f((float) shapeTangents[i * CurveGeometry.XYZ],
-                            (float) shapeTangents[i * CurveGeometry.XYZ + 1],
-                            (float) shapeTangents[i * CurveGeometry.XYZ + 2]);
-                } else if (closed) {
-                    tangents[i] = new Vector3f(pts[(i + 1) % nSamples]).sub(pts[(i - 1 + nSamples) % nSamples]);
-                } else if (i == 0) {
-                    tangents[i] = new Vector3f(pts[1]).sub(pts[0]);
-                } else if (i == nSamples - 1) {
-                    tangents[i] = new Vector3f(pts[i]).sub(pts[i - 1]);
-                } else {
-                    tangents[i] = new Vector3f(pts[i + 1]).sub(pts[i - 1]);
-                }
-            }
-            Vector3f w = tangents[0];
-            if (w.lengthSquared() < DEGENERATE_TANGENT_LENGTH_SQ) continue;
-            w.normalize();
-
-            Vector3f uDir = new Vector3f();
-            Vector3f vDir = new Vector3f();
-            if (faceNormal == null) {
-                MeshTopology.tangentFrame(w).getColumn(0, uDir);
-            } else {
-                new Quaternionf().rotateTo(faceNormal, w).transform(faceUAxis, uDir);
-            }
-
-            int[][] vid = new int[nSamples][m];
-
-            for (int i = 0; i < nSamples; i++) {
-                if (i > 0) {
-                    w = tangents[i];
-                    if (w.lengthSquared() < DEGENERATE_TANGENT_LENGTH_SQ) w.set(0, 1, 0);
-                    w.normalize();
-                }
-                if (MeshTopology.projectOffAxis(uDir, w, DEGENERATE_TRANSPORT_LENGTH_SQ)) uDir.normalize();
-                else MeshTopology.tangentFrame(w).getColumn(0, uDir);
-                vDir.set(w).cross(uDir).normalize();
-                uDir.set(vDir).cross(w).normalize();
-
-                Vector3f p = pts[i];
-                float scale = 1.0f;
-                if (radiusClosure != null) {
-                    float t = (nSamples > 1) ? (float) i / (nSamples - 1) : 0.5f;
-                    scale = radiusClosure.evaluate(t);
-                }
-                for (int k = 0; k < m; k++) {
-                    float pu = profileU[k] * scale;
-                    float pv = profileV[k] * scale;
-                    float x = p.x + uDir.x * pu + vDir.x * pv;
-                    float y = p.y + uDir.y * pu + vDir.y * pv;
-                    float z = p.z + uDir.z * pu + vDir.z * pv;
-                    vid[i][k] = mesh.addVertex(x, y, z);
-                }
-            }
-
-            for (int i = 0; i < (closed ? nSamples : nSamples - 1); i++) {
-                int inext = (i + 1) % nSamples;
-                for (int j = 0; j < m; j++) {
-                    int jn = (j + 1) % m;
-                    mesh.addFace(vid[i][j], vid[i][jn], vid[inext][jn], vid[inext][j]);
-                }
-            }
-            if (!closed && fillCaps && m >= 3) {
-                addCap(mesh, vid[0], m, false);
-                addCap(mesh, vid[nSamples - 1], m, true);
-            }
-        }
-
+        FloatCurveKernel radiusClosure = ctx.getInput(RADIUS_CLOSURE.name, FloatCurveKernel.class);
+        HalfEdgeMesh mesh = CurveSweep.sweep(cg, section, faceNormal, faceUAxis,
+                radiusClosure == null ? null : station -> radiusClosure.evaluate((float) station), fillCaps);
         mesh.computeNormals();
         ctx.setOutput(GEOMETRY.name, curveGb.withoutSlot(CurveGeometry.SLOT).withMesh(mesh));
     }
@@ -279,21 +172,5 @@ public class CurveToMeshNode implements MeshNode {
             v[i] = (float) (Math.sin(angle) * radius);
         }
         return v;
-    }
-
-    private static void addCap(HalfEdgeMesh mesh, int[] ring, int m, boolean flip) {
-        Vector3f centroid = new Vector3f();
-        Vector3f tmp = new Vector3f();
-        for (int k = 0; k < m; k++) {
-            mesh.vertexPosition(ring[k], tmp);
-            centroid.add(tmp);
-        }
-        centroid.mul(1f / m);
-        int cid = mesh.addVertex(centroid.x, centroid.y, centroid.z);
-        for (int j = 0; j < m; j++) {
-            int jn = (j + 1) % m;
-            if (flip) mesh.addFace(cid, ring[j], ring[jn]);
-            else mesh.addFace(cid, ring[jn], ring[j]);
-        }
     }
 }

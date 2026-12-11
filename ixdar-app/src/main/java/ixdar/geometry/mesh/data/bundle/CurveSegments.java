@@ -346,23 +346,61 @@ public final class CurveSegments {
     }
 
     /**
-     * Points of one curve's exact shape at given arc lengths from its start; each parameter is
-     * found by Newton's method on the segment's length.
+     * Where each of one curve's segments starts along it.
      *
-     * @param curve   curve index, with segments
-     * @param lengths arc lengths in non-decreasing order, clamped to the curve's length
+     * @param curve curve index
+     * @return the arc length from the curve's start to each segment's start, then to its end
+     */
+    public double[] segmentStarts(int curve) {
+        int first = curveOffsets[curve];
+        double[] starts = new double[curveOffsets[curve + 1] - first + 1];
+        for (int segment = 0; segment + 1 < starts.length; segment++) {
+            starts[segment + 1] = starts[segment] + lengthTo(first + segment, 1.0);
+        }
+        return starts;
+    }
+
+    /**
+     * The parameter at which one segment has run a given arc length from its start, by Newton's
+     * method on the segment's length.
+     *
+     * @param segment segment index
+     * @param wanted  the arc length from the segment's start
+     * @param whole   the segment's whole arc length
+     * @return the parameter in 0 to 1, 0 for a segment of no length
+     */
+    public double parameterAtLength(int segment, double wanted, double whole) {
+        Vector3d point = new Vector3d();
+        Vector3d slope = new Vector3d();
+        double t = whole > 0.0 ? wanted / whole : 0.0;
+        for (int step = 0; step < NEWTON_STEPS && whole > 0.0; step++) {
+            evaluate(segment, t, point, slope);
+            if (slope.length() == 0.0) {
+                break;
+            }
+            t = Math.min(1.0, Math.max(0.0, t - (lengthTo(segment, t) - wanted) / slope.length()));
+        }
+        return t;
+    }
+
+    /**
+     * Points, or unit tangents, of one curve's exact shape at given arc lengths from its start.
+     * A tangent at a joint takes the mean of both sides'.
+     *
+     * @param curve    curve index, with segments
+     * @param lengths  arc lengths in non-decreasing order, clamped to the curve's length
+     * @param tangents true to read tangents, false to read points
+     * @param closed   with tangents, whether the last segment ends where the first starts
      * @return xyz per length
      */
-    public double[] pointsAtLengths(int curve, double[] lengths) {
+    public double[] shapeAtLengths(int curve, double[] lengths, boolean tangents, boolean closed) {
         int first = curveOffsets[curve];
         int count = curveOffsets[curve + 1] - first;
-        double[] segmentStart = new double[count + 1];
-        for (int segment = 0; segment < count; segment++) {
-            segmentStart[segment + 1] = segmentStart[segment] + lengthTo(first + segment, 1.0);
-        }
+        double[] segmentStart = segmentStarts(curve);
         double[] result = new double[lengths.length * XYZ];
         Vector3d point = new Vector3d();
         Vector3d slope = new Vector3d();
+        Vector3d other = new Vector3d();
         int segment = 0;
         for (int index = 0; index < lengths.length; index++) {
             double target = Math.min(Math.max(lengths[index], 0.0), segmentStart[count]);
@@ -371,15 +409,21 @@ public final class CurveSegments {
             }
             double whole = segmentStart[segment + 1] - segmentStart[segment];
             double wanted = target - segmentStart[segment];
-            double t = whole > 0.0 ? wanted / whole : 0.0;
-            for (int step = 0; step < NEWTON_STEPS && whole > 0.0; step++) {
-                evaluate(first + segment, t, point, slope);
-                if (slope.length() == 0.0) {
-                    break;
+            double t = parameterAtLength(first + segment, wanted, whole);
+            evaluate(first + segment, t, point, tangents ? slope : null);
+            if (tangents) {
+                slope.normalize();
+                boolean atEnd = target == segmentStart[segment + 1] && (segment < count - 1 || closed);
+                boolean atStart = target == 0.0 && segment == 0 && closed;
+                if (atEnd || atStart) {
+                    evaluate(first + (atEnd ? (segment + 1) % count : count - 1), atEnd ? 0.0 : 1.0, point, other);
+                    slope.add(other.normalize());
+                    if (slope.lengthSquared() > 0.0) {
+                        slope.normalize();
+                    }
                 }
-                t = Math.min(1.0, Math.max(0.0, t - (lengthTo(first + segment, t) - wanted) / slope.length()));
+                point.set(slope);
             }
-            evaluate(first + segment, t, point, null);
             result[index * XYZ] = point.x;
             result[index * XYZ + 1] = point.y;
             result[index * XYZ + 2] = point.z;

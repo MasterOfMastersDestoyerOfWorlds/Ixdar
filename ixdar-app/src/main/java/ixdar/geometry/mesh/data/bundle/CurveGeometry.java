@@ -406,7 +406,7 @@ public final class CurveGeometry {
         PackedPoints placed = new PackedPoints();
         int[] offsets = new int[arcLengths.length + 1];
         for (int curve = 0; curve < arcLengths.length; curve++) {
-            double[] xyz = segments.pointsAtLengths(curve, arcLengths[curve]);
+            double[] xyz = segments.shapeAtLengths(curve, arcLengths[curve], false, false);
             for (int point = 0; point < arcLengths[curve].length; point++) {
                 placed.append((float) xyz[point * XYZ], (float) xyz[point * XYZ + 1], (float) xyz[point * XYZ + 2]);
             }
