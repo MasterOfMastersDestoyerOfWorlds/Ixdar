@@ -260,10 +260,10 @@ or_23 = boolean_math(a=sel_2.value, b=sel_3.value, operation=OR)
 or_234 = boolean_math(a=or_23.value, b=sel_4.value, operation=OR)
 forearm_sel = boolean_math(a=or_234.value, b=sel_5.value, operation=OR)
 
-ext_a1 = extrude_mesh(geometry=palm.geometry, offset=forearm_1.result, selection=forearm_sel.value, region=true)
-ext_a2 = extrude_mesh(geometry=ext_a1.geometry, offset=forearm_2.result, selection=forearm_sel.value, region=true)
-ext_a3 = extrude_mesh(geometry=ext_a2.geometry, offset=forearm_3.result, selection=forearm_sel.value, region=true)
-ext_a4 = extrude_mesh(geometry=ext_a3.geometry, offset=forearm_4.result, selection=forearm_sel.value, region=true)
+ext_a1 = extrude_mesh(geometry=palm.geometry, offset=0.0 - forearm_1.result, selection=forearm_sel.value, region=true)
+ext_a2 = extrude_mesh(geometry=ext_a1.geometry, offset=0.0 - forearm_2.result, selection=forearm_sel.value, region=true)
+ext_a3 = extrude_mesh(geometry=ext_a2.geometry, offset=0.0 - forearm_3.result, selection=forearm_sel.value, region=true)
+ext_a4 = extrude_mesh(geometry=ext_a3.geometry, offset=0.0 - forearm_4.result, selection=forearm_sel.value, region=true)
 
 # ══════════════════════════════════════════════════════════════════════
 # JOIN ALL GEOMETRY

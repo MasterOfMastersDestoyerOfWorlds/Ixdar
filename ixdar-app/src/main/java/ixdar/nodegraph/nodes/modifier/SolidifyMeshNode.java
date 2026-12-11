@@ -51,7 +51,7 @@ public class SolidifyMeshNode implements MeshNode {
     public Map<String, String> socketDocs() {
         return Map.of(
                 GEOMETRY.name, "Input/output. Flat (or near-flat) polygon surface becomes a closed shell wrapped in a GeometryBundle; a vertex shared by two holes' edges becomes one copy per hole.",
-                THICKNESS.name, "Offset distance along the averaged vertex normal. 0 = no thickness; positive = outward shell."
+                THICKNESS.name, "Offset distance along the averaged vertex normal. 0 = no thickness; positive = the shell grows behind the faces, against their normals, so the input faces stay the outer surface."
         );
     }
 

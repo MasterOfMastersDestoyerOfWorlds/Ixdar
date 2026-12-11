@@ -67,6 +67,9 @@ class CurveBooleanTest {
         assertShapes(2, 96.0, run(HOLED_TOOL, frame, CurveBooleanNode.INTERSECTION, 0f));
         assertShapes(2, 116.0, run(HOLED_TOOL, neighbour, CurveBooleanNode.UNION, 0f));
         assertShapes(3, 48.0, run(frame, HOLED_TOOL, CurveBooleanNode.DIFFERENCE, 0f));
+        List<double[]> reversed = HOLED_TOOL.stream().map(Polygons::reversed).toList();
+        assertShapes(3, 48.0, run(frame, reversed, CurveBooleanNode.DIFFERENCE, 0f));
+        assertShapes(2, 96.0, run(reversed, frame, CurveBooleanNode.INTERSECTION, 0f));
     }
 
     @Test

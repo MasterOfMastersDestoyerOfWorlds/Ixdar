@@ -96,49 +96,49 @@ palm_inset = inset_faces(geometry=palm.geometry, inset=inset_amt.result, selecti
 # ══════════════════════════════════════════════════════════════════════
 
 # Pinky (face 6) — shortest finger
-ext_pk_1 = extrude_mesh(geometry=palm_inset.geometry, offset=pinky_1.result, selection=sel_6.value)
+ext_pk_1 = extrude_mesh(geometry=palm_inset.geometry, offset=0.0 - pinky_1.result, selection=sel_6.value)
 taper_pk_1 = inset_faces(geometry=ext_pk_1.geometry, inset=finger_taper.result, selection=sel_6.value)
-ext_pk_2 = extrude_mesh(geometry=taper_pk_1.geometry, offset=pinky_2.result, selection=sel_6.value)
+ext_pk_2 = extrude_mesh(geometry=taper_pk_1.geometry, offset=0.0 - pinky_2.result, selection=sel_6.value)
 taper_pk_2 = inset_faces(geometry=ext_pk_2.geometry, inset=finger_taper.result, selection=sel_6.value)
-ext_pk_3 = extrude_mesh(geometry=taper_pk_2.geometry, offset=pinky_3.result, selection=sel_6.value)
+ext_pk_3 = extrude_mesh(geometry=taper_pk_2.geometry, offset=0.0 - pinky_3.result, selection=sel_6.value)
 
 # Ring (face 7)
-ext_rg_1 = extrude_mesh(geometry=ext_pk_3.geometry, offset=ring_1.result, selection=sel_7.value)
+ext_rg_1 = extrude_mesh(geometry=ext_pk_3.geometry, offset=0.0 - ring_1.result, selection=sel_7.value)
 taper_rg_1 = inset_faces(geometry=ext_rg_1.geometry, inset=finger_taper.result, selection=sel_7.value)
-ext_rg_2 = extrude_mesh(geometry=taper_rg_1.geometry, offset=ring_2.result, selection=sel_7.value)
+ext_rg_2 = extrude_mesh(geometry=taper_rg_1.geometry, offset=0.0 - ring_2.result, selection=sel_7.value)
 taper_rg_2 = inset_faces(geometry=ext_rg_2.geometry, inset=finger_taper.result, selection=sel_7.value)
-ext_rg_3 = extrude_mesh(geometry=taper_rg_2.geometry, offset=ring_3.result, selection=sel_7.value)
+ext_rg_3 = extrude_mesh(geometry=taper_rg_2.geometry, offset=0.0 - ring_3.result, selection=sel_7.value)
 
 # Middle (face 8) — longest finger
-ext_md_1 = extrude_mesh(geometry=ext_rg_3.geometry, offset=middle_1.result, selection=sel_8.value)
+ext_md_1 = extrude_mesh(geometry=ext_rg_3.geometry, offset=0.0 - middle_1.result, selection=sel_8.value)
 taper_md_1 = inset_faces(geometry=ext_md_1.geometry, inset=finger_taper.result, selection=sel_8.value)
-ext_md_2 = extrude_mesh(geometry=taper_md_1.geometry, offset=middle_2.result, selection=sel_8.value)
+ext_md_2 = extrude_mesh(geometry=taper_md_1.geometry, offset=0.0 - middle_2.result, selection=sel_8.value)
 taper_md_2 = inset_faces(geometry=ext_md_2.geometry, inset=finger_taper.result, selection=sel_8.value)
-ext_md_3 = extrude_mesh(geometry=taper_md_2.geometry, offset=middle_3.result, selection=sel_8.value)
+ext_md_3 = extrude_mesh(geometry=taper_md_2.geometry, offset=0.0 - middle_3.result, selection=sel_8.value)
 
 # Index (face 9)
-ext_ix_1 = extrude_mesh(geometry=ext_md_3.geometry, offset=index_1.result, selection=sel_9.value)
+ext_ix_1 = extrude_mesh(geometry=ext_md_3.geometry, offset=0.0 - index_1.result, selection=sel_9.value)
 taper_ix_1 = inset_faces(geometry=ext_ix_1.geometry, inset=finger_taper.result, selection=sel_9.value)
-ext_ix_2 = extrude_mesh(geometry=taper_ix_1.geometry, offset=index_2.result, selection=sel_9.value)
+ext_ix_2 = extrude_mesh(geometry=taper_ix_1.geometry, offset=0.0 - index_2.result, selection=sel_9.value)
 taper_ix_2 = inset_faces(geometry=ext_ix_2.geometry, inset=finger_taper.result, selection=sel_9.value)
-ext_ix_3 = extrude_mesh(geometry=taper_ix_2.geometry, offset=index_3.result, selection=sel_9.value)
+ext_ix_3 = extrude_mesh(geometry=taper_ix_2.geometry, offset=0.0 - index_3.result, selection=sel_9.value)
 
 # ══════════════════════════════════════════════════════════════════════
 # THUMB EXTRUSION — 3 segments from right face strip (face 11, palm base)
 # ══════════════════════════════════════════════════════════════════════
 
-ext_t1 = extrude_mesh(geometry=ext_ix_3.geometry, offset=thumb_1.result, selection=sel_thumb.value)
-ext_t2 = extrude_mesh(geometry=ext_t1.geometry, offset=thumb_2.result, selection=sel_thumb.value)
-ext_t3 = extrude_mesh(geometry=ext_t2.geometry, offset=thumb_3.result, selection=sel_thumb.value)
+ext_t1 = extrude_mesh(geometry=ext_ix_3.geometry, offset=0.0 - thumb_1.result, selection=sel_thumb.value)
+ext_t2 = extrude_mesh(geometry=ext_t1.geometry, offset=0.0 - thumb_2.result, selection=sel_thumb.value)
+ext_t3 = extrude_mesh(geometry=ext_t2.geometry, offset=0.0 - thumb_3.result, selection=sel_thumb.value)
 
 # ══════════════════════════════════════════════════════════════════════
 # FOREARM EXTRUSION — 4 segments (region mode)
 # ══════════════════════════════════════════════════════════════════════
 
-ext_a1 = extrude_mesh(geometry=ext_t3.geometry, offset=forearm_1.result, selection=forearm_sel.value, region=true)
-ext_a2 = extrude_mesh(geometry=ext_a1.geometry, offset=forearm_2.result, selection=forearm_sel.value, region=true)
-ext_a3 = extrude_mesh(geometry=ext_a2.geometry, offset=forearm_3.result, selection=forearm_sel.value, region=true)
-ext_a4 = extrude_mesh(geometry=ext_a3.geometry, offset=forearm_4.result, selection=forearm_sel.value, region=true)
+ext_a1 = extrude_mesh(geometry=ext_t3.geometry, offset=0.0 - forearm_1.result, selection=forearm_sel.value, region=true)
+ext_a2 = extrude_mesh(geometry=ext_a1.geometry, offset=0.0 - forearm_2.result, selection=forearm_sel.value, region=true)
+ext_a3 = extrude_mesh(geometry=ext_a2.geometry, offset=0.0 - forearm_3.result, selection=forearm_sel.value, region=true)
+ext_a4 = extrude_mesh(geometry=ext_a3.geometry, offset=0.0 - forearm_4.result, selection=forearm_sel.value, region=true)
 
 # ══════════════════════════════════════════════════════════════════════
 # MARK CREASE — sharp folds at knuckles, wrist, thumb base

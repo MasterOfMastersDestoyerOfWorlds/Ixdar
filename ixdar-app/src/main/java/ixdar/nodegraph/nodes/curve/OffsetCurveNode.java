@@ -71,7 +71,7 @@ public class OffsetCurveNode implements MeshNode {
         docs.put(MITRE_LIMIT.name, "Longest mitre point kept, as a multiple of the distance (the SVG and Clipper convention, 2 by default);"
                 + " a sharper corner is bevelled. Only used by MITRE.");
         docs.put(ARC_RESOLUTION.name, "Straight segments in an arc of a quarter turn. Only used by ROUND.");
-        docs.put(GEOMETRY.name, "The offset closed curves: counter-clockwise outlines and clockwise holes, never crossing themselves.");
+        docs.put(GEOMETRY.name, "The offset closed curves: outlines winding counter-clockwise round the same side as the input curves did (right-hand rule, in any plane) and clockwise holes, never crossing themselves.");
         return docs;
     }
 

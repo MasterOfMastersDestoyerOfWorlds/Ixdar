@@ -263,6 +263,48 @@ public final class CurveGeometry {
     }
 
     /**
+     * Twice the vector area of one curve taken as a closed loop (Newell's method): it points along the side the curve winds
+     * counter-clockwise round, by the right-hand rule, and its length is twice the enclosed area.
+     *
+     * @param curve curve index
+     * @return the vector, zero for a curve that encloses nothing
+     */
+    public double[] windingVector(int curve) {
+        double[] winding = new double[3];
+        int first = firstPoint(curve);
+        int count = pointCount(curve);
+        for (int point = 0; point < count; point++) {
+            int next = first + (point + 1) % count;
+            double fromX = positions.get(first + point, 0);
+            double fromY = positions.get(first + point, 1);
+            double fromZ = positions.get(first + point, 2);
+            double toX = positions.get(next, 0);
+            double toY = positions.get(next, 1);
+            double toZ = positions.get(next, 2);
+            winding[0] += (fromY - toY) * (fromZ + toZ);
+            winding[1] += (fromZ - toZ) * (fromX + toX);
+            winding[2] += (fromX - toX) * (fromY + toY);
+        }
+        return winding;
+    }
+
+    /**
+     * How far all the curves, each taken as a closed loop, wind counter-clockwise round one direction: the sum over the curves
+     * of {@link #windingVector} along it, so outlines count for it and holes against it.
+     *
+     * @param direction the direction to measure along
+     * @return the signed sum, twice the net area seen along the direction when it is a unit vector
+     */
+    public double windingAlong(double[] direction) {
+        double along = 0;
+        for (int curve = 0; curve < curveCount(); curve++) {
+            double[] winding = windingVector(curve);
+            along += winding[0] * direction[0] + winding[1] * direction[1] + winding[2] * direction[2];
+        }
+        return along;
+    }
+
+    /**
      * A copy of one curve's points.
      *
      * @param curve curve index

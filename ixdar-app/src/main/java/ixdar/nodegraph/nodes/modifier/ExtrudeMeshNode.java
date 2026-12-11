@@ -129,7 +129,7 @@ public class ExtrudeMeshNode implements MeshNode {
      * @param activeVertexOfId active vertex index per source vertex id
      * @param source           positions by active vertex index
      * @param normals          unit normal per active face
-     * @param offset           distance to move along the negated normal
+     * @param offset           distance to move along the normal, outward for a positive one
      * @param selection        per-face selection field or scalar
      * @return the extruded mesh: source vertices in active order, then each selected face's new
      *         corners
@@ -182,7 +182,7 @@ public class ExtrudeMeshNode implements MeshNode {
                     continue;
                 }
                 int newVertex = firstNewVertex[fi] + k;
-                moved.set(newVertex, source.at(origVertex).fma(-offset, normals.at(fi)));
+                moved.set(newVertex, source.at(origVertex).fma(offset, normals.at(fi)));
                 newToOrig[newVertex - vertCount] = vertexId;
                 outFaces[cornerWrite++] = newVertex;
             }
@@ -241,7 +241,7 @@ public class ExtrudeMeshNode implements MeshNode {
      * @param activeVertexOfId active vertex index per source vertex id
      * @param source           positions by active vertex index
      * @param normals          unit normal per active face
-     * @param offset           distance to move along the negated normal
+     * @param offset           distance to move along the normal, outward for a positive one
      * @param selection        per-face selection field or scalar
      * @return the extruded mesh: source vertices in active order, then one moved copy of each
      *         vertex a selected face uses, in active order
@@ -336,7 +336,7 @@ public class ExtrudeMeshNode implements MeshNode {
         moved.resize(vertCount + newVertTotal);
         for (int vi = 0; vi < vertCount; vi++) {
             if (!vertUsedBySelected[vi]) continue;
-            moved.set(vertNewId[vi], source.at(vi).fma(-offset, vertNormals.at(vi)));
+            moved.set(vertNewId[vi], source.at(vi).fma(offset, vertNormals.at(vi)));
         }
 
         int[] faceSizes = new int[faceCount + boundaryEdgeCount];

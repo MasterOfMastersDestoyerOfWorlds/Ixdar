@@ -35,32 +35,20 @@ public final class PlanarFixtures {
      * @return a bundle holding them as closed curves
      */
     public static GeometryBundle curves(List<double[]> polygons) {
-        return plane(polygons).bundle(polygons);
+        return CurvePlane.of(CurveGeometry.planar(new float[] {0, 0, 1, 0, 0, 1}, true)).bundle(polygons);
     }
 
     /**
-     * The frame of the z = 0 plane, as the nodes fit it to the first polygon.
-     *
-     * @param polygons packed xy polygons
-     * @return the plane
-     */
-    public static CurvePlane plane(List<double[]> polygons) {
-        float[] first = new float[polygons.get(0).length];
-        for (int value = 0; value < first.length; value++) {
-            first[value] = (float) polygons.get(0)[value];
-        }
-        return CurvePlane.of(CurveGeometry.planar(first, true));
-    }
-
-    /**
-     * The loops of a curve bundle in the z = 0 plane.
+     * The loops of a curve bundle, read in the frame the nodes fit to it: its outlines come out counter-clockwise (positive
+     * area) and its holes clockwise, whichever way round the z = 0 plane the bundle's curves wind.
      *
      * @param bundle a bundle of curves in that plane
-     * @return the curves as packed xy loops
+     * @return the curves as packed xy loops, none for a bundle without curves
      */
     public static List<double[]> loops(GeometryBundle bundle) {
         CurveGeometry curves = CurveGeometry.of(bundle);
-        return CurvePlane.of(curves).loops(curves);
+        CurvePlane plane = CurvePlane.of(curves);
+        return plane == null ? List.of() : plane.loops(curves);
     }
 
     /**

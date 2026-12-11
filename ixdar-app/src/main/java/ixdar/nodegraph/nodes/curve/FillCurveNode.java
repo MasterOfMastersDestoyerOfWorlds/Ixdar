@@ -54,9 +54,9 @@ public class FillCurveNode implements MeshNode {
     @Override
     public Map<String, String> socketDocs() {
         Map<String, String> docs = new TreeMap<>();
-        docs.put(CURVES.name, "Closed planar curves in one plane: counter-clockwise outlines, and clockwise loops inside them as holes, as curve_boolean writes them.");
+        docs.put(CURVES.name, "Closed planar curves in one plane: outlines winding counter-clockwise round one side of it, and loops winding the other way inside them as holes, as curve_boolean writes them. The first curve fixes the plane; the side the curves wind counter-clockwise round, summed over all of them, is the side of the faces' right-hand normal.");
         docs.put(INSET.name, "Fraction in 0..1 each shape is pulled toward its centre before filling, one gap round the whole shape however many faces fill it; 0 leaves the outlines as they are.");
-        docs.put(GEOMETRY.name, "One mesh island per shape, its faces facing the side the outline's counter-clockwise winding faces.");
+        docs.put(GEOMETRY.name, "One mesh island per shape, its faces wound the way the outline is, in any plane: the right-hand normal of each face points to the side the outline winds counter-clockwise round, so an outline counter-clockwise seen from +Y gives faces whose right-hand normal is +Y and a clockwise one -Y. A lone clockwise outline still fills, wound as it is. mesh_to_curve BOUNDARY and curve_boolean keep the winding, so faces filled from a mesh's boundary are wound like that mesh and extrude_mesh, solidify_mesh and the viewer treat them the same.");
         docs.put(RESULT.name, "Per-face index of the shape the face fills, counted in the order the outlines come in the input.");
         return docs;
     }

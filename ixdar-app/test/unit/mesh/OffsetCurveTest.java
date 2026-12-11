@@ -8,7 +8,6 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.polygon2d.Polygons;
 import ixdar.nodegraph.api.MapNodeContext;
@@ -156,8 +155,7 @@ class OffsetCurveTest {
         context.setInput(OffsetCurveNode.JOIN.name, join);
         context.setInput(OffsetCurveNode.ARC_RESOLUTION.name, arcResolution);
         node.evaluate(context);
-        CurveGeometry result = CurveGeometry.of(context.getOutput(OffsetCurveNode.GEOMETRY.name, GeometryBundle.class));
-        return PlanarFixtures.plane(loops).loops(result);
+        return PlanarFixtures.loops(context.getOutput(OffsetCurveNode.GEOMETRY.name, GeometryBundle.class));
     }
 
     private static void assertShapes(int loops, double area, List<double[]> result) {

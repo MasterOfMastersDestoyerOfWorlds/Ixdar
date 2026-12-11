@@ -66,14 +66,14 @@ public class CurveBooleanNode implements MeshNode {
     @Override
     public Map<String, String> socketDocs() {
         Map<String, String> docs = new TreeMap<>();
-        docs.put(A.name, "Closed planar curves, each a shape of its own and clipped on its own (a clockwise loop inside a counter-clockwise one is its hole, a lone clockwise one is read counter-clockwise). Its first curve fixes the plane.");
+        docs.put(A.name, "Closed planar curves, each a shape of its own and clipped on its own (a clockwise loop inside a counter-clockwise one is its hole, a lone clockwise one is read counter-clockwise). Its first curve fixes the plane, and the side the curves wind counter-clockwise round is the side the result winds round.");
         docs.put(B.name, "Closed planar curves in the same plane; overlapping ones count as one area, and a clockwise loop inside a counter-clockwise one is a hole in it. The tool the shapes of a are clipped by.");
         docs.put(OPERATION.name, "INTERSECTION keeps the part of each a-shape inside b; DIFFERENCE keeps the part outside b, with a hole loop"
                 + " where b lies inside a shape; UNION merges all curves of a and b into outlines and ignores which input they came from.");
         docs.put(MIN_WIDTH.name, "A result piece (an outline without holes) thinner than this, across its narrowest direction, is merged into the"
                 + " piece it shares the longest boundary with; one touching no other piece stays, and one with holes is never merged away."
                 + " 0 turns the cleanup off.");
-        docs.put(GEOMETRY.name, "The resulting closed curves: counter-clockwise outlines and clockwise holes; a shape that nothing is left of gives no curve.");
+        docs.put(GEOMETRY.name, "The resulting closed curves: outlines winding counter-clockwise round the same side as the a curves did (right-hand rule, in any plane), and clockwise holes; a shape that nothing is left of gives no curve.");
         return docs;
     }
 

@@ -1584,7 +1584,7 @@
         {
           "name": "a",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Closed planar curves, each a shape of its own and clipped on its own (a clockwise loop inside a counter-clockwise one is its hole, a lone clockwise one is read counter-clockwise). Its first curve fixes the plane.",
+          "description": "Closed planar curves, each a shape of its own and clipped on its own (a clockwise loop inside a counter-clockwise one is its hole, a lone clockwise one is read counter-clockwise). Its first curve fixes the plane, and the side the curves wind counter-clockwise round is the side the result winds round.",
           "defaultValue": null
         },
         {
@@ -1617,7 +1617,7 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "The resulting closed curves: counter-clockwise outlines and clockwise holes; a shape that nothing is left of gives no curve."
+          "description": "The resulting closed curves: outlines winding counter-clockwise round the same side as the a curves did (right-hand rule, in any plane), and clockwise holes; a shape that nothing is left of gives no curve."
         }
       ],
       "description": "2D boolean of closed planar curves, polygon clipping: clips every closed curve of a to the area of the curves of b (INTERSECTION), cuts that area out of it (DIFFERENCE, a cut-out or subtraction that leaves clockwise hole loops), or merges everything into one outline (UNION). Use it to trim shapes to an outline, cut openings out of a wall region, or join overlapping outlines. With min_width, result pieces thinner than it are merged into a neighbour, cleaning the slivers a cut leaves in a tiling."
@@ -2348,7 +2348,7 @@
         {
           "name": "curves",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Closed planar curves in one plane: counter-clockwise outlines, and clockwise loops inside them as holes, as curve_boolean writes them.",
+          "description": "Closed planar curves in one plane: outlines winding counter-clockwise round one side of it, and loops winding the other way inside them as holes, as curve_boolean writes them. The first curve fixes the plane; the side the curves wind counter-clockwise round, summed over all of them, is the side of the faces\u0027 right-hand normal.",
           "defaultValue": null
         },
         {
@@ -2362,7 +2362,7 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "One mesh island per shape, its faces facing the side the outline\u0027s counter-clockwise winding faces."
+          "description": "One mesh island per shape, its faces wound the way the outline is, in any plane: the right-hand normal of each face points to the side the outline winds counter-clockwise round, so an outline counter-clockwise seen from +Y gives faces whose right-hand normal is +Y and a clockwise one -Y. A lone clockwise outline still fills, wound as it is. mesh_to_curve BOUNDARY and curve_boolean keep the winding, so faces filled from a mesh\u0027s boundary are wound like that mesh and extrude_mesh, solidify_mesh and the viewer treat them the same."
         },
         {
           "name": "result",
@@ -4482,7 +4482,7 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "The offset closed curves: counter-clockwise outlines and clockwise holes, never crossing themselves."
+          "description": "The offset closed curves: outlines winding counter-clockwise round the same side as the input curves did (right-hand rule, in any plane) and clockwise holes, never crossing themselves."
         }
       ],
       "description": "Offsets closed planar curves by a distance, a parallel curve, outline offset, buffer, inset, outset, grow or shrink: every edge moves sideways, corners are joined round or mitred and the self-intersections that leaves are removed. Use it for a border, margin, gem seat, rim, or strap width round an outline. Holes move the other way, so growing a shape shrinks the holes in it, and a hole that closes or a shape that vanishes leaves no curve."
@@ -5852,7 +5852,7 @@
         {
           "name": "thickness",
           "portType": "FLOAT",
-          "description": "Offset distance along the averaged vertex normal. 0 \u003d no thickness; positive \u003d outward shell.",
+          "description": "Offset distance along the averaged vertex normal. 0 \u003d no thickness; positive \u003d the shell grows behind the faces, against their normals, so the input faces stay the outer surface.",
           "defaultValue": 0.01
         }
       ],

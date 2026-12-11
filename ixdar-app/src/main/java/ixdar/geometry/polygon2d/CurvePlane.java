@@ -35,41 +35,17 @@ public final class CurvePlane {
     public final double offset;
 
     /**
-     * Fits the frame to a closed curve: its normal by Newell's method, signed toward +Z, then +X, then +Y.
+     * Fits the frame to a set of closed curves: the first curve's plane, its normal the side the outlines wind counter-clockwise
+     * round (right-hand rule), whichever world axis they lie across.
      *
-     * @param outline curve geometry whose first curve fixes the plane
+     * @param outline curve geometry whose first curve fixes the plane; the sum of all its signed areas picks the side
      */
     public CurvePlane(CurveGeometry outline) {
-        this(outline.positions, outline.firstPoint(0), outline.pointCount(0));
-    }
-
-    /**
-     * Fits the frame to a closed loop of points, as {@link #CurvePlane(CurveGeometry)} does.
-     *
-     * @param points the points holding the loop
-     * @param first  index of the loop's first point
-     * @param count  number of points in the loop
-     */
-    public CurvePlane(PackedPoints points, int first, int count) {
-        for (int point = 0; point < count; point++) {
-            int next = (point + 1) % count;
-            double[] from = {points.get(first + point, 0), points.get(first + point, 1), points.get(first + point, 2)};
-            double[] to = {points.get(first + next, 0), points.get(first + next, 1), points.get(first + next, 2)};
-            normal[0] += (from[1] - to[1]) * (from[2] + to[2]);
-            normal[1] += (from[2] - to[2]) * (from[0] + to[0]);
-            normal[2] += (from[0] - to[0]) * (from[1] + to[1]);
-        }
-        double length = Math.sqrt(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
-        int axis = 2;
-        for (int candidate : new int[] {2, 0, 1}) {
-            if (Math.abs(normal[candidate]) > FACING_TOLERANCE * length) {
-                axis = candidate;
-                break;
-            }
-        }
-        double sign = normal[axis] < 0 ? -1 : 1;
+        double[] winding = outline.windingVector(0);
+        double sideOfAll = outline.windingAlong(winding);
+        double length = Math.sqrt(winding[0] * winding[0] + winding[1] * winding[1] + winding[2] * winding[2]);
         for (int component = 0; component < 3; component++) {
-            normal[component] *= sign / length;
+            normal[component] = winding[component] * (sideOfAll < 0 ? -1 : 1) / length;
         }
         double[] reference = Math.abs(normal[1]) > 1 - FACING_TOLERANCE ? new double[] {1, 0, 0} : new double[] {0, 1, 0};
         double along = reference[0] * normal[0] + reference[1] * normal[1] + reference[2] * normal[2];
@@ -84,7 +60,9 @@ public final class CurvePlane {
         across[0] = up[1] * normal[2] - up[2] * normal[1];
         across[1] = up[2] * normal[0] - up[0] * normal[2];
         across[2] = up[0] * normal[1] - up[1] * normal[0];
-        offset = normal[0] * points.get(first, 0) + normal[1] * points.get(first, 1) + normal[2] * points.get(first, 2);
+        int start = outline.firstPoint(0);
+        offset = normal[0] * outline.positions.get(start, 0) + normal[1] * outline.positions.get(start, 1)
+                + normal[2] * outline.positions.get(start, 2);
     }
 
     private CurvePlane(CurvePlane front) {
@@ -134,18 +112,21 @@ public final class CurvePlane {
     }
 
     /**
-     * Every curve of a geometry with at least three points, in the plane's frame.
+     * Every curve of a geometry with at least three points, in the plane's frame, a geometry that winds as a whole against the
+     * normal (a second input wound opposite to the first) with every loop reversed so its outlines still come out counter-clockwise.
      *
      * @param curves curve geometry
      * @return the curves as packed (across, up) pairs, the out-of-plane distance dropped and a repeated closing point removed
      */
     public List<double[]> loops(CurveGeometry curves) {
+        boolean against = curves.windingAlong(normal) < 0;
         List<double[]> loops = new ArrayList<>();
         for (int curve = 0; curve < curves.curveCount(); curve++) {
             if (curves.pointCount(curve) < 3) {
                 continue;
             }
-            loops.add(flatten(curves.positions, curves.firstPoint(curve), curves.pointCount(curve)));
+            double[] flat = flatten(curves.positions, curves.firstPoint(curve), curves.pointCount(curve));
+            loops.add(against ? Polygons.reversed(flat) : flat);
         }
         return loops;
     }
