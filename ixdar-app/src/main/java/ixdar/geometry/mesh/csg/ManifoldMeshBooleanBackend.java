@@ -5,6 +5,7 @@ import java.io.PrintStream;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
 import java.util.Arrays;
+import java.util.stream.IntStream;
 
 import com.cadoodlecad.manifold.ManifoldBindings;
 
@@ -86,6 +87,9 @@ public final class ManifoldMeshBooleanBackend implements MeshBooleanBackend {
             throw new IllegalStateException("Manifold boolean failed", failure);
         }
 
+        FlatTriangleFlips cleanup = new FlatTriangleFlips(solved);
+        boolean[] collapsed = cleanup.weld();
+        cleanup.flip(collapsed);
         int vertexCount = solved.vertexCount();
         int stride = solved.propertiesPerVertex;
         int[] weldTarget = new int[vertexCount];
@@ -99,26 +103,28 @@ public final class ManifoldMeshBooleanBackend implements MeshBooleanBackend {
         }
         HalfEdgeMesh mesh = new HalfEdgeMesh();
         int[] meshVertex = new int[vertexCount];
+        Arrays.fill(meshVertex, -1);
         for (int vertex = 0; vertex < vertexCount; vertex++) {
             int root = vertex;
             while (weldTarget[root] != root) {
                 root = weldTarget[root];
             }
             weldTarget[vertex] = root;
-            if (root == vertex) {
-                meshVertex[vertex] = mesh.addVertex((float) solved.vertexProperties[vertex * stride],
-                        (float) solved.vertexProperties[vertex * stride + 1],
-                        (float) solved.vertexProperties[vertex * stride + 2]);
-            }
-        }
-        for (int vertex = 0; vertex < vertexCount; vertex++) {
-            meshVertex[vertex] = meshVertex[weldTarget[vertex]];
         }
         int triangleCount = solved.triangleCount();
-        for (int triangle = 0; triangle < triangleCount; triangle++) {
-            mesh.addFace(meshVertex[(int) solved.triangleCorners[triangle * THREE]],
-                    meshVertex[(int) solved.triangleCorners[triangle * THREE + 1]],
-                    meshVertex[(int) solved.triangleCorners[triangle * THREE + 2]]);
+        int[] keptTriangles = IntStream.range(0, triangleCount).filter(triangle -> !collapsed[triangle]).toArray();
+        for (int triangle : keptTriangles) {
+            int[] face = new int[THREE];
+            for (int corner = 0; corner < THREE; corner++) {
+                int root = weldTarget[(int) solved.triangleCorners[triangle * THREE + corner]];
+                if (meshVertex[root] < 0) {
+                    meshVertex[root] = mesh.addVertex((float) solved.vertexProperties[root * stride],
+                            (float) solved.vertexProperties[root * stride + 1],
+                            (float) solved.vertexProperties[root * stride + 2]);
+                }
+                face[corner] = meshVertex[root];
+            }
+            mesh.addFace(face[0], face[1], face[2]);
         }
         mesh.computeNormals();
 
@@ -142,9 +148,20 @@ public final class ManifoldMeshBooleanBackend implements MeshBooleanBackend {
             clearUntexturedCorners(cornerU, cornerV, provenance,
                     new QuadTriangulation[] {operandA, operandB});
         }
-        mesh.recordSources(null, null, provenance.faceSourceQuad);
-        mesh.recordOperands(null, provenance.faceSourceOperand);
-        mesh.writeFaceLayer(MeshBooleanResult.FACE_ORIGIN_LAYER, provenance.faceOrigin);
+        mesh.recordSources(null, null, Arrays.stream(keptTriangles).map(t -> provenance.faceSourceQuad[t]).toArray());
+        mesh.recordOperands(null, Arrays.stream(keptTriangles).map(t -> provenance.faceSourceOperand[t]).toArray());
+        mesh.writeFaceLayer(MeshBooleanResult.FACE_ORIGIN_LAYER,
+                Arrays.stream(keptTriangles).map(t -> provenance.faceOrigin[t]).toArray());
+        if (cornerU != null) {
+            double[] keptU = new double[keptTriangles.length * THREE];
+            double[] keptV = new double[keptTriangles.length * THREE];
+            for (int kept = 0; kept < keptTriangles.length; kept++) {
+                System.arraycopy(cornerU, keptTriangles[kept] * THREE, keptU, kept * THREE, THREE);
+                System.arraycopy(cornerV, keptTriangles[kept] * THREE, keptV, kept * THREE, THREE);
+            }
+            cornerU = keptU;
+            cornerV = keptV;
+        }
         return new MeshBooleanResult(mesh, cornerU, cornerV);
     }
 

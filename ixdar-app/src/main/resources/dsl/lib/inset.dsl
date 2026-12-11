@@ -25,6 +25,8 @@ end
 
 # `cutter` taken out of `surface` at every point of `points`, standing on the point's normal with its
 # +Z toward the point's tangent. `points` lie on the surface: a closed curve or a mesh's vertices.
+# The boolean's output is the result, with no repair_mesh after it: the kernel's result is already a
+# closed manifold, and repair_mesh is for scans (its unfold rewrites a solid's sharp edges).
 def inset_seats(surface: GEOMETRY_BUNDLE, points: GEOMETRY_BUNDLE, cutter: GEOMETRY_BUNDLE) -> GEOMETRY_BUNDLE:
     normals = input_normal(geometry=points)
     tangents = input_tangent(geometry=points)
@@ -32,8 +34,7 @@ def inset_seats(surface: GEOMETRY_BUNDLE, points: GEOMETRY_BUNDLE, cutter: GEOME
     placed = instance_on_points(points=points, instance=cutter, rotation=stand.rotation)
     tools = realize_instances(geometry=placed.geometry)
     cut = mesh_boolean(mesh_a=surface, mesh_b=tools.mesh, operation="DIFFERENCE")
-    clean = repair_mesh(geometry=cut.geometry, weld_epsilon=0.00001, keep_largest_shell=true, prune_exposed=false)
-    return(mesh=clean.geometry)
+    return(mesh=cut.geometry)
 end
 
 # `stone` (girdle in its XZ plane, culet below, as lib/gems.dsl builds them) set at every point of
