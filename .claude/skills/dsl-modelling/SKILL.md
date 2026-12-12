@@ -48,6 +48,15 @@ Look nodes up a level at a time, straight from the catalog the build writes:
    the ticket in your report.
 6. **Keep scaffolding out.** Debug statements, `breakpoint` lines and probe groups come out
    before the work is handed back.
+7. **Only finished work goes to the user.** The user, 2026-12-12: "stop showing me things that
+   aren't done". A part is finished when the side-by-side with its reference, from the same
+   views, reads as the reference at a glance, and every note on the ticket holds. A list of
+   ways it "still differs from the reference" means it is not finished: keep working. `ixd wt
+   done` passing is not the test; it checks files and meshes, not likeness. A coordinator
+   relaying the work applies the same test before showing anything, and sends unfinished work
+   back to the agent instead of to the user. When the part cannot be finished, report the
+   blocker with its evidence (the composition that failed, a capture of why), never a render
+   for the user to judge.
 
 ## Idioms
 
