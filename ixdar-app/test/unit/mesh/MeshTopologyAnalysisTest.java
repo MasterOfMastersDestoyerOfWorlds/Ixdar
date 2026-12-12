@@ -80,6 +80,12 @@ class MeshTopologyAnalysisTest {
         assertArrayEquals(new int[] { 2, 2 }, analysis.shellEulerCharacteristics,
                 "each shell is a sphere");
         assertEquals(0, analysis.boundaryLoopCount, "both shells are closed");
+        assertEquals(analysis.shellSignedVolumes[0], analysis.shellSignedVolumes[1], MEASURE_TOLERANCE,
+                "the cubes are the same size");
+        assertEquals(1, Math.abs(analysis.shellSignedVolumes[0]), MEASURE_TOLERANCE,
+                "a unit cube encloses one cubic unit");
+        assertEquals(1, analysis.shellBounds[3] - analysis.shellBounds[0],
+                MEASURE_TOLERANCE, "the first cube is one unit wide");
     }
 
     @Test

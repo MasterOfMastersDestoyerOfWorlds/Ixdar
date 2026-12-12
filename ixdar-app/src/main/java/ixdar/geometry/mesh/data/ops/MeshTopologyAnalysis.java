@@ -29,6 +29,8 @@ public final class MeshTopologyAnalysis {
 
     private static final int BOUNDS_FLOATS = 6;
 
+    private static final double TETRAHEDRON_VOLUME_DIVISOR = 6.0;
+
     /** Distance below which two vertices count as sharing a position; not positive skips the scan. */
     public double duplicateTolerance = 1e-6;
 
@@ -103,6 +105,15 @@ public final class MeshTopologyAnalysis {
 
     /** Euler characteristic of each shell, from that shell's own vertex, edge and face counts. */
     public int[] shellEulerCharacteristics = new int[0];
+
+    /**
+     * Signed volume of each shell by the divergence theorem over its fan triangles: positive when the
+     * faces wind outward, negative when they wind inward, meaningful when the shell is closed.
+     */
+    public double[] shellSignedVolumes = new double[0];
+
+    /** Lower then upper corner of each shell's bounding box, six floats per shell. */
+    public float[] shellBounds = new float[0];
 
     /** Edges of each boundary loop, longest loop first. */
     public int[] loopEdgeCounts = new int[0];
@@ -261,10 +272,18 @@ public final class MeshTopologyAnalysis {
             Arrays.fill(patchBounds, patch * BOUNDS_FLOATS + BOUNDS_FLOATS / 2,
                     (patch + 1) * BOUNDS_FLOATS, Float.NEGATIVE_INFINITY);
         }
+        shellSignedVolumes = new double[shellCount];
+        shellBounds = new float[shellCount * BOUNDS_FLOATS];
+        for (int slot = 0; slot < shellBounds.length; slot++) {
+            shellBounds[slot] = slot % BOUNDS_FLOATS < BOUNDS_FLOATS / 2 ? Float.POSITIVE_INFINITY
+                    : Float.NEGATIVE_INFINITY;
+        }
         for (int activeFace = 0; activeFace < faceCount; activeFace++) {
             int patch = patchOfRoot[UnionFind.find(patchParent, activeFace)];
             patchFaceCounts[patch]++;
             patchInwardFaceCounts[patch] += inwardOfFace[activeFace] ? 1 : 0;
+            int shell = shellOfFace[activeFace];
+            int shellBox = shell * BOUNDS_FLOATS;
             int box = patch * BOUNDS_FLOATS;
             for (int side = faceCornerStart[activeFace]; side < faceCornerStart[activeFace + 1];
                     side++) {
@@ -275,6 +294,26 @@ public final class MeshTopologyAnalysis {
                 patchBounds[box + 3] = Math.max(patchBounds[box + 3], positionX[vertex]);
                 patchBounds[box + 4] = Math.max(patchBounds[box + 4], positionY[vertex]);
                 patchBounds[box + 5] = Math.max(patchBounds[box + 5], positionZ[vertex]);
+                float[][] axes = { positionX, positionY, positionZ };
+                for (int axis = 0; axis < axes.length; axis++) {
+                    shellBounds[shellBox + axis] = Math.min(shellBounds[shellBox + axis],
+                            axes[axis][vertex]);
+                    shellBounds[shellBox + axes.length + axis] = Math.max(
+                            shellBounds[shellBox + axes.length + axis], axes[axis][vertex]);
+                }
+            }
+            int anchor = faceCorners[faceCornerStart[activeFace]];
+            for (int side = faceCornerStart[activeFace] + 2; side < faceCornerStart[activeFace + 1];
+                    side++) {
+                int second = faceCorners[side - 1];
+                int third = faceCorners[side];
+                shellSignedVolumes[shell] += (positionX[anchor]
+                        * (positionY[second] * positionZ[third] - positionZ[second] * positionY[third])
+                        - positionY[anchor]
+                        * (positionX[second] * positionZ[third] - positionZ[second] * positionX[third])
+                        + positionZ[anchor]
+                        * (positionX[second] * positionY[third] - positionY[second] * positionX[third]))
+                        / TETRAHEDRON_VOLUME_DIVISOR;
             }
         }
     }

@@ -84,7 +84,8 @@ public class Topology extends AutomationEndpoint implements AutomationRoute {
                         + "non_manifold_boundary_vertex_count, unwalked_boundary_edge_count, "
                         + "duplicate_position_vertex_count, distinct_position_count, shell_count, "
                         + "boundary_loop_count, "
-                        + "shells:[{faces, vertices, edges, boundary_edges, boundary_loops, euler}, ...], "
+                        + "shells:[{faces, vertices, edges, boundary_edges, boundary_loops, euler, "
+                        + "signed_volume, min_x, min_y, min_z, extent_x, extent_y, extent_z}, ...], "
                         + "orientation_patches:[{faces, inward_faces, bounds}, ...], text}")
                 .build();
     }
@@ -130,6 +131,14 @@ public class Topology extends AutomationEndpoint implements AutomationRoute {
             entry.addProperty("boundary_edges", analysis.shellBoundaryEdgeCounts[shell]);
             entry.addProperty("boundary_loops", analysis.shellBoundaryLoopCounts[shell]);
             entry.addProperty("euler", analysis.shellEulerCharacteristics[shell]);
+            entry.addProperty("signed_volume", analysis.shellSignedVolumes[shell]);
+            int box = shell * PATCH_BOUNDS_FLOATS;
+            entry.addProperty("min_x", analysis.shellBounds[box]);
+            entry.addProperty("min_y", analysis.shellBounds[box + 1]);
+            entry.addProperty("min_z", analysis.shellBounds[box + 2]);
+            entry.addProperty("extent_x", analysis.shellBounds[box + 3] - analysis.shellBounds[box]);
+            entry.addProperty("extent_y", analysis.shellBounds[box + 4] - analysis.shellBounds[box + 1]);
+            entry.addProperty("extent_z", analysis.shellBounds[box + 5] - analysis.shellBounds[box + 2]);
             shells.add(entry);
         }
         result.add("shells", shells);
