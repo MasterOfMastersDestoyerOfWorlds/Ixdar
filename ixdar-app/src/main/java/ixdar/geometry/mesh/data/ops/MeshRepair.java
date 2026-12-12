@@ -10,7 +10,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -32,6 +32,7 @@ import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.TriangleGeometry;
 import ixdar.nodegraph.field.UvField;
 import ixdar.numeric.graph.UnionFind;
+import ixdar.platform.Platforms;
 
 /**
  * Topological repair of a triangle mesh over one working state built once and edited in place:
@@ -311,19 +312,19 @@ public final class MeshRepair {
         classifyShells();
         firstFillFace = faceCount;
         TriangleBvh pruneTree = pruneExposed ? rayTree() : null;
-        CompletableFuture<Void> treeBuilt = null;
-        CompletableFuture<boolean[]> pruneCreases = null;
-        CompletableFuture<int[]> cellsChangedBeforeFill = null;
+        Supplier<Void> treeBuilt = null;
+        Supplier<boolean[]> pruneCreases = null;
+        Supplier<int[]> cellsChangedBeforeFill = null;
         if (pruneTree != null && orientedFacing != null) {
             TriangleBvh tree = pruneTree;
             int vertices = vertexCount;
             PackedPoints frozen = positions.copy();
             // The build reads on another thread while the fill appends to the working positions.
             tree.positions = frozen;
-            treeBuilt = CompletableFuture.runAsync(tree::build);
+            treeBuilt = Platforms.get().asyncRun(tree::build);
             // A face is creased when a face sharing a corner folds back over it: a normal turned
             // more than about 105 degrees away, into the 75-degree cone of its back rays.
-            pruneCreases = CompletableFuture.supplyAsync(() -> {
+            pruneCreases = Platforms.get().async(() -> {
                 int[] corners = tree.triangleCorners;
                 int faces = tree.triangleCount;
                 int[] group = tree.triangleGroup;
@@ -345,7 +346,7 @@ public final class MeshRepair {
                         facesOfVertex[cursor[corners[slot]]++] = slot / TRIANGLE_CORNERS;
                     }
                 }
-                IntStream.range(0, faces).parallel().forEach(face -> {
+                Platforms.get().parallel(IntStream.range(0, faces)).forEach(face -> {
                     for (int corner = 0; corner < TRIANGLE_CORNERS && group[face] >= 0 && !creased[face]; corner++) {
                         int vertex = corners[face * TRIANGLE_CORNERS + corner];
                         for (int index = faceStart[vertex]; index < faceStart[vertex + 1]; index++) {
@@ -367,12 +368,12 @@ public final class MeshRepair {
                     faceAlive[face] ? cornerVertices(faceCorners, IntStream.of(face)) : IntStream.empty()));
             PackedPoints changedCorners = PackedPoints.concat(positions.gather(changed.toArray()),
                     cornersOf(IntStream.range(orientedFaces, faceCount).filter(face -> faceAlive[face])));
-            cellsChangedBeforeFill = CompletableFuture.supplyAsync(() -> columnSoup.cellsUnder(changedCorners));
+            cellsChangedBeforeFill = Platforms.get().async(() -> columnSoup.cellsUnder(changedCorners));
         }
         fillHoles(false);
         if (treeBuilt != null) {
-            treeBuilt.join();
-            pruneExposedFaces(pruneTree, pruneCreases.join(), cellsChangedBeforeFill.join());
+            treeBuilt.get();
+            pruneExposedFaces(pruneTree, pruneCreases.get(), cellsChangedBeforeFill.get());
         }
         int facesAfterPrune = faceCount;
         int[] capFlippedFaces = flipCapSlivers();
@@ -627,7 +628,7 @@ public final class MeshRepair {
             tree.companion = companion;
             int stackSize = Math.max(1, Math.max(tree.nodeCount, companion.nodeCount));
             boolean[] seen = new boolean[candidates.length];
-            IntStream.range(0, (candidates.length + FACES_PER_RAY_TASK - 1) / FACES_PER_RAY_TASK).parallel()
+            Platforms.get().parallel(IntStream.range(0, (candidates.length + FACES_PER_RAY_TASK - 1) / FACES_PER_RAY_TASK))
                     .forEach(task -> {
                         int[] stack = new int[stackSize];
                         int[] nearby = new int[CORNER_FACES_TRIED_FIRST];
@@ -777,7 +778,7 @@ public final class MeshRepair {
      */
     private void orient() {
         TriangleBvh soup = closedRaySoup();
-        CompletableFuture<Void> columns = CompletableFuture.runAsync(soup::buildColumns);
+        Supplier<Void> columns = Platforms.get().asyncRun(soup::buildColumns);
         int[] partner = edges.partnersAsBuilt();
         int[] clusterNumber = new int[faceCount];
         int[] clusterSamples = new int[faceCount * CLUSTER_SAMPLES];
@@ -819,7 +820,7 @@ public final class MeshRepair {
         for (int index = 0; index < clusters * CLUSTER_SAMPLES; index++) {
             sampleAsked[clusterSamples[index]] = true;
         }
-        columns.join();
+        columns.get();
         columnSoup = soup;
         soup.crowdMargin = pruneExposed ? PARITY_CROWD_MARGIN : 0;
         int[] sampled = soup.facing(sampleAsked);
@@ -1184,7 +1185,7 @@ public final class MeshRepair {
     private void splitNonManifold() {
         ensureEdges();
         edges.clearChanged();
-        int[] uneven = IntStream.range(0, aroundStart.length - 1).parallel().filter(vertex -> !oneFan(vertex,
+        int[] uneven = Platforms.get().parallel(IntStream.range(0, aroundStart.length - 1)).filter(vertex -> !oneFan(vertex,
                 aroundFaces, aroundStart[vertex], aroundStart[vertex + 1] - aroundStart[vertex])).toArray();
         List<VertexFans> found = Arrays.stream(uneven).mapToObj(this::fansAt).filter(Objects::nonNull).toList();
         List<int[]> extraFans = new ArrayList<>();
@@ -2334,7 +2335,7 @@ public final class MeshRepair {
         for (int index = 0; index < walkedCount; index++) {
             holeWalked[walkedVertices[index]] = false;
         }
-        IntStream.range(0, holes).parallel().forEach(hole -> {
+        Platforms.get().parallel(IntStream.range(0, holes)).forEach(hole -> {
             if (fills[hole] != null) {
                 fills[hole].filler().build();
             }
@@ -2645,7 +2646,7 @@ public final class MeshRepair {
             }
             RoundState state = new RoundState(tree, grid, changed, changedColumns, countedBelow, creased,
                     tinyDoubleArea, parityCell, verdict, blockers, seenThisRound, candidates, recounted);
-            IntStream.range(0, (judging + FACES_PER_RAY_TASK - 1) / FACES_PER_RAY_TASK).parallel()
+            Platforms.get().parallel(IntStream.range(0, (judging + FACES_PER_RAY_TASK - 1) / FACES_PER_RAY_TASK))
                     .forEach(task -> castBackRays(state, task * FACES_PER_RAY_TASK,
                             Math.min(judging, (task + 1) * FACES_PER_RAY_TASK)));
             countedBelow = faceCount;
@@ -2849,7 +2850,7 @@ public final class MeshRepair {
         int[] candidates = IntStream.concat(Arrays.stream(splitVertices, 0, splitVertexCount).flatMap(this::facesAt),
                 IntStream.range(firstFillFace, faceCount)).filter(face -> faceAlive[face]).sorted().distinct().toArray();
         boolean[] sealed = new boolean[candidates.length];
-        IntStream.range(0, (candidates.length + FACES_PER_RAY_TASK - 1) / FACES_PER_RAY_TASK).parallel()
+        Platforms.get().parallel(IntStream.range(0, (candidates.length + FACES_PER_RAY_TASK - 1) / FACES_PER_RAY_TASK))
                 .forEach(task -> {
                     int[] stack = new int[stackSize];
                     for (int index = task * FACES_PER_RAY_TASK;
@@ -3449,7 +3450,7 @@ public final class MeshRepair {
         int[] cornerTwin = null;
         if (twinsKnown && report.unorientedEdgeCount == 0) {
             int[] twins = new int[aliveFaces * TRIANGLE_CORNERS];
-            IntStream.range(0, faceCount).parallel().filter(face -> faceAlive[face]).forEach(face -> {
+            Platforms.get().parallel(IntStream.range(0, faceCount)).filter(face -> faceAlive[face]).forEach(face -> {
                 for (int corner = 0; corner < TRIANGLE_CORNERS; corner++) {
                     int slot = face * TRIANGLE_CORNERS + corner;
                     int edge = edges.edgeOfSlot(slot);

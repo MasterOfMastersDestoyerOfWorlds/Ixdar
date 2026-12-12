@@ -1,8 +1,8 @@
 package ixdar.tools.debug;
 
+import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentLinkedQueue;
 
 import ixdar.annotations.tool.ToolAnnotation;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
@@ -64,7 +64,7 @@ public final class GraphDebugTool extends Tool {
     public int level;
 
     /** Keys pressed since the last frame, in order. */
-    public final ConcurrentLinkedQueue<Command> pending = new ConcurrentLinkedQueue<>();
+    public final ArrayDeque<Command> pending = new ArrayDeque<>();
 
     /** The model whose graph {@link #stepper} runs. */
     private ModelChoice opened;

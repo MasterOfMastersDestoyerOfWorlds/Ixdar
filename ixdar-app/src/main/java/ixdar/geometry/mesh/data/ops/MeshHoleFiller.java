@@ -14,6 +14,7 @@ import ixdar.geometry.mesh.data.representation.EdgeKey;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.representation.TriangleGeometry;
 import ixdar.numeric.sparse.AdaptiveSolver;
+import ixdar.platform.Platforms;
 
 /**
  * Fills one boundary loop after Liepa 2003 (Filling holes in meshes, SGP): minimum-area
@@ -242,7 +243,7 @@ public final class MeshHoleFiller {
         for (int span = 2; span < n; span++) {
             int spanLength = span;
             IntStream starts = IntStream.range(0, n - span);
-            (n >= PARALLEL_LOOP_LENGTH ? starts.parallel() : starts).forEach(start -> {
+            (n >= PARALLEL_LOOP_LENGTH ? Platforms.get().parallel(starts) : starts).forEach(start -> {
                 int end = start + spanLength;
                 if (!(start == 0 && end == n - 1) && Arrays.binarySearch(forbiddenChords,
                         EdgeKey.undirected(polygon[start], polygon[end])) >= 0) {

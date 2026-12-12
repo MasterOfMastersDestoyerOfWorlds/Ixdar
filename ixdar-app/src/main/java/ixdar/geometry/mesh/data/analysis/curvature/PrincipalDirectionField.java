@@ -10,6 +10,7 @@ import ixdar.geometry.mesh.data.analysis.segmentation.SemanticPatchDecomposer.Ed
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.representation.TriangleSoup;
+import ixdar.platform.Platforms;
 
 /**
  * Per-vertex principal curvatures {@code κMax ≥ κMin} and their directions, estimated from the shape
@@ -129,7 +130,7 @@ public final class PrincipalDirectionField {
         PackedPoints dirMin = new PackedPoints(vertexIdBound);
 
         int vertexCount = mesh.vertexCount();
-        IntStream.range(0, (vertexCount + VERTICES_PER_TASK - 1) / VERTICES_PER_TASK).parallel()
+        Platforms.get().parallel(IntStream.range(0, (vertexCount + VERTICES_PER_TASK - 1) / VERTICES_PER_TASK))
                 .forEach(task -> {
             for (int activeVertex = task * VERTICES_PER_TASK;
                     activeVertex < Math.min(vertexCount, (task + 1) * VERTICES_PER_TASK);

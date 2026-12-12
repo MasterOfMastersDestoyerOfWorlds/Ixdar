@@ -275,7 +275,7 @@ public class NDirectionField {
 
         long sectionStart = System.nanoTime();
         int faceCount = targetMesh.faceCount();
-        IntStream.range(0, (faceCount + FACES_PER_TASK - 1) / FACES_PER_TASK).parallel()
+        Platforms.get().parallel(IntStream.range(0, (faceCount + FACES_PER_TASK - 1) / FACES_PER_TASK))
                 .forEach(task -> {
                     Vector3f position1 = new Vector3f();
                     Vector3f position2 = new Vector3f();
@@ -308,7 +308,7 @@ public class NDirectionField {
         sectionStart = System.nanoTime();
 
         int edgeCount = targetMesh.edgeCount();
-        IntStream.range(0, (edgeCount + FACES_PER_TASK - 1) / FACES_PER_TASK).parallel()
+        Platforms.get().parallel(IntStream.range(0, (edgeCount + FACES_PER_TASK - 1) / FACES_PER_TASK))
                 .forEach(task -> {
                     Vector3f start = new Vector3f();
                     Vector3f endPos = new Vector3f();
@@ -418,7 +418,7 @@ public class NDirectionField {
         int count = targetMesh.vertexCount();
         Arrays.fill(target.singularityIndex4.data(), 0);
 
-        IntStream.range(0, count).parallel().forEach(vAi -> {
+        Platforms.get().parallel(IntStream.range(0, count)).forEach(vAi -> {
             int vId = targetMesh.vertexIdAt(vAi);
             if (targetMesh.isBoundaryVertex(vId)) {
                 return;
@@ -1065,7 +1065,7 @@ public class NDirectionField {
     private int[] computeTriangleIndices(double[] edgeOmega) {
         int count = mesh.faceCount();
         int[] index = new int[count];
-        IntStream.range(0, (count + FACES_PER_TASK - 1) / FACES_PER_TASK).parallel()
+        Platforms.get().parallel(IntStream.range(0, (count + FACES_PER_TASK - 1) / FACES_PER_TASK))
                 .forEach(task -> {
                     for (int f = task * FACES_PER_TASK; f < Math.min(count, (task + 1) * FACES_PER_TASK); f++) {
                         int fId = mesh.faceIdAt(f);

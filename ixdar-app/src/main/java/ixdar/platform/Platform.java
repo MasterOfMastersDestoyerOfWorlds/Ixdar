@@ -3,6 +3,8 @@ package ixdar.platform;
 import java.io.File;
 import java.io.IOException;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
+import java.util.stream.IntStream;
 
 import ixdar.audio.AudioBackend;
 import ixdar.geometry.mesh.csg.MeshBooleanBackend;
@@ -285,6 +287,46 @@ public interface Platform {
      * @return a new pool the caller must shut down
      */
     WorkerPool newWorkerPool(int workerCount, String threadName);
+
+    /**
+     * Whether code may start and join its own threads. The browser build has none to join from a
+     * JavaScript callback.
+     *
+     * @return {@code true} on the JVM backends, {@code false} in the browser
+     */
+    boolean supportsThreads();
+
+    /**
+     * An index stream split across the available cores. Backends without threads return the
+     * stream as it is, so {@code IntStream.parallel} stays out of the browser build.
+     *
+     * @param indices the sequential stream to spread
+     * @return the same indices, parallel where the platform has threads
+     */
+    IntStream parallel(IntStream indices);
+
+    /**
+     * Start work that the caller collects later, on another thread where the platform has
+     * threads. Backends without threads run it at once and hand back its result.
+     *
+     * @param <T> the result type
+     * @param work the work to run
+     * @return a handle whose {@code get} waits for the work and returns its result
+     */
+    <T> Supplier<T> async(Supplier<T> work);
+
+    /**
+     * {@link #async} for work with no result.
+     *
+     * @param work the work to run
+     * @return a handle whose {@code get} waits for the work to finish
+     */
+    default Supplier<Void> asyncRun(Runnable work) {
+        return async(() -> {
+            work.run();
+            return null;
+        });
+    }
 
     /**
      * Exact triangle-mesh boolean backend. Naming the CSG kernel here rather than in the geometry

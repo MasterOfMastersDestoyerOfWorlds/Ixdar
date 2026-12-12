@@ -6,6 +6,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
+import java.util.stream.IntStream;
 
 import org.teavm.jso.JSBody;
 import org.teavm.jso.JSFunctor;
@@ -516,6 +518,25 @@ public class WebPlatform implements Platform {
     @Override
     public WorkerPool newWorkerPool(int workerCount, String threadName) {
         return new InlineWorkerPool();
+    }
+
+    /** {@inheritDoc}. */
+    @Override
+    public boolean supportsThreads() {
+        return false;
+    }
+
+    /** {@inheritDoc}. */
+    @Override
+    public IntStream parallel(IntStream indices) {
+        return indices;
+    }
+
+    /** {@inheritDoc}. */
+    @Override
+    public <T> Supplier<T> async(Supplier<T> work) {
+        T result = work.get();
+        return () -> result;
     }
 
     /**

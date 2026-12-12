@@ -7,6 +7,8 @@ import org.joml.Matrix3f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
+import ixdar.platform.Platforms;
+
 /**
  * Read-only mesh topology and geometry interface used by the editor and
  * geometry algorithms. Surfaces vertices, edges, faces, and (where
@@ -824,7 +826,7 @@ public interface MeshTopology {
      */
     default PackedPoints faceCentroids() {
         PackedPoints centroids = new PackedPoints(faceCount());
-        IntStream.range(0, centroids.size()).parallel()
+        Platforms.get().parallel(IntStream.range(0, centroids.size()))
                 .forEach(activeFace -> centroids.set(activeFace, faceCentroid(faceIdAt(activeFace))));
         return centroids;
     }

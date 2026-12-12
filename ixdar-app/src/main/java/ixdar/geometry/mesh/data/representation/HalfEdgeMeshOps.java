@@ -7,6 +7,8 @@ import java.util.stream.IntStream;
 import org.joml.Matrix3fc;
 import org.joml.Vector3f;
 
+import ixdar.platform.Platforms;
+
 
 
 /**
@@ -821,7 +823,7 @@ public class HalfEdgeMeshOps {
      */
     private static IntStream range(int count, boolean parallel) {
         IntStream indices = IntStream.range(0, count);
-        return parallel ? indices.parallel() : indices;
+        return parallel ? Platforms.get().parallel(indices) : indices;
     }
 
     /**

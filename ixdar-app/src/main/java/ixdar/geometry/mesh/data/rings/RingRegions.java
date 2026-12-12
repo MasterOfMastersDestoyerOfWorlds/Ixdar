@@ -22,6 +22,7 @@ import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.graphics.render.color.Color;
 import ixdar.graphics.render.color.RegionColouring;
 import ixdar.numeric.graph.UnionFind;
+import ixdar.platform.Platforms;
 
 
 /**
@@ -373,7 +374,7 @@ public final class RingRegions {
             faceCentroid = mesh.faceCentroids();
             slotEdgeId = new int[slots];
             slotNeighbour = new int[slots];
-            IntStream.range(0, (faceCount + FACES_PER_TASK - 1) / FACES_PER_TASK).parallel()
+            Platforms.get().parallel(IntStream.range(0, (faceCount + FACES_PER_TASK - 1) / FACES_PER_TASK))
                     .forEach(task -> {
                 for (int activeFace = task * FACES_PER_TASK;
                         activeFace < Math.min(faceCount, (task + 1) * FACES_PER_TASK); activeFace++) {
@@ -436,7 +437,7 @@ public final class RingRegions {
                 junctions[ring] = ringJunctions[former];
             }
         }
-        IntStream.range(0, ringCount).parallel().forEach(ring -> {
+        Platforms.get().parallel(IntStream.range(0, ringCount)).forEach(ring -> {
             if (formerRingOf[ring] != MeshTopology.NONE) {
                 return;
             }
@@ -541,7 +542,7 @@ public final class RingRegions {
         if (slotWalled.length != slotEdgeId.length) {
             slotWalled = new boolean[slotEdgeId.length];
         }
-        IntStream.range(0, slotWalled.length).parallel().forEach(slot -> {
+        Platforms.get().parallel(IntStream.range(0, slotWalled.length)).forEach(slot -> {
             slotWalled[slot] = wallsByEdgeId[slotEdgeId[slot]] > 0;
         });
 
@@ -1074,7 +1075,7 @@ public final class RingRegions {
         int tasks = (faceCount + FACES_PER_TASK - 1) / FACES_PER_TASK;
         int[] nearestOfTask = new int[tasks];
         double[] distanceOfTask = new double[tasks];
-        IntStream.range(0, tasks).parallel().forEach(task -> {
+        Platforms.get().parallel(IntStream.range(0, tasks)).forEach(task -> {
             nearestOfTask[task] = faceCentroid.nearest(point, task * FACES_PER_TASK,
                     Math.min(faceCount, (task + 1) * FACES_PER_TASK));
             distanceOfTask[task] = faceCentroid.distanceSquared(nearestOfTask[task], point);
@@ -1249,7 +1250,7 @@ public final class RingRegions {
         if (faceCurvatureCreases != creases) {
             float[] curvatureOfFace = new float[faceCount];
             boolean[] inCrease = new boolean[faceCount];
-            IntStream.range(0, faceCount).parallel().forEach(activeFace -> {
+            Platforms.get().parallel(IntStream.range(0, faceCount)).forEach(activeFace -> {
                 int faceId = mesh.faceIdAt(activeFace);
                 int corners = mesh.faceVertexCount(faceId);
                 float strength = 0f;

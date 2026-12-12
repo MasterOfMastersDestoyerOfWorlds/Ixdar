@@ -29,8 +29,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
+import java.util.stream.IntStream;
 import java.util.stream.Collectors;
 
 import org.lwjgl.system.MemoryStack;
@@ -288,6 +291,24 @@ public class LwjglPlatform implements Platform {
     @Override
     public WorkerPool newWorkerPool(int workerCount, String threadName) {
         return new ThreadWorkerPool(workerCount, threadName);
+    }
+
+    /** {@inheritDoc}. */
+    @Override
+    public boolean supportsThreads() {
+        return true;
+    }
+
+    /** {@inheritDoc}. */
+    @Override
+    public IntStream parallel(IntStream indices) {
+        return indices.parallel();
+    }
+
+    /** {@inheritDoc}. */
+    @Override
+    public <T> Supplier<T> async(Supplier<T> work) {
+        return CompletableFuture.supplyAsync(work)::join;
     }
 
     /** {@inheritDoc}. */

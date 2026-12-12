@@ -17,6 +17,7 @@ import ixdar.geometry.mesh.data.ops.MeshVertexOffset;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
+import ixdar.platform.Platforms;
 
 /**
  * Sculpts a surface with weighted strokes in one pass: the faces they reach are refined once, then
@@ -163,7 +164,7 @@ public final class StrokeSculpt {
         int workers = Math.min(SUM_WORKERS, strokeTexts.length);
         DisplacementSum[] parts = new DisplacementSum[workers];
         MeshTopology surface = refined;
-        IntStream.range(0, workers).parallel().forEach(worker -> {
+        Platforms.get().parallel(IntStream.range(0, workers)).forEach(worker -> {
             DisplacementSum part = worker == 0 ? sum
                     : new DisplacementSum(surface, displace, creaseScale, strokeTexts.length, sum.bvh);
             for (SculptStroke copy : copies) {

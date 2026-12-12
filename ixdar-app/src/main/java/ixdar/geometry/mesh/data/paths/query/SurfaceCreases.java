@@ -11,6 +11,7 @@ import ixdar.geometry.mesh.data.representation.TriangleSoup;
 import ixdar.geometry.mesh.data.representation.TriangulationRule;
 import ixdar.numeric.graph.Dijkstra;
 import ixdar.numeric.graph.ShortestPathForest;
+import ixdar.platform.Platforms;
 
 /**
  * A surface's grooves as a cost over its edges: each vertex's valley strength in [0, 1], and each
@@ -80,7 +81,7 @@ public final class SurfaceCreases {
                     + mesh.vertexEdgeCount(vertexIds[activeVertex]);
         }
         int[] spokeVertex = new int[spokeStart[vertexCount]];
-        IntStream.range(0, vertexCount).parallel().forEach(activeVertex -> {
+        Platforms.get().parallel(IntStream.range(0, vertexCount)).forEach(activeVertex -> {
             int vertexId = vertexIds[activeVertex];
             for (int spoke = spokeStart[activeVertex]; spoke < spokeStart[activeVertex + 1]; spoke++) {
                 spokeVertex[spoke] = mesh.edgeOtherVertex(
@@ -111,7 +112,7 @@ public final class SurfaceCreases {
         valleyStrength = new float[vertexIdBound];
         valleyCurvature = new float[vertexIdBound];
         double[] signal = smoothed;
-        IntStream.range(0, vertexCount).parallel().forEach(activeVertex -> {
+        Platforms.get().parallel(IntStream.range(0, vertexCount)).forEach(activeVertex -> {
             int vertexId = vertexIds[activeVertex];
             valleyCurvature[vertexId] = (float) signal[vertexId];
             valleyStrength[vertexId] = (float) Math.min(1.0,
@@ -123,7 +124,7 @@ public final class SurfaceCreases {
             edgeIdBound = Math.max(edgeIdBound, mesh.edgeIdAt(activeEdge) + 1);
         }
         edgeCost = new double[edgeIdBound];
-        IntStream.range(0, mesh.edgeCount()).parallel().forEach(activeEdge -> {
+        Platforms.get().parallel(IntStream.range(0, mesh.edgeCount())).forEach(activeEdge -> {
             int edgeId = mesh.edgeIdAt(activeEdge);
             int halfEdge = mesh.edgeHalfEdge(edgeId);
             int fromVertexId = mesh.halfEdgeVertex(halfEdge);
@@ -158,7 +159,7 @@ public final class SurfaceCreases {
         for (int step = 0; step < steps; step++) {
             double[] source = smoothed;
             double[] target = next;
-            IntStream.range(0, vertexIds.length).parallel().forEach(activeVertex -> {
+            Platforms.get().parallel(IntStream.range(0, vertexIds.length)).forEach(activeVertex -> {
                 int vertexId = vertexIds[activeVertex];
                 double sum = source[vertexId];
                 for (int spoke = spokeStart[activeVertex]; spoke < spokeStart[activeVertex + 1];

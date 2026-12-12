@@ -5,6 +5,8 @@ import java.util.stream.IntStream;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
+import ixdar.platform.Platforms;
+
 /**
  * Triangle measurements over {@link PackedPoints} positions addressed by corner index, the
  * representation every mesh op holds before it commits to a topology.
@@ -147,7 +149,7 @@ public final class TriangleGeometry {
         int first = points.first();
         int stride = points.stride();
         PackedPoints normals = new PackedPoints(corners.length / COMPONENTS);
-        IntStream.range(0, normals.size()).parallel().forEach(triangle -> {
+        Platforms.get().parallel(IntStream.range(0, normals.size())).forEach(triangle -> {
             int corner = triangle * COMPONENTS;
             Vector3d cross = cross(xyz, first, stride, corners[corner], corners[corner + 1], corners[corner + 2]);
             double length = cross.length();

@@ -1,5 +1,7 @@
 package ixdar.nodegraph.runtime;
 
+import ixdar.platform.Platforms;
+
 /**
  * Daemon thread polling used heap and keeping the high-water mark since the last reset, which is
  * how a graph run attributes peak memory to the node that was running. The mark is process-wide:
@@ -36,7 +38,7 @@ public final class HeapSampler {
      */
     public void start() {
         resetPeak();
-        if (running) {
+        if (running || !Platforms.get().supportsThreads()) {
             return;
         }
         running = true;

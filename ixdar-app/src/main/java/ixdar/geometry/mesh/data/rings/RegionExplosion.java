@@ -9,6 +9,7 @@ import org.joml.Vector3f;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.representation.TriangulationRule;
+import ixdar.platform.Platforms;
 
 /**
  * Animated exploded view of a partitioned surface's regions, writing each region's offset under
@@ -86,7 +87,7 @@ public final class RegionExplosion {
         }
         double[] triangleArea = new double[triangleStart[faceCount]];
         double[] triangleMoment = new double[XYZ * triangleStart[faceCount]];
-        IntStream.range(0, (faceCount + FACES_PER_TASK - 1) / FACES_PER_TASK).parallel()
+        Platforms.get().parallel(IntStream.range(0, (faceCount + FACES_PER_TASK - 1) / FACES_PER_TASK))
                 .forEach(task -> {
             Vector3f anchor = new Vector3f();
             Vector3f first = new Vector3f();

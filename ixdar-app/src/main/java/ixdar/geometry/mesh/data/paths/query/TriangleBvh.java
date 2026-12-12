@@ -13,6 +13,7 @@ import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.representation.TriangleGeometry;
 import ixdar.geometry.mesh.data.representation.TriangulationRule;
+import ixdar.platform.Platforms;
 
 /**
  * Axis-aligned bounding-volume hierarchy over a triangle soup held as flat positions and corner
@@ -833,14 +834,14 @@ public final class TriangleBvh {
         int filed = filedTriangles;
         boolean parallel = filed >= PARALLEL_BUILD_TRIANGLES;
         IntStream nodes = IntStream.range(0, nodeCount);
-        (parallel ? nodes.parallel() : nodes).forEach(node -> {
+        (parallel ? Platforms.get().parallel(nodes) : nodes).forEach(node -> {
             nodeBoxes.set(node * BOX_CORNERS, nodeMin.get(node, 0), nodeMin.get(node, 1), nodeMin.get(node, 2));
             nodeBoxes.set(node * BOX_CORNERS + 1, nodeMax.get(node, 0), nodeMax.get(node, 1),
                     nodeMax.get(node, 2));
         });
         IntStream slots = IntStream.range(0, filed * TRIANGLE_CORNERS).map(slot ->
                 triangleCorners[triangleOrder[slot / TRIANGLE_CORNERS] * TRIANGLE_CORNERS + slot % TRIANGLE_CORNERS]);
-        packedCorners = positions.gather((parallel ? slots.parallel() : slots).toArray());
+        packedCorners = positions.gather((parallel ? Platforms.get().parallel(slots) : slots).toArray());
     }
 
     /** The tree build over the triangles; see {@link #build}. */
@@ -877,7 +878,7 @@ public final class TriangleBvh {
         }
         int[] frontier = splitBelow(root, Math.max(leafTriangles, inTree / BUILD_SUBTREES));
         TriangleBvh[] parts = new TriangleBvh[frontier.length];
-        IntStream.range(0, frontier.length).parallel().forEach(index -> {
+        Platforms.get().parallel(IntStream.range(0, frontier.length)).forEach(index -> {
             int node = frontier[index];
             TriangleBvh part = new TriangleBvh();
             part.triangleBounds = triangleBounds;
@@ -1027,7 +1028,7 @@ public final class TriangleBvh {
         columnsAcrossOf = new int[TriangleGeometry.COMPONENTS];
         columnStart = new int[TriangleGeometry.COMPONENTS][];
         columnMembers = new int[TriangleGeometry.COMPONENTS][];
-        IntStream.range(0, TriangleGeometry.COMPONENTS).parallel()
+        Platforms.get().parallel(IntStream.range(0, TriangleGeometry.COMPONENTS))
                 .forEach(axis -> fileAxisColumns(axis, cell, high));
     }
 
@@ -1109,7 +1110,7 @@ public final class TriangleBvh {
         exposedSide = new int[triangleCount];
         crowded = crowdMargin > 0 ? new boolean[triangleCount] : null;
         lineCells = recordLineCells ? new int[triangleCount] : null;
-        IntStream.range(0, (triangleCount + FACING_TASK - 1) / FACING_TASK).parallel()
+        Platforms.get().parallel(IntStream.range(0, (triangleCount + FACING_TASK - 1) / FACING_TASK))
                 .forEach(task -> faceRange(asked, facing, task * FACING_TASK,
                         Math.min(triangleCount, (task + 1) * FACING_TASK)));
         return facing;

@@ -722,7 +722,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
         int floatsPerTriangle = FACE_PICK_LAYOUT.floatsPerVertex * 3;
         float[] corners = new float[floatsPerTriangle * triangleStart[faceCount]];
         pickFaceCount = faceCount;
-        IntStream.range(0, (faceCount + PICK_FACES_PER_TASK - 1) / PICK_FACES_PER_TASK).parallel()
+        Platforms.get().parallel(IntStream.range(0, (faceCount + PICK_FACES_PER_TASK - 1) / PICK_FACES_PER_TASK))
                 .forEach(task -> {
             Vector3f corner = new Vector3f();
             int[] faceCorners = new int[0];

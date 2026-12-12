@@ -4,6 +4,8 @@ import java.util.stream.IntStream;
 
 import org.joml.Vector3f;
 
+import ixdar.platform.Platforms;
+
 /**
  * Casts many independent rays against one triangle tree in parallel: each worker keeps its own
  * scratch (corner marks, node stack, ray), allocated once and reused across batches.
@@ -83,7 +85,7 @@ public final class RayBatch {
      * @param body  the work for one index
      */
     public void forEach(int count, Body body) {
-        IntStream.range(0, workers.length).parallel().forEach(worker -> {
+        Platforms.get().parallel(IntStream.range(0, workers.length)).forEach(worker -> {
             Rays rays = workers[worker];
             for (int index = worker; index < count; index += workers.length) {
                 body.cast(rays, index);

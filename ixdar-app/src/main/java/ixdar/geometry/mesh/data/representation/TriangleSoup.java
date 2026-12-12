@@ -6,6 +6,8 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.stream.IntStream;
 
+import ixdar.platform.Platforms;
+
 /**
  * Adjacency read off a packed triangle index list, three vertex indices per triangle, for passes
  * that work on a mesh's triangles rather than its half-edges.
@@ -75,7 +77,7 @@ public final class TriangleSoup {
             }
         }
         int[][] rings = new int[vertexBound][];
-        IntStream.range(0, (vertexBound + VERTICES_PER_TASK - 1) / VERTICES_PER_TASK).parallel()
+        Platforms.get().parallel(IntStream.range(0, (vertexBound + VERTICES_PER_TASK - 1) / VERTICES_PER_TASK))
                 .forEach(task -> {
             int[] ring = new int[0];
             for (int vertex = task * VERTICES_PER_TASK;
