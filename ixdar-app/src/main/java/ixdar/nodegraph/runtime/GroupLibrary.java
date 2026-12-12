@@ -63,7 +63,12 @@ public final class GroupLibrary {
     public static NodeGraphRuntime load(String source, Path file) {
         PythonParser parser = new PythonParser(new PythonLexer(source));
         List<PythonParser.ParsedNode> statements = parser.parseGraph();
-        return load(statements, DslImports.definitions(parser, statements, file));
+        NodeGraphRuntime runtime = load(statements, DslImports.definitions(parser, statements, file));
+        if (file != null) {
+            runtime.folder = file.toAbsolutePath().normalize().getParent();
+            runtime.root.folder = runtime.folder;
+        }
+        return runtime;
     }
 
     /**

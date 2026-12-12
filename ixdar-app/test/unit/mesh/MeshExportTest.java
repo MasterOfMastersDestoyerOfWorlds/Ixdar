@@ -218,9 +218,9 @@ class MeshExportTest {
         GeometryBundle source = square(SQUARE_CORNER_U, SQUARE_CORNER_V);
         Path file = directory.resolve("nested/graph.glb");
         ExportMeshNode node = new ExportMeshNode();
-        MapNodeContext context = new MapNodeContext(node);
+        MapNodeContext context = new MapNodeContext(node).in(directory);
         context.setInput(ExportMeshNode.GEOMETRY.name, source);
-        context.setInput(ExportMeshNode.PATH.name, file.toString());
+        context.setInput(ExportMeshNode.PATH.name, directory.relativize(file).toString());
 
         node.evaluate(context);
 
@@ -237,9 +237,9 @@ class MeshExportTest {
         GeometryBundle source = square(SQUARE_CORNER_U, SQUARE_CORNER_V);
         Path file = directory.resolve("graph.ply");
         ExportMeshNode node = new ExportMeshNode();
-        MapNodeContext context = new MapNodeContext(node);
+        MapNodeContext context = new MapNodeContext(node).in(directory);
         context.setInput(ExportMeshNode.GEOMETRY.name, source);
-        context.setInput(ExportMeshNode.PATH.name, file.toString());
+        context.setInput(ExportMeshNode.PATH.name, file.getFileName().toString());
 
         node.evaluate(context);
 

@@ -73,8 +73,9 @@ public class ExportMeshNode implements MeshNode {
                         + " 0/1 vertex attribute and one plain-colour material per label, with"
                         + " the label names in the mesh extras. Image textures are not written"
                         + " yet.",
-                PATH.name, "File to write, absolute or relative to the working directory. Missing"
-                        + " parent directories are created; an empty path writes nothing.",
+                PATH.name, "File to write, forward from the DSL file's folder (no '..' or absolute path) or"
+                        + " below " + MeshLoader.DATA_ROOT_PLACEHOLDER + ". Missing parent directories are"
+                        + " created; an empty path writes nothing.",
                 FORMAT.name, "GLB or PLY. Empty (the default) takes the format from the path's"
                         + " extension, defaulting to GLB."
         );
@@ -94,7 +95,7 @@ public class ExportMeshNode implements MeshNode {
         String requested = formatInput instanceof String text ? text : "";
         String format = formatOf(path, requested);
         try {
-            Path file = MeshLoader.resolve(path);
+            Path file = MeshLoader.resolve(ctx, path);
             if (FORMAT_PLY.equals(format)) {
                 PlyMeshWriter.write(base, file);
             } else {

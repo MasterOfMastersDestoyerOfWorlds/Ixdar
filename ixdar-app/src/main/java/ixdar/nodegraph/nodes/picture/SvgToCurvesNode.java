@@ -100,7 +100,7 @@ public class SvgToCurvesNode implements MeshNode {
             ctx.setOutput(PAIRED.name, GeometryBundle.empty());
             return;
         }
-        StrokeSketch sketch = StrokeSketch.load(source, NODE_ID);
+        StrokeSketch sketch = StrokeSketch.load(ctx, source, NODE_ID);
         String match = ctx.getInputValue(MATCH.name) instanceof String text ? text.trim() : ViewTracePairing.MATCH_PATH;
         CurveGeometry paired = ViewTracePairing.combine(sketch, match.isEmpty() ? ViewTracePairing.MATCH_PATH : match,
                 NODE_ID);

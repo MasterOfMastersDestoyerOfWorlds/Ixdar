@@ -73,9 +73,13 @@ public final class CollectionManifest {
                     .append(collection.memberKeep[member]).append(')').append(NEWLINE);
         }
         text.append(NEWLINE);
+        Path folder = collection.manifestPath == null ? null : collection.manifestPath.toAbsolutePath().getParent();
         for (int member : order) {
+            Path file = Path.of(collection.members[member].path).toAbsolutePath().normalize();
+            String written = folder != null && file.startsWith(folder)
+                    ? folder.relativize(file).toString().replace('\\', '/') : file.toString();
             text.append(memberStatementId(collection.members[member].displayName)).append(" = ")
-                    .append(LOAD_MESH).append("(path=\"").append(collection.members[member].path)
+                    .append(LOAD_MESH).append("(path=\"").append(written)
                     .append("\")").append(NEWLINE);
         }
         return text.toString();
@@ -142,6 +146,7 @@ public final class CollectionManifest {
 
         List<Path> files = new ArrayList<>();
         Path directory = null;
+        Path manifestParent = manifest.toAbsolutePath().getParent();
         for (PythonParser.ParsedNode statement : statements) {
             if (!LOAD_MESH.equals(statement.type)) {
                 continue;
@@ -150,7 +155,7 @@ public final class CollectionManifest {
             if (!(path instanceof String text) || text.isEmpty()) {
                 continue;
             }
-            Path file = Path.of(text);
+            Path file = manifestParent == null ? Path.of(text) : manifestParent.resolve(text).normalize();
             if (directory == null) {
                 directory = file.getParent();
             }
@@ -158,7 +163,6 @@ public final class CollectionManifest {
         }
         files.sort(Comparator.comparing(CollectionManifest::stemOf));
 
-        Path manifestParent = manifest.toAbsolutePath().getParent();
         if (directory == null) {
             directory = manifestParent == null ? manifest.toAbsolutePath() : manifestParent;
         }

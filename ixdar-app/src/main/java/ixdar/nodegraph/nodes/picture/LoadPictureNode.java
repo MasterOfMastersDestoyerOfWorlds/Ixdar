@@ -40,15 +40,15 @@ public class LoadPictureNode implements MeshNode {
     @Override
     public String description() {
         return "Loads a PNG or JPEG picture, such as a reference photograph of a subject, for trace_outline and "
-                + "shading_edges; relative paths resolve as load_mesh's do.";
+                + "shading_edges; its path resolves as load_mesh's does.";
     }
 
     @Override
     public Map<String, String> socketDocs() {
         return Map.of(
-                PATH.name, "Picture file: relative to the working directory, the ixdar-app module or its "
-                        + "src/main/resources (dsl/<subject>/references/ref_01_front.png), or below this "
-                        + "machine's data root with a " + MeshLoader.DATA_ROOT_PLACEHOLDER + " prefix.",
+                PATH.name, "Picture file, forward from the DSL file's folder (references/ref_01_front.png),"
+                        + " or below this machine's data root with a " + MeshLoader.DATA_ROOT_PLACEHOLDER
+                        + " prefix.",
                 IMAGE.name, "The decoded picture, row 0 at its top; empty input gives none.");
     }
 
@@ -60,7 +60,7 @@ public class LoadPictureNode implements MeshNode {
             return;
         }
         try {
-            ctx.setOutput(IMAGE.name, SubjectOutline.read(MeshLoader.resolve(path)));
+            ctx.setOutput(IMAGE.name, SubjectOutline.read(MeshLoader.resolve(ctx, path)));
         } catch (IOException e) {
             throw new UncheckedIOException(NODE_ID + " failed for " + path, e);
         }

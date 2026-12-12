@@ -38,7 +38,7 @@ class GoldenFingerprintTest {
 
     private static final List<String> FIXTURE_SCANS = List.of(
             "dsl/fixtures/crawfish_rings.dsl",
-            "dsl/fixtures/fertility_rings.dsl");
+            "test/resources/quadlayout/figure_8/fertility_rings.dsl");
 
     /**
      * The ring graphs over the scans: the fixtures' and one per segmented crawfish scan.

@@ -572,8 +572,9 @@ class StrokeSculptTest {
     }
 
     private MapNodeContext sculptContext(GeometryBundle input, String svgPath, String symmetry) {
-        return new MapNodeContext(new StrokeSculptNode()).with(StrokeSculptNode.GEOMETRY, input)
-                .with(StrokeSculptNode.SVG, svgPath).with(StrokeSculptNode.SYMMETRY, symmetry).eval();
+        return new MapNodeContext(new StrokeSculptNode()).in(folder).with(StrokeSculptNode.GEOMETRY, input)
+                .with(StrokeSculptNode.SVG, Path.of(svgPath).getFileName().toString())
+                .with(StrokeSculptNode.SYMMETRY, symmetry).eval();
     }
 
     private GeometryBundle sculpt(GeometryBundle input, String svgPath, String symmetry) {

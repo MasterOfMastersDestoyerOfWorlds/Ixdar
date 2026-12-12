@@ -8,7 +8,7 @@
 # specks, smooth_mesh evens out the slivers without folding them, and the quad layout lays a quad
 # surface over it. At resolution 32 or 40 the seamless map folds and at 64 quad extraction runs out of
 # heap, so 48 it is.
-hull = silhouette_hull(svg="dsl/silhouette_hull_skull/outlines.svg", resolution=48, misses=0, rounding=8.0)
+hull = silhouette_hull(svg="silhouette_hull_skull/outlines.svg", resolution=48, misses=0, rounding=8.0)
 surface = volume_to_mesh(volume=hull.volume, level=0.0)
 part = keep_largest_part(geometry=surface.geometry)
 smooth = smooth_mesh(geometry=part.geometry, passes=10, lambda=0.5, mu=-0.53)

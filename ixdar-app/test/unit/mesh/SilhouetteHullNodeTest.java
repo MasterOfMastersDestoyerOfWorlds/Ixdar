@@ -108,7 +108,7 @@ class SilhouetteHullNodeTest {
         int total = 0;
         for (int run = 0; run < SKULL_RESOLUTIONS.length * 2; run++) {
             int resolution = SKULL_RESOLUTIONS[run / 2];
-            NodeGraphRuntime skull = NodeGraphRuntime.executeResource(FIXTURES + "skull_fold.dsl",
+            NodeGraphRuntime skull = NodeGraphRuntime.executeResource("dsl/silhouette_hull_skull/skull_fold.dsl",
                     Map.of("hull.resolution", resolution, HULL_MISSES, run % 2));
             int[] folded = { foldedFaces(mesh(skull.getNodeOutput("surface", GEOMETRY))),
                     foldedFaces(mesh(skull.getNodeOutput("part", GEOMETRY))), foldedFaces(mesh(skull.lastOutput(GEOMETRY))) };

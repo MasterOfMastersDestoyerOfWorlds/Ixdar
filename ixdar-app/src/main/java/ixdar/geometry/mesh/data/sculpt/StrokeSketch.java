@@ -23,6 +23,7 @@ import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.paths.query.TriangleBvh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.graphics.cameras.Camera3D;
+import ixdar.nodegraph.api.NodeContext;
 
 /**
  * One sculpt pass's drawing: weighted SVG strokes over a multiview grid plus the camera the grid
@@ -483,6 +484,33 @@ public final class StrokeSketch {
         } catch (IOException failure) {
             throw new IllegalStateException(reader + " cannot read " + source + ": " + failure.getMessage(), failure);
         }
+    }
+
+    /**
+     * A node's svg input as a sketch, a path resolved forward from the folder of the DSL file the
+     * node runs in, so a node passes its context and the port's value and nothing else.
+     *
+     * @param ctx    the running node's context
+     * @param source SVG text or path
+     * @param reader the reading node's name, for the refusal
+     * @throws IllegalArgumentException when the path does not point forward
+     * @return the sketch
+     */
+    public static StrokeSketch load(NodeContext ctx, String source, String reader) {
+        return load(located(ctx, source), reader);
+    }
+
+    /**
+     * A node's svg input with its path resolved forward from the DSL file's folder, as
+     * {@link MeshLoader#resolve(NodeContext, String)} does; SVG text is returned as it is.
+     *
+     * @param ctx    the running node's context
+     * @param source SVG text or path
+     * @throws IllegalArgumentException when the path does not point forward
+     * @return the text, or the absolute file as a string
+     */
+    public static String located(NodeContext ctx, String source) {
+        return source.startsWith(SVG_TEXT_START) ? source : MeshLoader.resolve(ctx, source).toString();
     }
 
     /**

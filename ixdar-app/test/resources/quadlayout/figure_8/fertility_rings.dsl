@@ -1,4 +1,4 @@
-carrier = load_mesh(path="test/resources/quadlayout/figure_8/fertility_in_tri.off")
+carrier = load_mesh(path="fertility_in_tri.off")
 surface = surface_metric(geometry=carrier.geometry)
 ring_05 = spline_ring(geometry=surface.geometry, metric=surface.metric, points="92.960297,-7.419980,17.890100; 76.248100,-15.254200,11.456600; 70.630600,-16.478100,1.084250; 72.170601,-16.983500,-7.992410; 86.028999,-12.638400,-20.876200; 103.685997,-4.834360,-20.605200; 112.485001,-3.034570,-8.223780; 106.415001,-4.203960,18.517401", normal="0.810879,-0.585165,-0.007482", label="ring_05")
 ring_06 = spline_ring(geometry=ring_05.geometry, metric=surface.metric, points="13.103100,-40.643799,-9.470990; -6.202010,-47.782200,-22.581499; -32.504601,-60.753700,-16.580500; -26.505800,-60.744598,20.483999; 3.824440,-46.176601,21.088800; 13.676800,-41.296398,11.893900; 17.141100,-37.836300,4.620610", normal="-0.788378,0.612502,-0.057457", label="ring_06")

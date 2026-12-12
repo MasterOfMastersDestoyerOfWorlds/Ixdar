@@ -6,5 +6,5 @@
 # folds SVG edits in any cell back. symmetry="x" mirrors every stroke and symmetrises the pass.
 ball = sphere(size=2.0, resolution=64)
 welded = merge_by_distance(geometry=ball.mesh, distance=0.0001)
-head = stroke_sculpt(geometry=welded.geometry, svg="dsl/stroke_sculpt_head/head.svg", symmetry="x")
+head = stroke_sculpt(geometry=welded.geometry, svg="stroke_sculpt_head/head.svg", symmetry="x")
 smooth = subdivision_surface(geometry=head.geometry, levels=1)

@@ -140,7 +140,6 @@ class ModelCollectionTest {
 
     @Test
     void aManifestWrittenBeforeGraphMembersStillReads(@TempDir Path directory) {
-        String alphaPath = directory.resolve(ALPHA + GLTF).toString();
         String bravoPath = directory.resolve(BRAVO + GLTF).toString();
         String written = "# Ixdar model collection \"" + directory.getFileName()
                 + "\" - 2 members, 1 kept\n"
@@ -150,8 +149,8 @@ class ModelCollectionTest {
                 + "keep_alpha = input_boolean(name=\"keep:alpha\", default=true)\n"
                 + "keep_bravo = input_boolean(name=\"keep:bravo\", default=false)\n"
                 + "\n"
-                + "alpha = load_mesh(path=\"" + alphaPath + "\")\n"
-                + "bravo = load_mesh(path=\"" + bravoPath + "\")\n";
+                + "alpha = load_mesh(path=\"" + ALPHA + GLTF + "\")\n"
+                + "bravo = load_mesh(path=\"" + BRAVO + GLTF + "\")\n";
 
         ModelCollection collection = CollectionManifest.parse(
                 directory.resolve(ModelCollection.MANIFEST_NAME), written);

@@ -11,15 +11,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.nodegraph.nodes.data.LoadMeshNode;
+import ixdar.nodegraph.runtime.NodeGraphRuntime;
 
 /**
  * The {@code load_mesh} node loads a mesh file through its port interface and
@@ -39,6 +43,10 @@ class LoadMeshNodeTest {
     private static final String LOAD_MESH_CALL = "load_mesh(path=\"";
 
     private static final String SCAN = "crawfish/IMG_4111.glb";
+
+    private static final String FORWARD = "scans/mesh.off";
+
+    private static final String DSL_EXTENSION = ".dsl";
 
     @Test
     void loadsAnOffFileIntoAGeometryBundle() throws Exception {
@@ -74,6 +82,74 @@ class LoadMeshNodeTest {
         context.setInput(LoadMeshNode.PATH.name, "no/such/mesh.off");
 
         assertThrows(UncheckedIOException.class, () -> node.evaluate(context));
+    }
+
+    /**
+     * DSL-152: a graph read from a file loads a mesh named forward from that file's folder, not
+     * from the working directory.
+     *
+     * @param folder a scratch folder holding the DSL file and its mesh
+     * @throws Exception when the graph fails
+     */
+    @Test
+    void aGraphFileLoadsAMeshBesideIt(@TempDir Path folder) throws Exception {
+        Files.createDirectories(folder.resolve("scans"));
+        Files.copy(Path.of(OFF_PATH), folder.resolve("scans/sphere.off"));
+        Path dsl = folder.resolve("model.dsl");
+        String source = "mesh = " + LOAD_MESH_CALL + "scans/sphere.off\")\n";
+        Files.writeString(dsl, source);
+
+        NodeGraphRuntime runtime = NodeGraphRuntime.fromSource(source, dsl);
+        GeometryBundle bundle = (GeometryBundle) runtime.executeGraphResult("mesh", LoadMeshNode.GEOMETRY.name);
+
+        assertEquals(MeshLoader.load(OFF_PATH).faceCount(), bundle.mesh().faceCount(),
+                "the path resolves from the DSL file's folder");
+    }
+
+    /**
+     * DSL-152: a DSL path may not step back, start at a root, a drive or a home directory, or
+     * hide a placeholder; each is refused naming the rule.
+     */
+    @Test
+    void backwardAndAbsolutePathsAreRefused() {
+        Path folder = Path.of("repo", "parts").toAbsolutePath();
+        for (String path : List.of("../mesh.off", "scans/../../mesh.off", "/mesh.off", "\\mesh.off",
+                "C:/Code/mesh.off", "~/mesh.off", "a/${HOME}/mesh.off",
+                MeshLoader.DATA_ROOT_PLACEHOLDER + "/../mesh.off")) {
+            String refused = assertThrows(IllegalArgumentException.class,
+                    () -> MeshLoader.resolve(inFolder(folder), path), path).getMessage();
+            assertTrue(refused.contains("must point forward"), refused);
+        }
+        assertEquals(folder.resolve(FORWARD), MeshLoader.resolve(inFolder(folder), FORWARD));
+    }
+
+    /**
+     * DSL-152: every bundled graph names its files by the rule, so each one loads on any machine
+     * and from any worktree.
+     *
+     * @throws IOException when a graph cannot be read
+     */
+    @Test
+    void everyBundledGraphPathPointsForward() throws IOException {
+        Pattern port = Pattern.compile("\\b(path|svg|template)=\"([^\"<]+)\"");
+        List<String> broken = new ArrayList<>();
+        try (Stream<Path> files = Files.walk(Path.of(DSL_RESOURCES))) {
+            for (Path graph : files.filter(file -> file.toString().endsWith(DSL_EXTENSION)).toList()) {
+                Matcher found = port.matcher(Files.readString(graph));
+                while (found.find()) {
+                    try {
+                        MeshLoader.resolve(inFolder(graph.toAbsolutePath().getParent()), found.group(2));
+                    } catch (IllegalArgumentException refused) {
+                        broken.add(graph + ": " + found.group(2));
+                    }
+                }
+            }
+        }
+        assertTrue(broken.isEmpty(), String.join("\n", broken));
+    }
+
+    private static MapNodeContext inFolder(Path folder) {
+        return new MapNodeContext(new LoadMeshNode()).in(folder);
     }
 
     /**
@@ -156,7 +232,7 @@ class LoadMeshNodeTest {
     void trackedCrawfishGraphsLoadTheirScansThroughTheDataRoot() throws IOException {
         List<Path> graphs = new ArrayList<>();
         try (Stream<Path> files = Files.list(Path.of(DSL_RESOURCES, "crawfish"))) {
-            files.filter(file -> file.toString().endsWith(".dsl")).forEach(graphs::add);
+            files.filter(file -> file.toString().endsWith(DSL_EXTENSION)).forEach(graphs::add);
         }
         for (String graph : List.of("crawfish_repaired.dsl", "crawfish_union.dsl",
                 "crawfish_repair_export.dsl", "fixtures/crawfish_rings.dsl")) {

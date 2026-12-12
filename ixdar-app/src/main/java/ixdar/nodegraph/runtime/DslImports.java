@@ -16,13 +16,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.nodegraph.syntax.PythonLexer;
 import ixdar.nodegraph.syntax.PythonParser;
 
 /**
- * Resolves a file's top-level {@code import} and {@code from ... import} statements into the
- * {@code def} groups of the {@code .dsl} modules they name, found by dotted path from the
- * importing file's folder. Only groups come across, never a module's statements.
+ * Resolves a file's {@code import} statements into the {@code def} groups of the {@code .dsl}
+ * modules they name (see {@link #locate}). Only groups come across, never a module's statements.
  */
 public final class DslImports {
 
@@ -32,7 +32,35 @@ public final class DslImports {
 
     private static final String EXTENSION = ".dsl";
 
+    private static final String REPOSITORY_MARKER = ".git";
+
+    private static final String BUNDLED = "dsl/";
+
     private DslImports() {
+    }
+
+    /**
+     * Where a dotted module lives, seen from a folder: there or the nearest folder above it, up to
+     * the repository root, else in Ixdar's bundled {@code dsl/} folder.
+     *
+     * @param folder the importing file's folder
+     * @param module the dotted module name, such as {@code lib.gems}
+     * @return the module's path without its extension: a folder, or a {@code .dsl} file once
+     *         {@code .dsl} is added; it need not exist
+     */
+    public static Path locate(Path folder, String module) {
+        String dotted = module.replace('.', '/');
+        for (Path at = folder; at != null; at = at.getParent()) {
+            if (Files.exists(at.resolve(dotted + EXTENSION)) || Files.isDirectory(at.resolve(dotted))) {
+                return at.resolve(dotted).normalize();
+            }
+            if (Files.exists(at.resolve(REPOSITORY_MARKER))) {
+                break;
+            }
+        }
+        Path bundled = MeshLoader.resolve(BUNDLED + dotted + EXTENSION).toAbsolutePath().normalize();
+        return Files.exists(bundled) ? bundled.resolveSibling(bundled.getFileName().toString().replace(EXTENSION, ""))
+                : MeshLoader.resolve(BUNDLED + dotted).toAbsolutePath().normalize();
     }
 
     /**
@@ -72,7 +100,7 @@ public final class DslImports {
             if (opening != null) {
                 Deque<Map.Entry<Path, Integer>> work = new ArrayDeque<>();
                 for (PythonParser.ImportStatement statement : parsers.get(opening).imports) {
-                    Path directory = opening.getParent().resolve(statement.module.replace('.', '/')).normalize();
+                    Path directory = locate(opening.getParent(), statement.module);
                     Path module = directory.resolveSibling(directory.getFileName() + EXTENSION);
                     List<Path> targets = new ArrayList<>();
                     if (Files.isRegularFile(module)) {
@@ -87,7 +115,8 @@ public final class DslImports {
                         }
                     } else {
                         throw new RuntimeException(LINE + statement.line + OF + display(root, opening)
-                                + ": no module '" + statement.module + "': " + module + " does not exist");
+                                + ": no module '" + statement.module
+                                + "' here, in a folder above up to the repo root, or in Ixdar's bundled " + BUNDLED);
                     }
                     targetsOf.put(statement, targets);
                     for (Path target : targets) {

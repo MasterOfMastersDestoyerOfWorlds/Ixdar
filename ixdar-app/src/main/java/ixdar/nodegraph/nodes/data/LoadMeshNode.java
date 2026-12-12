@@ -39,16 +39,16 @@ public class LoadMeshNode implements MeshNode {
 
     @Override
     public String description() {
-        return "Loads a mesh from an OBJ, PLY, OFF or glTF (.glb/.gltf) file, resolving relative paths"
-                + " against the working directory, the ixdar-app module directory and its src/main/resources"
-                + " (so dsl/<subject>/base.ply resolves as stroke_sculpt's svg does), and a "
-                + MeshLoader.DATA_ROOT_PLACEHOLDER + " prefix against this machine's data root.";
+        return "Loads a mesh from an OBJ, PLY, OFF or glTF (.glb/.gltf) file beside the DSL file or below"
+                + " its folder, or below this machine's data root with a " + MeshLoader.DATA_ROOT_PLACEHOLDER
+                + " prefix; '..', absolute paths and drives are refused.";
     }
 
     @Override
     public Map<String, String> socketDocs() {
         return Map.of(
-                PATH.name, "File path to load; .obj, .ply, .off, .glb and .gltf are supported. A"
+                PATH.name, "File to load, forward from the DSL file's folder (source.glb, scans/left.ply);"
+                        + " .obj, .ply, .off, .glb and .gltf are supported. A"
                         + " path starting " + MeshLoader.DATA_ROOT_PLACEHOLDER + " names a file below"
                         + " this machine's data root: the " + MeshLoader.DATA_ROOT_PROPERTY
                         + " property, else the " + MeshLoader.DATA_ROOT_VARIABLE
@@ -68,7 +68,7 @@ public class LoadMeshNode implements MeshNode {
             return;
         }
         try {
-            ctx.setOutput(GEOMETRY.name, MeshLoader.loadBundle(path));
+            ctx.setOutput(GEOMETRY.name, MeshLoader.loadBundle(ctx, path));
         } catch (IOException e) {
             throw new UncheckedIOException("load_mesh failed for " + path, e);
         }

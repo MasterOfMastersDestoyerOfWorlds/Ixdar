@@ -15,6 +15,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import ixdar.nodegraph.runtime.DslImports;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.nodegraph.syntax.DslStatementForms;
 import ixdar.nodegraph.syntax.PythonLexer;
@@ -45,6 +46,7 @@ class ImportStatementTest {
             """;
 
     private static final String RESULT = "r";
+    private static final String REPOSITORY = "repo/.git";
 
     private static final String RESULT_PORT = "result";
 
@@ -100,6 +102,38 @@ class ImportStatementTest {
 
         assertEquals(2.0f, result(runtime));
         assertEquals(ADD_ONE_FILE, runtime.node(RESULT).includedFrom());
+    }
+
+    /** DSL-152: a DSL kept beside its mesh deep in a repo finds a library module in a folder above it. */
+    @Test
+    void aModuleInAFolderAboveTheFileIsFound(@TempDir Path folder) throws Exception {
+        Files.createDirectories(folder.resolve(".git"));
+        write(folder, ADD_ONE_FILE, ADD_ONE);
+        Path main = write(folder, "assets/parts/boots/" + MAIN_FILE, IMPORT_ADD_ONE + CALL_ADD_ONE);
+
+        assertEquals(2.0f, result(load(main)));
+    }
+
+    /** DSL-152: the search stops at the repository root, so a module outside the repo is never found. */
+    @Test
+    void theSearchStopsAtTheRepositoryRoot(@TempDir Path folder) throws Exception {
+        write(folder, ADD_ONE_FILE, ADD_ONE);
+        Files.createDirectories(folder.resolve(REPOSITORY));
+        Path main = write(folder, "repo/parts/" + MAIN_FILE, IMPORT_ADD_ONE + CALL_ADD_ONE);
+
+        String refused = assertThrows(RuntimeException.class, () -> load(main)).getMessage();
+        assertTrue(refused.contains("no module 'lib.add_one'"), refused);
+    }
+
+    /** DSL-152: past the repository root, a module is looked for in Ixdar's bundled dsl/ folder. */
+    @Test
+    void aModuleFoundNowhereElseIsIxdarsBundledLibrary(@TempDir Path folder) throws Exception {
+        Files.createDirectories(folder.resolve(REPOSITORY));
+        Path parts = Files.createDirectories(folder.resolve("repo/assets/crown"));
+
+        Path gems = DslImports.locate(parts, "lib.gems");
+        assertTrue(Files.isRegularFile(gems.resolveSibling("gems.dsl")), gems.toString());
+        assertTrue(gems.toString().replace('\\', '/').endsWith("resources/dsl/lib/gems"), gems.toString());
     }
 
     @Test

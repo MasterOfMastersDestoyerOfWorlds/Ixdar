@@ -94,7 +94,7 @@ public class ReferenceStrokesNode implements MeshNode {
                 curves ? curves : null;
         String template = ctx.getInputValue(TEMPLATE.name) instanceof String text ? text.trim() : "";
         StrokeSketch sketch = template.isEmpty() ? StrokeSketch.parse((String) fit.slots().get(StrokeSketch.TEMPLATE_SLOT),
-                NODE_ID) : StrokeSketch.load(template, NODE_ID);
+                NODE_ID) : StrokeSketch.load(ctx, template, NODE_ID);
         String[] names = new String[traced.views];
         ShadingEdges[] shading = new ShadingEdges[traced.views];
         for (int view = 0; view < traced.views; view++) {

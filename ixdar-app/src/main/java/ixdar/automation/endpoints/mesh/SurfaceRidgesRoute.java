@@ -15,7 +15,6 @@ import ixdar.annotations.automation.RouteDoc;
 import ixdar.annotations.automation.RouteParamType;
 import ixdar.automation.AutomationEndpoint;
 import ixdar.geometry.mesh.data.analysis.curvature.SurfaceRidges;
-import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.sculpt.AnchoredStroke;
@@ -23,7 +22,7 @@ import ixdar.geometry.mesh.data.sculpt.FaceAnchors;
 import ixdar.geometry.mesh.data.sculpt.SculptSync;
 import ixdar.geometry.mesh.data.sculpt.StrokeAnchors;
 import ixdar.geometry.mesh.data.sculpt.StrokeSketch;
-import ixdar.nodegraph.runtime.NodeGraphRuntime;
+import ixdar.geometry.mesh.data.io.MeshLoader;
 
 /**
  * A mesh's own ridge and valley lines (OBS04), drawn into every cell of a multiview template that sees
@@ -62,8 +61,7 @@ public class SurfaceRidgesRoute extends AutomationEndpoint implements Automation
             Path meshPath = existingFile("--mesh", body.has(MESH) ? body.get(MESH).getAsString() : "");
             Path templatePath = existingFile("--template", body.has(TEMPLATE) ? body.get(TEMPLATE).getAsString() : "");
             Path out = Path.of(body.has(OUT) ? body.get(OUT).getAsString() : "").toAbsolutePath().normalize();
-            NodeGraphRuntime graph = NodeGraphRuntime.fromSource("mesh = load_mesh(path=\"" + meshPath + "\")\n");
-            MeshTopology mesh = ((GeometryBundle) graph.executeGraphResult(graph.lastId(), "geometry")).mesh();
+            MeshTopology mesh = MeshLoader.loadBundle(meshPath.toString()).mesh();
             StrokeSketch template = StrokeSketch.parse(new String(Files.readAllBytes(templatePath), StandardCharsets.UTF_8),
                     templatePath.toString());
             SurfaceRidges ridges = new SurfaceRidges();

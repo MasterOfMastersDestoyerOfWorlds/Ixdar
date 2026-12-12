@@ -34,7 +34,7 @@ class RingLineNormalsTest {
 
     private static final String FERTILITY = "test/resources/quadlayout/figure_8/fertility_in_tri.off";
 
-    private static final String RINGS = "src/main/resources/dsl/fixtures/fertility_rings.dsl";
+    private static final String RINGS = "test/resources/quadlayout/figure_8/fertility_rings.dsl";
 
     private static final Pattern SPLINE_RING = Pattern.compile(
             "(ring_\\d+) = spline_ring\\(.*?points=\"([^\"]*)\", normal=\"([^\"]*)\"");

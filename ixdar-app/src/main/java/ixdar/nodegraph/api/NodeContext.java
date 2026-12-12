@@ -1,5 +1,7 @@
 package ixdar.nodegraph.api;
 
+import java.nio.file.Path;
+
 public interface NodeContext {
     /**
      * Read a typed input value by port name, cast to the requested type.
@@ -78,6 +80,16 @@ public interface NodeContext {
      * @return the bound value, or {@code null} when the host bound nothing under that name
      */
     default Object graphInput(String name) {
+        return null;
+    }
+
+    /**
+     * The folder of the DSL file the running graph was read from, which file paths resolve
+     * against.
+     *
+     * @return the folder, or {@code null} for a graph built from text
+     */
+    default Path sourceFolder() {
         return null;
     }
 }

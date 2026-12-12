@@ -1,5 +1,6 @@
 package ixdar.nodegraph.api;
 
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -9,6 +10,7 @@ public class MapNodeContext implements NodeContext {
     private final Map<String, OutputPort> outputPorts;
     private final Map<String, Object> inputs;
     private final Map<String, Object> outputs;
+    private Path folder;
 
     /**
      * Build an empty context for the given node, indexing its declared input and output ports by name.
@@ -41,6 +43,27 @@ public class MapNodeContext implements NodeContext {
     public MapNodeContext with(InputPort port, Object value) {
         setInput(port.name, value);
         return this;
+    }
+
+    /**
+     * Run the node as if from a DSL file in this folder, so its file paths resolve from there.
+     *
+     * @param dslFolder the folder a DSL file would sit in
+     * @return this context
+     */
+    public MapNodeContext in(Path dslFolder) {
+        folder = dslFolder;
+        return this;
+    }
+
+    /**
+     * {@inheritDoc}.
+     *
+     * @return the folder {@link #in} set, or {@code null}
+     */
+    @Override
+    public Path sourceFolder() {
+        return folder;
     }
 
     /**

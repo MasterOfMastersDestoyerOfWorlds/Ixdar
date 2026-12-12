@@ -735,7 +735,7 @@ class BisectorTest {
         Path mesh = folder.resolve("tube.off");
         Files.write(mesh, off.toString().getBytes(StandardCharsets.UTF_8));
         Path dsl = folder.resolve(WORKING_DSL);
-        Files.write(dsl, ("carrier = load_mesh(path=\"" + mesh + "\")\n")
+        Files.write(dsl, ("carrier = load_mesh(path=\"" + mesh.getFileName() + "\")\n")
                 .getBytes(StandardCharsets.UTF_8));
         RingTool saving = toolOn(written, dsl);
         ring(saving, FIRST_RING_ROW);
@@ -749,7 +749,7 @@ class BisectorTest {
         RingTool adopting = null;
         GeometryBundle output = null;
         for (String source : sources) {
-            NodeGraphRuntime graph = NodeGraphRuntime.fromSource(source);
+            NodeGraphRuntime graph = NodeGraphRuntime.fromSource(source, dsl);
             output = (GeometryBundle) graph.executeGraphResult(graph.lastId(),
                     RingDslWriter.DEFAULT_UPSTREAM_PORT);
             MeshTopology tube = output.mesh();

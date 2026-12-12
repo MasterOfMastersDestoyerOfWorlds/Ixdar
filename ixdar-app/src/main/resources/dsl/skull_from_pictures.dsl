@@ -4,13 +4,13 @@
 # every shading edge into a ridge or valley and every hollow into a bowl fill on that base, and
 # stroke_sculpt applies them. The pictures are renders of a skull from jittered cameras (the
 # stroke-sculpt skill's render_references.py, seed 77).
-front_picture = load_picture(path="dsl/skull_from_pictures/ref_01_front.png")
-front_right_picture = load_picture(path="dsl/skull_from_pictures/ref_02_front_right.png")
-front_left_picture = load_picture(path="dsl/skull_from_pictures/ref_03_front_left.png")
-right_picture = load_picture(path="dsl/skull_from_pictures/ref_04_right.png")
-left_picture = load_picture(path="dsl/skull_from_pictures/ref_05_left.png")
-back_picture = load_picture(path="dsl/skull_from_pictures/ref_06_back.png")
-top_picture = load_picture(path="dsl/skull_from_pictures/ref_07_top.png")
+front_picture = load_picture(path="skull_from_pictures/ref_01_front.png")
+front_right_picture = load_picture(path="skull_from_pictures/ref_02_front_right.png")
+front_left_picture = load_picture(path="skull_from_pictures/ref_03_front_left.png")
+right_picture = load_picture(path="skull_from_pictures/ref_04_right.png")
+left_picture = load_picture(path="skull_from_pictures/ref_05_left.png")
+back_picture = load_picture(path="skull_from_pictures/ref_06_back.png")
+top_picture = load_picture(path="skull_from_pictures/ref_07_top.png")
 
 front = trace_outline(image=front_picture.image, view="Front")
 right = trace_outline(image=right_picture.image, view="Right")

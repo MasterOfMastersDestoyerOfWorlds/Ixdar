@@ -3,6 +3,7 @@ package ixdar.automation.endpoints.mesh;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -37,7 +38,6 @@ import ixdar.geometry.mesh.data.sculpt.StrokeKey;
 import ixdar.geometry.mesh.data.sculpt.StrokeSculpt;
 import ixdar.geometry.mesh.data.sculpt.StrokeSketch;
 import ixdar.nodegraph.nodes.modifier.StrokeSculptNode;
-import ixdar.nodegraph.runtime.NodeGraphRuntime;
 
 /**
  * The judge's stroke answer key: the strokes that move a sculpt's base onto its goal at several
@@ -120,9 +120,10 @@ public class StrokeKeyRoute extends AutomationEndpoint implements AutomationRout
                 }
             }
             key.surfaceRounds = body.has(SURFACE_ROUNDS) ? body.get(SURFACE_ROUNDS).getAsInt() : key.surfaceRounds;
-            String baseDsl = "base = load_mesh(path=\"" + basePath + "\")\n";
-            NodeGraphRuntime baseGraph = NodeGraphRuntime.fromSource(baseDsl);
-            GeometryBundle base = (GeometryBundle) baseGraph.executeGraphResult(baseGraph.lastId(), "geometry");
+            GeometryBundle base = MeshLoader.loadBundle(basePath);
+            Path baseCopy = Files.copy(Path.of(basePath), out.resolve(Path.of(basePath).getFileName()),
+                    StandardCopyOption.REPLACE_EXISTING);
+            String baseDsl = "base = load_mesh(path=\"" + baseCopy.getFileName() + "\")\n";
             MeshTopology baseMesh = base.mesh();
             MeshTopology goal = MeshLoader.load(goalPath.toString());
             double loadingSeconds = (System.nanoTime() - received) / 1e9;
@@ -202,7 +203,7 @@ public class StrokeKeyRoute extends AutomationEndpoint implements AutomationRout
                 Files.write(out.resolve(Path.of(StrokeAnchors.sidecarPath(svg.toString())).getFileName()),
                         strokes.toText().getBytes(StandardCharsets.UTF_8));
                 Path dsl = out.resolve(name + ".dsl");
-                Files.write(dsl, (baseDsl + "sculpt = stroke_sculpt(geometry=base.geometry, svg=\"" + svg
+                Files.write(dsl, (baseDsl + "sculpt = stroke_sculpt(geometry=base.geometry, svg=\"" + svg.getFileName()
                         + "\", symmetry=\"" + symmetry + "\")\n").getBytes(StandardCharsets.UTF_8));
                 files.add(dsl.toString());
                 JsonObject row = new JsonObject();

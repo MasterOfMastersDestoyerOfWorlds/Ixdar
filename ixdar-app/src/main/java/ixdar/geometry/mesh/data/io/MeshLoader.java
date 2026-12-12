@@ -16,6 +16,7 @@ import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.representation.InvalidMeshTopologyException;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
+import ixdar.nodegraph.api.NodeContext;
 
 /**
  * Loads OBJ, PLY, OFF and glTF mesh files into a {@link HalfEdgeMesh}, or an {@link ArrayMesh} when
@@ -41,7 +42,9 @@ public final class MeshLoader {
 
     public static final String DATA_ROOT_VARIABLE = "IXDAR_DATA_ROOT";
     public static final String DATA_ROOT_PROPERTY = "ixdar.data.root";
-    public static final String DATA_ROOT_PLACEHOLDER = "${" + DATA_ROOT_VARIABLE + "}";
+    public static final String PLACEHOLDER_START = "${";
+    public static final String DATA_ROOT_PLACEHOLDER = PLACEHOLDER_START + DATA_ROOT_VARIABLE + "}";
+    public static final String LEADING_SLASHES = "^[/\\\\]+";
 
     public static final String OBJ_EXTENSION = ".obj";
     public static final String PLY_EXTENSION = ".ply";
@@ -141,6 +144,20 @@ public final class MeshLoader {
     }
 
     /**
+     * Load the mesh file a node's path port names, resolved as {@link #resolve(NodeContext, String)}
+     * does, so a node passes its context and the port's value and nothing else.
+     *
+     * @param ctx  the running node's context, which knows the DSL file's folder
+     * @param path the port's value
+     * @throws IOException              if the file cannot be read or parsed
+     * @throws IllegalArgumentException if the path does not point forward or names no mesh format
+     * @return bundle wrapping the loaded mesh
+     */
+    public static GeometryBundle loadBundle(NodeContext ctx, String path) throws IOException {
+        return loadBundle(resolve(ctx, path).toString());
+    }
+
+    /**
      * Resolve a path as every file the program reads or writes does: against the checkout, then
      * under {@link #MODULE_DIRECTORY}, then under its {@link #RESOURCE_DIRECTORY}, so
      * {@code dsl/skull/base.ply} works; a {@link #DATA_ROOT_PLACEHOLDER} path resolves below
@@ -152,7 +169,7 @@ public final class MeshLoader {
      */
     public static Path resolve(String path) {
         if (path.startsWith(DATA_ROOT_PLACEHOLDER)) {
-            String below = path.substring(DATA_ROOT_PLACEHOLDER.length()).replaceFirst("^[/\\\\]+", "");
+            String below = path.substring(DATA_ROOT_PLACEHOLDER.length()).replaceFirst(LEADING_SLASHES, "");
             return dataRoot().resolve(below);
         }
         Path checkout = checkoutRoot();
@@ -164,6 +181,36 @@ public final class MeshLoader {
             }
         }
         return file;
+    }
+
+    /**
+     * Resolve a path a node's port names: forward from the folder of the DSL file the node runs in,
+     * or below {@link #dataRoot()} for a {@link #DATA_ROOT_PLACEHOLDER} path; a graph built from
+     * text resolves as {@link #resolve(String)} does.
+     *
+     * @param ctx  the running node's context, which knows the DSL file's folder
+     * @param path the port's value
+     * @throws IllegalArgumentException when the path holds {@code ..}, is absolute, or starts with a
+     *                                  drive, a slash or {@code ~}
+     * @return the absolute file
+     */
+    public static Path resolve(NodeContext ctx, String path) {
+        Path folder = ctx.sourceFolder();
+        boolean underDataRoot = path.startsWith(DATA_ROOT_PLACEHOLDER);
+        String rest = underDataRoot ? path.substring(DATA_ROOT_PLACEHOLDER.length()).replaceFirst(LEADING_SLASHES, "")
+                : path;
+        boolean backward = rest.isEmpty() || rest.startsWith("/") || rest.startsWith("\\") || rest.startsWith("~")
+                || rest.contains(PLACEHOLDER_START) || rest.matches("^[A-Za-z]:.*");
+        for (String segment : rest.split("[/\\\\]")) {
+            backward |= segment.equals("..");
+        }
+        if (backward) {
+            throw new IllegalArgumentException("'" + path + "': a DSL file path must point forward from the DSL"
+                    + " file's folder (no '..', no drive, no leading slash or ~) or start with "
+                    + DATA_ROOT_PLACEHOLDER);
+        }
+        Path file = underDataRoot || folder == null ? resolve(path) : folder.resolve(path);
+        return file.toAbsolutePath().normalize();
     }
 
     /**

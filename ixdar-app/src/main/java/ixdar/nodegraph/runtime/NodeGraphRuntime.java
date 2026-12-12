@@ -18,6 +18,7 @@ import java.util.function.Supplier;
 import ixdar.annotations.RegistryProcessor;
 import ixdar.annotations.meshnode.MeshNodeRegistry_MeshNodes;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.InvalidMeshTopologyException;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
@@ -108,6 +109,9 @@ public class NodeGraphRuntime {
 
     /** Values the host binds for scene-bound input nodes, e.g. {@code model} for {@code scene_model()}. */
     public final Map<String, Object> graphInputs = new HashMap<>();
+
+    /** The folder of the DSL file this runtime was read from, which file paths resolve against; null for text. */
+    public Path folder;
 
     /**
      * Overrides of the current run as set, keyed {@code path.port} (or {@code path.port.x}); see
@@ -325,11 +329,12 @@ public class NodeGraphRuntime {
     /**
      * Loads a graph resource into a runtime without executing it.
      *
-     * @param dslPath classpath resource (e.g. {@code dsl/fertility_quad_layout.dsl}) or file path
-     * @return a runtime ready to execute or pull from
+     * @param dslPath classpath resource (e.g. {@code dsl/skull_from_pictures.dsl}) or file path
+     * @return a runtime ready to execute or pull from, its file paths resolving from the file's folder
      */
     public static NodeGraphRuntime fromResource(String dslPath) {
-        return fromSource(readText(dslPath));
+        Path file = MeshLoader.resolve(dslPath);
+        return fromSource(readText(dslPath), Files.isRegularFile(file) ? file : null);
     }
 
     /**
@@ -541,6 +546,7 @@ public class NodeGraphRuntime {
         revision++;
         root = new GraphNodeContext();
         root.graphInputs = graphInputs;
+        root.folder = folder;
         deferredFailures.clear();
         overrides.clear();
         overridesByPath.clear();

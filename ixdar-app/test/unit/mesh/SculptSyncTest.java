@@ -445,7 +445,9 @@ class SculptSyncTest {
     }
 
     private static GeometryBundle sculpt(GeometryBundle input, String svgPath) {
-        return new MapNodeContext(new StrokeSculptNode()).with(StrokeSculptNode.GEOMETRY, input)
-                .with(StrokeSculptNode.SVG, svgPath).eval().output(StrokeSculptNode.GEOMETRY_OUT, GeometryBundle.class);
+        Path svg = Path.of(svgPath);
+        return new MapNodeContext(new StrokeSculptNode()).in(svg.getParent()).with(StrokeSculptNode.GEOMETRY, input)
+                .with(StrokeSculptNode.SVG, svg.getFileName().toString()).eval()
+                .output(StrokeSculptNode.GEOMETRY_OUT, GeometryBundle.class);
     }
 }

@@ -84,7 +84,7 @@ public class CurvesToCellsNode implements MeshNode {
             return;
         }
         StrokeSketch template = source.isEmpty() ? StrokeSketch.templateOf(bundle, NODE_ID)
-                : StrokeSketch.load(source, NODE_ID);
+                : StrokeSketch.load(ctx, source, NODE_ID);
         String kind = ctx.getInputValue(KIND.name) instanceof String text ? text.trim() : "";
         float radius = FieldBroadcast.floatScalarOrDefault(
                 FieldBroadcast.getInputOrDefault(ctx, RADIUS.name, RADIUS.defaultValue), 0f);

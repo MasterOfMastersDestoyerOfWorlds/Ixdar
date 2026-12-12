@@ -116,6 +116,7 @@ public class StrokeSculptNode implements MeshNode {
         StrokeSketch sketch = null;
         boolean unsynced = false;
         if (!svgPath.isEmpty() && base.mesh().faceCount() > 0) {
+            svgPath = StrokeSketch.located(ctx, svgPath);
             sketch = StrokeSketch.load(svgPath, NODE_ID);
             StrokeAnchors anchors = StrokeAnchors.beside(svgPath);
             if (anchors != null) {

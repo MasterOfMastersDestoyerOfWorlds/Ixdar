@@ -3,9 +3,6 @@ package benchmark;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -33,7 +30,7 @@ public final class RingRegionsUpdateBenchmark {
     private static final String RING_GRAPH_PROPERTY = "benchmark.ringGraph";
 
     private static final String DEFAULT_RING_GRAPH =
-            "src/main/resources/dsl/fixtures/fertility_rings.dsl";
+            "test/resources/quadlayout/figure_8/fertility_rings.dsl";
 
     private static final String GEOMETRY_PORT = "geometry";
 
@@ -50,8 +47,7 @@ public final class RingRegionsUpdateBenchmark {
     @Test
     public void deleteAddAndMoveSingleRings() throws Exception {
         String graphPath = System.getProperty(RING_GRAPH_PROPERTY, DEFAULT_RING_GRAPH);
-        NodeGraphRuntime graph = NodeGraphRuntime.fromSource(
-                new String(Files.readAllBytes(Path.of(graphPath)), StandardCharsets.UTF_8));
+        NodeGraphRuntime graph = NodeGraphRuntime.fromResource(graphPath);
         GeometryBundle bundle = (GeometryBundle) graph.executeGraphResult(graph.lastId(),
                 GEOMETRY_PORT);
         List<String> labels = new ArrayList<>();

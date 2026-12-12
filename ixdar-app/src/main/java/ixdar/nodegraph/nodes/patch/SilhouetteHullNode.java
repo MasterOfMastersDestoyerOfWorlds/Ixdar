@@ -117,7 +117,7 @@ public class SilhouetteHullNode implements MeshNode {
                 FieldBroadcast.getInputOrDefault(ctx, MISSES.name, MISSES.defaultValue), 1));
         float rounding = Math.max(0f, FieldBroadcast.floatScalarOrDefault(
                 FieldBroadcast.getInputOrDefault(ctx, ROUNDING.name, ROUNDING.defaultValue), DEFAULT_ROUNDING));
-        StrokeSketch sketch = placed != null ? placed : StrokeSketch.load(source, NODE_ID);
+        StrokeSketch sketch = placed != null ? placed : StrokeSketch.load(ctx, source, NODE_ID);
         float[][] cells = placed != null ? placed.cellOutlines((CurveGeometry) outlines.slots().get(CurveGeometry.SLOT))
                 : sketch.cellOutlines();
         source = placed != null ? NODE_ID + " " + OUTLINES.name : source;

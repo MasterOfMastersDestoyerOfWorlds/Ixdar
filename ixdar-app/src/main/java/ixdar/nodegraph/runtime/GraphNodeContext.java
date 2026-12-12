@@ -1,5 +1,6 @@
 package ixdar.nodegraph.runtime;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -93,6 +94,9 @@ public class GraphNodeContext implements NodeContext {
 
     /** Values the graph's host bound for scene-bound input nodes, shared by every record of a run. */
     public Map<String, Object> graphInputs = Map.of();
+
+    /** On the root, the folder of the DSL file the run was read from; null for text and below the root. */
+    public Path folder;
 
     private final Map<String, Object> inputs = new LinkedHashMap<>();
     private final Map<String, Object> outputs = new HashMap<>();
@@ -241,6 +245,20 @@ public class GraphNodeContext implements NodeContext {
     @Override
     public Object graphInput(String name) {
         return graphInputs.get(name);
+    }
+
+    /**
+     * {@inheritDoc}.
+     *
+     * @return the root's folder, or {@code null}
+     */
+    @Override
+    public Path sourceFolder() {
+        GraphNodeContext root = this;
+        while (root.parent != null) {
+            root = root.parent;
+        }
+        return root.folder;
     }
 
     /**

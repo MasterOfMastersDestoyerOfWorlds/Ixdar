@@ -86,7 +86,7 @@ public class PlaceInCellNode implements MeshNode {
             ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
             return;
         }
-        StrokeSketch template = StrokeSketch.load(source, NODE_ID);
+        StrokeSketch template = StrokeSketch.load(ctx, source, NODE_ID);
         String cellName = ctx.getInputValue(CELL.name) instanceof String text ? text.trim() : "";
         String[] labels = ReferenceOutlines.VIEW_LABELS;
         int cell = ReferenceOutlines.cellNamed(NODE_ID + ReferenceOutlines.PICTURE_SEPARATOR + cellName, labels);

@@ -2240,7 +2240,7 @@
         {
           "name": "path",
           "portType": "STRING",
-          "description": "File to write, absolute or relative to the working directory. Missing parent directories are created; an empty path writes nothing.",
+          "description": "File to write, forward from the DSL file\u0027s folder (no \u0027..\u0027 or absolute path) or below ${IXDAR_DATA_ROOT}. Missing parent directories are created; an empty path writes nothing.",
           "defaultValue": ""
         },
         {
@@ -3439,7 +3439,7 @@
         {
           "name": "path",
           "portType": "STRING",
-          "description": "File path to load; .obj, .ply, .off, .glb and .gltf are supported. A path starting ${IXDAR_DATA_ROOT} names a file below this machine\u0027s data root: the ixdar.data.root property, else the IXDAR_DATA_ROOT variable, else the home directory.",
+          "description": "File to load, forward from the DSL file\u0027s folder (source.glb, scans/left.ply); .obj, .ply, .off, .glb and .gltf are supported. A path starting ${IXDAR_DATA_ROOT} names a file below this machine\u0027s data root: the ixdar.data.root property, else the IXDAR_DATA_ROOT variable, else the home directory.",
           "defaultValue": ""
         }
       ],
@@ -3450,7 +3450,7 @@
           "description": "The loaded mesh as a geometry bundle; glTF files weld duplicate positions and add the _uv slot holding TEXCOORD_0 as a per-corner UvField."
         }
       ],
-      "description": "Loads a mesh from an OBJ, PLY, OFF or glTF (.glb/.gltf) file, resolving relative paths against the working directory, the ixdar-app module directory and its src/main/resources (so dsl/\u003csubject\u003e/base.ply resolves as stroke_sculpt\u0027s svg does), and a ${IXDAR_DATA_ROOT} prefix against this machine\u0027s data root."
+      "description": "Loads a mesh from an OBJ, PLY, OFF or glTF (.glb/.gltf) file beside the DSL file or below its folder, or below this machine\u0027s data root with a ${IXDAR_DATA_ROOT} prefix; \u0027..\u0027, absolute paths and drives are refused."
     },
     {
       "id": "load_picture",
@@ -3464,7 +3464,7 @@
         {
           "name": "path",
           "portType": "STRING",
-          "description": "Picture file: relative to the working directory, the ixdar-app module or its src/main/resources (dsl/\u003csubject\u003e/references/ref_01_front.png), or below this machine\u0027s data root with a ${IXDAR_DATA_ROOT} prefix.",
+          "description": "Picture file, forward from the DSL file\u0027s folder (references/ref_01_front.png), or below this machine\u0027s data root with a ${IXDAR_DATA_ROOT} prefix.",
           "defaultValue": ""
         }
       ],
@@ -3475,7 +3475,7 @@
           "description": "The decoded picture, row 0 at its top; empty input gives none."
         }
       ],
-      "description": "Loads a PNG or JPEG picture, such as a reference photograph of a subject, for trace_outline and shading_edges; relative paths resolve as load_mesh\u0027s do."
+      "description": "Loads a PNG or JPEG picture, such as a reference photograph of a subject, for trace_outline and shading_edges; its path resolves as load_mesh\u0027s does."
     },
     {
       "id": "loop_cut",
