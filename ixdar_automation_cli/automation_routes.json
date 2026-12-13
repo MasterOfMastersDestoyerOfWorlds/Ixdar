@@ -323,7 +323,7 @@
       "sourceClass": "ixdar.automation.endpoints.Health",
       "sourcePath": "ixdar-app/src/main/java/ixdar/automation/endpoints/Health.java",
       "params": [],
-      "responseHint": "{status, timestamp, recording, replaying, sceneReady, port}"
+      "responseHint": "{status, timestamp, recording, replaying, sceneReady, modelPath (empty for a scene that loads no model file), port}"
     },
     {
       "commandName": "hover",

@@ -208,7 +208,7 @@ Fit the camera to a selection, a region, a ring, a point and radius or an explic
 Liveness probe reporting server status, recording/replaying flags, and port.
 
 - **Route:** `GET /health`
-- **Response:** `{status, timestamp, recording, replaying, sceneReady, port}`
+- **Response:** `{status, timestamp, recording, replaying, sceneReady, modelPath (empty for a scene that loads no model file), port}`
 - **Direct call:** `curl -s http://127.0.0.1:47832/health`
 
 ### `hover`
@@ -480,7 +480,7 @@ Report mesh topology: element counts, shells with their Euler characteristic, bo
 - **Flags:**
   - `--path` (string, default ``) — Mesh file to analyse; empty analyses the active viewer mesh., e.g. `/home/acw/crawfish/IMG_4109.glb`
   - `--duplicate-tolerance` (float, default `1.0E-6`) — Distance below which two vertices count as one position; 0 skips the scan., e.g. `1e-6`
-- **Response:** `{ok, source, vertex_count, edge_count, face_count, face_side_count, triangle_count, euler_characteristic, inward_face_count, boundary_edge_count, non_manifold_edge_count, unoriented_edge_count, isolated_vertex_count, non_manifold_boundary_vertex_count, unwalked_boundary_edge_count, duplicate_position_vertex_count, distinct_position_count, shell_count, boundary_loop_count, shells:[{faces, vertices, edges, boundary_edges, boundary_loops, euler}, ...], orientation_patches:[{faces, inward_faces, bounds}, ...], text}`
+- **Response:** `{ok, source, vertex_count, edge_count, face_count, face_side_count, triangle_count, euler_characteristic, inward_face_count, boundary_edge_count, non_manifold_edge_count, unoriented_edge_count, isolated_vertex_count, non_manifold_boundary_vertex_count, unwalked_boundary_edge_count, duplicate_position_vertex_count, distinct_position_count, shell_count, boundary_loop_count, shells:[{faces, vertices, edges, boundary_edges, boundary_loops, euler, signed_volume, min_x, min_y, min_z, extent_x, extent_y, extent_z}, ...], orientation_patches:[{faces, inward_faces, bounds}, ...], text}`
 - **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/mesh/topology -d '{"path": "/home/acw/crawfish/IMG_4109.glb", "duplicate_tolerance": 1e-6}'`
 
 ### `model`
@@ -1052,7 +1052,7 @@ Install a global ixdar-cli wrapper into ~/.local/bin (ixdar-cli.cmd on Windows).
 
 ### `launch`
 
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/launch_entry.py#L293)
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/launch_entry.py#L313)
 
 Run a .vscode/launch.json entry headless, then report its first log lines and a screenshot.
 
@@ -1065,6 +1065,7 @@ Run a .vscode/launch.json entry headless, then report its first log lines and a 
 - `--skip-build` — Launch the classes on disk even if stale; by default the build state decides, as for run-scene.
 - `--keep-alive` — Leave the scene running instead of shutting it down; stop it with ``ixdar-cli shutdown``.
 - `--window` — Open the entry in a real desktop window instead: the JVM is detached and keeps its automation port, and the command returns at once with its pid and port (screenshot it with ``--pid``; stop it with ``ixdar-cli shutdown``).
+- `--probe-changes` — Request file for the changed-method probe (``ixd wt done`` writes it): the run records which changed methods it entered into the report the request names. The payload's ``modelPath`` is the model file the scene loaded, empty for a scene that loads none.
 
 ### `link-profiler`
 

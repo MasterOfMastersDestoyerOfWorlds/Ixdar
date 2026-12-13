@@ -21,6 +21,7 @@ import json
 import os
 import re
 import sys
+import zipfile
 from typing import Annotated
 
 from ..automation_client import (
@@ -78,6 +79,25 @@ JVM_WARNING_PREFIX = "WARNING: "
 DEFAULT_LOG_LINES = 25
 
 DEFAULT_LAUNCH_TIMEOUT = 180.0
+
+# ixdar.automation.ChangedMethodProbe, attached through a jar holding only its manifest: the class
+# itself is on the launch classpath already.
+PROBE_AGENT_CLASS = "ixdar.automation.ChangedMethodProbe"
+PROBE_AGENT_JAR = os.path.join(IXDAR_APP_DIR, "target", "changed-method-probe.jar")
+
+
+def probe_agent_argument(request: str) -> str:
+    """The ``-javaagent`` argument recording which changed methods a run enters.
+
+    :param request: The request file ``ChangedMethodProbe.premain`` reads: the report path, the
+        class directories and each changed source file's changed lines.
+    :return: ``-javaagent:<jar>=<request>``, the manifest-only jar written first.
+    """
+    os.makedirs(os.path.dirname(PROBE_AGENT_JAR), exist_ok=True)
+    manifest = f"Manifest-Version: 1.0\r\nPremain-Class: {PROBE_AGENT_CLASS}\r\n\r\n"
+    with zipfile.ZipFile(PROBE_AGENT_JAR, "w") as jar:
+        jar.writestr("META-INF/MANIFEST.MF", manifest)
+    return f"-javaagent:{PROBE_AGENT_JAR}={os.path.abspath(request)}"
 
 
 def strip_jsonc(text: str) -> str:
@@ -301,6 +321,7 @@ def launch(
     skip_build: bool = False,
     keep_alive: bool = False,
     window: bool = False,
+    probe_changes: str = "",
 ) -> CliCommandResult:
     """Run a .vscode/launch.json entry headless, then report its first log lines and a screenshot.
 
@@ -320,6 +341,7 @@ def launch(
     :param skip_build: Launch the classes on disk even if stale; by default the build state decides, as for run-scene.
     :param keep_alive: Leave the scene running instead of shutting it down; stop it with ``ixdar-cli shutdown``.
     :param window: Open the entry in a real desktop window instead: the JVM is detached and keeps its automation port, and the command returns at once with its pid and port (screenshot it with ``--pid``; stop it with ``ixdar-cli shutdown``).
+    :param probe_changes: Request file for the changed-method probe (``ixd wt done`` writes it): the run records which changed methods it entered into the report the request names. The payload's ``modelPath`` is the model file the scene loaded, empty for a scene that loads none.
     """
     root = checkout_root()
     configurations = read_configurations(root)
@@ -348,6 +370,8 @@ def launch(
     client = AutomationClient(base_url=base_url)
     profiler_argument, profile_pattern = profiler_agent_argument(scene, root=root)
     command = launch_command(configuration, root, port, profiler_argument, headless=not window)
+    if probe_changes:
+        command.insert(1, probe_agent_argument(probe_changes))
     cwd = working_directory(configuration, root)
     print(f"Launching entry {name!r} in {cwd}", file=sys.stderr)
     print(f"  automation: {base_url}", file=sys.stderr)
@@ -381,6 +405,8 @@ def launch(
         elif not status["ready"]:
             payload["error"] = ("process exited before the scene was ready" if status["exited"]
                                 else "scene did not become ready within timeout")
+        if status["ready"]:
+            payload["modelPath"] = client.call("health").get("modelPath", "")
         if status["ready"] and screenshot:
             payload["screenshot"] = client.call("screenshot", path=os.path.abspath(screenshot))
         if profiler_argument:
