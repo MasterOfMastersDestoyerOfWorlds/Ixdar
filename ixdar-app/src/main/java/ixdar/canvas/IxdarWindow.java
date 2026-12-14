@@ -50,6 +50,7 @@ import org.lwjgl.system.MemoryStack;
 import ixdar.annotations.scene.SceneDrawable;
 import ixdar.numeric.sparse.chol.CholeskyBackend;
 import ixdar.platform.Clock;
+import ixdar.platform.LaunchProperties;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.headless.HeadlessPlatform;
 import ixdar.platform.gl.lwjgl.LwjglGL;
@@ -63,15 +64,9 @@ public class IxdarWindow {
     public static final int ICON_CHANNEL_COUNT = 4;
     public static final int POLL_INTERVAL_MS = 20;
 
-    public static final String HEADLESS_PROPERTY = "ixdar.headless";
-
-    public static final String HEADLESS_SIZE_PROPERTY = "ixdar.headless.size";
-
     public static final int HEADLESS_DEFAULT_SIZE = 1024;
 
-    public static final String HEADLESS_SCALE_PROPERTY = "ixdar.headless.scale";
-
-    public static final String HEADLESS_DEFAULT_DISPLAY_SCALE = "1.25";
+    public static final float HEADLESS_DEFAULT_DISPLAY_SCALE = 1.25f;
 
     public static final int HEADLESS_PLATFORM_ID = 1;
 
@@ -109,7 +104,7 @@ public class IxdarWindow {
         startTime = Clock.time();
         LaunchProfiler.startUnlessAttached();
         try {
-            if (Boolean.getBoolean(HEADLESS_PROPERTY)) {
+            if (LaunchProperties.headless()) {
                 new IxdarWindow().runHeadless();
             } else {
                 new IxdarWindow().runGLFW();
@@ -124,7 +119,7 @@ public class IxdarWindow {
     }
 
     /**
-     * Run the selected scene off screen, its framebuffer {@link #HEADLESS_SCALE_PROPERTY} times
+     * Run the selected scene off screen, its framebuffer {@link LaunchProperties#headlessScale} times
      * its window as on a scaled desktop, until the automation {@code /shutdown} endpoint exits.
      *
      * <p>{@link HeadlessGL} still opens a hidden GLFW window, so a graphical session must exist.
@@ -157,14 +152,15 @@ public class IxdarWindow {
 
     /**
      * Install the off-screen platform every headless run draws through: a hidden window
-     * {@link #HEADLESS_SIZE_PROPERTY} pixels square, its framebuffer {@link #HEADLESS_SCALE_PROPERTY}
-     * times that, with depth testing on and the native Cholesky backend loading.
+     * {@link LaunchProperties#headlessSize} pixels square, its framebuffer
+     * {@link LaunchProperties#headlessScale} times that, with depth testing on and the native Cholesky
+     * backend loading.
      *
      * @return the window size, in window pixels
      */
     public static int installHeadlessPlatform() {
-        int size = Integer.getInteger(HEADLESS_SIZE_PROPERTY, HEADLESS_DEFAULT_SIZE);
-        float scale = Float.parseFloat(System.getProperty(HEADLESS_SCALE_PROPERTY, HEADLESS_DEFAULT_DISPLAY_SCALE));
+        int size = LaunchProperties.headlessSize(HEADLESS_DEFAULT_SIZE);
+        float scale = LaunchProperties.headlessScale(HEADLESS_DEFAULT_DISPLAY_SCALE);
         HeadlessPlatform platform = new HeadlessPlatform(size, size, scale);
         platform.setPlatformID(HEADLESS_PLATFORM_ID);
         LwjglGL gl = platform.getGL();

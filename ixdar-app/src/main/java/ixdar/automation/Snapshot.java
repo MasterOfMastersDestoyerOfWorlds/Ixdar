@@ -26,6 +26,7 @@ import ixdar.canvas.CanvasSceneMap;
 import ixdar.canvas.IxdarWindow;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
+import ixdar.platform.LaunchProperties;
 import ixdar.scenes.Scene;
 import ixdar.scenes.model.ModelScene;
 
@@ -142,9 +143,9 @@ public final class Snapshot {
                         throw new IllegalArgumentException(IxdarWindow.CANVAS3D_NOT_FOUND_FOR + sceneId);
                     }
                     if (equals < 0) {
-                        System.clearProperty(ModelScene.COMMON_MODEL_PROPERTY);
+                        System.clearProperty(LaunchProperties.MODEL);
                     } else {
-                        System.setProperty(ModelScene.COMMON_MODEL_PROPERTY, entry.substring(equals + 1));
+                        System.setProperty(LaunchProperties.MODEL, entry.substring(equals + 1));
                     }
                     IxdarWindow.canvasId = sceneId;
                     Scene next = (Scene) supplier.get();

@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import ixdar.platform.Compat;
+import ixdar.platform.LaunchProperties;
 import ixdar.platform.Platforms;
 
 public class FileManagement {
@@ -19,7 +20,6 @@ public class FileManagement {
     public static final String N = "\n";
 
     public static final String ASSET_REPO_ENV_VAR = "IXDAR_ASSET_REPO_ROOT";
-    public static final String ASSET_REPO_PROP = "ixdar.asset.repo.root";
     public static final String DEFAULT_TEST_MODEL_FILE = "Hand.obj";
 
     public static final String SOLUTIONS_FOLDER = "./src/main/resources/solutions/";
@@ -33,7 +33,7 @@ public class FileManagement {
      * @return absolute root path, or {@code null} if neither is set
      */
     public static String getAssetRepoRoot() {
-        String propRoot = System.getProperty(ASSET_REPO_PROP);
+        String propRoot = LaunchProperties.assetRepoRoot();
         if (!Compat.isBlank(propRoot)) {
             return propRoot;
         }
@@ -56,7 +56,7 @@ public class FileManagement {
         if (Compat.isBlank(root)) {
             throw new IllegalStateException(
                     "Missing asset repo root. Set either env var " + ASSET_REPO_ENV_VAR
-                            + " or JVM property " + ASSET_REPO_PROP
+                            + " or JVM property " + LaunchProperties.ASSET_REPO_ROOT
                             + " (e.g. C:\\Code\\IxdarAssets).");
         }
         return Path.of(root, relativeAssetPath).toString();

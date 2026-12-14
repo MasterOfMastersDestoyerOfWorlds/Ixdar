@@ -22,7 +22,7 @@ PROGRESS_INTERVAL = 30.0
 # the moment it starts the JVM, marked with CLI_LAUNCHER, and the scene adds its port once bound.
 RECORD_DIRECTORY_RELATIVE = os.path.join("tmp", "automation")
 RECORD_SUFFIX = ".json"
-# AutomationPortFile.CLI_LAUNCHER_PROPERTY: the scene copies its value into its record.
+# LaunchProperties.CLI_LAUNCHER: the scene copies its value into its record.
 LAUNCHER_PROPERTY = "ixdar.automation.launcher"
 CLI_LAUNCHER = "ixdar-cli"
 

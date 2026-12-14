@@ -14,6 +14,7 @@ import org.joml.Vector3f;
 
 import ixdar.annotations.command.Subsystem;
 import ixdar.annotations.scene.SceneAnnotation;
+import ixdar.platform.LaunchProperties;
 import ixdar.geometry.mesh.data.representation.EdgeKey;
 import ixdar.geometry.mesh.data.bundle.EdgeMarks;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
@@ -260,7 +261,7 @@ public class MeshNodeViewerScene extends ModelScene {
             initObjViewer();
             return;
         }
-        String requested = System.getProperty(COMMON_MODEL_PROPERTY);
+        String requested = LaunchProperties.model();
         if (requested != null && !requested.isBlank()) {
             loadModelEntry(ModelCatalog.launchChoice(requested, modelCatalog));
             return;

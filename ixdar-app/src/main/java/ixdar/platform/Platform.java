@@ -140,8 +140,8 @@ public interface Platform {
      *         has no cache directory
      */
     default String appCacheDirectory() {
-        String os = System.getProperty("os.name", "").toLowerCase();
-        String home = System.getProperty("user.home");
+        String os = LaunchProperties.osName().toLowerCase();
+        String home = LaunchProperties.userHome();
         if (os.contains("win")) {
             String localAppData = System.getenv("LOCALAPPDATA");
             File base = Compat.isBlank(localAppData) ? new File(home, "AppData" + File.separator + "Local")

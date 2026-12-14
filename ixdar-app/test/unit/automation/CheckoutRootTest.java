@@ -14,6 +14,7 @@ import org.junit.jupiter.api.parallel.Resources;
 
 import ixdar.automation.AutomationEndpoint;
 import ixdar.geometry.mesh.data.io.MeshLoader;
+import ixdar.platform.LaunchProperties;
 
 /**
  * The checkout every path the program reads or writes resolves against, found from the JVM's
@@ -37,9 +38,9 @@ class CheckoutRootTest {
         Files.createFile(checkout.resolve(MeshLoader.POM_FILE));
         Files.createFile(module.resolve(MeshLoader.POM_FILE));
         Files.createFile(resource);
-        String workingDirectory = System.getProperty(MeshLoader.WORKING_DIRECTORY_PROPERTY);
+        String workingDirectory = LaunchProperties.workingDirectory();
         try {
-            System.setProperty(MeshLoader.WORKING_DIRECTORY_PROPERTY, module.toString());
+            System.setProperty(LaunchProperties.WORKING_DIRECTORY, module.toString());
             Path root = checkout.toAbsolutePath().normalize();
             assertEquals(root, MeshLoader.checkoutRoot());
             assertEquals(root.resolve(NEW_FILE), MeshLoader.resolve(NEW_FILE),
@@ -47,7 +48,7 @@ class CheckoutRootTest {
             assertEquals(resource.toAbsolutePath(), MeshLoader.resolve(RESOURCE), "a resource name finds the resource");
             assertNull(AutomationEndpoint.resolvePath(NEW_FILE), "a path naming nothing resolves to null");
         } finally {
-            System.setProperty(MeshLoader.WORKING_DIRECTORY_PROPERTY, workingDirectory);
+            System.setProperty(LaunchProperties.WORKING_DIRECTORY, workingDirectory);
         }
     }
 }

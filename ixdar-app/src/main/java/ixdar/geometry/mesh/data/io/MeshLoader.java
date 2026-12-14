@@ -8,6 +8,7 @@ import java.nio.file.Paths;
 import java.util.List;
 
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.platform.LaunchProperties;
 import ixdar.geometry.mesh.data.bundle.CornerUvField;
 import ixdar.geometry.mesh.data.bundle.MaterialData;
 import ixdar.geometry.mesh.data.representation.ArrayMesh;
@@ -38,10 +39,7 @@ public final class MeshLoader {
 
     public static final String POM_FILE = "pom.xml";
 
-    public static final String WORKING_DIRECTORY_PROPERTY = "user.dir";
-
     public static final String DATA_ROOT_VARIABLE = "IXDAR_DATA_ROOT";
-    public static final String DATA_ROOT_PROPERTY = "ixdar.data.root";
     public static final String PLACEHOLDER_START = "${";
     public static final String DATA_ROOT_PLACEHOLDER = PLACEHOLDER_START + DATA_ROOT_VARIABLE + "}";
     public static final String LEADING_SLASHES = "^[/\\\\]+";
@@ -221,7 +219,7 @@ public final class MeshLoader {
      * @return absolute path to the checkout root
      */
     public static Path checkoutRoot() {
-        Path workingDirectory = Paths.get(System.getProperty(WORKING_DIRECTORY_PROPERTY, ".")).toAbsolutePath()
+        Path workingDirectory = Paths.get(LaunchProperties.workingDirectory()).toAbsolutePath()
                 .normalize();
         for (Path candidate = workingDirectory; candidate != null; candidate = candidate.getParent()) {
             if (Files.isRegularFile(candidate.resolve(POM_FILE))
@@ -234,13 +232,13 @@ public final class MeshLoader {
 
     /**
      * This machine's data root, whose folders hold data kept out of the repositories (the crawfish
-     * scans live in {@code crawfish/}): the {@link #DATA_ROOT_PROPERTY} property, else the
+     * scans live in {@code crawfish/}): the {@link LaunchProperties#DATA_ROOT} property, else the
      * {@link #DATA_ROOT_VARIABLE} variable, else the user's home directory.
      *
      * @return the data root, which need not exist
      */
     public static Path dataRoot() {
-        String property = System.getProperty(DATA_ROOT_PROPERTY);
+        String property = LaunchProperties.dataRoot();
         if (property != null && !property.isBlank()) {
             return Path.of(property);
         }
@@ -248,7 +246,7 @@ public final class MeshLoader {
         if (variable != null && !variable.isBlank()) {
             return Path.of(variable);
         }
-        return Path.of(System.getProperty("user.home"));
+        return Path.of(LaunchProperties.userHome());
     }
 
     /**

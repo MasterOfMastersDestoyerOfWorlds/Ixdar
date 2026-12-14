@@ -16,6 +16,7 @@ import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.CornerUvField;
 import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.nodegraph.field.FieldBroadcast;
+import ixdar.platform.LaunchProperties;
 
 /**
  * Loads a mesh from an OBJ, PLY, OFF or glTF file into the graph, glTF texture coordinates riding
@@ -50,7 +51,7 @@ public class LoadMeshNode implements MeshNode {
                 PATH.name, "File to load, forward from the DSL file's folder (source.glb, scans/left.ply);"
                         + " .obj, .ply, .off, .glb and .gltf are supported. A"
                         + " path starting " + MeshLoader.DATA_ROOT_PLACEHOLDER + " names a file below"
-                        + " this machine's data root: the " + MeshLoader.DATA_ROOT_PROPERTY
+                        + " this machine's data root: the " + LaunchProperties.DATA_ROOT
                         + " property, else the " + MeshLoader.DATA_ROOT_VARIABLE
                         + " variable, else the home directory.",
                 GEOMETRY.name, "The loaded mesh as a geometry bundle; glTF files weld duplicate "

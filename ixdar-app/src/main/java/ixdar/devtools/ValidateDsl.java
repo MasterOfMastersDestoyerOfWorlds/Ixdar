@@ -16,6 +16,7 @@ import ixdar.nodegraph.runtime.GraphNodeContext;
 import ixdar.nodegraph.runtime.GroupLibrary;
 import ixdar.nodegraph.syntax.PythonLexer;
 import ixdar.nodegraph.syntax.PythonParser;
+import ixdar.platform.LaunchProperties;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -200,8 +201,8 @@ public final class ValidateDsl {
             System.exit(2);
         }
 
-        String skillDirProp = System.getProperty("skill.dir", "");
-        String exportPath = System.getProperty("dsl.export");
+        String skillDirProp = LaunchProperties.skillDirectory();
+        String exportPath = LaunchProperties.dslExport();
         String source = Files.readString(dslPath);
 
         Map<String, Object> result = validate(source, dslPath, skillDirProp, exportPath);
@@ -331,10 +332,7 @@ public final class ValidateDsl {
         probe.put("boundaryEdges", boundaryEdges);
         probe.put("watertight", boundaryEdges == 0);
 
-        boolean requireWatertight = Boolean.parseBoolean(
-            System.getProperty("dsl.requireWatertight", "false")
-        );
-        if (requireWatertight && boundaryEdges > 0) {
+        if (LaunchProperties.dslRequireWatertight() && boundaryEdges > 0) {
             probe.put(OK, false);
             probe.put(
                 ERROR,

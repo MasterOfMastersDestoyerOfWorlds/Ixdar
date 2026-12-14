@@ -8,12 +8,12 @@ import java.nio.file.Path;
 import com.google.gson.JsonObject;
 
 import ixdar.geometry.mesh.data.io.MeshLoader;
+import ixdar.platform.LaunchProperties;
 
 public class AutomationPortFile {
     public static final String TMP_DIRECTORY = "tmp";
     public static final String RECORD_DIRECTORY = "automation";
     public static final String RECORD_SUFFIX = ".json";
-    public static final String CLI_LAUNCHER_PROPERTY = "ixdar.automation.launcher";
 
     /**
      * The checkout the JVM was launched from, as every path the program reads or writes resolves.
@@ -50,7 +50,7 @@ public class AutomationPortFile {
         record.addProperty("pid", ProcessHandle.current().pid());
         record.addProperty("scene", scene == null ? "" : scene);
         record.addProperty("headless", headless);
-        record.addProperty("launcher", System.getProperty(CLI_LAUNCHER_PROPERTY, ""));
+        record.addProperty("launcher", LaunchProperties.cliLauncher());
         try {
             Files.createDirectories(file.getParent());
             Files.writeString(file, record + "\n", StandardCharsets.UTF_8);

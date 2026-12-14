@@ -6,6 +6,7 @@ import java.util.List;
 import org.joml.Vector3f;
 
 import ixdar.annotations.scene.SceneAnnotation;
+import ixdar.platform.LaunchProperties;
 import ixdar.graphics.cameras.FlyController;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
@@ -90,7 +91,7 @@ public class DungeonViewerScene extends ModelScene {
      */
     @Override
     public ModelChoice resolveInitialModel() {
-        String requested = System.getProperty(COMMON_MODEL_PROPERTY);
+        String requested = LaunchProperties.model();
         return requested == null || requested.isBlank() ? graphs.get(0)
                 : super.resolveInitialModel();
     }

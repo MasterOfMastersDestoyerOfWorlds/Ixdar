@@ -17,6 +17,7 @@ import ixdar.canvas.IxdarWindow;
 import ixdar.scenes.Scene;
 import ixdar.platform.Platforms;
 import ixdar.platform.AutomationBackend;
+import ixdar.platform.LaunchProperties;
 import ixdar.automation.endpoints.mesh.dsl.Timing;
 import ixdar.platform.Platform;
 import ixdar.platform.gl.headless.HeadlessPlatform;
@@ -88,7 +89,7 @@ public class AutomationRuntime implements AutomationBackend {
             return;
         }
         this.canvas = canvas3D;
-        int requestedPort = Integer.getInteger("ixdar.automation.port", DEFAULT_AUTOMATION_PORT);
+        int requestedPort = LaunchProperties.automationPort(DEFAULT_AUTOMATION_PORT);
         try {
             server = new AutomationApiServer(this, requestedPort);
             server.start();

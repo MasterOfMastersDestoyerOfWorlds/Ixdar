@@ -49,7 +49,7 @@ from .run_scene import (
 
 LAUNCH_JSON_RELATIVE = os.path.join(".vscode", "launch.json")
 
-# IxdarWindow.HEADLESS_PROPERTY: the off-screen platform, which run-scene uses too.
+# LaunchProperties.HEADLESS: the off-screen platform, which run-scene uses too.
 HEADLESS_PROPERTY = "ixdar.headless"
 
 SETTINGS_JSON_RELATIVE = os.path.join(".vscode", "settings.json")

@@ -3,6 +3,7 @@ package ixdar.scenes;
 import java.io.IOException;
 
 import ixdar.annotations.scene.SceneAnnotation;
+import ixdar.platform.LaunchProperties;
 import ixdar.geometry.mesh.data.io.CrossFieldLoader;
 import ixdar.nodegraph.runtime.GraphNodeContext;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
@@ -27,9 +28,7 @@ import ixdar.scenes.model.ModelScene;
  */
 @SceneAnnotation(id = "param-exam")
 public class ParametrizationExaminationScene extends ModelScene {
-    public static final String CROSS_FIELD_PROPERTY = "parametrization.scene.cf";
-
-    public String cfPath = System.getProperty(CROSS_FIELD_PROPERTY);
+    public String cfPath = LaunchProperties.crossFieldPath();
     public QuadLayoutOverlay quadRuntime;
 
     /** Default constructor wired by the scene annotation processor. */

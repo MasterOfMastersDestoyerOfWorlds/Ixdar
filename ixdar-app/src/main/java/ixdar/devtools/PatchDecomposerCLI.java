@@ -28,6 +28,7 @@ import ixdar.geometry.mesh.data.analysis.segmentation.MeshSegmenter;
 import ixdar.geometry.mesh.data.analysis.segmentation.Patch;
 import ixdar.geometry.mesh.data.analysis.segmentation.PatchDecomposition;
 import ixdar.geometry.mesh.data.analysis.segmentation.SemanticPatchDecomposer;
+import ixdar.platform.LaunchProperties;
 import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.graphics.render.color.Color;
@@ -42,7 +43,6 @@ import ixdar.graphics.render.color.RegionColouring;
  */
 public final class PatchDecomposerCLI {
     public static final String OK = "ok";
-    public static final String USER_DIR = "user.dir";
     public static final String PATH = "path";
     public static final String ID = "id";
     public static final String COLOR = "color";
@@ -278,7 +278,7 @@ public final class PatchDecomposerCLI {
         CrestLineDetector.CrestLines crest = CrestLineDetector.detect(mesh, ed, pdf);
 
         File out = new File(outPath);
-        if (!out.isAbsolute()) out = new File(System.getProperty(USER_DIR), outPath);
+        if (!out.isAbsolute()) out = new File(LaunchProperties.workingDirectory(), outPath);
         File parent = out.getParentFile();
         if (parent != null) parent.mkdirs();
         try (BufferedWriter w = Files.newBufferedWriter(out.toPath())) {

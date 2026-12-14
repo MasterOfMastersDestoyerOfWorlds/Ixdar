@@ -24,6 +24,7 @@ import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.nodegraph.nodes.data.LoadMeshNode;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
+import ixdar.platform.LaunchProperties;
 
 /**
  * The {@code load_mesh} node loads a mesh file through its port interface and
@@ -158,8 +159,8 @@ class LoadMeshNodeTest {
      */
     @Test
     void placeholderPathLoadsBelowTheDataRoot() throws Exception {
-        String before = System.getProperty(MeshLoader.DATA_ROOT_PROPERTY);
-        System.setProperty(MeshLoader.DATA_ROOT_PROPERTY, Path.of(DATA_ROOT).toAbsolutePath().toString());
+        String before = LaunchProperties.dataRoot();
+        System.setProperty(LaunchProperties.DATA_ROOT, Path.of(DATA_ROOT).toAbsolutePath().toString());
         try {
             LoadMeshNode node = new LoadMeshNode();
             MapNodeContext context = new MapNodeContext(node);
@@ -172,9 +173,9 @@ class LoadMeshNodeTest {
                     "the placeholder path loads the same file as its working-directory path");
         } finally {
             if (before == null) {
-                System.clearProperty(MeshLoader.DATA_ROOT_PROPERTY);
+                System.clearProperty(LaunchProperties.DATA_ROOT);
             } else {
-                System.setProperty(MeshLoader.DATA_ROOT_PROPERTY, before);
+                System.setProperty(LaunchProperties.DATA_ROOT, before);
             }
         }
     }
@@ -185,9 +186,9 @@ class LoadMeshNodeTest {
      */
     @Test
     void placeholderResolvesBelowThePropertyDataRoot() {
-        String before = System.getProperty(MeshLoader.DATA_ROOT_PROPERTY);
+        String before = LaunchProperties.dataRoot();
         Path root = Path.of("some", "data", "root").toAbsolutePath();
-        System.setProperty(MeshLoader.DATA_ROOT_PROPERTY, root.toString());
+        System.setProperty(LaunchProperties.DATA_ROOT, root.toString());
         try {
             assertEquals(root, MeshLoader.dataRoot(), "the property names the data root");
             assertEquals(root.resolve(SCAN), MeshLoader.resolve(MeshLoader.DATA_ROOT_PLACEHOLDER + "/" + SCAN),
@@ -196,9 +197,9 @@ class LoadMeshNodeTest {
                     "a doubled separator still resolves below the data root");
         } finally {
             if (before == null) {
-                System.clearProperty(MeshLoader.DATA_ROOT_PROPERTY);
+                System.clearProperty(LaunchProperties.DATA_ROOT);
             } else {
-                System.setProperty(MeshLoader.DATA_ROOT_PROPERTY, before);
+                System.setProperty(LaunchProperties.DATA_ROOT, before);
             }
         }
     }
@@ -210,14 +211,14 @@ class LoadMeshNodeTest {
     @Test
     void unsetDataRootIsTheHomeDirectory() {
         assumeTrue(System.getenv(MeshLoader.DATA_ROOT_VARIABLE) == null, "the variable is unset");
-        String before = System.getProperty(MeshLoader.DATA_ROOT_PROPERTY);
-        System.clearProperty(MeshLoader.DATA_ROOT_PROPERTY);
+        String before = LaunchProperties.dataRoot();
+        System.clearProperty(LaunchProperties.DATA_ROOT);
         try {
             assertEquals(Path.of(System.getProperty("user.home")), MeshLoader.dataRoot(),
                     "the home directory is the default data root");
         } finally {
             if (before != null) {
-                System.setProperty(MeshLoader.DATA_ROOT_PROPERTY, before);
+                System.setProperty(LaunchProperties.DATA_ROOT, before);
             }
         }
     }

@@ -15,6 +15,7 @@ import ixdar.annotations.automation.RouteDoc;
 import ixdar.annotations.automation.RouteParamType;
 import ixdar.devtools.ValidateDsl;
 import ixdar.automation.AutomationEndpoint;
+import ixdar.platform.LaunchProperties;
 
 @AutomationRouteAnnotation(path = "/mesh/dsl/validate", method = APIMethod.POST)
 public class Validate extends AutomationEndpoint implements AutomationRoute {
@@ -38,7 +39,7 @@ public class Validate extends AutomationEndpoint implements AutomationRoute {
             dslSource = Files.readString(sourceFile.toPath());
         }
 
-        String skillDir = System.getProperty("user.home") + "/.ix/voyage/skills";
+        String skillDir = LaunchProperties.userHome() + "/.ix/voyage/skills";
         Map<String, Object> result = ValidateDsl.validate(
                 dslSource,
                 sourceFile == null ? null : sourceFile.toPath(),

@@ -11,6 +11,7 @@ import org.joml.Vector3f;
 import ixdar.annotations.command.Subsystem;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.io.MeshLoader;
+import ixdar.platform.LaunchProperties;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.InvalidMeshTopologyException;
@@ -52,8 +53,6 @@ import ixdar.tools.orbit.OrbitTool;
  * never in the key/mouse callback.
  */
 public abstract class ModelScene extends Scene {
-
-    public static final String COMMON_MODEL_PROPERTY = "ixdar.model";
 
     public static final String DEFAULT_OFF = "test/resources/quadlayout/figure_8/botijo_in_tri.off";
 
@@ -436,7 +435,7 @@ public abstract class ModelScene extends Scene {
      * @return the initial model
      */
     public ModelChoice resolveInitialModel() {
-        String common = System.getProperty(COMMON_MODEL_PROPERTY);
+        String common = LaunchProperties.model();
         String token = common != null && !common.isBlank() ? common : DEFAULT_OFF;
         ModelChoice match = ModelCatalog.resolve(availableModels(), token);
         if (match != null) {

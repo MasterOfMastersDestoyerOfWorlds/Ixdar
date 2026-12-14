@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import ixdar.geometry.mesh.data.io.MeshLoader;
+import ixdar.platform.LaunchProperties;
 
 /**
  * A scene's list of selectable models, scanned from a directory: the quad-layout input meshes
@@ -216,7 +217,7 @@ public final class ModelCatalog {
         if (override != null && !override.isBlank()) {
             return Path.of(override).toAbsolutePath();
         }
-        return Path.of(System.getProperty("user.home"), ".ix", "ixdar-models");
+        return Path.of(LaunchProperties.userHome(), ".ix", "ixdar-models");
     }
 
     /**

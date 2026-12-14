@@ -21,6 +21,7 @@ import org.lwjgl.openal.ALCCapabilities;
 import org.lwjgl.openal.ALCapabilities;
 import org.lwjgl.openal.AL10;
 
+import ixdar.platform.LaunchProperties;
 import ixdar.platform.Platforms;
 
 public class AudioSystem implements AudioBackend {
@@ -378,7 +379,7 @@ public class AudioSystem implements AudioBackend {
         } else if (normalizedPath.startsWith(RES_AUDIO_SFX)) {
             normalizedPath = normalizedPath.replaceFirst(RES_AUDIO_SFX, "Sfx/");
         }
-        Path userDir = Path.of(System.getProperty("user.dir"));
+        Path userDir = Path.of(LaunchProperties.workingDirectory());
         ArrayList<Path> candidates = new ArrayList<>();
         candidates.add(userDir.resolve("..").resolve(IXDARASSETS).resolve(normalizedPath).normalize());
         candidates.add(userDir.resolve(IXDARASSETS).resolve(normalizedPath).normalize());
