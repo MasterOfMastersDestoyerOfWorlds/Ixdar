@@ -503,7 +503,7 @@ class SceneLifecycleTest(unittest.TestCase):
     def test_run_scene_mesh_sets_the_common_model_property_for_every_scene(self):
         captured: list[list[str]] = []
 
-        def capture(scene, properties, profiler_argument, coverage_path):
+        def capture(scene, properties, profiler_argument, coverage_path, heap=""):
             captured.append(properties)
             return ["java", "-version"]
 
@@ -542,7 +542,7 @@ class SceneLifecycleTest(unittest.TestCase):
     def test_run_scene_profiles_every_run_into_a_capture_named_by_its_pid(self):
         captured: list[str] = []
 
-        def capture(scene, properties, profiler_argument, coverage_path):
+        def capture(scene, properties, profiler_argument, coverage_path, heap=""):
             captured.append(profiler_argument)
             return ["java", "-version"]
 
@@ -567,7 +567,7 @@ class SceneLifecycleTest(unittest.TestCase):
     def test_run_scene_still_starts_unprofiled_when_async_profiler_is_missing(self):
         captured: list[str] = []
 
-        def capture(scene, properties, profiler_argument, coverage_path):
+        def capture(scene, properties, profiler_argument, coverage_path, heap=""):
             captured.append(profiler_argument)
             return ["java", "-version"]
 
@@ -2239,6 +2239,7 @@ class SceneHostTest(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
         for patcher in (patch.object(scene_host, "LOCAL_JARS_DIRECTORY", self.jars),
+                        patch.object(scene_host, "use_rsync", return_value=True),
                         patch.dict(os.environ, {scene_host.DATA_ROOT_VARIABLE: self.data_root})):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -2346,7 +2347,7 @@ class SceneHostTest(unittest.TestCase):
     def test_run_scene_ships_the_build_tunnels_the_port_and_records_the_host(self):
         scan = os.path.join(self.data_root, "crawfish", "IMG_4112.glb")
 
-        def java_command(scene, properties, profiler_argument, coverage_path):
+        def java_command(scene, properties, profiler_argument, coverage_path, heap=""):
             return ["java", "-Dixdar.headless=true", *(f"-D{entry}" for entry in properties),
                     f"-XX:ErrorFile={self.root}/ixdar-app/target/hs_err_pid%p.log", "-cp", "linux.jar",
                     "ixdar.canvas.IxdarWindow", scene]
@@ -2374,7 +2375,7 @@ class SceneHostTest(unittest.TestCase):
         for expected in (f"-Dixdar.model={self.REMOTE_HOME}/data/crawfish/IMG_4112.glb",
                          "-XstartOnFirstThread", f"{self.REMOTE_ROOT}/ixdar-app/target/classes:"
                          f"{self.REMOTE_ROOT}/annotations/target/classes:"
-                         f"{self.REMOTE_HOME}/ixd-scenes/m2/{self.JAR}",
+                         f"{self.REMOTE_HOME}/ixd-scenes/m2/{self.JAR.replace(os.sep, '/')}",
                          f"-XX:ErrorFile={self.REMOTE_ROOT}/ixdar-app/target/hs_err_pid%p.log",
                          f"{self.REMOTE_ROOT}/ixdar-app"):
             self.assertIn(expected, remote)
@@ -2383,7 +2384,9 @@ class SceneHostTest(unittest.TestCase):
         copies = [run for run in self.runs if run["command"][0] == "rsync"]
         self.assertIn("--include=/ixdar-app/target/classes/***", copies[0]["command"])
         self.assertIn("--delete", copies[0]["command"])
-        self.assertEqual(self.JAR + "\n", copies[1]["input"])
+        self.assertIn("--size-only", copies[1]["command"])
+        self.assertIn("--include=/" + self.JAR.replace(os.sep, "/"), copies[1]["command"])
+        self.assertEqual(f"{self.HOST}:{self.REMOTE_HOME}/ixd-scenes/m2/", copies[1]["command"][-1])
         record = automation_client.read_port_file(
             os.path.join(automation_client.records_directory(self.root), f"{result['pid']}.json"))
         self.assertEqual((self.HOST, port, f"{self.REMOTE_ROOT}/tmp/automation/{port}.pid"),
@@ -2428,6 +2431,7 @@ class SceneHostTest(unittest.TestCase):
         self.assertIn("--include=/exports/screenshot-1.png", self.pulls()[0])
         self.assertNotIn("--include=/***", self.pulls()[0])
 
+    @unittest.skipIf(os.name == "nt", "a Windows SIGTERM is TerminateProcess, so no session outlives it")
     def test_a_remote_scene_that_outlives_shutdown_is_killed_on_its_host(self):
         record = self.remote_session(hung=True)
         with patch.object(shutdown_scene, "TERM_WAIT_SECONDS", 0.5):
@@ -2445,6 +2449,92 @@ class SceneHostTest(unittest.TestCase):
         self.assertEqual(["--include=/tmp/", "--include=/tmp/a.png", "--include=/tmp/a.png/***",
                           "--include=/pom.xml", "--include=/pom.xml/***", "--exclude=*"],
                          scene_host.rsync_filters([os.path.join("tmp", "a.png"), "pom.xml"]))
+
+    def tar_copy(self, remote: dict, call) -> tuple[list[list[str]], list[str]]:
+        """Run one copy over the tar transport, the host's listing faked.
+
+        :param remote: The host's ``{posix path: (size, mtime)}``.
+        :param call: Runs the copy on a :class:`SceneHost`.
+        :return: ``(ssh and tar argvs, the names the tar list file held)``.
+        """
+        commands: list[list[str]] = []
+        names: list[str] = []
+
+        def ssh(script, *arguments, stdin=""):
+            commands.append(["ssh", script, *arguments, stdin])
+            if script == scene_host.REMOTE_RECONCILE:
+                # Every rebuilt file differs in content on the host.
+                return "".join(line.split("\t")[2] + "\n" for line in stdin.splitlines())
+            return ""
+
+        def popen(command, **kwargs):
+            commands.append(command)
+            if "-T" in command:
+                with open(command[command.index("-T") + 1], encoding="utf-8") as listing:
+                    names.extend(listing.read().split())
+            elif kwargs.get("stdin") not in (None, subprocess.DEVNULL, subprocess.PIPE):
+                names.extend(kwargs["stdin"].read().decode().split())
+            return REAL_POPEN([sys.executable, "-c", ""], stdout=subprocess.PIPE)
+
+        def run(command, **kwargs):
+            commands.append(command)
+            return subprocess.CompletedProcess(command, 0, b"", b"")
+
+        host = scene_host.SceneHost(self.HOST, self.DIRECTORY, self.root, self.REMOTE_HOME,
+                                    self.REMOTE_HOME + "/data")
+        with patch.object(scene_host, "use_rsync", return_value=False), \
+                patch.object(scene_host.SceneHost, "remote_listing", return_value=remote), \
+                patch.object(scene_host.SceneHost, "ssh", side_effect=ssh), \
+                patch.object(subprocess, "Popen", side_effect=popen), \
+                patch.object(subprocess, "run", side_effect=run), patch("sys.stderr", io.StringIO()):
+            call(host)
+        return commands, names
+
+    def test_without_rsync_only_changed_files_travel_and_vanished_ones_are_removed(self):
+        classes = os.path.join(self.root, "ixdar-app", "target", "classes")
+        os.makedirs(classes)
+        for name, text in (("Same.class", "same"), ("Changed.class", "new"), ("New.class", "n")):
+            with open(os.path.join(classes, name), "w", encoding="utf-8") as handle:
+                handle.write(text)
+            os.utime(os.path.join(classes, name), (1000, 1000))
+        prefix = "ixdar-app/target/classes/"
+        remote = {prefix + "Same.class": (4, 1000), prefix + "Changed.class": (3, 900),
+                  prefix + "Gone.class": (1, 1000)}
+        commands, names = self.tar_copy(remote, lambda host: host.send(
+            self.root, [os.path.join("ixdar-app", "target", "classes")], host.remote_root,
+            delete=True))
+        self.assertEqual(sorted([prefix + "Changed.class", prefix + "New.class"]), sorted(names))
+        reconciles = [command for command in commands if command[1] == scene_host.REMOTE_RECONCILE]
+        changed = os.path.join(classes, "Changed.class")
+        self.assertEqual(f"{scene_host._md5(changed)}\t1000\t{prefix}Changed.class\n",
+                         reconciles[0][-1], "only the same-size, other-mtime file is compared")
+        deletes =[command for command in commands if command[1] == scene_host.REMOTE_DELETE]
+        self.assertEqual(prefix + "Gone.class\n", deletes[0][-1])
+        self.assertEqual(["tar", "-cf", "-", "-T"], commands[-2][:4])
+        self.assertIn(scene_host.REMOTE_UNPACK.split(" ")[0], commands[-1][-1])
+
+    def test_without_rsync_only_what_the_host_wrote_newer_comes_back(self):
+        os.makedirs(os.path.join(self.root, "tmp", "automation"))
+        with open(os.path.join(self.root, "tmp", "kept.png"), "w", encoding="utf-8") as handle:
+            handle.write("local")
+        os.utime(os.path.join(self.root, "tmp", "kept.png"), (2000, 2000))
+        remote = {"tmp/shot.png": (10, 1500), "tmp/kept.png": (9, 1500),
+                  "tmp/automation/1.pid": (2, 1500)}
+        commands, names = self.tar_copy(remote, lambda host: host.pull())
+        self.assertEqual(["tmp/shot.png"], names)
+        self.assertEqual(["tar", "-xf", "-"], commands[-1])
+
+    def test_a_file_outside_every_root_maps_under_external(self):
+        host = scene_host.SceneHost(self.HOST, self.DIRECTORY, self.root, self.REMOTE_HOME,
+                                    self.REMOTE_HOME + "/data")
+        elsewhere = os.path.join(os.path.dirname(self.root), "other", "model.dsl")
+        os.makedirs(os.path.dirname(elsewhere))
+        Path(elsewhere).touch()
+        mapped = host.remote_path(elsewhere)
+        self.assertTrue(mapped.startswith(self.REMOTE_ROOT + "/external/"), mapped)
+        self.assertTrue(mapped.endswith("/other/model.dsl"), mapped)
+        self.assertEqual(os.path.normcase(elsewhere), os.path.normcase(host.localize(mapped)))
+        self.assertEqual(([], [elsewhere]), host.input_paths(["java", f"-Dixdar.model={elsewhere}"]))
 
 
 class TerminateWithoutPosixTest(unittest.TestCase):

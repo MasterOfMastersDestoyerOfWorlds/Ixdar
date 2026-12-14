@@ -3,12 +3,18 @@
 ``ixd wt new`` writes ``tmp/scene-host.json`` (``{"host": "user@machine", "directory":
 "ixd-scenes/<worktree>"}``) into a worktree when the machine's ``ixd setup --scene-host`` names a
 host. Every ixdar-cli command that starts, drives, screenshots or stops a scene then works on a JVM
-on that host with nothing else changed: the build is shipped there with rsync (delta copies after
-the first), the JVM runs under a supervisor that kills it when its ssh session dies, its output
-streams back into the usual local log, its automation port is tunnelled to the same local port,
-path arguments are mapped onto the host's copy of the checkout, and what the scene writes under
-``tmp/`` or the module resources is copied back after every command that can write. An
-unreachable host is a refusal, never a local run.
+on that host with nothing else changed: the build is shipped there (delta copies after the first),
+the JVM runs under a supervisor that kills it when its ssh session dies, its output streams back
+into the usual local log, its automation port is tunnelled to the same local port, path arguments
+are mapped onto the host's copy of the checkout, and what the scene writes under ``tmp/`` or the
+module resources is copied back after every command that can write. An unreachable host is a
+refusal, never a local run.
+
+Copies go over rsync where this machine has it. Where it has none (Windows), each side lists the
+selected files' sizes and modification times, and only the files that differ travel, as a ``tar``
+stream over the same ssh; the receiving tar keeps the modification times, so the next listing
+matches. A file a launch names outside the checkout, the jars and the data root (a DSL in another
+repository) is shipped under the host copy's ``external/`` folder, keyed by its absolute path.
 
 The host is a macOS machine: the classpath carries the ``macos-aarch64`` profile's LWJGL natives
 (and no MKL, so the solver falls back to Accelerate or EJML there) and the JVM gets
@@ -16,14 +22,18 @@ The host is a macOS machine: the classpath carries the ``macos-aarch64`` profile
 windowed one would need, requires root, so windowed scenes stay local.
 """
 
+import hashlib
 import json
 import os
 import posixpath
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
+import tempfile
+import time
 
 from .build_state import BUILD_OUTPUTS, CLASSPATH_FILE, REPO_DIR, RESOURCES_INPUT
 from .checkout import MODULE_DIRECTORY, POM_FILE, checkout_root, run_maven
@@ -61,6 +71,50 @@ SHIPPED_PATHS = (*BUILD_OUTPUTS, RESOURCES_INPUT, POM_FILE, os.path.join(MODULE_
 # Where a scene writes: copied back after every command that can write, the records aside.
 PULLED_PATHS = ("tmp", RESOURCES_INPUT)
 PULL_EXCLUDED = "/" + RECORD_DIRECTORY + "/"
+# Files outside every mapped root, keyed by their absolute local path (drive letter as a folder).
+EXTERNAL_DIRECTORY = "external"
+CASE_INSENSITIVE_PATHS = os.name == "nt"
+# Prints "size<TAB>mtime<TAB>path" for every file below each argument, relative to the first one;
+# perl is on every macOS and Linux host, where stat flags differ between BSD and GNU.
+REMOTE_LISTING = """cd "$1" 2>/dev/null || exit 0
+shift
+exec perl -MFile::Find -e '
+for my $top (@ARGV) {
+  next unless -e $top;
+  find({no_chdir => 1, wanted => sub {
+    return unless -f $_;
+    my @s = stat(_);
+    (my $name = $_) =~ s{^\\./}{};
+    print "$s[7]\\t$s[9]\\t$name\\n";
+  }}, $top);
+}' "$@"
+"""
+# Reads "md5<TAB>mtime<TAB>path" lines: a file whose content matches takes the local mtime, so the
+# next listing agrees, and the path of every file that differs is printed. A rebuild rewrites every
+# class with a new mtime, mostly with the same bytes, so content decides what travels.
+REMOTE_RECONCILE = """cd "$1" || exit 1
+exec perl -MDigest::MD5 -e '
+while (my $line = <STDIN>) {
+  chomp $line;
+  my ($sum, $mtime, $name) = split /\\t/, $line, 3;
+  my $same = 0;
+  if (open my $handle, "<", $name) {
+    binmode $handle;
+    $same = Digest::MD5->new->addfile($handle)->hexdigest eq $sum;
+    close $handle;
+  }
+  if ($same) { utime $mtime, $mtime, $name; } else { print "$name\\n"; }
+}'
+"""
+REMOTE_UNPACK ='mkdir -p "$1" && cd "$1" && exec tar -xf -'
+REMOTE_PACK = 'cd "$1" && exec tar -cf - -T -'
+REMOTE_DELETE = 'cd "$1" || exit 0\nwhile IFS= read -r name; do rm -f -- "$name"; done'
+MEGABYTE = 1 << 20
+LISTING_ARGUMENT_LIMIT = 8000
+# Windows: the ssh session carrying a scene has no console and leaves the caller's process group,
+# so a kept-alive scene outlives the command that started it.
+WINDOWS_DETACHED = (getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+                    | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200))
 
 SUPERVISOR_FILE = ".ixd-scene-supervisor.sh"
 # Run once before each launch: the checkout's folder, the supervisor script, the profiler link the
@@ -121,7 +175,93 @@ def _under(path: str, root: str) -> bool:
     :param root: Absolute directory.
     :return: True when ``path`` is ``root`` or below it.
     """
+    path, root = (os.path.normcase(os.path.normpath(each)) for each in (path, root))
     return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def local_listing(base: str, paths: list[str]) -> dict[str, tuple[int, int]]:
+    """Size and whole-second modification time of every file below the given paths.
+
+    :param base: Directory the paths are relative to.
+    :param paths: Relative files or directories; missing ones are skipped.
+    :return: ``{posix relative path: (size, mtime)}``.
+    """
+    listing: dict[str, tuple[int, int]] = {}
+
+    def add(full: str) -> None:
+        try:
+            status = os.stat(full)
+        except OSError:
+            return  # a dangling link, such as a latest-<scene>.log whose run is gone
+        listing[os.path.relpath(full, base).replace(os.sep, "/")] = (status.st_size,
+                                                                     int(status.st_mtime))
+
+    for path in paths:
+        full = os.path.join(base, path)
+        if os.path.isfile(full):
+            add(full)
+        for directory, _subdirectories, files in os.walk(full):
+            for name in files:
+                add(os.path.join(directory, name))
+    return listing
+
+
+def parse_listing(text: str) -> dict[str, tuple[int, int]]:
+    """Read :data:`REMOTE_LISTING`'s output.
+
+    :param text: Its standard output.
+    :return: ``{posix relative path: (size, mtime)}``.
+    """
+    listing = {}
+    for line in text.splitlines():
+        size, mtime, name = line.split("\t", 2)
+        listing[name] = (int(size), int(mtime))
+    return listing
+
+
+def use_rsync() -> bool:
+    """Whether copies go over rsync: where it is installed, outside Windows (whose ports want
+    ``/cygdrive`` paths); everywhere else the listing-and-tar transport carries them.
+
+    :return: True to use rsync.
+    """
+    return os.name != "nt" and shutil.which("rsync") is not None
+
+
+def _md5(path: str) -> str:
+    """The MD5 of a file's bytes, as :data:`REMOTE_RECONCILE` computes it on the host.
+
+    :param path: Local file.
+    :return: Hex digest.
+    """
+    digest = hashlib.md5()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(MEGABYTE), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _name_file(names: list[str]) -> str:
+    """Write a tar ``-T`` name list to a temporary file.
+
+    :param names: Posix relative paths.
+    :return: The file's path; the caller removes it.
+    """
+    handle, path = tempfile.mkstemp(prefix="ixd-scene-names-", suffix=".txt")
+    with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as listing:
+        listing.write("".join(name + "\n" for name in names))
+    return path
+
+
+def external_relative(path: str) -> str:
+    """Where a file outside every mapped root lives below the host copy's ``external/`` folder.
+
+    :param path: Absolute local path.
+    :return: A posix path relative to ``external/``: the drive letter, if any, then the rest.
+    """
+    drive, rest = os.path.splitdrive(os.path.abspath(path))
+    parts = [part for part in rest.replace("\\", "/").split("/") if part]
+    return posixpath.join(*([drive.rstrip(":")] if drive else []), *parts)
 
 
 def rsync_filters(paths: list[str]) -> list[str]:
@@ -185,22 +325,38 @@ class SceneHost:
         return cls(record["host"], record["remoteDirectory"], root or checkout_root(),
                    record["remoteHome"], record["remoteDataRoot"])
 
-    def ssh(self, script: str, *arguments: str) -> str:
+    def ssh_command(self, script: str, *arguments: str, compress: bool = False) -> list[str]:
+        """The ssh argv that runs a shell script on the host.
+
+        :param script: ``sh`` script text.
+        :param arguments: Its positional arguments.
+        :param compress: Compress the session, for a tar stream of class files.
+        :return: The argv.
+        """
+        remote = " ".join(shlex.quote(part) for part in ("sh", "-c", script, "sh", *arguments))
+        return ["ssh", *SSH_OPTIONS, *(["-C"] if compress else []), self.host, remote]
+
+    def ssh(self, script: str, *arguments: str, stdin: str = "") -> str:
         """Run a shell script on the host and return its output.
 
         :param script: ``sh`` script text.
         :param arguments: Its positional arguments.
+        :param stdin: Text the script reads on standard input; empty gives it none.
         :return: Standard output.
         :raises SceneHostError: When ssh cannot reach the host or the script fails, with the reason.
         """
-        remote = " ".join(shlex.quote(part) for part in ("sh", "-c", script, "sh", *arguments))
+        # Bytes, not text: a Windows text pipe would end every input line with \r\n.
+        feed = {"input": stdin.encode("utf-8")} if stdin else {"stdin": subprocess.DEVNULL}
         try:
-            completed = subprocess.run(["ssh", *SSH_OPTIONS, self.host, remote], capture_output=True,
-                                       text=True, stdin=subprocess.DEVNULL,
-                                       timeout=SSH_TIMEOUT_SECONDS)
+            completed = subprocess.run(self.ssh_command(script, *arguments), capture_output=True,
+                                       timeout=SSH_TIMEOUT_SECONDS, **feed)
         except subprocess.TimeoutExpired as expired:
             raise SceneHostError(f"scene host {self.host} did not answer within "
                                  f"{SSH_TIMEOUT_SECONDS} s; nothing was run locally instead") from expired
+        for stream in ("stdout", "stderr"):
+            value = getattr(completed, stream)
+            if isinstance(value, bytes):
+                setattr(completed, stream, value.decode("utf-8", errors="replace"))
         if completed.returncode == SSH_FAILURE:
             raise SceneHostError(f"scene host {self.host} (tmp/scene-host.json) is unreachable: "
                                  f"{completed.stderr.strip() or 'ssh failed'}; nothing was run "
@@ -210,18 +366,115 @@ class SceneHost:
                                  f"{(completed.stderr or completed.stdout).strip()}")
         return completed.stdout
 
-    def rsync(self, *arguments: str, listing: str = "") -> None:
+    def rsync(self, *arguments: str) -> None:
         """Run rsync over the same ssh options.
 
         :param arguments: rsync arguments after the shell option.
-        :param listing: The file list a ``--files-from=-`` argument reads from standard input.
         :raises SceneHostError: When the copy fails, with rsync's message.
         """
         command = ["rsync", "-a", "-e", " ".join(("ssh", *SSH_OPTIONS)), *arguments]
-        completed = subprocess.run(command, input=listing, capture_output=True, text=True)
+        completed = subprocess.run(command, capture_output=True, text=True)
         if completed.returncode != 0:
             raise SceneHostError(f"copying to or from scene host {self.host} failed: "
                                  f"{(completed.stderr or completed.stdout).strip()}")
+
+    def remote_listing(self, remote_base: str, paths: list[str]) -> dict[str, tuple[int, int]]:
+        """Size and modification time of every file below the given paths of a host directory.
+
+        :param remote_base: Absolute directory on the host.
+        :param paths: Relative files or directories; missing ones are skipped.
+        :return: ``{posix relative path: (size, mtime)}``.
+        """
+        return parse_listing(self.ssh(REMOTE_LISTING, remote_base, *paths))
+
+    def send(self, base: str, paths: list[str], remote_base: str, delete: bool = False,
+             size_only: bool = False) -> None:
+        """Make the host's copy of the given paths below a directory match this machine's.
+
+        :param base: Local directory the paths are relative to.
+        :param paths: Relative files or directories.
+        :param remote_base: The host directory that mirrors ``base``.
+        :param delete: Remove host files below the paths that are gone here.
+        :param size_only: Treat a file of the same size as current (a versioned jar never changes).
+        :raises SceneHostError: When the copy fails.
+        """
+        if not paths:
+            return
+        started = time.monotonic()
+        if use_rsync():
+            self.rsync(*(["--delete"] if delete else []), *(["--size-only"] if size_only else []),
+                       *rsync_filters(paths), base + os.sep, f"{self.host}:{remote_base}/")
+            print(f"  rsync to {remote_base} in {time.monotonic() - started:.1f} s", file=sys.stderr)
+            return
+        posix_paths = [path.replace(os.sep, "/") for path in paths]
+        local = local_listing(base, paths)
+        # Hundreds of jar paths would overrun Windows' command line; list the whole folder then.
+        scope = posix_paths if sum(len(path) + 3 for path in posix_paths) < LISTING_ARGUMENT_LIMIT \
+            else ["."]
+        remote = self.remote_listing(remote_base, scope)
+        changed = [name for name, (size, _mtime) in local.items()
+                   if name not in remote or remote[name][0] != size]
+        touched = [name for name, (size, mtime) in local.items() if not size_only
+                   and name in remote and remote[name][0] == size and remote[name][1] != mtime]
+        if touched:
+            changed += self.ssh(REMOTE_RECONCILE, remote_base, stdin="".join(
+                f"{_md5(os.path.join(base, name))}\t{local[name][1]}\t{name}\n"
+                for name in touched)).splitlines()
+        stale = [name for name in remote if name not in local and any(
+            name == path or name.startswith(path + "/") for path in posix_paths)] if delete else []
+        if stale:
+            self.ssh(REMOTE_DELETE, remote_base, stdin="".join(name + "\n" for name in stale))
+        if changed:
+            names = _name_file(changed)
+            try:
+                with subprocess.Popen(["tar", "-cf", "-", "-T", names], cwd=base,
+                                      stdout=subprocess.PIPE) as pack:
+                    unpack = subprocess.run(self.ssh_command(REMOTE_UNPACK, remote_base,
+                                                             compress=True),
+                                            stdin=pack.stdout, capture_output=True)
+            finally:
+                os.remove(names)
+            if pack.returncode != 0 or unpack.returncode != 0:
+                raise SceneHostError(f"copying to scene host {self.host} failed: "
+                                     f"{unpack.stderr.decode(errors='replace').strip()}")
+        sent = sum(local[name][0] for name in changed)
+        print(f"  sent {len(changed)} of {len(local)} files ({sent / MEGABYTE:.1f} MB) to "
+              f"{remote_base}, {len(touched)} rebuilt ones compared by content, removed "
+              f"{len(stale)}, in {time.monotonic() - started:.1f} s", file=sys.stderr)
+
+    def receive(self, paths: list[str]) -> None:
+        """Copy files the host has newer, or this checkout lacks, below the given checkout paths.
+
+        Only files newer on the host replace local ones, so a local edit made since the launch
+        survives; the scene records under ``tmp/automation`` stay where they are.
+
+        :param paths: Paths relative to the checkout root.
+        :raises SceneHostError: When the copy fails.
+        """
+        if use_rsync():
+            self.rsync("--update", f"--exclude={PULL_EXCLUDED}", *rsync_filters(paths),
+                       f"{self.host}:{self.remote_root}/", self.root + os.sep)
+            return
+        remote = self.remote_listing(self.remote_root, [path.replace(os.sep, "/") for path in paths])
+        local = local_listing(self.root, paths)
+        wanted = [name for name, (size, mtime) in remote.items()
+                  if not ("/" + name).startswith(PULL_EXCLUDED)
+                  and (name not in local or mtime > local[name][1]
+                       or (mtime == local[name][1] and size != local[name][0]))]
+        if not wanted:
+            return
+        names = _name_file(wanted)
+        try:
+            with open(names, "rb") as listing, \
+                    subprocess.Popen(self.ssh_command(REMOTE_PACK, self.remote_root), stdin=listing,
+                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as pack:
+                unpack = subprocess.run(["tar", "-xf", "-"], cwd=self.root, stdin=pack.stdout,
+                                        capture_output=True)
+        finally:
+            os.remove(names)
+        if pack.returncode != 0 or unpack.returncode != 0:
+            raise SceneHostError(f"copying back from scene host {self.host} failed: "
+                                 f"{unpack.stderr.decode(errors='replace').strip()}")
 
     def prepare(self) -> None:
         """Reach the host, create the checkout's folder and profiler link, and learn its roots.
@@ -263,9 +516,13 @@ class SceneHost:
     def remote_path(self, path: str) -> str:
         """Map one absolute local path onto the host, or refuse a path the host has no copy of.
 
+        An existing file outside the checkout, the jars and the data root maps to the host copy's
+        ``external/`` folder, where :meth:`ship` and :meth:`push` put it.
+
         :param path: Absolute local path.
         :return: The host's path for it.
-        :raises SceneHostError: When the path is outside the checkout, the jars and the data root.
+        :raises SceneHostError: When the path is outside the checkout, the jars and the data root
+            and names nothing here that could be shipped.
         """
         for local, remote in ((self.root, self.remote_root),
                               (LOCAL_JARS_DIRECTORY, self.remote_jars),
@@ -274,8 +531,36 @@ class SceneHost:
                 relative = os.path.relpath(path, local)
                 return remote if relative == os.curdir else posixpath.join(
                     remote, *relative.split(os.sep))
+        if os.path.exists(path):
+            return posixpath.join(self.remote_root, EXTERNAL_DIRECTORY, external_relative(path))
         raise SceneHostError(f"{path} is outside this checkout and the data root "
                              f"({local_data_root()}), so scene host {self.host} has no copy of it")
+
+    def external(self, path: str) -> bool:
+        """Whether a path is an existing local file the host only has under ``external/``.
+
+        :param path: Absolute local path.
+        :return: True when it lies outside the checkout, the jars and the data root and exists.
+        """
+        return (os.path.isabs(path) and os.path.exists(path)
+                and not any(_under(path, root) for root in (self.root, LOCAL_JARS_DIRECTORY,
+                                                            local_data_root())))
+
+    def send_external(self, paths: list[str]) -> None:
+        """Copy files from outside every mapped root to the host copy's ``external/`` folder.
+
+        :param paths: Absolute local paths for which :meth:`external` holds.
+        :raises SceneHostError: When a copy fails.
+        """
+        by_drive: dict[str, list[str]] = {}
+        for path in paths:
+            drive = os.path.splitdrive(os.path.abspath(path))[0]
+            by_drive.setdefault(drive, []).append(path)
+        for drive, files in by_drive.items():
+            base = drive + os.sep
+            self.send(base, [os.path.relpath(path, base) for path in files],
+                      posixpath.join(self.remote_root, EXTERNAL_DIRECTORY, *(
+                          [drive.rstrip(":")] if drive else [])))
 
     def remote_value(self, value: str) -> str:
         """Map a string handed to the scene: an absolute path moves to the host, anything else stays.
@@ -286,7 +571,7 @@ class SceneHost:
         """
         return self.remote_path(value) if os.path.isabs(value) else value
 
-    def remote_java_command(self, command: list[str], jars: list[str]) -> list[str]:
+    def remote_java_command(self, command: list[str], jars: list[str], cwd: str = "") -> list[str]:
         """Rewrite a local JVM command line for the host.
 
         The classpath becomes the host's copy of both modules' classes and its jars, the profiler
@@ -296,6 +581,8 @@ class SceneHost:
 
         :param command: The local argv, ``java`` first.
         :param jars: The jars :meth:`mac_classpath` resolved.
+        :param cwd: The JVM's local working directory, against which a relative ``-D`` value that
+            leaves every mapped root is resolved and moved to ``external/``.
         :return: The host's argv.
         :raises SceneHostError: When an argument names a local file the host has no copy of.
         """
@@ -317,9 +604,17 @@ class SceneHost:
                             + separator + options)
             for local, remote_prefix in ((self.root, self.remote_root),
                                          (LOCAL_JARS_DIRECTORY, self.remote_jars)):
-                argument = re.sub(re.escape(local) + r"(?=$|[/=,:])",
-                                  lambda _match, prefix=remote_prefix: prefix, argument)
+                # The path below the root runs to the next list or option separator; a Windows
+                # tail's backslashes become the host's slashes.
+                argument = re.sub(re.escape(local) + r"(?P<tail>(?:[\\/][^\\/,;=:]*)*)(?=$|[=,:;])",
+                                  lambda match, prefix=remote_prefix: prefix
+                                  + match.group("tail").replace("\\", "/"), argument,
+                                  flags=re.IGNORECASE if CASE_INSENSITIVE_PATHS else 0)
             key, separator, value = argument.partition("=")
+            relative = os.path.normpath(os.path.join(cwd, value)) if cwd and value else ""
+            if argument.startswith("-D") and separator and not os.path.isabs(value) \
+                    and relative and self.external(relative):
+                value = relative  # a relative path leaving every mapped root names an external
             if argument.startswith("-D") and separator and os.path.isabs(value) \
                     and not value.startswith(self.remote_home):
                 argument = key + separator + self.remote_path(value)
@@ -339,33 +634,48 @@ class SceneHost:
                 outputs.extend(match.group(1) for match in AGENT_OUTPUT_OPTION.finditer(options))
         return outputs
 
-    def input_paths(self, command: list[str]) -> list[str]:
-        """The checkout files a launch names in its ``-D`` values, which must reach the host first.
+    def input_paths(self, command: list[str], cwd: str = "") -> tuple[list[str], list[str]]:
+        """The files a launch names in its ``-D`` values, which must reach the host first.
 
         :param command: The local argv.
-        :return: Checkout-relative paths of existing files or directories.
+        :param cwd: The JVM's local working directory, against which a relative value is read
+            (a launch entry's ``-Dixdar.model=../tmp/x.dsl``); empty takes absolute values only.
+        :return: ``(checkout-relative paths, absolute external paths)`` of existing files or
+            directories; a value under the jars or the data root is the host's own copy.
         """
-        inputs = []
+        inputs, externals = [], []
         for argument in command:
             _key, separator, value = argument.partition("=")
-            if argument.startswith("-D") and separator and os.path.isabs(value) \
-                    and _under(value, self.root) and os.path.exists(value):
+            if not (argument.startswith("-D") and separator and value):
+                continue
+            if not os.path.isabs(value):
+                value = os.path.normpath(os.path.join(cwd, value)) if cwd else ""
+                if not os.path.isfile(value):
+                    continue
+            if not os.path.exists(value):
+                continue
+            if _under(value, self.root):
                 inputs.append(os.path.relpath(value, self.root))
-        return inputs
+            elif self.external(value):
+                externals.append(value)
+        return inputs, externals
 
-    def ship(self, command: list[str]) -> list[str]:
+    def ship(self, command: list[str], cwd: str = "") -> list[str]:
         """Copy what the scene reads to the host: classes, resources, poms, named inputs and jars.
 
-        :param command: The local argv, whose ``-D`` inputs under the checkout are copied too.
+        :param command: The local argv, whose ``-D`` inputs under the checkout or outside every
+            mapped root are copied too.
+        :param cwd: The JVM's local working directory, for relative ``-D`` inputs.
         :return: The jars on the host's classpath.
         :raises SceneHostError: When a copy fails.
         """
         jars = self.mac_classpath()
+        inputs, externals = self.input_paths(command, cwd)
         print(f"  shipping the build to {self.host}:{self.remote_root}", file=sys.stderr)
-        self.rsync("--delete", *rsync_filters([*SHIPPED_PATHS, *self.input_paths(command)]),
-                   self.root + os.sep, f"{self.host}:{self.remote_root}/")
-        self.rsync("--files-from=-", LOCAL_JARS_DIRECTORY + os.sep, f"{self.host}:{self.remote_jars}/",
-                   listing="".join(os.path.relpath(jar, LOCAL_JARS_DIRECTORY) + "\n" for jar in jars))
+        self.send(self.root, [*SHIPPED_PATHS, *inputs], self.remote_root, delete=True)
+        self.send(LOCAL_JARS_DIRECTORY, [os.path.relpath(jar, LOCAL_JARS_DIRECTORY) for jar in jars],
+                  self.remote_jars, size_only=True)
+        self.send_external(externals)
         return jars
 
     def launch_command(self, command: list[str], cwd: str, port: int, jars: list[str],
@@ -380,7 +690,7 @@ class SceneHost:
         :return: The ssh argv.
         """
         remote = ["sh", posixpath.join(self.remote_root, SUPERVISOR_FILE), self.remote_path(cwd),
-                  pid_file, str(port), *self.remote_java_command(command, jars)]
+                  pid_file, str(port), *self.remote_java_command(command, jars, cwd)]
         forward = f"127.0.0.1:{port}:127.0.0.1:{port}"
         return ["ssh", *SSH_OPTIONS, "-o", "ExitOnForwardFailure=yes", "-T", "-L", forward,
                 self.host, " ".join(shlex.quote(part) for part in remote)]
@@ -400,11 +710,13 @@ class SceneHost:
             pid file and the local paths the JVM's agents write at exit.
         :raises SceneHostError: When the host cannot take the build or a path.
         """
-        jars = self.ship(command)
+        jars = self.ship(command, cwd)
         pid_file = posixpath.join(self.remote_root, RECORD_DIRECTORY, f"{port}.pid")
+        detaching = ({"creationflags": WINDOWS_DETACHED} if sys.platform == "win32"
+                     else {"start_new_session": True})
         process = subprocess.Popen(self.launch_command(command, cwd, port, jars, pid_file),
                                    stdout=log_handle, stderr=subprocess.STDOUT,
-                                   stdin=subprocess.DEVNULL, start_new_session=True)
+                                   stdin=subprocess.DEVNULL, **detaching)
         print(f"  scene host: {self.host}, automation tunnelled to 127.0.0.1:{port}",
               file=sys.stderr)
         return process, {"port": port, "host": self.host, "remoteDirectory": self.directory,
@@ -422,6 +734,12 @@ class SceneHost:
         if isinstance(payload, list):
             return [self.localize(value) for value in payload]
         if isinstance(payload, str):
+            external = posixpath.join(self.remote_root, EXTERNAL_DIRECTORY) + "/"
+            if payload.startswith(external):
+                parts = payload[len(external):].split("/")
+                if os.name == "nt":
+                    return os.path.join(parts[0] + ":" + os.sep, *parts[1:])
+                return os.path.join(os.sep, *parts)
             for remote, local in ((self.remote_root, self.root),
                                   (self.remote_data_root, local_data_root())):
                 if payload == remote or payload.startswith(remote + "/"):
@@ -446,15 +764,17 @@ class SceneHost:
         return []
 
     def push(self, paths: list[str]) -> None:
-        """Copy local checkout files a route is about to read to the host.
+        """Copy local files a route is about to read to the host: checkout files to its copy of the
+        checkout, files outside every mapped root to ``external/``; the jars and the data root are
+        the host's own.
 
-        :param paths: Absolute local paths under the checkout.
+        :param paths: Absolute local paths.
         :raises SceneHostError: When the copy fails.
         """
-        existing = [os.path.relpath(path, self.root) for path in paths if os.path.exists(path)]
-        if existing:
-            self.rsync(*rsync_filters(existing), self.root + os.sep,
-                       f"{self.host}:{self.remote_root}/")
+        existing = [os.path.relpath(path, self.root) for path in paths
+                    if _under(path, self.root) and os.path.exists(path)]
+        self.send(self.root, existing, self.remote_root)
+        self.send_external([path for path in paths if self.external(path)])
 
     def pull(self, paths: list[str] = ()) -> None:
         """Copy back what the scene wrote under ``tmp/`` and the resources, and any named paths.
@@ -465,10 +785,8 @@ class SceneHost:
         :param paths: Further absolute local paths under the checkout, such as a profile output.
         :raises SceneHostError: When the copy fails.
         """
-        relative = [*PULLED_PATHS, *(os.path.relpath(path, self.root) for path in paths
-                                     if _under(path, self.root))]
-        self.rsync("--update", f"--exclude={PULL_EXCLUDED}", *rsync_filters(relative),
-                   f"{self.host}:{self.remote_root}/", self.root + os.sep)
+        self.receive([*PULLED_PATHS, *(os.path.relpath(path, self.root) for path in paths
+                                       if _under(path, self.root))])
 
 
 def scene_host(root: str = "") -> SceneHost | None:

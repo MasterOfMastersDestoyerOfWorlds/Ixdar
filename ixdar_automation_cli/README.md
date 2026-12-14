@@ -1187,7 +1187,7 @@ Compare mesh viewer canonical fingerprint to a reference OBJ (same algorithm as 
 
 ### `run-scene`
 
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/run_scene.py#L581)
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/run_scene.py#L593)
 
 Build, launch, profile, wait for, optionally screenshot, then shut down a scene.
 
@@ -1209,6 +1209,7 @@ Build, launch, profile, wait for, optionally screenshot, then shut down a scene.
 - `--skip-build` — Launch the classes on disk even if stale, after syncing newer resources; by default the build state decides.
 - `--keep-alive` — Leave the scene running, returning only once it reports ready; stop it with ``ixdar-cli shutdown``.
 - `--top` — How many profile-report hot methods or partly-covered classes to report.
+- `--heap` — Maximum JVM heap, ``4g`` or ``8g``, for a model that needs it; default is the JVM's own.
 
 ### `sculpt-animate`
 

@@ -458,7 +458,7 @@ class AutomationClient:
             return host.localize(self.request_json(route["path"], timeout=timeout))
         paths = [value for value in params.values()
                  if isinstance(value, str) and os.path.isabs(value)]
-        host.push([path for path in paths if path.startswith(host.root + os.sep)])
+        host.push(paths)
         remote = {name: host.remote_value(value) if isinstance(value, str) else value
                   for name, value in params.items()}
         answer = host.localize(self.request_json(route["path"], remote, timeout=timeout))

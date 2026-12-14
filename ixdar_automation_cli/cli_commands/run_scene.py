@@ -75,11 +75,16 @@ def free_port() -> int:
 DEFAULT_KEY_SETTLE_SECONDS = 0.0
 
 
+# The two heaps a scene may ask for; a scene needing more is a bug in what it loads.
+HEAP_SIZES = ("4g", "8g")
+
+
 def _java_command(
     scene: str,
     properties: list[str],
     profiler_argument: str,
     coverage_path: str,
+    heap: str = "",
 ) -> list[str]:
     """Assemble the JVM command line for a scene.
 
@@ -93,9 +98,12 @@ def _java_command(
     :param profiler_argument: The ``-agentpath`` from :func:`profiler_agent_argument`, empty only
         when async-profiler is not installed.
     :param coverage_path: JaCoCo ``.exec`` output path, or empty to run without coverage.
+    :param heap: Maximum heap, one of :data:`HEAP_SIZES`, or empty for the JVM's default.
     :return: The full argv.
     """
     command = ["java", "-Dixdar.headless=true"]
+    if heap:
+        command.append(f"-Xmx{heap}")
     if sys.platform == "darwin":
         # GLFW refuses to initialise unless main() is on the process's first thread, and the JVM
         # otherwise starts main() on a spawned one. Headless still goes through GLFW.
@@ -472,13 +480,17 @@ def run(
     skip_build: bool = False,
     keep_alive: bool = False,
     top: int = 25,
+    heap: str = "",
 ) -> dict:
     """Build, launch, observe and shut down a scene on a port it picks for itself.
 
     :return: Summary dict: outcome, scene, mesh, port, base URL, screenshot and log excerpts.
     :raises SceneResolutionError: When this checkout already has a live scene.
     :raises SceneHostError: When the checkout's scene host is unreachable or refuses a step.
+    :raises ValueError: When ``heap`` is not one of :data:`HEAP_SIZES`.
     """
+    if heap and heap not in HEAP_SIZES:
+        raise ValueError(f"--heap {heap} is not one of {', '.join(HEAP_SIZES)}")
     refuse_second_scene("run-scene")
     host = scene_host()
     if host:
@@ -503,7 +515,7 @@ def run(
     properties.append(f"{AUTOMATION_PORT_PROPERTY}={port}")
     properties.append(f"{LAUNCHER_PROPERTY}={CLI_LAUNCHER}")
     client = AutomationClient(base_url=base_url)
-    command = _java_command(scene, properties, profiler_argument, resolved_coverage)
+    command = _java_command(scene, properties, profiler_argument, resolved_coverage, heap)
     print(f"Launching: {' '.join(command[:4])} … {scene}", file=sys.stderr)
     print(f"  automation: {base_url}", file=sys.stderr)
 
@@ -598,6 +610,7 @@ def run_scene(
     skip_build: bool = False,
     keep_alive: bool = False,
     top: int = 25,
+    heap: str = "",
 ) -> CliCommandResult:
     """Build, launch, profile, wait for, optionally screenshot, then shut down a scene.
 
@@ -642,6 +655,7 @@ def run_scene(
         syncs resources, compiles, or clean-compiles, with the reason on one ``build:`` line.
     :param keep_alive: Leave the scene running, returning only once it reports ready; stop it with ``ixdar-cli shutdown``.
     :param top: How many profile-report hot methods or partly-covered classes to report.
+    :param heap: Maximum JVM heap, ``4g`` or ``8g``, for a model that needs it; default is the JVM's own.
     """
     payload = run(
         scene=scene,
@@ -662,5 +676,6 @@ def run_scene(
         skip_build=skip_build,
         keep_alive=keep_alive,
         top=top,
+        heap=heap,
     )
     return CliCommandResult(payload=payload, exit_code=0 if payload.get("ok") else 1)
