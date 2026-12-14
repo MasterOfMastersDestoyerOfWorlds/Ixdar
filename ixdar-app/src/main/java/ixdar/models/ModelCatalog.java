@@ -426,7 +426,7 @@ public final class ModelCatalog {
             stream.filter(Files::isRegularFile)
                 .filter(path -> path.getFileName().toString().toLowerCase().endsWith(extension))
                 .forEach(path -> found.add(new ModelChoice(
-                        prefix + ": " + dir.relativize(path),
+                        prefix + ": " + dir.relativize(path).toString().replace('\\', '/'),
                         path.toAbsolutePath().toString(),
                         kind)));
         } catch (IOException ignored) {

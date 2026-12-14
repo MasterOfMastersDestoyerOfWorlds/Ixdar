@@ -21,7 +21,7 @@ import ixdar.nodegraph.field.BoolField;
 public class InputTagNode implements MeshNode {
     public static final InputPort GEOMETRY = new InputPort("geometry", PortType.GEOMETRY_BUNDLE, null);
     public static final InputPort TAG = new InputPort("tag", PortType.STRING, "");
-    public static final OutputPort RESULT = new OutputPort("result", PortType.BOOLEAN);
+    public static final OutputPort RESULT = new OutputPort("value", PortType.BOOLEAN);
 
     @Override
     public String description() {

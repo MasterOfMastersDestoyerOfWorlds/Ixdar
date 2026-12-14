@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -22,6 +21,7 @@ import ixdar.platform.gl.GL;
 import ixdar.platform.Platform;
 import ixdar.input.MouseTrap;
 import ixdar.input.PointerDispatcher;
+import ixdar.platform.gl.headless.HeadlessPlatform;
 import ixdar.platform.input.PointerRegion;
 
 /**
@@ -92,22 +92,8 @@ class ScrollRegionHitTest {
     void installScaledPlatform() {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
-        Platform scaled = (Platform) Proxy.newProxyInstance(Platform.class.getClassLoader(),
-                new Class<?>[] {Platform.class}, (proxy, method, arguments) -> {
-                    switch (method.getName()) {
-                        case "getWindowWidth":
-                            return WINDOW_WIDTH;
-                        case "getWindowHeight":
-                            return WINDOW_HEIGHT;
-                        case "getFrameBufferWidth":
-                            return FRAMEBUFFER_WIDTH;
-                        case "getFrameBufferHeight":
-                            return FRAMEBUFFER_HEIGHT;
-                        default:
-                            return method.getReturnType() == int.class ? 0 : null;
-                    }
-                });
-        Platforms.init(scaled, suiteGl);
+        Platforms.init(new HeadlessPlatform(WINDOW_WIDTH, WINDOW_HEIGHT, (float) FRAMEBUFFER_WIDTH / WINDOW_WIDTH),
+                suiteGl);
         pointer = PointerDispatcher.current();
         pointer.subscribe(
                 new Bounds(MENU_STRIP_LEFT, 0, MENU_STRIP_WIDTH, BOTTOM_BOX_HEIGHT, "BOX"),

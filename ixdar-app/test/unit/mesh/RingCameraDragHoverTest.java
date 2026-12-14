@@ -34,6 +34,7 @@ import ixdar.input.MouseTrap;
 import ixdar.input.PointerDispatcher;
 import ixdar.scenes.ring.RingScene;
 import ixdar.tools.ring.RingTool;
+import ixdar.platform.gl.headless.HeadlessPlatform;
 
 /**
  * The ring tool's hover pauses while the input layer moves the camera: a drag held still or moving
@@ -114,21 +115,7 @@ class RingCameraDragHoverTest {
         tool.geodesics = SurfaceGeodesics.over(SurfaceMetric.of(tube));
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
-        Platform window = (Platform) Proxy.newProxyInstance(Platform.class.getClassLoader(),
-                new Class<?>[] {Platform.class}, (proxy, method, arguments) -> {
-                    switch (method.getName()) {
-                        case "getWindowWidth":
-                        case "getFrameBufferWidth":
-                            return WINDOW_WIDTH;
-                        case "getWindowHeight":
-                        case "getFrameBufferHeight":
-                            return WINDOW_HEIGHT;
-                        case GET_PLATFORM_ID:
-                            return STAND_IN_PLATFORM_ID;
-                        default:
-                            return method.getReturnType() == int.class ? 0 : null;
-                    }
-                });
+        Platform window = new HeadlessPlatform(WINDOW_WIDTH, WINDOW_HEIGHT);
         GL mouseGl = (GL) Proxy.newProxyInstance(GL.class.getClassLoader(),
                 new Class<?>[] {GL.class}, (proxy, method, arguments) -> {
                     switch (method.getName()) {

@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -31,6 +30,7 @@ import ixdar.platform.gl.GL;
 import ixdar.scenes.QuadLayoutScene;
 import ixdar.scenes.Scene;
 import unit.GlStandIn;
+import ixdar.platform.gl.headless.HeadlessPlatform;
 
 /**
  * CRAW-114: {@code /mesh/quad-layout/export} writes the quad-layout scene's layout to a GLB that
@@ -39,8 +39,6 @@ import unit.GlStandIn;
 class QuadLayoutExportTest {
 
     private static final String SPHERE_OFF = "test/resources/quadlayout/figure_7/sphere_base_in_tri.off";
-
-    private static final int STAND_IN_PLATFORM_ID = 7719;
 
     private static final long ROUTE_WAIT_MILLIS = 10_000L;
 
@@ -67,16 +65,7 @@ class QuadLayoutExportTest {
     void installScene() {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
-        Platform window = (Platform) Proxy.newProxyInstance(Platform.class.getClassLoader(),
-                new Class<?>[] {Platform.class}, (proxy, method, arguments) -> {
-                    if (method.getName().equals("getPlatformID")) {
-                        return STAND_IN_PLATFORM_ID;
-                    }
-                    Class<?> type = method.getReturnType();
-                    return type == int.class ? 0 : type == float.class ? 0f
-                            : type == boolean.class ? false : null;
-                });
-        Platforms.init(window, GlStandIn.create());
+        Platforms.init(new HeadlessPlatform(), GlStandIn.create());
         scene = new QuadLayoutScene();
         AutomationRuntime runtime = AutomationRuntime.get();
         runtimeCanvasBefore = runtime.canvas;

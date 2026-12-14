@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
-import java.lang.reflect.Proxy;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,14 +17,13 @@ import ixdar.scenes.mesh.MeshNodeViewerScene;
 import ixdar.scenes.model.ModelScene;
 import ixdar.scenes.ring.RingScene;
 import unit.GlStandIn;
+import ixdar.platform.gl.headless.HeadlessPlatform;
 
 /**
  * The mesh viewer and the ring scene host the orbit tool as their default and open on it, so a
  * double-click on empty space frames the model before any tool switch.
  */
 class ModelSceneDefaultToolTest {
-
-    private static final int STAND_IN_PLATFORM_ID = 7718;
 
     private static final float ZOOMED_OUT = 12f;
 
@@ -36,22 +34,13 @@ class ModelSceneDefaultToolTest {
     private GL suiteGl;
 
     /**
-     * A platform whose window takes no callbacks, paired with a GL that does nothing.
+     * The headless desktop platform, paired with a GL that does nothing.
      */
     @BeforeEach
     void installStandIns() {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
-        Platform window = (Platform) Proxy.newProxyInstance(Platform.class.getClassLoader(),
-                new Class<?>[] {Platform.class}, (proxy, method, arguments) -> {
-                    if (method.getName().equals("getPlatformID")) {
-                        return STAND_IN_PLATFORM_ID;
-                    }
-                    Class<?> type = method.getReturnType();
-                    return type == int.class ? 0 : type == float.class ? 0f
-                            : type == boolean.class ? false : null;
-                });
-        Platforms.init(window, GlStandIn.create());
+        Platforms.init(new HeadlessPlatform(), GlStandIn.create());
     }
 
     /**

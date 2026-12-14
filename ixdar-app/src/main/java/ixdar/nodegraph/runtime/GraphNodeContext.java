@@ -401,6 +401,30 @@ public class GraphNodeContext implements NodeContext {
     }
 
     /**
+     * The statement this one's chain of single-source steps starts from: while a statement reads
+     * exactly one other statement of its own scope, step back to that one.
+     *
+     * @return the chain's first statement, this one when it reads none or several
+     */
+    public GraphNodeContext chainBase() {
+        GraphNodeContext base = this;
+        int scopeSize = parent == null ? 0 : parent.declared.size();
+        for (int step = 0; step < scopeSize; step++) {
+            List<GraphNodeContext> sources = new ArrayList<>();
+            for (Object source : base.inputSources.values()) {
+                if (source instanceof GraphNodeContext from && from.parent == parent && !sources.contains(from)) {
+                    sources.add(from);
+                }
+            }
+            if (sources.size() != 1) {
+                break;
+            }
+            base = sources.get(0);
+        }
+        return base;
+    }
+
+    /**
      * The latest statement declared directly in this scope with an output named one of
      * {@code ports}.
      *

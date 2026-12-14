@@ -2986,7 +2986,7 @@
       ],
       "outputs": [
         {
-          "name": "result",
+          "name": "value",
           "portType": "BOOLEAN",
           "description": "Per-vertex BoolField: true where the vertex carries the tag. Feed into delete_geometry."
         }

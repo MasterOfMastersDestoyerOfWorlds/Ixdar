@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -28,6 +27,7 @@ import ixdar.input.PointerDispatcher;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.GL;
+import ixdar.platform.gl.headless.HeadlessPlatform;
 import ixdar.platform.input.KeyNames;
 import ixdar.platform.input.PointerRegion;
 import unit.GlStandIn;
@@ -109,22 +109,7 @@ class CanvasScrollTest {
     void installScaledCanvas() {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
-        Platform scaled = (Platform) Proxy.newProxyInstance(Platform.class.getClassLoader(),
-                new Class<?>[] {Platform.class}, (proxy, method, arguments) -> {
-                    switch (method.getName()) {
-                        case "getWindowWidth":
-                            return WINDOW_WIDTH;
-                        case "getWindowHeight":
-                            return WINDOW_HEIGHT;
-                        case "getFrameBufferWidth":
-                            return FRAMEBUFFER_WIDTH;
-                        case "getFrameBufferHeight":
-                            return FRAMEBUFFER_HEIGHT;
-                        default:
-                            return method.invoke(suitePlatform, arguments);
-                    }
-                });
-        Platforms.init(scaled, GlStandIn.create());
+        Platforms.init(new HeadlessPlatform(WINDOW_WIDTH, WINDOW_HEIGHT, CONTENT_SCALE), GlStandIn.create());
         PointSet points = new PointSet();
         points.add(new PointND.Double(0.0, 0.0));
         points.add(new PointND.Double(POINT_SPAN, POINT_SPAN));

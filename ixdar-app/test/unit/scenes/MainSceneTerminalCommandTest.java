@@ -8,8 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -35,14 +33,13 @@ import ixdar.scenes.main.Toggle;
 import ixdar.scenes.menu.MenuScene;
 import ixdar.tools.ControlHint;
 import unit.GlStandIn;
+import ixdar.platform.gl.headless.HeadlessPlatform;
 
 /**
  * The knot editor's terminal commands: run against their own editor, refused elsewhere, cleared
  * after throwing, sg writing into the terminal's directory, and R versus {@code rst camera}.
  */
 class MainSceneTerminalCommandTest {
-
-    private static final int STAND_IN_PLATFORM_ID = 7719;
 
     private static final String EXIT_COMMAND = "ex";
 
@@ -68,10 +65,6 @@ class MainSceneTerminalCommandTest {
 
     private static final int WINDOW_HEIGHT = 600;
 
-    private static final Set<String> WINDOW_METHODS = Set.of("setTitle", "loadTexture", "loadSourceAsync",
-            "loadShaderSourceAsync", "setKeyCallback", "setCharCallback", "setCursorPosCallback",
-            "setMouseButtonCallback", "setScrollCallback", "setCursorMode", "requestRepaint", "automation");
-
     private final Toggle[] toggles = Toggle.values();
 
     private boolean[] togglesBefore;
@@ -83,8 +76,8 @@ class MainSceneTerminalCommandTest {
     private Scene canvasBefore;
 
     /**
-     * The suite's platform for files, with a fixed window size and no window behind it, paired with
-     * a GL that does nothing; the editor's constructor sets toggles, so they are kept to restore.
+     * The headless desktop platform at a fixed window size, paired with a GL that does nothing;
+     * the editor's constructor sets toggles, so they are kept to restore.
      */
     @BeforeEach
     void installStandIns() {
@@ -95,29 +88,7 @@ class MainSceneTerminalCommandTest {
         canvasBefore = Scene.instance;
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
-        Platform files = suitePlatform;
-        Platform window = (Platform) Proxy.newProxyInstance(Platform.class.getClassLoader(),
-                new Class<?>[] {Platform.class}, (proxy, method, arguments) -> {
-                    String name = method.getName();
-                    if (name.equals("getPlatformID")) {
-                        return STAND_IN_PLATFORM_ID;
-                    }
-                    if (name.equals("getWindowWidth")) {
-                        return WINDOW_WIDTH;
-                    }
-                    if (name.equals("getWindowHeight")) {
-                        return WINDOW_HEIGHT;
-                    }
-                    if (WINDOW_METHODS.contains(name)) {
-                        return null;
-                    }
-                    try {
-                        return method.invoke(files, arguments);
-                    } catch (InvocationTargetException thrown) {
-                        throw thrown.getCause();
-                    }
-                });
-        Platforms.init(window, GlStandIn.create());
+        Platforms.init(new HeadlessPlatform(WINDOW_WIDTH, WINDOW_HEIGHT), GlStandIn.create());
     }
 
     /**

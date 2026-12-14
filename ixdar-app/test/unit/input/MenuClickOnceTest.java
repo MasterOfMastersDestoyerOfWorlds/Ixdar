@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -26,6 +25,7 @@ import ixdar.input.PointerDispatcher;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.GL;
+import ixdar.platform.gl.headless.HeadlessPlatform;
 import ixdar.scenes.menu.MenuScene;
 import unit.GlStandIn;
 
@@ -41,8 +41,6 @@ class MenuClickOnceTest {
     private static final int WINDOW_HEIGHT = 1024;
 
     private static final int FRAMEBUFFER_WIDTH = 1280;
-
-    private static final int FRAMEBUFFER_HEIGHT = 1280;
 
     private static final float CONTENT_SCALE = (float) FRAMEBUFFER_WIDTH / WINDOW_WIDTH;
 
@@ -74,22 +72,7 @@ class MenuClickOnceTest {
     void installScaledMenu() {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
-        Platform scaled = (Platform) Proxy.newProxyInstance(Platform.class.getClassLoader(),
-                new Class<?>[] {Platform.class}, (proxy, method, arguments) -> {
-                    switch (method.getName()) {
-                        case "getWindowWidth":
-                            return WINDOW_WIDTH;
-                        case "getWindowHeight":
-                            return WINDOW_HEIGHT;
-                        case "getFrameBufferWidth":
-                            return FRAMEBUFFER_WIDTH;
-                        case "getFrameBufferHeight":
-                            return FRAMEBUFFER_HEIGHT;
-                        default:
-                            return method.invoke(suitePlatform, arguments);
-                    }
-                });
-        Platforms.init(scaled, GlStandIn.create());
+        Platforms.init(new HeadlessPlatform(WINDOW_WIDTH, WINDOW_HEIGHT, CONTENT_SCALE), GlStandIn.create());
         MenuScene scene = new MenuScene();
         scene.active = true;
         menu = new MenuBox(scene);

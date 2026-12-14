@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -39,6 +38,7 @@ import ixdar.tools.connection.ConnectionTool;
 import ixdar.tools.regions.RingRegionTool;
 import ixdar.tools.ring.RingTool;
 import unit.GlStandIn;
+import ixdar.platform.gl.headless.HeadlessPlatform;
 
 /**
  * Key and click replies say which tool took the input, the control row it fired or that nothing
@@ -165,25 +165,7 @@ class ToolInputReplyTest {
         Toggle.IsTerminalFocused.value = false;
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
-        GL standIn = GlStandIn.create();
-        int platformId = standIn.getPlatformID();
-        Platform window = (Platform) Proxy.newProxyInstance(Platform.class.getClassLoader(),
-                new Class<?>[] {Platform.class}, (proxy, method, arguments) -> {
-                    switch (method.getName()) {
-                        case "getPlatformID":
-                            return platformId;
-                        case "getWindowWidth":
-                        case "getWindowHeight":
-                        case "getFrameBufferWidth":
-                        case "getFrameBufferHeight":
-                            return WINDOW_PIXELS;
-                        case "setPlatformID":
-                            return null;
-                        default:
-                            return method.invoke(suitePlatform, arguments);
-                    }
-                });
-        Platforms.init(window, standIn);
+        Platforms.init(new HeadlessPlatform(WINDOW_PIXELS, WINDOW_PIXELS), GlStandIn.create());
         scene = new MenuScene();
         pen = new Tool() {
             @Override

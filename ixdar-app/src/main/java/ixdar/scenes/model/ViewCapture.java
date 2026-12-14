@@ -142,7 +142,7 @@ public final class ViewCapture {
         boolean orthographic = scene.surfaceRuntime() != null && scene.surfaceRuntime().isOrthographic();
 
         GeometryBundle bundle = scene.shownBundle();
-        List<GraphNodeContext> statements = scene.graph == null ? List.of() : scene.graph.root.declared;
+        List<GraphNodeContext> statements = scene.graph == null ? List.of() : scene.graph.topLevelStatements();
         int[] objectOfFace = bundle == null || bundle.mesh() != pickedMesh ? new int[0]
                 : objectByActiveFace(bundle, statements);
         Path modelFile = model.isEmpty() ? null : Path.of(model);
@@ -151,20 +151,7 @@ public final class ViewCapture {
         List<String> objects = new ArrayList<>();
         Map<String, String> phraseOf = new HashMap<>();
         for (GraphNodeContext statement : statements) {
-            GraphNodeContext base = statement;
-            for (int step = 0; step < statements.size(); step++) {
-                List<GraphNodeContext> sources = new ArrayList<>();
-                for (Object source : base.inputSources.values()) {
-                    if (source instanceof GraphNodeContext from && from.parent == statement.parent
-                            && !sources.contains(from)) {
-                        sources.add(from);
-                    }
-                }
-                if (sources.size() != 1) {
-                    break;
-                }
-                base = sources.get(0);
-            }
+            GraphNodeContext base = statement.chainBase();
             int defIndex = -1;
             for (int index = 0; index < lines.size() && defIndex < 0; index++) {
                 defIndex = lines.get(index).startsWith(DEF_PREFIX + base.type + "(") ? index : -1;

@@ -21,8 +21,8 @@ import ixdar.graphics.render.model.HalfEdgeMeshRuntime;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.GL;
 import ixdar.platform.Platform;
-import ixdar.platform.gl.lwjgl.DefaultBuffer;
 import ixdar.scenes.ring.RingScene;
+import ixdar.platform.gl.headless.HeadlessPlatform;
 
 /**
  * Hiding and isolating regions on the capped cylinder of {@link RingRegionsTest}, cut by rings at
@@ -77,23 +77,6 @@ class RegionHidingTest {
     void installScene() {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
-        Platform window = (Platform) Proxy.newProxyInstance(Platform.class.getClassLoader(),
-                new Class<?>[] {Platform.class}, (proxy, method, arguments) -> {
-                    switch (method.getName()) {
-                        case "getWindowWidth":
-                        case "getFrameBufferWidth":
-                        case "getWindowHeight":
-                        case "getFrameBufferHeight":
-                            return WINDOW_SIZE;
-                        case GET_PLATFORM_ID:
-                            return STAND_IN_PLATFORM_ID;
-                        case "allocateFloats":
-                            return new DefaultBuffer((Integer) arguments[0]);
-                        default:
-                            return method.getReturnType() == int.class ? 0
-                                    : method.getReturnType() == String.class ? "" : null;
-                    }
-                });
         GL recordingGl = (GL) Proxy.newProxyInstance(GL.class.getClassLoader(),
                 new Class<?>[] {GL.class}, (proxy, method, arguments) -> {
                     if (GET_PLATFORM_ID.equals(method.getName())) {
@@ -110,7 +93,7 @@ class RegionHidingTest {
                     return type == int.class ? 1 : type == boolean.class ? false
                             : type == float.class ? 0f : type == String.class ? "" : null;
                 });
-        Platforms.init(window, recordingGl);
+        Platforms.init(new HeadlessPlatform(WINDOW_SIZE, WINDOW_SIZE), recordingGl);
         cylinder = RingRegionsTest.cappedCylinder();
         scene = new RingScene() {
             @Override

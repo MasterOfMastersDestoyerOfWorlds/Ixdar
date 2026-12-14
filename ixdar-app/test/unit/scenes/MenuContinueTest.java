@@ -7,8 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.stream.Stream;
@@ -26,6 +24,7 @@ import ixdar.platform.Platforms;
 import ixdar.platform.file.FileManagement;
 import ixdar.platform.gl.GL;
 import unit.GlStandIn;
+import ixdar.platform.gl.headless.HeadlessPlatform;
 
 /**
  * The debug menu's Continue is disabled while the test-file cache names no file, and opens the
@@ -34,8 +33,6 @@ import unit.GlStandIn;
 class MenuContinueTest {
 
     private static final String CACHED_FILE = "triforce.ix";
-
-    private static final String APP_CACHE_DIRECTORY = "appCacheDirectory";
 
     @TempDir
     Path cacheDirectory;
@@ -47,7 +44,7 @@ class MenuContinueTest {
     private String platformCacheDirectory;
 
     /**
-     * Pair the suite's platform, its cache directory moved into the test's temp folder, with a GL
+     * Pair the headless platform, its cache directory moved into the test's temp folder, with a GL
      * that does nothing, so menu labels can load the font.
      */
     @BeforeEach
@@ -55,18 +52,12 @@ class MenuContinueTest {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
         platformCacheDirectory = cacheDirectory.toString();
-        Platform cachedInTemp = (Platform) Proxy.newProxyInstance(Platform.class.getClassLoader(),
-                new Class<?>[] {Platform.class}, (proxy, method, arguments) -> {
-                    if (APP_CACHE_DIRECTORY.equals(method.getName())) {
-                        return platformCacheDirectory;
-                    }
-                    try {
-                        return method.invoke(suitePlatform, arguments);
-                    } catch (InvocationTargetException e) {
-                        throw e.getCause();
-                    }
-                });
-        Platforms.init(cachedInTemp, GlStandIn.create());
+        Platforms.init(new HeadlessPlatform() {
+            @Override
+            public String appCacheDirectory() {
+                return platformCacheDirectory;
+            }
+        }, GlStandIn.create());
     }
 
     /**

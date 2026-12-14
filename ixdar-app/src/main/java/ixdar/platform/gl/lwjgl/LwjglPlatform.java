@@ -59,6 +59,8 @@ import ixdar.graphics.render.model.AssimpModelRuntime;
 import ixdar.graphics.render.model.ModelRuntime;
 import ixdar.graphics.render.text.FontAtlasDTO;
 import ixdar.platform.AutomationBackend;
+import ixdar.platform.Compat;
+import ixdar.platform.LaunchProperties;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
 import ixdar.platform.concurrent.ThreadWorkerPool;
@@ -71,8 +73,6 @@ import ixdar.platform.gl.IxBuffer;
 public class LwjglPlatform implements Platform {
     public static final String SRC = "src/";
 
-    public static final String RESOURCE_DIRECTORY = "src/main/resources/res/";
-
     public static final double NANOS_PER_SECOND = 1e9;
     private static final ConcurrentLinkedQueue<Runnable> INPUT_QUEUE = new ConcurrentLinkedQueue<>();
 
@@ -80,6 +80,7 @@ public class LwjglPlatform implements Platform {
     private final DesktopCholeskyBackend choleskyBackend = new DesktopCholeskyBackend();
     private final OrToolsIntegerProgramBackend integerProgramBackend = new OrToolsIntegerProgramBackend();
     private final ManifoldMeshBooleanBackend manifoldBooleanBackend = new ManifoldMeshBooleanBackend();
+    private LwjglGL gl;
     private float frameBufferSizeX;
     private float frameBufferSizeY;
     private int platformId;
@@ -211,9 +212,8 @@ public class LwjglPlatform implements Platform {
     }
 
     /**
-     * Read {@code src/main/resources/res/<resourceName>} from disk and decode it through
-     * {@link #decodeImage}, so the desktop and headless platforms share one stb call site. GL
-     * upload is deferred to {@link Texture#initGL()}.
+     * Read {@code res/<resourceName>} from the classpath, so it loads whatever the launch directory,
+     * and decode it through {@link #decodeImage}. GL upload is deferred to {@link Texture#initGL()}.
      *
      * @param resourceName texture file under {@code res/}
      * @param platformId   platform id the created texture binds to
@@ -222,8 +222,11 @@ public class LwjglPlatform implements Platform {
     @Override
     public void loadTexture(String resourceName, int platformId, Consumer<Texture> callback) {
         byte[] encoded;
-        try {
-            encoded = Files.readAllBytes(new File(RESOURCE_DIRECTORY + resourceName).toPath());
+        try (InputStream in = LwjglPlatform.class.getClassLoader().getResourceAsStream("res/" + resourceName)) {
+            if (in == null) {
+                throw new IOException("not on the classpath");
+            }
+            encoded = in.readAllBytes();
         } catch (IOException unreadable) {
             System.out.println("Can't load file " + resourceName + " " + unreadable.getMessage());
             return;
@@ -326,6 +329,38 @@ public class LwjglPlatform implements Platform {
 
     /** {@inheritDoc}. */
     @Override
+    public Supplier<Void> asyncRun(Runnable work) {
+        return CompletableFuture.runAsync(work)::join;
+    }
+
+    /**
+     * The per-user cache directory of this desktop OS: Linux {@code $XDG_CACHE_HOME/ixdar} (default
+     * {@code ~/.cache/ixdar}), Windows {@code %LOCALAPPDATA%\Ixdar}, macOS {@code ~/Library/Caches/Ixdar}.
+     *
+     * @return absolute directory path, which may not exist yet
+     */
+    @Override
+    public String appCacheDirectory() {
+        String os = LaunchProperties.osName().toLowerCase();
+        String home = LaunchProperties.userHome();
+        if (os.contains("win")) {
+            String localAppData = System.getenv("LOCALAPPDATA");
+            File base = Compat.isBlank(localAppData) ? new File(home, "AppData" + File.separator + "Local")
+                    : new File(localAppData);
+            return new File(base, APP_DIRECTORY_NAME).getPath();
+        }
+        if (os.contains("mac")) {
+            return new File(home, "Library" + File.separator + "Caches" + File.separator + APP_DIRECTORY_NAME)
+                    .getPath();
+        }
+        String xdgCache = System.getenv("XDG_CACHE_HOME");
+        File base = Compat.isBlank(xdgCache) || !new File(xdgCache).isAbsolute() ? new File(home, ".cache")
+                : new File(xdgCache);
+        return new File(base, APP_DIRECTORY_NAME.toLowerCase()).getPath();
+    }
+
+    /** {@inheritDoc}. */
+    @Override
     public MeshBooleanBackend meshBooleanBackend() {
         return manifoldBooleanBackend;
     }
@@ -340,6 +375,19 @@ public class LwjglPlatform implements Platform {
     @Override
     public AutomationBackend automation() {
         return AutomationRuntime.get();
+    }
+
+    /**
+     * The GL over the window's current context, made on the first call.
+     *
+     * @return this platform's GL
+     */
+    @Override
+    public LwjglGL getGL() {
+        if (gl == null) {
+            gl = new LwjglGL();
+        }
+        return gl;
     }
 
     /** {@inheritDoc}. */
@@ -369,9 +417,16 @@ public class LwjglPlatform implements Platform {
         }
     }
 
-    /** {@inheritDoc}. */
+    /**
+     * Load a classpath resource as a {@link TextFile}; the path may begin with
+     * {@code ./src/main/resources/} or be relative to {@code src/}.
+     *
+     * @param path resource path
+     * @throws IOException if the resource is on neither path
+     * @return loaded text
+     */
     @Override
-    public TextFile loadFile(String path) {
+    public TextFile loadFile(String path) throws IOException {
         path = path.replaceAll("./src/main/resources/", "");
         InputStream in = FileManagement.class.getClassLoader().getResourceAsStream(path);
         if (in == null) {
@@ -380,6 +435,9 @@ public class LwjglPlatform implements Platform {
                 alt = SRC + path;
             }
             in = FileManagement.class.getClassLoader().getResourceAsStream(alt);
+        }
+        if (in == null) {
+            throw new IOException("File not found: " + path);
         }
         BufferedReader reader = new BufferedReader(new InputStreamReader(in));
         ArrayList<String> lines = new ArrayList<>(reader.lines().collect(Collectors.toList()));

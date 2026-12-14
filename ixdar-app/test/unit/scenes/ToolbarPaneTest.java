@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Locale;
 
@@ -20,14 +19,13 @@ import ixdar.scenes.Scene;
 import ixdar.scenes.ring.RingScene;
 import ixdar.tools.ControlHint;
 import unit.GlStandIn;
+import ixdar.platform.gl.headless.HeadlessPlatform;
 
 /**
  * The toolbar lists the active tool's name and every key of its control section, follows a tool
  * switch, and is hidden while its scene turns it off, as a multiview capture does for its cells.
  */
 class ToolbarPaneTest {
-
-    private static final int STAND_IN_PLATFORM_ID = 7719;
 
     private Platform suitePlatform;
 
@@ -36,23 +34,14 @@ class ToolbarPaneTest {
     private RingScene scene;
 
     /**
-     * A platform whose window takes no callbacks and a GL that does nothing, then a ring scene on
+     * The headless desktop platform and a GL that does nothing, then a ring scene on
      * its default tool with the toolbar on, as {@code ModelScene} leaves it.
      */
     @BeforeEach
     void openRingScene() {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
-        Platform window = (Platform) Proxy.newProxyInstance(Platform.class.getClassLoader(),
-                new Class<?>[] {Platform.class}, (proxy, method, arguments) -> {
-                    if (method.getName().equals("getPlatformID")) {
-                        return STAND_IN_PLATFORM_ID;
-                    }
-                    Class<?> type = method.getReturnType();
-                    return type == int.class ? 0 : type == float.class ? 0f
-                            : type == boolean.class ? false : null;
-                });
-        Platforms.init(window, GlStandIn.create());
+        Platforms.init(new HeadlessPlatform(), GlStandIn.create());
         scene = new RingScene();
         scene.initPoints();
         scene.setTools();

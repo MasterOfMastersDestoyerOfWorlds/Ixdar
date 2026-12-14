@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.Proxy;
 import java.util.function.Supplier;
 
 import org.joml.Vector3f;
@@ -31,6 +30,7 @@ import ixdar.input.PointerDispatcher;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.GL;
+import ixdar.platform.gl.headless.HeadlessPlatform;
 import ixdar.platform.input.Keys;
 import ixdar.platform.input.PointerRegion;
 import ixdar.scenes.main.Toggle;
@@ -48,8 +48,6 @@ class PaneScrollBoxTest {
     private static final int WINDOW_HEIGHT = 600;
 
     private static final int FRAMEBUFFER_WIDTH = 1000;
-
-    private static final int FRAMEBUFFER_HEIGHT = 750;
 
     private static final float CONTENT_SCALE = (float) FRAMEBUFFER_WIDTH / WINDOW_WIDTH;
 
@@ -96,7 +94,7 @@ class PaneScrollBoxTest {
     private PointerDispatcher pointer;
 
     /**
-     * Install a scaled platform over the suite's, a GL stand-in so the font loads, and a terminal
+     * Install a scaled headless platform, a GL stand-in so the font loads, and a terminal
      * of 30 history lines in a four-row box at the framebuffer's bottom left, subscribed for input.
      */
     @BeforeEach
@@ -104,22 +102,7 @@ class PaneScrollBoxTest {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
         suiteTerminalFocus = Toggle.IsTerminalFocused.value;
-        Platform scaled = (Platform) Proxy.newProxyInstance(Platform.class.getClassLoader(),
-                new Class<?>[] {Platform.class}, (proxy, method, arguments) -> {
-                    switch (method.getName()) {
-                        case "getWindowWidth":
-                            return WINDOW_WIDTH;
-                        case "getWindowHeight":
-                            return WINDOW_HEIGHT;
-                        case "getFrameBufferWidth":
-                            return FRAMEBUFFER_WIDTH;
-                        case "getFrameBufferHeight":
-                            return FRAMEBUFFER_HEIGHT;
-                        default:
-                            return method.invoke(suitePlatform, arguments);
-                    }
-                });
-        Platforms.init(scaled, GlStandIn.create());
+        Platforms.init(new HeadlessPlatform(WINDOW_WIDTH, WINDOW_HEIGHT, CONTENT_SCALE), GlStandIn.create());
         camera = new Camera2D(1, 1, 1f, 0, 0, null);
         scene = new MenuScene();
         scene.active = true;

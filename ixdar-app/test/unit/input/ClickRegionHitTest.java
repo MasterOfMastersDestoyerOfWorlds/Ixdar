@@ -19,6 +19,7 @@ import ixdar.input.PointerDispatcher;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.GL;
+import ixdar.platform.gl.headless.HeadlessPlatform;
 import ixdar.platform.input.PointerRegion;
 
 /**
@@ -72,23 +73,7 @@ class ClickRegionHitTest {
     void installScaledPlatform() {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
-        Platform scaled = (Platform) Proxy.newProxyInstance(Platform.class.getClassLoader(),
-                new Class<?>[] {Platform.class}, (proxy, method, arguments) -> {
-                    switch (method.getName()) {
-                        case "getWindowWidth":
-                            return WINDOW_WIDTH;
-                        case "getWindowHeight":
-                            return WINDOW_HEIGHT;
-                        case "getFrameBufferWidth":
-                            return FRAMEBUFFER_WIDTH;
-                        case "getFrameBufferHeight":
-                            return FRAMEBUFFER_HEIGHT;
-                        case GET_PLATFORM_ID:
-                            return STAND_IN_PLATFORM_ID;
-                        default:
-                            return method.getReturnType() == int.class ? 0 : null;
-                    }
-                });
+        Platform scaled = new HeadlessPlatform(WINDOW_WIDTH, WINDOW_HEIGHT, (float) FRAMEBUFFER_WIDTH / WINDOW_WIDTH);
         GL mouseGl = (GL) Proxy.newProxyInstance(GL.class.getClassLoader(),
                 new Class<?>[] {GL.class}, (proxy, method, arguments) -> {
                     if (GET_PLATFORM_ID.equals(method.getName())) {

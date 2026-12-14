@@ -211,6 +211,15 @@ public class NodeGraphRuntime {
     }
 
     /**
+     * The statements the program declares at its top level, in source order.
+     *
+     * @return the top-level statements of the current run
+     */
+    public List<GraphNodeContext> topLevelStatements() {
+        return List.copyOf(root.declared);
+    }
+
+    /**
      * The evaluated record at a path, without evaluating anything.
      *
      * @param path {@code /}-joined call-site ids, e.g. {@code layout/motorcycle}

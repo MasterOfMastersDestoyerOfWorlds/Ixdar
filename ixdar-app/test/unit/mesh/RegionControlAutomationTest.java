@@ -44,7 +44,6 @@ import ixdar.gui.terminal.commands.SelectCommand;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.GL;
-import ixdar.platform.gl.lwjgl.DefaultBuffer;
 import ixdar.platform.input.Keys;
 import ixdar.scenes.Scene;
 import ixdar.scenes.main.Toggle;
@@ -54,6 +53,7 @@ import ixdar.tools.Tool;
 import ixdar.tools.regions.RegionLayer;
 import ixdar.tools.regions.RingRegionTool;
 import ixdar.tools.ring.RingTool;
+import ixdar.platform.gl.headless.HeadlessPlatform;
 
 /**
  * The ring scene driven as automation drives it, on the cut cylinder of {@link RingRegionsTest}:
@@ -162,23 +162,6 @@ class RegionControlAutomationTest {
     void installScene() {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
-        Platform window = (Platform) Proxy.newProxyInstance(Platform.class.getClassLoader(),
-                new Class<?>[] {Platform.class}, (proxy, method, arguments) -> {
-                    switch (method.getName()) {
-                        case "getWindowWidth":
-                        case "getFrameBufferWidth":
-                        case "getWindowHeight":
-                        case "getFrameBufferHeight":
-                            return WINDOW_SIZE;
-                        case GET_PLATFORM_ID:
-                            return STAND_IN_PLATFORM_ID;
-                        case "allocateFloats":
-                            return new DefaultBuffer((Integer) arguments[0]);
-                        default:
-                            return method.getReturnType() == int.class ? 0
-                                    : method.getReturnType() == String.class ? "" : null;
-                    }
-                });
         GL quietGl = (GL) Proxy.newProxyInstance(GL.class.getClassLoader(),
                 new Class<?>[] {GL.class}, (proxy, method, arguments) -> {
                     if (GET_PLATFORM_ID.equals(method.getName())) {
@@ -188,7 +171,7 @@ class RegionControlAutomationTest {
                     return type == int.class ? 1 : type == boolean.class ? false
                             : type == float.class ? 0f : type == String.class ? "" : null;
                 });
-        Platforms.init(window, quietGl);
+        Platforms.init(new HeadlessPlatform(WINDOW_SIZE, WINDOW_SIZE), quietGl);
         cylinder = RingRegionsTest.cappedCylinder();
         scene = new RingScene() {
             @Override

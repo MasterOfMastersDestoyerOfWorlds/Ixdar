@@ -17,8 +17,8 @@ import ixdar.graphics.render.model.SurfaceLook;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.GL;
-import ixdar.platform.gl.lwjgl.DefaultBuffer;
 import ixdar.scenes.ring.RingScene;
+import ixdar.platform.gl.headless.HeadlessPlatform;
 
 /**
  * The ring scene's crease looks on {@link RingRegionsTest}'s capped cylinder: both show the ring
@@ -47,23 +47,6 @@ class CreaseLooksTest {
     void installScene() {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
-        Platform window = (Platform) Proxy.newProxyInstance(Platform.class.getClassLoader(),
-                new Class<?>[] {Platform.class}, (proxy, method, arguments) -> {
-                    switch (method.getName()) {
-                        case "getWindowWidth":
-                        case "getFrameBufferWidth":
-                        case "getWindowHeight":
-                        case "getFrameBufferHeight":
-                            return WINDOW_SIZE;
-                        case GET_PLATFORM_ID:
-                            return STAND_IN_PLATFORM_ID;
-                        case "allocateFloats":
-                            return new DefaultBuffer((Integer) arguments[0]);
-                        default:
-                            return method.getReturnType() == int.class ? 0
-                                    : method.getReturnType() == String.class ? "" : null;
-                    }
-                });
         GL standInGl = (GL) Proxy.newProxyInstance(GL.class.getClassLoader(),
                 new Class<?>[] {GL.class}, (proxy, method, arguments) -> {
                     if (GET_PLATFORM_ID.equals(method.getName())) {
@@ -73,7 +56,7 @@ class CreaseLooksTest {
                     return type == int.class ? 1 : type == boolean.class ? false
                             : type == float.class ? 0f : type == String.class ? "" : null;
                 });
-        Platforms.init(window, standInGl);
+        Platforms.init(new HeadlessPlatform(WINDOW_SIZE, WINDOW_SIZE), standInGl);
         cylinder = RingRegionsTest.cappedCylinder();
         scene = new RingScene() {
             @Override

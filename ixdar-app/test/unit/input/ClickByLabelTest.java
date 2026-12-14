@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 
 import org.joml.Vector3f;
@@ -31,6 +30,7 @@ import ixdar.input.PointerDispatcher;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.GL;
+import ixdar.platform.gl.headless.HeadlessPlatform;
 import unit.GlStandIn;
 
 /**
@@ -96,22 +96,8 @@ class ClickByLabelTest {
     void installScaledBox() {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
-        Platform scaled = (Platform) Proxy.newProxyInstance(Platform.class.getClassLoader(),
-                new Class<?>[] {Platform.class}, (proxy, method, arguments) -> {
-                    switch (method.getName()) {
-                        case "getWindowWidth":
-                            return WINDOW_WIDTH;
-                        case "getWindowHeight":
-                            return WINDOW_HEIGHT;
-                        case "getFrameBufferWidth":
-                            return FRAMEBUFFER_WIDTH;
-                        case "getFrameBufferHeight":
-                            return FRAMEBUFFER_HEIGHT;
-                        default:
-                            return method.invoke(suitePlatform, arguments);
-                    }
-                });
-        Platforms.init(scaled, GlStandIn.create());
+        Platforms.init(new HeadlessPlatform(WINDOW_WIDTH, WINDOW_HEIGHT, (float) FRAMEBUFFER_WIDTH / WINDOW_WIDTH),
+                GlStandIn.create());
         camera = new Camera2D(1, 1, 1f, 0, 0, null);
         box = new MenuScrollBox(BOX_VIEW, () -> true);
         box.bounds.setUpdateCallback(bounds -> bounds.update(BOX_X, BOX_Y, BOX_WIDTH, BOX_ROWS * ROW));

@@ -27,6 +27,7 @@ import ixdar.platform.input.PointerRegion;
 import ixdar.scenes.Scene;
 import ixdar.tools.ControlHint;
 import ixdar.tools.Tool;
+import ixdar.platform.gl.headless.HeadlessPlatform;
 
 /**
  * Through the {@link PointerDispatcher}, a region claiming the pointer gets the whole press; else
@@ -86,21 +87,6 @@ class PointerRegionPressTest {
     void installRegionAndTool() {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
-        Platform window = (Platform) Proxy.newProxyInstance(Platform.class.getClassLoader(),
-                new Class<?>[] {Platform.class}, (proxy, method, arguments) -> {
-                    switch (method.getName()) {
-                        case "getWindowWidth":
-                        case "getFrameBufferWidth":
-                            return WINDOW_WIDTH;
-                        case "getWindowHeight":
-                        case "getFrameBufferHeight":
-                            return WINDOW_HEIGHT;
-                        case GET_PLATFORM_ID:
-                            return STAND_IN_PLATFORM_ID;
-                        default:
-                            return method.getReturnType() == int.class ? 0 : null;
-                    }
-                });
         GL mouseGl = (GL) Proxy.newProxyInstance(GL.class.getClassLoader(),
                 new Class<?>[] {GL.class}, (proxy, method, arguments) -> {
                     switch (method.getName()) {
@@ -113,7 +99,7 @@ class PointerRegionPressTest {
                                     : method.getReturnType() == boolean.class ? false : null;
                     }
                 });
-        Platforms.init(window, mouseGl);
+        Platforms.init(new HeadlessPlatform(WINDOW_WIDTH, WINDOW_HEIGHT), mouseGl);
         pointer = PointerDispatcher.forPlatform(STAND_IN_PLATFORM_ID);
         pointer.subscribe(
                 new Bounds(REGION_LEFT, 0, WINDOW_WIDTH - REGION_LEFT, WINDOW_HEIGHT, "REGION"),

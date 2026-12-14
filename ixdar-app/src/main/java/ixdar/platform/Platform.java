@@ -1,6 +1,5 @@
 package ixdar.platform;
 
-import java.io.File;
 import java.io.IOException;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -145,29 +144,12 @@ public interface Platform {
      * Directory for data the application may regenerate, such as the last-opened-file cache, so
      * nothing is written under the source tree. Linux {@code $XDG_CACHE_HOME/ixdar} (default
      * {@code ~/.cache/ixdar}), Windows {@code %LOCALAPPDATA%\Ixdar}, macOS
-     * {@code ~/Library/Caches/Ixdar}. The browser platform overrides it with {@code null}.
+     * {@code ~/Library/Caches/Ixdar}. The browser has none and answers {@code null}.
      *
      * @return absolute directory path, which may not exist yet, or {@code null} when the platform
      *         has no cache directory
      */
-    default String appCacheDirectory() {
-        String os = LaunchProperties.osName().toLowerCase();
-        String home = LaunchProperties.userHome();
-        if (os.contains("win")) {
-            String localAppData = System.getenv("LOCALAPPDATA");
-            File base = Compat.isBlank(localAppData) ? new File(home, "AppData" + File.separator + "Local")
-                    : new File(localAppData);
-            return new File(base, APP_DIRECTORY_NAME).getPath();
-        }
-        if (os.contains("mac")) {
-            return new File(home, "Library" + File.separator + "Caches" + File.separator + APP_DIRECTORY_NAME)
-                    .getPath();
-        }
-        String xdgCache = System.getenv("XDG_CACHE_HOME");
-        File base = Compat.isBlank(xdgCache) || !new File(xdgCache).isAbsolute() ? new File(home, ".cache")
-                : new File(xdgCache);
-        return new File(base, APP_DIRECTORY_NAME.toLowerCase()).getPath();
-    }
+    String appCacheDirectory();
 
     /**
      * Terminate the process (or no-op on web / tests).
@@ -332,12 +314,7 @@ public interface Platform {
      * @param work the work to run
      * @return a handle whose {@code get} waits for the work to finish
      */
-    default Supplier<Void> asyncRun(Runnable work) {
-        return async(() -> {
-            work.run();
-            return null;
-        });
-    }
+    Supplier<Void> asyncRun(Runnable work);
 
     /**
      * Exact triangle-mesh boolean backend. Naming the CSG kernel here rather than in the geometry
@@ -363,6 +340,15 @@ public interface Platform {
      * @return the platform's automation backend, or {@code null}
      */
     AutomationBackend automation();
+
+    /**
+     * The GL this platform draws through, made on the first call and kept: the desktop and the
+     * browser wrap their window's or canvas's context; the headless platform opens an offscreen
+     * context and, being a real run rather than a test, its automation server.
+     *
+     * @return this platform's GL
+     */
+    GL getGL();
 
     /**
      * Wall-clock time the application started.

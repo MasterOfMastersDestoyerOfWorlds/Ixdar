@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.lang.reflect.Proxy;
 import java.util.Map;
 
 import org.junit.jupiter.api.AfterEach;
@@ -20,6 +19,7 @@ import ixdar.scenes.EmbeddedTMeshScene;
 import ixdar.scenes.dungeon.DungeonViewerScene;
 import ixdar.scenes.model.ModelScene;
 import unit.GlStandIn;
+import ixdar.platform.gl.headless.HeadlessPlatform;
 
 /**
  * The T-mesh and dungeon scenes register their graphs as {@link ModelChoice} entries of kind DSL,
@@ -27,8 +27,6 @@ import unit.GlStandIn;
  * collection after being checked against the graph it is meant for.
  */
 class RegisteredGraphTest {
-
-    private static final int STAND_IN_PLATFORM_ID = 7719;
 
     private static final String SCALED_TORUS = "Scaled torus x4";
 
@@ -39,22 +37,13 @@ class RegisteredGraphTest {
     private GL suiteGl;
 
     /**
-     * A platform whose window takes no callbacks, paired with a GL that does nothing.
+     * The headless desktop platform, paired with a GL that does nothing.
      */
     @BeforeEach
     void installStandIns() {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
-        Platform window = (Platform) Proxy.newProxyInstance(Platform.class.getClassLoader(),
-                new Class<?>[] {Platform.class}, (proxy, method, arguments) -> {
-                    if (method.getName().equals("getPlatformID")) {
-                        return STAND_IN_PLATFORM_ID;
-                    }
-                    Class<?> type = method.getReturnType();
-                    return type == int.class ? 0 : type == float.class ? 0f
-                            : type == boolean.class ? false : null;
-                });
-        Platforms.init(window, GlStandIn.create());
+        Platforms.init(new HeadlessPlatform(), GlStandIn.create());
     }
 
     /**

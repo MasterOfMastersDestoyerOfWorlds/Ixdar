@@ -19,8 +19,8 @@ import ixdar.graphics.render.model.HalfEdgeMeshRuntime;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.GL;
 import ixdar.platform.Platform;
-import ixdar.platform.gl.lwjgl.DefaultBuffer;
 import ixdar.scenes.ring.RingScene;
+import ixdar.platform.gl.headless.HeadlessPlatform;
 
 /**
  * TOOL-16: the pick and project routes' scene calls under a fixed camera over a round tube. A
@@ -65,28 +65,11 @@ class PixelPickProjectTest {
     void installSceneAndCamera() {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
-        Platform window = (Platform) Proxy.newProxyInstance(Platform.class.getClassLoader(),
-                new Class<?>[] {Platform.class}, (proxy, method, arguments) -> {
-                    switch (method.getName()) {
-                        case "getWindowWidth":
-                        case "getFrameBufferWidth":
-                            return FRAMEBUFFER_WIDTH;
-                        case "getWindowHeight":
-                        case "getFrameBufferHeight":
-                            return FRAMEBUFFER_HEIGHT;
-                        case GET_PLATFORM_ID:
-                            return STAND_IN_PLATFORM_ID;
-                        case "allocateFloats":
-                            return new DefaultBuffer((int) arguments[0]);
-                        default:
-                            return standInDefault(method);
-                    }
-                });
         GL noGl = (GL) Proxy.newProxyInstance(GL.class.getClassLoader(),
                 new Class<?>[] {GL.class}, (proxy, method, arguments) ->
                         GET_PLATFORM_ID.equals(method.getName()) ? STAND_IN_PLATFORM_ID
                                 : standInDefault(method));
-        Platforms.init(window, noGl);
+        Platforms.init(new HeadlessPlatform(FRAMEBUFFER_WIDTH, FRAMEBUFFER_HEIGHT), noGl);
         MeshTopology tube = RingAnchorOrderTest.tube(0f, RADIUS);
         HalfEdgeMeshRuntime drawnRuntime = new HalfEdgeMeshRuntime();
         scene = new RingScene() {
@@ -187,7 +170,7 @@ class PixelPickProjectTest {
     }
 
     /**
-     * What a stand-in platform or GL answers for a call it does not script: zero, false or null.
+     * What the stand-in GL answers for a call it does not script: zero, false or null.
      *
      * @param method the called method
      * @return the neutral value of its return type

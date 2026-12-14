@@ -51,6 +51,7 @@ public class WebPlatform implements Platform {
     private static final Map<String, List<Consumer<String>>> PENDING_SHADER_LOAD_CALLBACKS = new HashMap<>();
 
     private HTMLCanvasElement canvas;
+    private WebGL gl;
     private String currentCanvasId;
 
     private KeyCallback keyCallback;
@@ -534,23 +535,54 @@ public class WebPlatform implements Platform {
         return new InlineWorkerPool();
     }
 
-    /** {@inheritDoc}. */
+    /**
+     * {@inheritDoc}.
+     *
+     * @return {@code false}: JavaScript has no threads to join from a callback
+     */
     @Override
     public boolean supportsThreads() {
         return false;
     }
 
-    /** {@inheritDoc}. */
+    /**
+     * {@inheritDoc}.
+     *
+     * @param indices the indices to visit
+     * @return the stream as it is, sequential
+     */
     @Override
     public IntStream parallel(IntStream indices) {
         return indices;
     }
 
-    /** {@inheritDoc}. */
+    /**
+     * {@inheritDoc}.
+     *
+     * <p>Runs the work at once on the caller.
+     *
+     * @param <T> the result type
+     * @param work the work to run
+     * @return a handle holding the finished result
+     */
     @Override
     public <T> Supplier<T> async(Supplier<T> work) {
         T result = work.get();
         return () -> result;
+    }
+
+    /**
+     * {@inheritDoc}.
+     *
+     * <p>Runs the work at once on the caller.
+     *
+     * @param work the work to run
+     * @return a handle with nothing left to wait for
+     */
+    @Override
+    public Supplier<Void> asyncRun(Runnable work) {
+        work.run();
+        return () -> null;
     }
 
     /**
@@ -590,6 +622,19 @@ public class WebPlatform implements Platform {
     @Override
     public AutomationBackend automation() {
         return null;
+    }
+
+    /**
+     * The WebGL2 wrapper over this platform's canvas, made on the first call.
+     *
+     * @return this platform's GL
+     */
+    @Override
+    public WebGL getGL() {
+        if (gl == null) {
+            gl = new WebGL(canvas);
+        }
+        return gl;
     }
 
     /**
