@@ -2,6 +2,7 @@ package ixdar.nodegraph.runtime;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -12,6 +13,7 @@ import java.util.Set;
 
 import ixdar.nodegraph.api.MeshNode;
 import ixdar.nodegraph.api.NodeContext;
+import ixdar.nodegraph.api.OutputPort;
 
 /**
  * One evaluated node of a {@link NodeGraphRuntime} run and the {@link NodeContext} it evaluated
@@ -396,5 +398,24 @@ public class GraphNodeContext implements NodeContext {
             }
         }
         return out;
+    }
+
+    /**
+     * The latest statement declared directly in this scope with an output named one of
+     * {@code ports}.
+     *
+     * @param ports the output names looked for
+     * @return that statement, or null when none has one
+     */
+    public GraphNodeContext lastDeclaredWithOutput(Collection<String> ports) {
+        for (int index = declared.size() - 1; index >= 0; index--) {
+            GraphNodeContext statement = declared.get(index);
+            for (OutputPort port : statement.node.outputs()) {
+                if (ports.contains(port.name)) {
+                    return statement;
+                }
+            }
+        }
+        return null;
     }
 }
