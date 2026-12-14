@@ -107,8 +107,8 @@ public final class MeshTopologyAnalysis {
     public int[] shellEulerCharacteristics = new int[0];
 
     /**
-     * Signed volume of each shell by the divergence theorem over its fan triangles: positive when the
-     * faces wind outward, negative when they wind inward, meaningful when the shell is closed.
+     * Signed volume of each shell, summed in double about the shell's own centroid so world position
+     * cannot change it: positive when the faces wind outward, negative when inward, closed shells only.
      */
     public double[] shellSignedVolumes = new double[0];
 
@@ -278,6 +278,21 @@ public final class MeshTopologyAnalysis {
             shellBounds[slot] = slot % BOUNDS_FLOATS < BOUNDS_FLOATS / 2 ? Float.POSITIVE_INFINITY
                     : Float.NEGATIVE_INFINITY;
         }
+        double[] shellCentroid = new double[shellCount * 3];
+        int[] shellCornerCounts = new int[shellCount];
+        for (int activeFace = 0; activeFace < faceCount; activeFace++) {
+            int shell = shellOfFace[activeFace];
+            for (int side = faceCornerStart[activeFace]; side < faceCornerStart[activeFace + 1];
+                    side++) {
+                shellCentroid[shell * 3] += positionX[faceCorners[side]];
+                shellCentroid[shell * 3 + 1] += positionY[faceCorners[side]];
+                shellCentroid[shell * 3 + 2] += positionZ[faceCorners[side]];
+                shellCornerCounts[shell]++;
+            }
+        }
+        for (int slot = 0; slot < shellCentroid.length; slot++) {
+            shellCentroid[slot] /= Math.max(1, shellCornerCounts[slot / 3]);
+        }
         for (int activeFace = 0; activeFace < faceCount; activeFace++) {
             int patch = patchOfRoot[UnionFind.find(patchParent, activeFace)];
             patchFaceCounts[patch]++;
@@ -302,17 +317,26 @@ public final class MeshTopologyAnalysis {
                             shellBounds[shellBox + axes.length + axis], axes[axis][vertex]);
                 }
             }
+            double originX = shellCentroid[shell * 3];
+            double originY = shellCentroid[shell * 3 + 1];
+            double originZ = shellCentroid[shell * 3 + 2];
             int anchor = faceCorners[faceCornerStart[activeFace]];
+            double anchorX = positionX[anchor] - originX;
+            double anchorY = positionY[anchor] - originY;
+            double anchorZ = positionZ[anchor] - originZ;
             for (int side = faceCornerStart[activeFace] + 2; side < faceCornerStart[activeFace + 1];
                     side++) {
                 int second = faceCorners[side - 1];
                 int third = faceCorners[side];
-                shellSignedVolumes[shell] += (positionX[anchor]
-                        * (positionY[second] * positionZ[third] - positionZ[second] * positionY[third])
-                        - positionY[anchor]
-                        * (positionX[second] * positionZ[third] - positionZ[second] * positionX[third])
-                        + positionZ[anchor]
-                        * (positionX[second] * positionY[third] - positionY[second] * positionX[third]))
+                double secondX = positionX[second] - originX;
+                double secondY = positionY[second] - originY;
+                double secondZ = positionZ[second] - originZ;
+                double thirdX = positionX[third] - originX;
+                double thirdY = positionY[third] - originY;
+                double thirdZ = positionZ[third] - originZ;
+                shellSignedVolumes[shell] += (anchorX * (secondY * thirdZ - secondZ * thirdY)
+                        - anchorY * (secondX * thirdZ - secondZ * thirdX)
+                        + anchorZ * (secondX * thirdY - secondY * thirdX))
                         / TETRAHEDRON_VOLUME_DIVISOR;
             }
         }

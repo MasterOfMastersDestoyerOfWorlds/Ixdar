@@ -25,34 +25,26 @@ import ixdar.nodegraph.nodes.transform.TransformGeometryNode;
  */
 class MeshTopologyAnalysisTest {
 
-    /** Quads around the torus fixture's major circle. */
     private static final int TORUS_MAJOR_SEGMENTS = 8;
 
-    /** Quads around the torus fixture's minor circle. */
     private static final int TORUS_MINOR_SEGMENTS = 6;
 
-    /** Quad faces on a cube. */
     private static final int CUBE_FACES = 6;
 
-    /** Edges on a cube. */
     private static final int CUBE_EDGES = 12;
 
-    /** How far apart the two-shell fixture's cubes sit, in cube widths. */
     private static final float SHELL_SEPARATION = 10;
 
-    /** Side of the grid fixture's single tile, and so of the seam fixture's step. */
     private static final float TILE_SIZE = 1;
 
-    /** Faces meeting on the non-manifold fixture's shared edge. */
     private static final int FIN_COUNT = 3;
 
-    /** Weld radius wide enough to close the fin fixture's shared edge and nothing else. */
     private static final float WELD_DISTANCE = 1e-4f;
 
-    /** Joins that must leave both inputs' vertices untouched. */
     private static final float NO_WELD = 0;
 
-    /** Tolerance for a perimeter or area comparison. */
+    private static final float FAR_OFFSET = 1e4f;
+
     private static final double MEASURE_TOLERANCE = 1e-5;
 
     @Test
@@ -86,6 +78,18 @@ class MeshTopologyAnalysisTest {
                 "a unit cube encloses one cubic unit");
         assertEquals(1, analysis.shellBounds[3] - analysis.shellBounds[0],
                 MEASURE_TOLERANCE, "the first cube is one unit wide");
+    }
+
+    @Test
+    void aCubeFarFromTheOriginHasTheSignedVolumeOfTheSameCubeAtTheOrigin() {
+        MeshTopologyAnalysis atOrigin = analyse(cube().mesh());
+        MeshTopologyAnalysis farAway = analyse(
+                translated(cube(), FAR_OFFSET, FAR_OFFSET, -FAR_OFFSET).mesh());
+
+        assertEquals(1, farAway.shellCount, "the far cube is one shell");
+        assertTrue(farAway.shellSignedVolumes[0] > 0, "its faces still wind outward");
+        assertEquals(atOrigin.shellSignedVolumes[0], farAway.shellSignedVolumes[0], MEASURE_TOLERANCE,
+                "position does not change the volume");
     }
 
     @Test

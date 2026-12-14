@@ -24,6 +24,8 @@ public class Topology extends AutomationEndpoint implements AutomationRoute {
 
     public static final double DEFAULT_DUPLICATE_TOLERANCE = 1e-6;
 
+    public static final long WAIT_SECONDS = 600;
+
     public static final int PATCH_BOUNDS_FLOATS = 6;
 
     public static final String FACES = "faces";
@@ -87,6 +89,7 @@ public class Topology extends AutomationEndpoint implements AutomationRoute {
                         + "shells:[{faces, vertices, edges, boundary_edges, boundary_loops, euler, "
                         + "signed_volume, min_x, min_y, min_z, extent_x, extent_y, extent_z}, ...], "
                         + "orientation_patches:[{faces, inward_faces, bounds}, ...], text}")
+                .waitSeconds(WAIT_SECONDS)
                 .build();
     }
 
