@@ -2421,12 +2421,11 @@ class SceneHostTest(unittest.TestCase):
 
     def test_a_file_the_scene_names_outside_tmp_is_copied_back(self):
         self.remote_session()
-        self.scene_answer = {"path": f"{self.REMOTE_ROOT}/screenshots/automation/screenshot-1.png"}
+        self.scene_answer = {"path": f"{self.REMOTE_ROOT}/exports/screenshot-1.png"}
         exit_code, report = self.cli("screenshot")
         self.assertEqual(0, exit_code, report)
-        self.assertEqual(os.path.join(self.root, "screenshots", "automation", "screenshot-1.png"),
-                         report["path"])
-        self.assertIn("--include=/screenshots/automation/screenshot-1.png", self.pulls()[0])
+        self.assertEqual(os.path.join(self.root, "exports", "screenshot-1.png"), report["path"])
+        self.assertIn("--include=/exports/screenshot-1.png", self.pulls()[0])
         self.assertNotIn("--include=/***", self.pulls()[0])
 
     def test_a_remote_scene_that_outlives_shutdown_is_killed_on_its_host(self):

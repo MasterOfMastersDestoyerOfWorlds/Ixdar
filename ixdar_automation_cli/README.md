@@ -505,7 +505,7 @@ Capture 8 orbit viewpoints, each framed on a selection (the whole mesh by defaul
 
 - **Route:** `POST /ui/multiview`
 - **Flags:**
-  - `--out` (string, default ``) — Output file path; empty writes under screenshots/automation/., e.g. `/tmp/multiview.png`
+  - `--out` (string, default ``) — Output file path; empty writes under the checkout's tmp/screenshots/., e.g. `/tmp/multiview.png`
   - `--inline` (bool, default `false`) — Also return the composite PNG as base64 in the response., e.g. `true`
   - `--shading` (string, default `default`) — Surface look for the capture only, any the scene registered (default, clay, curvature; the ring scene adds regions and parts); the scene's own look is restored after., e.g. `curvature`
   - `--headlight` (bool, default `false`) — Clay and curvature key light from each view's camera., e.g. `true`
@@ -756,7 +756,7 @@ Capture a PNG screenshot of the current framebuffer to a file.
 
 - **Route:** `POST /ui/screenshot`
 - **Flags:**
-  - `--out` (string, default ``) — Output file path; empty writes under screenshots/automation/., e.g. `/tmp/shot.png`
+  - `--out` (string, default ``) — Output file path; empty writes under the checkout's tmp/screenshots/., e.g. `/tmp/shot.png`
   - `--inline` (bool, default `false`) — Also return the PNG as base64 in the response., e.g. `true`
   - `--crop` (string, default ``) — Region to keep as x,y,width,height in pixels from the top-left; empty keeps all., e.g. `600,300,120,80`
   - `--scale` (int, default `1`) — Nearest-neighbour enlargement factor applied after cropping., e.g. `4`

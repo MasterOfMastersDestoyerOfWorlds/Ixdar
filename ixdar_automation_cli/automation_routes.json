@@ -1012,7 +1012,7 @@
           "type": "string",
           "required": false,
           "default": "",
-          "help": "Output file path; empty writes under screenshots/automation/.",
+          "help": "Output file path; empty writes under the checkout\u0027s tmp/screenshots/.",
           "example": "/tmp/multiview.png"
         },
         {
@@ -1586,7 +1586,7 @@
           "type": "string",
           "required": false,
           "default": "",
-          "help": "Output file path; empty writes under screenshots/automation/.",
+          "help": "Output file path; empty writes under the checkout\u0027s tmp/screenshots/.",
           "example": "/tmp/shot.png"
         },
         {

@@ -22,6 +22,7 @@ public class Screenshot extends AutomationEndpoint implements AutomationRoute {
     public static final String INLINE = "inline";
     public static final String CROP = "crop";
     public static final String SCALE = "scale";
+    public static final String DEFAULT_DIRECTORY = AutomationPortFile.TMP_DIRECTORY + "/screenshots";
     public static final int CROP_HEIGHT_INDEX = 3;
     public static final int CROP_FIELD_COUNT = 4;
     public static final int RGBA_BYTES_PER_PIXEL = 4;
@@ -53,22 +54,8 @@ public class Screenshot extends AutomationEndpoint implements AutomationRoute {
                     image.set(x, y, pixels[srcIndex] | PixelImage.OPAQUE);
                 }
             }
-            File checkout = AutomationPortFile.checkoutRoot().toFile();
             PixelImage output = cropAndScale(image, crop, scale);
-            File out;
-            if (outputPath == null || outputPath.isBlank()) {
-                String filename = "screenshot-" + System.currentTimeMillis() + ".png";
-                out = new File(new File(checkout, "screenshots/automation"), filename);
-            } else {
-                out = new File(outputPath);
-                if (!out.isAbsolute()) {
-                    out = new File(checkout, outputPath);
-                }
-            }
-            File parent = out.getParentFile();
-            if (parent != null) {
-                parent.mkdirs();
-            }
+            File out = outputFile(outputPath, "screenshot-");
             PngWriter.write(output, out);
             byte[] pngBytes = imageBytes(output);
             JsonObject result = new JsonObject();
@@ -88,6 +75,39 @@ public class Screenshot extends AutomationEndpoint implements AutomationRoute {
             result.addProperty("inlineBase64", inline);
             return result;
         });
+    }
+
+    /**
+     * Resolve where a capture route writes its PNG, creating the parent directory. With no path the
+     * file goes under the checkout's ignored {@link #DEFAULT_DIRECTORY}, so a capture never lands in a change.
+     *
+     * @param outputPath the requested path, absolute or relative to the checkout, or blank for the default
+     * @param prefix file name prefix for a default path, followed by the current time in milliseconds
+     * @return the file to write
+     */
+    public static File outputFile(String outputPath, String prefix) {
+        if (outputPath == null || outputPath.isBlank()) {
+            return checkoutFile(DEFAULT_DIRECTORY + "/" + prefix + System.currentTimeMillis() + ".png");
+        }
+        return checkoutFile(outputPath);
+    }
+
+    /**
+     * Resolve a path a route was asked to write against the checkout, creating its parent directory.
+     *
+     * @param path an absolute path, or one relative to the checkout root
+     * @return the file to write
+     */
+    public static File checkoutFile(String path) {
+        File out = new File(path);
+        if (!out.isAbsolute()) {
+            out = new File(AutomationPortFile.checkoutRoot().toFile(), path);
+        }
+        File parent = out.getParentFile();
+        if (parent != null) {
+            parent.mkdirs();
+        }
+        return out;
     }
 
     /**
@@ -122,7 +142,7 @@ public class Screenshot extends AutomationEndpoint implements AutomationRoute {
                 .commandName("screenshot")
                 .description("Capture a PNG screenshot of the current framebuffer to a file.")
                 .paramAliased(PATH, "out", RouteParamType.STRING, false, "",
-                        "Output file path; empty writes under screenshots/automation/.", "/tmp/shot.png")
+                        "Output file path; empty writes under the checkout's tmp/screenshots/.", "/tmp/shot.png")
                 .param(INLINE, RouteParamType.BOOL, false, "false",
                         "Also return the PNG as base64 in the response.", "true")
                 .param(CROP, RouteParamType.STRING, false, "",

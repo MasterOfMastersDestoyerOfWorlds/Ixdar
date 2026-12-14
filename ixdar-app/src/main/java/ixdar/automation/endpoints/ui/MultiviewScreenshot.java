@@ -21,7 +21,6 @@ import ixdar.graphics.image.PngWriter;
 import ixdar.graphics.image.ReferenceOutlines;
 import ixdar.platform.Platforms;
 import ixdar.automation.AutomationEndpoint;
-import ixdar.automation.AutomationPortFile;
 import ixdar.automation.endpoints.scene.SwitchModel;
 import ixdar.geometry.mesh.data.sculpt.StrokeSketch;
 import ixdar.graphics.cameras.Camera3D;
@@ -211,21 +210,7 @@ public class MultiviewScreenshot extends AutomationEndpoint implements Automatio
                 }
             }
 
-            File checkout = AutomationPortFile.checkoutRoot().toFile();
-            File out;
-            if (outputPath == null || outputPath.isBlank()) {
-                out = new File(
-                        new File(checkout, "screenshots/automation"),
-                        "multiview-" + System.currentTimeMillis() + ".png");
-            } else {
-                out = new File(outputPath);
-                if (!out.isAbsolute()) {
-                    out = new File(checkout, outputPath);
-                }
-            }
-            File parent = out.getParentFile();
-            if (parent != null)
-                parent.mkdirs();
+            File out = Screenshot.outputFile(outputPath, "multiview-");
             PngWriter.write(composite, out);
 
             byte[] pngBytes = imageBytes(composite);
@@ -304,13 +289,7 @@ public class MultiviewScreenshot extends AutomationEndpoint implements Automatio
                                 + "data-profile=\"bowl\" on a polygon; stroke-width is only drawn. Cells:%s%n-->%n</svg>%n",
                         out.getName(), 2.0 * viewDist * Math.tan(Math.toRadians(framing.get(FIELD_OF_VIEW).getAsFloat()) / 2.0)
                                 / cellH, StrokeSketch.cellLayout(VIEW_LABELS, GRID_COLUMNS, cellW, cellH));
-                File svgFile = new File(svgPath);
-                if (!svgFile.isAbsolute()) {
-                    svgFile = new File(checkout, svgPath);
-                }
-                if (svgFile.getParentFile() != null) {
-                    svgFile.getParentFile().mkdirs();
-                }
+                File svgFile = Screenshot.checkoutFile(svgPath);
                 Files.write(svgFile.toPath(), template.getBytes(StandardCharsets.UTF_8));
                 result.addProperty(SVG, svgFile.getAbsolutePath());
             }
@@ -344,7 +323,7 @@ public class MultiviewScreenshot extends AutomationEndpoint implements Automatio
                 .description("Capture 8 orbit viewpoints, each framed on a selection (the whole "
                         + "mesh by default), and composite them into a 4x2 grid PNG.")
                 .paramAliased(PATH, "out", RouteParamType.STRING, false, "",
-                        "Output file path; empty writes under screenshots/automation/.", "/tmp/multiview.png")
+                        "Output file path; empty writes under the checkout's tmp/screenshots/.", "/tmp/multiview.png")
                 .param(INLINE, RouteParamType.BOOL, false, "false",
                         "Also return the composite PNG as base64 in the response.", "true")
                 .param(ShadingSet.SHADING, RouteParamType.STRING, false, "default",

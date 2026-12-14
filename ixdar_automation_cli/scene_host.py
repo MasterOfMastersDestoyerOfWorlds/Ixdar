@@ -431,8 +431,8 @@ class SceneHost:
     def named_paths(self, payload) -> list[str]:
         """The checkout paths a localized answer names, such as the file a screenshot was saved to.
 
-        A route that picks its own output path writes outside ``tmp/`` (``screenshots/automation``),
-        so :meth:`pull` copies these back too; the checkout root itself is never named.
+        A route given an explicit output path may write outside ``tmp/``, so :meth:`pull` copies
+        these back too; the checkout root itself is never named.
 
         :param payload: Decoded JSON already passed through :meth:`localize`.
         :return: Absolute local paths under the checkout.
