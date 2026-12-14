@@ -4,7 +4,9 @@ import java.io.OutputStream;
 import java.io.PrintStream;
 import java.lang.foreign.Arena;
 import java.lang.foreign.MemorySegment;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.stream.IntStream;
 
 import com.cadoodlecad.manifold.ManifoldBindings;
@@ -53,20 +55,44 @@ public final class ManifoldMeshBooleanBackend implements MeshBooleanBackend {
                 ? BooleanVertexProperties.POSITION_AND_UV_CHANNELS
                 : THREE;
 
-        ManifoldMeshExport originalA;
-        ManifoldMeshExport originalB;
-        int originalIdA;
-        int originalIdB;
+        QuadTriangulation[] operands = {operandA, operandB};
+        ManifoldMeshExport[][] originals = new ManifoldMeshExport[operands.length][];
+        int[][] originalIds = new int[operands.length][];
         ManifoldMeshExport solved;
         try (Arena arena = Arena.ofConfined()) {
-            MemorySegment solidA = stampedOriginal(operandA, channels, arena);
-            MemorySegment solidB = stampedOriginal(operandB, channels, arena);
+            List<MemorySegment> owned = new ArrayList<>();
+            MemorySegment[] solids = new MemorySegment[operands.length];
             try {
-                originalIdA = PROVENANCE.originalId(solidA);
-                originalIdB = PROVENANCE.originalId(solidB);
-                originalA = PROVENANCE.export(solidA);
-                originalB = PROVENANCE.export(solidB);
-                MemorySegment result = BINDINGS.booleanOp(solidA, solidB, operationType);
+                for (int operand = 0; operand < operands.length; operand++) {
+                    BooleanVertexProperties properties = new BooleanVertexProperties(operands[operand], channels).build();
+                    long[][] layers = new OperandShellOverlap(operands[operand])
+                            .layeredCorners(properties.triangleCorners);
+                    MemorySegment[] stamped = new MemorySegment[layers.length];
+                    originals[operand] = new ManifoldMeshExport[layers.length];
+                    originalIds[operand] = new int[layers.length];
+                    for (int layer = 0; layer < layers.length; layer++) {
+                        MemorySegment imported = PROVENANCE.importProperties(properties.vertexProperties,
+                                layers[layer], channels, arena);
+                        try {
+                            ManifoldBindings.ManifoldError status = BINDINGS.status(imported);
+                            if (status != ManifoldBindings.ManifoldError.NO_ERROR) {
+                                throw new IllegalStateException("Manifold rejected a boolean operand with status "
+                                        + status);
+                            }
+                            stamped[layer] = PROVENANCE.asOriginal(imported, arena);
+                            owned.add(stamped[layer]);
+                        } finally {
+                            PROVENANCE.destructSolid(imported);
+                        }
+                        originalIds[operand][layer] = PROVENANCE.originalId(stamped[layer]);
+                        originals[operand][layer] = PROVENANCE.export(stamped[layer]);
+                    }
+                    solids[operand] = layers.length == 1 ? stamped[0] : PROVENANCE.union(stamped, arena);
+                    if (layers.length > 1) {
+                        owned.add(solids[operand]);
+                    }
+                }
+                MemorySegment result = BINDINGS.booleanOp(solids[0], solids[1], operationType);
                 try {
                     ManifoldBindings.ManifoldError status = BINDINGS.status(result);
                     if (status != ManifoldBindings.ManifoldError.NO_ERROR) {
@@ -78,8 +104,9 @@ public final class ManifoldMeshBooleanBackend implements MeshBooleanBackend {
                     BINDINGS.delete(result);
                 }
             } finally {
-                PROVENANCE.destructSolid(solidA);
-                PROVENANCE.destructSolid(solidB);
+                for (MemorySegment solid : owned) {
+                    PROVENANCE.destructSolid(solid);
+                }
             }
         } catch (IllegalStateException failure) {
             throw failure;
@@ -142,8 +169,8 @@ public final class ManifoldMeshBooleanBackend implements MeshBooleanBackend {
             }
         }
 
-        BooleanFaceProvenance provenance = new BooleanFaceProvenance(operandA, originalA,
-                originalIdA, operandB, originalB, originalIdB, solved).build();
+        BooleanFaceProvenance provenance = new BooleanFaceProvenance(operandA, originals[0],
+                originalIds[0], operandB, originals[1], originalIds[1], solved).build();
         if (cornerU != null) {
             clearUntexturedCorners(cornerU, cornerV, provenance,
                     new QuadTriangulation[] {operandA, operandB});
@@ -224,36 +251,6 @@ public final class ManifoldMeshBooleanBackend implements MeshBooleanBackend {
                 Arrays.fill(cornerU, face * THREE, face * THREE + THREE, Double.NaN);
                 Arrays.fill(cornerV, face * THREE, face * THREE + THREE, Double.NaN);
             }
-        }
-    }
-
-    /**
-     * Hand a triangulation to the kernel as a solid stamped with its own original id, so the
-     * boolean's run table names it.
-     *
-     * @param operand triangulated solid to convert
-     * @param channels property channels per vertex, which both operands must agree on
-     * @param arena arena owning the solid; release it with
-     *     {@link ManifoldProvenanceBindings#destructSolid}
-     * @return the stamped solid
-     * @throws Throwable if a native call fails
-     * @throws IllegalStateException when the kernel rejects the operand as a solid
-     */
-    private static MemorySegment stampedOriginal(QuadTriangulation operand, int channels,
-            Arena arena) throws Throwable {
-        BooleanVertexProperties properties =
-                new BooleanVertexProperties(operand, channels).build();
-        MemorySegment imported = PROVENANCE.importProperties(properties.vertexProperties,
-                properties.triangleCorners, channels, arena);
-        try {
-            ManifoldBindings.ManifoldError status = BINDINGS.status(imported);
-            if (status != ManifoldBindings.ManifoldError.NO_ERROR) {
-                throw new IllegalStateException("Manifold rejected a boolean operand with status "
-                        + status);
-            }
-            return PROVENANCE.asOriginal(imported, arena);
-        } finally {
-            PROVENANCE.destructSolid(imported);
         }
     }
 }

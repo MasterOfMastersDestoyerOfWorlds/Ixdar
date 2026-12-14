@@ -174,6 +174,13 @@ public final class FlatTriangleFlips {
                             || isFlat(positions, stride, resolution, opposite, to, apex)) {
                         continue;
                     }
+                    double[] facing = normal(positions, stride, to, from, opposite);
+                    double[] first = normal(positions, stride, apex, from, opposite);
+                    double[] second = normal(positions, stride, opposite, to, apex);
+                    if (first[0] * facing[0] + first[1] * facing[1] + first[2] * facing[2] <= 0
+                            || second[0] * facing[0] + second[1] * facing[1] + second[2] * facing[2] <= 0) {
+                        continue;
+                    }
                     across.remove(edgeKey(from, to));
                     across.remove(edgeKey(to, apex));
                     across.remove(edgeKey(apex, from));
@@ -220,18 +227,31 @@ public final class FlatTriangleFlips {
      * @return true when the triangle is flat at float precision
      */
     private static boolean isFlat(double[] positions, int stride, double resolution, long a, long b, long c) {
+        double[] cross = normal(positions, stride, a, b, c);
+        double roundingNoise = resolution
+                * (distance(positions, stride, a, b) + distance(positions, stride, a, c));
+        return Math.sqrt(cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2]) <= roundingNoise;
+    }
+
+    /**
+     * A triangle's unnormalised normal from its float coordinates, so a flip can be refused when a
+     * new triangle would face against the neighbour it replaces and fold the surface.
+     *
+     * @param positions vertex property table
+     * @param stride doubles per vertex in {@code positions}
+     * @param a first corner's vertex
+     * @param b second corner's vertex
+     * @param c third corner's vertex
+     * @return the cross product of {@code b - a} and {@code c - a}
+     */
+    private static double[] normal(double[] positions, int stride, long a, long b, long c) {
         double[] ab = new double[HalfEdgeMesh.TRIANGLE_CORNERS];
         double[] ac = new double[HalfEdgeMesh.TRIANGLE_CORNERS];
         for (int axis = 0; axis < HalfEdgeMesh.TRIANGLE_CORNERS; axis++) {
             ab[axis] = (double) coordinate(positions, stride, b, axis) - coordinate(positions, stride, a, axis);
             ac[axis] = (double) coordinate(positions, stride, c, axis) - coordinate(positions, stride, a, axis);
         }
-        double crossX = ab[1] * ac[2] - ab[2] * ac[1];
-        double crossY = ab[2] * ac[0] - ab[0] * ac[2];
-        double crossZ = ab[0] * ac[1] - ab[1] * ac[0];
-        double roundingNoise = resolution
-                * (distance(positions, stride, a, b) + distance(positions, stride, a, c));
-        return Math.sqrt(crossX * crossX + crossY * crossY + crossZ * crossZ) <= roundingNoise;
+        return new double[] {ab[1] * ac[2] - ab[2] * ac[1], ab[2] * ac[0] - ab[0] * ac[2], ab[0] * ac[1] - ab[1] * ac[0]};
     }
 
     private static double distance(double[] positions, int stride, long from, long to) {

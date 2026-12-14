@@ -1,6 +1,7 @@
 package ixdar.geometry.mesh.data.paths.query;
 
 import java.util.Arrays;
+import java.util.function.IntPredicate;
 import java.util.stream.IntStream;
 
 import org.joml.Intersectionf;
@@ -421,6 +422,46 @@ public final class TriangleBvh {
         }
         nearestDistance = (float) Math.sqrt(best);
         return nearestTriangle;
+    }
+
+    /**
+     * The first filed triangle, other than the given one, in a leaf whose box meets the given
+     * triangle's box widened by a margin, that an exact test accepts; the walk stops there. A tree
+     * with small {@link #leafTriangles} hands the test few triangles whose boxes miss.
+     *
+     * @param triangle a triangle the last {@link #build} filed
+     * @param margin   gap under which two boxes still count as meeting
+     * @param stack    scratch node stack of at least {@link #nodeCount} entries
+     * @param accept   exact test on each triangle whose box meets
+     * @return the first triangle accepted, or -1
+     */
+    public int firstMeetingBox(int triangle, float margin, int[] stack, IntPredicate accept) {
+        int low = triangle * BOX_CORNERS;
+        int top = 0;
+        if (nodeCount > 0) {
+            stack[top++] = 0;
+        }
+        while (top > 0) {
+            int node = stack[--top];
+            boolean meets = true;
+            for (int axis = 0; axis < TRIANGLE_CORNERS && meets; axis++) {
+                meets = nodeMin.get(node, axis) <= triangleBounds.get(low + 1, axis) + margin
+                        && triangleBounds.get(low, axis) <= nodeMax.get(node, axis) + margin;
+            }
+            if (meets && nodeLeftChild[node] < 0) {
+                int end = nodeTriangleStart[node] + nodeTriangleCount[node];
+                for (int index = nodeTriangleStart[node]; index < end; index++) {
+                    if (triangleOrder[index] != triangle && accept.test(triangleOrder[index])) {
+                        return triangleOrder[index];
+                    }
+                }
+            } else if (meets) {
+                stack[top] = nodeLeftChild[node];
+                stack[top + 1] = nodeLeftChild[node] + 1;
+                top += CHILDREN;
+            }
+        }
+        return -1;
     }
 
     /**

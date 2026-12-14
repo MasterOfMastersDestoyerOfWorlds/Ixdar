@@ -94,6 +94,21 @@ public final class ManifoldProvenanceBindings {
     /** {@code manifold_meshgl64_merge_to_vert}: copy the vertices they weld onto out. */
     public final MethodHandle mergeToVertex;
 
+    /** Bytes one {@code ManifoldManifoldVec} occupies, for arena-owned solid lists. */
+    public final long listSize;
+
+    /** {@code manifold_manifold_vec}: a list of the given number of empty solids. */
+    public final MethodHandle newList;
+
+    /** {@code manifold_manifold_vec_set}: copy a solid into a list slot. */
+    public final MethodHandle setInList;
+
+    /** {@code manifold_destruct_manifold_vec}: run a list's destructor without freeing its storage. */
+    public final MethodHandle destructList;
+
+    /** {@code manifold_batch_boolean}: one boolean over a whole list of solids. */
+    public final MethodHandle batchBoolean;
+
     /**
      * Resolve the symbols against the natives the vendored binding loaded.
      *
@@ -138,6 +153,34 @@ public final class ManifoldProvenanceBindings {
         mergeLength = bind(linker, lookup, "manifold_meshgl64_merge_length", longOfOne);
         mergeFromVertex = bind(linker, lookup, "manifold_meshgl64_merge_from_vert", pointerOfTwo);
         mergeToVertex = bind(linker, lookup, "manifold_meshgl64_merge_to_vert", pointerOfTwo);
+        listSize = loaded.vecSize();
+        newList = bind(linker, lookup, "manifold_manifold_vec", FunctionDescriptor.of(ValueLayout.ADDRESS,
+                ValueLayout.ADDRESS, ValueLayout.JAVA_LONG));
+        setInList = bind(linker, lookup, "manifold_manifold_vec_set", FunctionDescriptor.ofVoid(ValueLayout.ADDRESS,
+                ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+        destructList = bind(linker, lookup, "manifold_destruct_manifold_vec", voidOfOne);
+        batchBoolean = bind(linker, lookup, "manifold_batch_boolean", FunctionDescriptor.of(ValueLayout.ADDRESS,
+                ValueLayout.ADDRESS, ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    }
+
+    /**
+     * The union of several solids in one batch boolean, the solids left unchanged.
+     *
+     * @param solids the solids
+     * @param arena  arena owning the result; release it with {@link #destructSolid(MemorySegment)}
+     * @return the union
+     * @throws Throwable if a native call fails
+     */
+    public MemorySegment union(MemorySegment[] solids, Arena arena) throws Throwable {
+        MemorySegment list = (MemorySegment) newList.invoke(arena.allocate(listSize), (long) solids.length);
+        try {
+            for (int slot = 0; slot < solids.length; slot++) {
+                setInList.invoke(list, (long) slot, solids[slot]);
+            }
+            return (MemorySegment) batchBoolean.invoke(arena.allocate(solidSize), list, ManifoldBindings.OPTYPE_UNION);
+        } finally {
+            destructList.invoke(list);
+        }
     }
 
     /**

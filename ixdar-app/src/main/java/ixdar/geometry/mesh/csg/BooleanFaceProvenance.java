@@ -20,20 +20,23 @@ public final class BooleanFaceProvenance {
     /** First operand as handed to the kernel. */
     public final QuadTriangulation operandA;
 
-    /** First operand read back after stamping, whose face ids the boolean's face table uses. */
-    public final ManifoldMeshExport originalA;
+    /**
+     * First operand read back after stamping, whose face ids the boolean's face table uses: one
+     * original per layer of shells the operand was stamped in.
+     */
+    public final ManifoldMeshExport[] originalA;
 
-    /** Original id the first operand was stamped with. */
-    public final int originalIdA;
+    /** Original id each layer of the first operand was stamped with. */
+    public final int[] originalIdA;
 
     /** Second operand as handed to the kernel. */
     public final QuadTriangulation operandB;
 
-    /** Second operand read back after stamping. */
-    public final ManifoldMeshExport originalB;
+    /** Second operand read back after stamping, one original per layer. */
+    public final ManifoldMeshExport[] originalB;
 
-    /** Original id the second operand was stamped with. */
-    public final int originalIdB;
+    /** Original id each layer of the second operand was stamped with. */
+    public final int[] originalIdB;
 
     /** The boolean's output with its run and face tables. */
     public final ManifoldMeshExport result;
@@ -51,16 +54,16 @@ public final class BooleanFaceProvenance {
      * Store the operands, their stamped read-backs and the boolean's output.
      *
      * @param operandA first operand as triangulated for the kernel
-     * @param originalA first operand read back after stamping as an original
-     * @param originalIdA the first operand's original id
+     * @param originalA first operand read back after stamping, one original per layer
+     * @param originalIdA the first operand's original id per layer
      * @param operandB second operand as triangulated for the kernel
-     * @param originalB second operand read back after stamping as an original
-     * @param originalIdB the second operand's original id
+     * @param originalB second operand read back after stamping, one original per layer
+     * @param originalIdB the second operand's original id per layer
      * @param result the boolean's output
      */
-    public BooleanFaceProvenance(QuadTriangulation operandA, ManifoldMeshExport originalA,
-            int originalIdA, QuadTriangulation operandB, ManifoldMeshExport originalB,
-            int originalIdB, ManifoldMeshExport result) {
+    public BooleanFaceProvenance(QuadTriangulation operandA, ManifoldMeshExport[] originalA,
+            int[] originalIdA, QuadTriangulation operandB, ManifoldMeshExport[] originalB,
+            int[] originalIdB, ManifoldMeshExport result) {
         this.operandA = operandA;
         this.originalA = originalA;
         this.originalIdA = originalIdA;
@@ -83,8 +86,12 @@ public final class BooleanFaceProvenance {
         Arrays.fill(faceOrigin, MeshBooleanResult.ORIGIN_NEW);
         Arrays.fill(faceSourceOperand, MeshBooleanResult.ORIGIN_NEW);
         Arrays.fill(faceSourceQuad, -1);
-        attribute(operandA, originalA, originalIdA, MeshBooleanResult.ORIGIN_A);
-        attribute(operandB, originalB, originalIdB, MeshBooleanResult.ORIGIN_B);
+        for (int layer = 0; layer < originalA.length; layer++) {
+            attribute(operandA, originalA[layer], originalIdA[layer], MeshBooleanResult.ORIGIN_A);
+        }
+        for (int layer = 0; layer < originalB.length; layer++) {
+            attribute(operandB, originalB[layer], originalIdB[layer], MeshBooleanResult.ORIGIN_B);
+        }
         return this;
     }
 

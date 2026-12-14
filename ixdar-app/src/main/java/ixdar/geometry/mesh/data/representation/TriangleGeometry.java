@@ -83,6 +83,70 @@ public final class TriangleGeometry {
     }
 
     /**
+     * Whether two triangles pass through each other (Moller 1997, JGT 2(2)): each straddles the
+     * other's plane and their cuts on the common line overlap. Touching or coplanar ones do not cross.
+     *
+     * @param points    positions
+     * @param corners   three position indices per triangle
+     * @param first     first triangle
+     * @param second    second triangle
+     * @param tolerance plane distance counted as on the plane, and shortest overlap counted
+     * @return true when they cross
+     */
+    public static boolean crossing(PackedPoints points, int[] corners, int first, int second, double tolerance) {
+        int[] triangle = {first, second};
+        Vector3d[] normal = new Vector3d[triangle.length];
+        for (int pass = 0; pass < triangle.length; pass++) {
+            int at = triangle[pass] * COMPONENTS;
+            normal[pass] = cross(points, corners[at], corners[at + 1], corners[at + 2]);
+        }
+        Vector3d line = new Vector3d(normal[0]).cross(normal[1]);
+        int axis = line.maxComponent();
+        double[] spanLow = new double[triangle.length];
+        double[] spanHigh = new double[triangle.length];
+        double[] distance = new double[COMPONENTS];
+        for (int pass = 0; pass < triangle.length; pass++) {
+            Vector3d plane = normal[triangle.length - 1 - pass];
+            double length = plane.length();
+            int origin = corners[triangle[triangle.length - 1 - pass] * COMPONENTS];
+            int at = triangle[pass] * COMPONENTS;
+            int above = 0;
+            int below = 0;
+            for (int corner = 0; corner < COMPONENTS; corner++) {
+                int point = corners[at + corner];
+                double value = ((points.get(point, 0) - (double) points.get(origin, 0)) * plane.x
+                        + (points.get(point, 1) - (double) points.get(origin, 1)) * plane.y
+                        + (points.get(point, 2) - (double) points.get(origin, 2)) * plane.z) / length;
+                distance[corner] = Math.abs(value) <= tolerance ? 0 : value;
+                above += distance[corner] > 0 ? 1 : 0;
+                below += distance[corner] < 0 ? 1 : 0;
+            }
+            if (length == 0 || above == 0 || below == 0) {
+                return false;
+            }
+            spanLow[pass] = Double.MAX_VALUE;
+            spanHigh[pass] = -Double.MAX_VALUE;
+            for (int corner = 0; corner < COMPONENTS; corner++) {
+                int next = (corner + 1) % COMPONENTS;
+                double here = points.get(corners[at + corner], axis);
+                double cut = Double.NaN;
+                if (distance[corner] == 0) {
+                    cut = here;
+                } else if (distance[corner] * distance[next] < 0) {
+                    cut = here + distance[corner] / (distance[corner] - distance[next])
+                            * (points.get(corners[at + next], axis) - here);
+                }
+                if (!Double.isNaN(cut)) {
+                    spanLow[pass] = Math.min(spanLow[pass], cut);
+                    spanHigh[pass] = Math.max(spanHigh[pass], cut);
+                }
+            }
+        }
+        double overlap = Math.min(spanHigh[0], spanHigh[1]) - Math.max(spanLow[0], spanLow[1]);
+        return overlap * line.length() / Math.abs(line.get(axis)) > tolerance;
+    }
+
+    /**
      * A triangle's centre, the mean of its corners, worked in float as {@link #centres} does.
      *
      * @param points positions
