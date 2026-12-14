@@ -147,7 +147,7 @@ Run any command with `ixdar-cli <command> --help`. Install the global alias with
 - `ixdar-cli multiview [--out] [--inline] [--shading] [--headlight] [--svg] [--camera] [--outline] [--dsl] [--selection] [--bounds] [--point] [--radius] [--region] [--ring] [--padding]` — Capture 8 orbit viewpoints, each framed on a selection (the whole mesh by default), and composite them into a 4x2 grid PNG.
 - `ixdar-cli node-inspect [<path>] [<field>] [--depth] [--limit]` — Inspect the graph the active model scene ran: the node tree with times and peak heap, one node's inputs, outputs and fields, or a field path below it, with depth and length limits.
 - `ixdar-cli orbit-get` — Report the active scene's camera, its pose in 3D or its pan and zoom in 2D, and a mesh viewer's orbit and mesh radius.
-- `ixdar-cli orbit-set [--azimuth] [--elevation] [--distance] [--target] [--fov] [--roll]` — Set the active mesh viewer's camera orbit (azimuth, elevation, distance).
+- `ixdar-cli orbit-set [--azimuth] [--elevation] [--distance] [--target] [--fov] [--roll] [--view]` — Set the active mesh viewer's camera orbit (azimuth, elevation, distance).
 - `ixdar-cli outline-compare --outlines [--out]` — Capture the shown mesh through an outlines template's camera and report, per traced cell, IoU, the mean and largest distance in template pixels from the traced outline to the mesh's silhouette, and the area the mesh falls short of (inside the trace only) or overdraws, with an overlay PNG (short red, over blue).
 - `ixdar-cli palette [--name]` — Step the scene to its next colour palette, or to the one named.
 - `ixdar-cli pick --x --y` — Name the surface under a screenshot pixel: point, face, nearest vertex, normal, ring region and its part name, touching no tool and no hover.

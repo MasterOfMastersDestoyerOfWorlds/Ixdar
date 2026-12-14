@@ -562,8 +562,9 @@ Set the active mesh viewer's camera orbit (azimuth, elevation, distance).
   - `--target` (string, default ``) — Point the orbit pivots around, as x,y,z; empty leaves the pivot where it is., e.g. `0.1,-0.4,0.2`
   - `--fov` (float, default ``) — Vertical field of view in degrees; omitted keeps the current one., e.g. `30`
   - `--roll` (float, default ``) — Turn of the camera about its view direction in radians, positive turning the picture counter-clockwise; omitted keeps the current one., e.g. `0.05`
+  - `--view` (string, default ``) — A view saved with ctrl+P, its JSON sidecar or its PNG, whose camera replaces every other parameter., e.g. `tmp/screenshots/view-20261213-101500-000.json`
 - **Response:** `{ok, azimuth, elevation, distance, target, fov, roll}`
-- **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/ui/orbit -d '{"azimuth": 1.5708, "elevation": 0.6, "distance": 5.0, "target": "0.1,-0.4,0.2", "fov": 30, "roll": 0.05}'`
+- **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/ui/orbit -d '{"azimuth": 1.5708, "elevation": 0.6, "distance": 5.0, "target": "0.1,-0.4,0.2", "fov": 30, "roll": 0.05, "view": "tmp/screenshots/view-20261213-101500-000.json"}'`
 
 ### `outline-compare`
 

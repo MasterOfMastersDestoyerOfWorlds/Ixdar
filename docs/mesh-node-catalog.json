@@ -4997,7 +4997,7 @@
         {
           "name": "mesh",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Concrete mesh with all instances materialized into real vertices and faces."
+          "description": "Concrete mesh with all instances materialized into real vertices and faces, keeping the input\u0027s tags."
         }
       ],
       "description": "Extracts the concrete mesh from a geometry bundle, converting instanced or bundled geometry into a plain mesh output."

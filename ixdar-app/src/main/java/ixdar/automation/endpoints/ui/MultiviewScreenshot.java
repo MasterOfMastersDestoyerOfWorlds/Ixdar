@@ -19,7 +19,6 @@ import ixdar.annotations.automation.RouteParamType;
 import ixdar.graphics.image.PixelImage;
 import ixdar.graphics.image.PngWriter;
 import ixdar.graphics.image.ReferenceOutlines;
-import ixdar.platform.Platforms;
 import ixdar.automation.AutomationEndpoint;
 import ixdar.automation.endpoints.scene.SwitchModel;
 import ixdar.geometry.mesh.data.sculpt.StrokeSketch;
@@ -43,7 +42,6 @@ public class MultiviewScreenshot extends AutomationEndpoint implements Automatio
     public static final int OUTLINE_MINIMUM_AREA = 64;
     public static final int VIEW_COUNT = 8;
     public static final int GRID_COLUMNS = 4;
-    public static final int RGBA_BYTES_PER_PIXEL = 4;
     public static final int SAVED_ORBIT_FIELDS = 5;
     public static final int VIEW_ROLL_INDEX = 4;
     public static final int VIEW_DIST_INDEX = 3;
@@ -158,24 +156,9 @@ public class MultiviewScreenshot extends AutomationEndpoint implements Automatio
 
                 final int viewIndex = i;
                 runtime.runOnMainThread(() -> {
-                    int w = Platforms.get().getFrameBufferWidth();
-                    int h = Platforms.get().getFrameBufferHeight();
-                    dims[0] = w;
-                    dims[1] = h;
-                    int[] pixels = Platforms.gl().readPixels(
-                            0,
-                            0,
-                            w,
-                            h,
-                            Platforms.gl().RGBA(),
-                            Platforms.gl().UNSIGNED_BYTE(),
-                            w * h * RGBA_BYTES_PER_PIXEL);
-                    PixelImage img = new PixelImage(w, h);
-                    for (int y = 0; y < h; y++) {
-                        for (int x = 0; x < w; x++) {
-                            img.set(x, y, pixels[(h - 1 - y) * w + x] | PixelImage.OPAQUE);
-                        }
-                    }
+                    PixelImage img = PixelImage.ofFramebuffer();
+                    dims[0] = img.width;
+                    dims[1] = img.height;
                     captures[viewIndex] = img;
                     return new JsonObject();
                 });

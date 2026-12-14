@@ -26,6 +26,7 @@ import ixdar.canvas.WebLauncher;
 import ixdar.geometry.mesh.csg.MeshBooleanBackend;
 import ixdar.geometry.mesh.quadlayout.quantization.NativeIntegerProgramBackend;
 import ixdar.numeric.sparse.chol.NativeCholeskyBackend;
+import ixdar.graphics.image.PixelImage;
 import ixdar.graphics.render.Texture;
 import ixdar.graphics.render.model.ModelRuntime;
 import ixdar.graphics.render.text.FontAtlasDTO;
@@ -286,6 +287,19 @@ public class WebPlatform implements Platform {
     @Override
     public JsonValue parseJson(String json) {
         return WebJsonTree.parse(json);
+    }
+
+    /**
+     * {@inheritDoc}.
+     *
+     * <p>The browser build declines: its clipboard takes pictures only through the asynchronous
+     * {@code navigator.clipboard.write} with the page focused, which the frame loop cannot await.
+     *
+     * @return always the reason the picture is not on the clipboard
+     */
+    @Override
+    public String copyImageToClipboard(PixelImage image, byte[] png) {
+        return "the browser build puts no pictures on the clipboard";
     }
 
     /**

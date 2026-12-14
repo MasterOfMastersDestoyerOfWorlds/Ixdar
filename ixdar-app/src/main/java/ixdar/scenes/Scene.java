@@ -106,6 +106,9 @@ public abstract class Scene extends SceneDrawable {
      */
     public volatile boolean sceneReady;
 
+    /** The id the window opened this scene by, as {@code IxdarWindow <id>} takes it; empty when unknown. */
+    public String sceneId = "";
+
     public Camera3D camera = new Camera3D(new Vector3f(0, 0, 3.0f), -90.0f, 0.0f);
     public MouseTrap mouse = new MouseTrap(camera, this);
     public KeyGuy keys = new KeyGuy(this);
@@ -340,11 +343,19 @@ public abstract class Scene extends SceneDrawable {
             }
             s.flush();
         }
+        frameDrawn();
         AutomationBackend automation = Platforms.get().automation();
         if (automation != null) {
             automation.processMainThreadCommands();
         }
         Clock.frameRendered();
+    }
+
+    /**
+     * Runs once the frame is fully drawn and flushed, before it is shown: the moment to read it
+     * back whole. The base scene does nothing.
+     */
+    public void frameDrawn() {
     }
 
     /**

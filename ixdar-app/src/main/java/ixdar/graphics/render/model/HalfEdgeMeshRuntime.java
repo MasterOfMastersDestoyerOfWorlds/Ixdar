@@ -105,6 +105,9 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
     /** The face-id draw: every shown face's corners with its id as a colour, unindexed. */
     public final VertexBuffer facePick = new VertexBuffer();
 
+    /** The mesh whose active face indices the face-id draw holds; {@code null} before one. */
+    public MeshTopology pickMesh;
+
     /** Every mesh edge as a surface line, for the wireframe. */
     public final VertexBuffer edgeLines = new VertexBuffer();
 
@@ -707,6 +710,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
      */
     public void uploadFacePickBuffer(MeshTopology mesh, boolean[] hiddenByActiveFace) {
         pickFaceCount = 0;
+        pickMesh = mesh;
         if (mesh == null || mesh.faceCount() == 0) {
             facePick.delete();
             return;
@@ -795,6 +799,23 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
                 .translate(-cursorNdcX, -cursorNdcY, 0f)
                 .mul(camera.projection);
         return faceIndices(camera, pickProjection, framebufferX, bottomY, 1, 1)[0];
+    }
+
+    /**
+     * The face under every framebuffer pixel, drawn through the camera's own projection as the
+     * surface pass draws it; call it on a cleared frame, which it leaves cleared.
+     *
+     * @param camera active camera, its view already reset for this frame
+     * @return active face index per pixel, rows from the bottom, {@code -1} where no face shows;
+     *         empty when no face-id draw is uploaded
+     */
+    public int[] faceIndexImage(Camera3D camera) {
+        if (facePick.vertexCount == 0 || meshPickShader.ID < 0) {
+            return new int[0];
+        }
+        updateProjection(camera);
+        return faceIndices(camera, camera.projection, 0, 0, Platforms.get().getFrameBufferWidth(),
+                Platforms.get().getFrameBufferHeight());
     }
 
 

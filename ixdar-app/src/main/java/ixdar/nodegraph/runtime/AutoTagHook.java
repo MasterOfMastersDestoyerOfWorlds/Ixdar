@@ -1,9 +1,16 @@
 package ixdar.nodegraph.runtime;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import ixdar.nodegraph.field.BoolField;
+import ixdar.nodegraph.api.InputPort;
 import ixdar.nodegraph.api.MeshNode;
 import ixdar.nodegraph.api.NodeContext;
 import ixdar.nodegraph.api.OutputPort;
@@ -13,13 +20,8 @@ import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.nodegraph.nodes.data.TagGeometryNode;
 
 /**
- * Auto-tags the faces a node just generated with the DSL left-hand-side variable
- * name. Called by {@link NodeGraphRuntime} after each {@code node.evaluate(ctx)}.
- *
- * <p>Applies to any node exposing a {@link PortType#BOOLEAN} output
- * {@code "generated"} beside a {@link PortType#GEOMETRY_BUNDLE} output
- * {@code "geometry"}; the merged per-vertex mask is written to
- * {@link TagGeometryNode#TAGS_SLOT}.
+ * Tags geometry with DSL names, called by {@link NodeGraphRuntime} after each evaluation: a node's
+ * {@code generated} faces under its name, and every top-level statement's object under its name.
  */
 public final class AutoTagHook {
     public static final String GENERATED = "generated";
@@ -72,6 +74,105 @@ public final class AutoTagHook {
         boolean[] vertexMask = faceToVertexMask(mesh, generated);
         Map<String, boolean[]> mergedTags = mergeTag(outBundle, lhs, vertexMask);
         ctx.setOutput(GEOMETRY, outBundle.withSlot(TagGeometryNode.TAGS_SLOT, mergedTags));
+    }
+
+    /**
+     * Tags a top-level statement's geometry with its DSL name: all of it when it is a new mesh of at
+     * most one other object (a placed copy), else only vertices no object tag covers.
+     *
+     * @param record the statement that just finished, whose geometry outputs are retagged
+     * @param root   the run's root scope; statements declared directly in it are the file's objects
+     */
+    public static void tagStatementObject(GraphNodeContext record, GraphNodeContext root) {
+        String name = record.nodeAssignmentId();
+        if (record.parent != root || name == null || name.isEmpty()) {
+            return;
+        }
+        Set<String> statements = new HashSet<>();
+        for (GraphNodeContext statement : root.declared) {
+            statements.add(statement.nodeAssignmentId());
+        }
+        Map<GeometryBundle, GeometryBundle> retagged = new IdentityHashMap<>();
+        for (Map.Entry<String, Object> output : List.copyOf(record.getOutputsSnapshot().entrySet())) {
+            if (!(output.getValue() instanceof GeometryBundle bundle)) {
+                continue;
+            }
+            if (retagged.containsKey(bundle)) {
+                record.setOutput(output.getKey(), retagged.get(bundle));
+                continue;
+            }
+            retagged.put(bundle, bundle);
+            Set<String> objectNames = new HashSet<>();
+            boolean everyPartNamed = true;
+            for (GeometryBundle part : bundle.joinParts()) {
+                Map<String, boolean[]> tags = TagGeometryNode.getTags(part);
+                boolean partNamed = false;
+                for (String tag : tags == null ? Set.<String>of() : tags.keySet()) {
+                    if (statements.contains(tag)) {
+                        objectNames.add(tag);
+                        partNamed = true;
+                    }
+                }
+                everyPartNamed &= partNamed;
+            }
+            if (everyPartNamed && objectNames.size() > 1 || bundle.mesh() == null) {
+                continue;
+            }
+            MeshTopology mesh = bundle.mesh();
+            Map<String, boolean[]> tags = new HashMap<>();
+            if (TagGeometryNode.getTags(bundle) != null) {
+                tags.putAll(TagGeometryNode.getTags(bundle));
+            }
+            objectNames.retainAll(tags.keySet());
+            boolean passedThrough = false;
+            boolean unchanged = false;
+            for (InputPort port : record.node == null ? List.<InputPort>of() : record.node.inputs()) {
+                if (record.getInputValue(port.name) instanceof GeometryBundle input
+                        && input.joinParts().get(0) == input && input.mesh() == mesh) {
+                    passedThrough = true;
+                    unchanged |= input.slots().get(TagGeometryNode.TAGS_SLOT)
+                            == bundle.slots().get(TagGeometryNode.TAGS_SLOT);
+                }
+            }
+            if (unchanged && !objectNames.isEmpty()) {
+                continue;
+            }
+            boolean onePart = objectNames.size() <= 1 && !(passedThrough && objectNames.size() == 1);
+            List<boolean[]> objects = new ArrayList<>();
+            for (String object : onePart ? Set.<String>of() : objectNames) {
+                objects.add(tags.get(object));
+            }
+            boolean[] own = new boolean[mesh.vertexIdBound()];
+            boolean claimed = objects.isEmpty() && mesh.vertexCount() > 0;
+            boolean dense = own.length == mesh.vertexCount();
+            if (objects.isEmpty() && dense) {
+                Arrays.fill(own, true);
+            }
+            for (int activeVertex = 0; !(objects.isEmpty() && dense) && activeVertex < mesh.vertexCount();
+                    activeVertex++) {
+                int vertexId = dense ? activeVertex : mesh.vertexIdAt(activeVertex);
+                boolean covered = false;
+                for (int object = 0; object < objects.size() && !covered; object++) {
+                    covered = vertexId < objects.get(object).length && objects.get(object)[vertexId];
+                }
+                own[vertexId] = !covered;
+                claimed |= !covered;
+            }
+            if (!claimed) {
+                continue;
+            }
+            if (onePart) {
+                tags.keySet().removeAll(objectNames);
+            } else if (tags.get(name) != null) {
+                boolean[] held = tags.get(name);
+                for (int vertexId = 0; vertexId < Math.min(own.length, held.length); vertexId++) {
+                    own[vertexId] |= held[vertexId];
+                }
+            }
+            tags.put(name, own);
+            retagged.put(bundle, bundle.withSlot(TagGeometryNode.TAGS_SLOT, tags));
+            record.setOutput(output.getKey(), retagged.get(bundle));
+        }
     }
 
     private static boolean hasGeneratedAndGeometryOutputs(MeshNode node) {

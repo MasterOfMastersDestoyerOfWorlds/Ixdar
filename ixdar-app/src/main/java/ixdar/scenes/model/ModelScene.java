@@ -12,7 +12,9 @@ import ixdar.annotations.command.Subsystem;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.platform.LaunchProperties;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
+import ixdar.geometry.mesh.data.rings.RingRegions;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.InvalidMeshTopologyException;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
@@ -81,6 +83,8 @@ public abstract class ModelScene extends Scene {
     public static final String TEXTURED_LOOK = "textured";
 
     public static final String WIREFRAME_ACTION = "toggle-wireframe";
+
+    public static final String SAVE_VIEW_ACTION = "save-view";
 
     /** Model menu of this scene's models. */
     public SceneModelMenu sceneModelMenu;
@@ -159,6 +163,15 @@ public abstract class ModelScene extends Scene {
 
     /** The palette worn before a paper look swapped in the paper one, restored when it goes. */
     public Palette paletteBeforeLook;
+
+    /** Whether ctrl+P asked to save the view, taken up at the start of the next frame. */
+    public volatile boolean viewSaveRequested;
+
+    /** The view being saved this frame, its face-id pass done, written once the frame is drawn. */
+    public ViewCapture viewBeingSaved;
+
+    /** The line reporting the last saved view, empty before one. */
+    public String lastViewSaved = "";
 
     private SurfaceLook fieldShown;
 
@@ -343,12 +356,78 @@ public abstract class ModelScene extends Scene {
             }
         }
         runtime.setSolidColor(palette.surface.toVector4f());
+        if (viewSaveRequested) {
+            viewSaveRequested = false;
+            viewBeingSaved = new ViewCapture(this);
+        }
         if (activeTool.replacesView()) {
             activeTool.drawView();
         } else {
             renderScene();
         }
         super.drawScene();
+    }
+
+    /**
+     * Write the view ctrl+P asked for, now that the frame is drawn exactly as it will be shown,
+     * and report where it went in the log and the terminal.
+     */
+    @Override
+    public void frameDrawn() {
+        ViewCapture capture = viewBeingSaved;
+        if (capture == null) {
+            return;
+        }
+        viewBeingSaved = null;
+        try {
+            lastViewSaved = capture.finish();
+        } catch (IOException failure) {
+            lastViewSaved = "could not save the view: " + failure.getMessage();
+        }
+        Platforms.get().log("[view] " + lastViewSaved);
+        if (sceneTerminal != null) {
+            sceneTerminal.history.addLine(lastViewSaved, palette.text);
+        }
+    }
+
+    /**
+     * The bundle the shown surface came from, whose slots name what made each face; the base
+     * scene shows a bare mesh.
+     *
+     * @return the shown bundle, or {@code null} when the surface carries none
+     */
+    public GeometryBundle shownBundle() {
+        return null;
+    }
+
+    /**
+     * The surface the scene draws, whose faces a pick or a saved view names.
+     *
+     * @return the shown surface, or {@code null} before one is loaded
+     */
+    public MeshTopology halfEdgeSurface() {
+        return halfEdgeMesh;
+    }
+
+    /**
+     * The part label of every face of {@link #halfEdgeSurface}, from the labels the shown bundle
+     * carries resolved against its ring regions.
+     *
+     * @param names receives the labels' names, which the returned indices point into
+     * @return label index per active face, {@code -1} where none covers it; {@code null} when the
+     *         surface carries no labels
+     */
+    public int[] partLabelsOfFaces(List<String> names) {
+        GeometryBundle bundle = shownBundle();
+        MeshLabels labels = MeshLabels.inBundle(bundle);
+        if (labels.names.isEmpty() || bundle.mesh() != halfEdgeSurface()) {
+            return null;
+        }
+        RingRegions regions = MeshLabels.regionsOf(bundle);
+        MeshLabels resolved = new MeshLabels(labels);
+        resolved.resolve(regions, Palettes.DARK.categories);
+        names.addAll(resolved.names);
+        return resolved.labelByActiveFace(regions);
     }
 
     /**
@@ -1021,6 +1100,9 @@ public abstract class ModelScene extends Scene {
         if (!wireframeBound) {
             controls.add(new ControlHint(WIREFRAME_ACTION, Keys.W, "toggle wireframe", this::toggleWireframe));
         }
+        controls.add(new ControlHint(SAVE_VIEW_ACTION, Keys.P, true,
+                "save the view: PNG under tmp/screenshots, clipboard, camera and parts on screen",
+                () -> viewSaveRequested = true));
         controls.add(new ControlHint("toggle-menu", Keys.I, true, "menu", () -> sceneModelMenu.toggle()));
         controls.add(new ControlHint("escape", Keys.ESCAPE, escapeDescription(), this::escapePressed));
         super.setControls(controls);

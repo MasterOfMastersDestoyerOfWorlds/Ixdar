@@ -1266,6 +1266,15 @@
           "default": "",
           "help": "Turn of the camera about its view direction in radians, positive turning the picture counter-clockwise; omitted keeps the current one.",
           "example": "0.05"
+        },
+        {
+          "name": "view",
+          "cliName": "view",
+          "type": "string",
+          "required": false,
+          "default": "",
+          "help": "A view saved with ctrl+P, its JSON sidecar or its PNG, whose camera replaces every other parameter.",
+          "example": "tmp/screenshots/view-20261213-101500-000.json"
         }
       ],
       "responseHint": "{ok, azimuth, elevation, distance, target, fov, roll}"

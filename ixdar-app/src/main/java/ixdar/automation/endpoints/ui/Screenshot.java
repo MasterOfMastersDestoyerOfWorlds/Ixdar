@@ -12,7 +12,6 @@ import ixdar.annotations.automation.RouteDoc;
 import ixdar.annotations.automation.RouteParamType;
 import ixdar.graphics.image.PixelImage;
 import ixdar.graphics.image.PngWriter;
-import ixdar.platform.Platforms;
 import ixdar.automation.AutomationEndpoint;
 import ixdar.automation.AutomationPortFile;
 
@@ -25,7 +24,6 @@ public class Screenshot extends AutomationEndpoint implements AutomationRoute {
     public static final String DEFAULT_DIRECTORY = AutomationPortFile.TMP_DIRECTORY + "/screenshots";
     public static final int CROP_HEIGHT_INDEX = 3;
     public static final int CROP_FIELD_COUNT = 4;
-    public static final int RGBA_BYTES_PER_PIXEL = 4;
 
     @Override
     public JsonObject endpointHandler(JsonObject body)
@@ -37,23 +35,9 @@ public class Screenshot extends AutomationEndpoint implements AutomationRoute {
         String crop = body.has(CROP) ? body.get(CROP).getAsString() : "";
         int scale = body.has(SCALE) ? Math.max(1, body.get(SCALE).getAsInt()) : 1;
         return runtime.runOnMainThread(() -> {
-            int width = Platforms.get().getFrameBufferWidth();
-            int height = Platforms.get().getFrameBufferHeight();
-            int[] pixels = Platforms.gl().readPixels(
-                    0,
-                    0,
-                    width,
-                    height,
-                    Platforms.gl().RGBA(),
-                    Platforms.gl().UNSIGNED_BYTE(),
-                    width * height * RGBA_BYTES_PER_PIXEL);
-            PixelImage image = new PixelImage(width, height);
-            for (int y = 0; y < height; y++) {
-                for (int x = 0; x < width; x++) {
-                    int srcIndex = (height - 1 - y) * width + x;
-                    image.set(x, y, pixels[srcIndex] | PixelImage.OPAQUE);
-                }
-            }
+            PixelImage image = PixelImage.ofFramebuffer();
+            int width = image.width;
+            int height = image.height;
             PixelImage output = cropAndScale(image, crop, scale);
             File out = outputFile(outputPath, "screenshot-");
             PngWriter.write(output, out);

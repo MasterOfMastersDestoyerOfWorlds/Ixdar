@@ -1,5 +1,6 @@
 package ixdar.automation.endpoints.ui;
 
+import java.io.File;
 import java.io.IOException;
 
 import com.google.gson.JsonObject;
@@ -13,7 +14,9 @@ import ixdar.annotations.automation.RouteDoc;
 import ixdar.annotations.automation.RouteParamType;
 import ixdar.automation.AutomationEndpoint;
 import ixdar.graphics.cameras.Camera3D;
+import ixdar.platform.json.JsonValue;
 import ixdar.scenes.model.ModelScene;
+import ixdar.scenes.model.ViewCapture;
 
 @AutomationRouteAnnotation(path = "ui/orbit", method = APIMethod.POST)
 public class OrbitSet extends AutomationEndpoint implements AutomationRoute {
@@ -23,6 +26,7 @@ public class OrbitSet extends AutomationEndpoint implements AutomationRoute {
     public static final String TARGET = "target";
     public static final String FIELD_OF_VIEW = "fov";
     public static final String ROLL = "roll";
+    public static final String VIEW = "view";
     public static final float DEFAULT_DISTANCE = 3.5f;
     public static final int TARGET_FIELD_COUNT = 3;
     @Override
@@ -39,10 +43,16 @@ public class OrbitSet extends AutomationEndpoint implements AutomationRoute {
         String target = body.has(TARGET) && !body.get(TARGET).isJsonNull()
                 ? body.get(TARGET).getAsString()
                 : "";
+        String view = body.has(VIEW) && !body.get(VIEW).isJsonNull() ? body.get(VIEW).getAsString() : "";
         try {
+            JsonValue saved = view.isBlank() ? null : ViewCapture.readView(new File(view));
             runtime.runOnMainThread(() -> {
                 if (!(runtime.canvas instanceof ModelScene modelScene)) {
                     return failure("no ModelScene is active");
+                }
+                if (saved != null) {
+                    ViewCapture.applyView(saved, modelScene);
+                    return null;
                 }
                 Camera3D orbit = modelScene.camera;
                 String[] fields = target.trim().split("\\s*,\\s*");
@@ -67,6 +77,9 @@ public class OrbitSet extends AutomationEndpoint implements AutomationRoute {
                 result.addProperty(ELEVATION, elevation);
                 result.addProperty(DISTANCE, distance);
                 if (runtime.canvas instanceof ModelScene modelScene) {
+                    result.addProperty(AZIMUTH, modelScene.camera.azimuth);
+                    result.addProperty(ELEVATION, modelScene.camera.elevation);
+                    result.addProperty(DISTANCE, modelScene.camera.distance);
                     result.add(TARGET, runtime.vector3Array(modelScene.camera.orbitTarget));
                     result.addProperty(FIELD_OF_VIEW, modelScene.camera.fov);
                     result.addProperty(ROLL, modelScene.camera.roll);
@@ -97,6 +110,9 @@ public class OrbitSet extends AutomationEndpoint implements AutomationRoute {
                 .param(ROLL, RouteParamType.FLOAT, false, "",
                         "Turn of the camera about its view direction in radians, positive turning "
                                 + "the picture counter-clockwise; omitted keeps the current one.", "0.05")
+                .param(VIEW, RouteParamType.STRING, false, "",
+                        "A view saved with ctrl+P, its JSON sidecar or its PNG, whose camera replaces "
+                                + "every other parameter.", "tmp/screenshots/view-20261213-101500-000.json")
                 .responseHint("{ok, azimuth, elevation, distance, target, fov, roll}")
                 .build();
     }

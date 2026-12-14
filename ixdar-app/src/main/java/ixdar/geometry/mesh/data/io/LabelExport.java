@@ -100,15 +100,15 @@ public final class LabelExport {
 
         MeshLabels labels = MeshLabels.inBundle(bundle);
         if (!labels.names.isEmpty()) {
-            RingRegions regions = bundle.slots().get(RingRegions.SLOT) instanceof RingRegions held
-                    && held.mesh == mesh ? held : RingRegions.ofBundle(bundle, "");
+            RingRegions regions = MeshLabels.regionsOf(bundle);
             MeshLabels resolved = new MeshLabels(labels);
             resolved.resolve(regions, Palettes.DARK.categories);
+            int[] labelOfFace = resolved.labelByActiveFace(regions);
             for (int label = 0; label < resolved.names.size(); label++) {
                 boolean[] faces = new boolean[faceCount];
                 boolean[] vertices = new boolean[vertexCount];
                 for (int activeFace = 0; activeFace < faceCount; activeFace++) {
-                    if (resolved.labelByRegion[regions.regionByActiveFace[activeFace]] != label) {
+                    if (labelOfFace[activeFace] != label) {
                         continue;
                     }
                     faces[activeFace] = true;

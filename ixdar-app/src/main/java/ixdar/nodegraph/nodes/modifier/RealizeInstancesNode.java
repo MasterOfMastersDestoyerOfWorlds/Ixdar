@@ -12,6 +12,7 @@ import ixdar.nodegraph.api.NodeContext;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.nodegraph.nodes.data.TagGeometryNode;
 
 @MeshNodeAnnotation(id = "realize_instances", category = NodeCategory.MODIFIERS)
 public class RealizeInstancesNode implements MeshNode {
@@ -37,13 +38,15 @@ public class RealizeInstancesNode implements MeshNode {
     public Map<String, String> socketDocs() {
         return Map.of(
                 GEOMETRY.name, "Input bundle (possibly with instances) to flatten into a single concrete mesh.",
-                MESH.name, "Concrete mesh with all instances materialized into real vertices and faces."
+                MESH.name, "Concrete mesh with all instances materialized into real vertices and faces, keeping the input's tags."
         );
     }
 
     @Override
     public void evaluate(NodeContext ctx) {
         GeometryBundle in = ctx.getInput(GEOMETRY.name, GeometryBundle.class);
-        ctx.setOutput(MESH.name, in == null ? null : GeometryBundle.ofMesh(in.mesh()));
+        GeometryBundle out = in == null ? null : GeometryBundle.ofMesh(in.mesh());
+        Object tags = in == null ? null : in.slots().get(TagGeometryNode.TAGS_SLOT);
+        ctx.setOutput(MESH.name, tags == null ? out : out.withSlot(TagGeometryNode.TAGS_SLOT, tags));
     }
 }

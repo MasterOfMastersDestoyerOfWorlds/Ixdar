@@ -29,6 +29,7 @@ import ixdar.geometry.mesh.quadlayout.quantization.NativeIntegerProgramBackend;
 import ixdar.geometry.mesh.quadlayout.quantization.ortools.OrToolsIntegerProgramBackend;
 import ixdar.numeric.sparse.chol.DesktopCholeskyBackend;
 import ixdar.numeric.sparse.chol.NativeCholeskyBackend;
+import ixdar.graphics.image.PixelImage;
 import ixdar.graphics.render.Texture;
 import ixdar.graphics.render.model.AssimpModelRuntime;
 import ixdar.graphics.render.model.ModelRuntime;
@@ -45,6 +46,7 @@ import ixdar.platform.gl.IxBuffer;
 import ixdar.platform.gl.lwjgl.DefaultBuffer;
 import ixdar.platform.gl.lwjgl.LwjglGL;
 import ixdar.platform.gl.lwjgl.StbImageDecoder;
+import ixdar.platform.gl.lwjgl.DesktopClipboard;
 import ixdar.platform.json.GsonJsonTree;
 import ixdar.platform.json.JsonValue;
 
@@ -167,6 +169,19 @@ public class HeadlessPlatform implements Platform {
     @Override
     public JsonValue parseJson(String json) {
         return GsonJsonTree.parse(json);
+    }
+
+    /**
+     * {@inheritDoc}.
+     *
+     * <p>The offscreen JVM shares the desktop's clipboard backends, owned by its hidden window, so
+     * an automated save lands where a pressed key's would and can be read back.
+     *
+     * @return why the picture is not on the clipboard, or empty when it is
+     */
+    @Override
+    public String copyImageToClipboard(PixelImage image, byte[] png) {
+        return DesktopClipboard.copy(image, png);
     }
 
     /**

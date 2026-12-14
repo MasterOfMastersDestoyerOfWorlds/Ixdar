@@ -53,6 +53,7 @@ import ixdar.geometry.mesh.quadlayout.quantization.NativeIntegerProgramBackend;
 import ixdar.geometry.mesh.quadlayout.quantization.ortools.OrToolsIntegerProgramBackend;
 import ixdar.numeric.sparse.chol.DesktopCholeskyBackend;
 import ixdar.numeric.sparse.chol.NativeCholeskyBackend;
+import ixdar.graphics.image.PixelImage;
 import ixdar.graphics.render.Texture;
 import ixdar.graphics.render.model.AssimpModelRuntime;
 import ixdar.graphics.render.model.ModelRuntime;
@@ -195,6 +196,18 @@ public class LwjglPlatform implements Platform {
     @Override
     public JsonValue parseJson(String json) {
         return GsonJsonTree.parse(json);
+    }
+
+    /**
+     * {@inheritDoc}.
+     *
+     * <p>Through this operating system's backend, picked as the solvers are: Windows, macOS, Linux.
+     *
+     * @return why the picture is not on the clipboard, or empty when it is
+     */
+    @Override
+    public String copyImageToClipboard(PixelImage image, byte[] png) {
+        return DesktopClipboard.copy(image, png);
     }
 
     /**

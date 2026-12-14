@@ -274,28 +274,44 @@ public final class SlotCarry {
         if (trace.sourceVertex != null) {
             int vertexBound = mesh.vertexIdBound();
             if (!tagNames.isEmpty() && !slots.containsKey(TagGeometryNode.TAGS_SLOT)) {
-                Map<String, boolean[]> carried = new LinkedHashMap<>();
-                for (String tag : tagNames) {
-                    boolean[] target = new boolean[vertexBound];
-                    for (int activeVertex = 0; activeVertex < mesh.vertexCount(); activeVertex++) {
-                        int vertexId = mesh.vertexIdAt(activeVertex);
-                        target[vertexId] = trace.tagAt(tag, trace.vertexOperand[vertexId],
-                                trace.sourceVertex[vertexId]);
+                List<String> tagList = List.copyOf(tagNames);
+                boolean[][] targets = new boolean[tagList.size()][vertexBound];
+                boolean[][][] flagsOfOperand = new boolean[inputs.size()][tagList.size()][];
+                for (int operand = 0; operand < inputs.size(); operand++) {
+                    Map<String, boolean[]> tags = TagGeometryNode.getTags(inputs.get(operand));
+                    for (int tag = 0; tags != null && tag < tagList.size(); tag++) {
+                        flagsOfOperand[operand][tag] = tags.get(tagList.get(tag));
                     }
-                    for (int activeFace = 0; trace.cornerSource != null
-                            && activeFace < mesh.faceCount(); activeFace++) {
-                        int faceId = mesh.faceIdAt(activeFace);
-                        MeshTopology input = inputs.get(trace.faceOperand[faceId]).mesh();
-                        for (int corner = 0; corner < mesh.faceVertexCount(faceId); corner++) {
-                            int sourceCorner = trace.cornerSource[trace.cornerStart[activeFace] + corner];
-                            if (sourceCorner >= 0) {
-                                target[mesh.faceVertexAt(faceId, corner)] |= trace.tagAt(tag,
-                                        trace.faceOperand[faceId],
-                                        input.faceVertexAt(trace.sourceFace[faceId], sourceCorner));
-                            }
+                }
+                for (int activeFace = -1; activeFace < (trace.cornerSource == null ? 0 : mesh.faceCount());
+                        activeFace++) {
+                    int faceId = activeFace < 0 ? MeshTopology.NONE : mesh.faceIdAt(activeFace);
+                    MeshTopology input = activeFace < 0 ? null : inputs.get(trace.faceOperand[faceId]).mesh();
+                    int count = activeFace < 0 ? mesh.vertexCount() : mesh.faceVertexCount(faceId);
+                    for (int element = 0; element < count; element++) {
+                        int vertexId;
+                        int operand;
+                        int source;
+                        if (activeFace < 0) {
+                            vertexId = mesh.vertexIdAt(element);
+                            operand = trace.vertexOperand[vertexId];
+                            source = trace.sourceVertex[vertexId];
+                        } else {
+                            int sourceCorner = trace.cornerSource[trace.cornerStart[activeFace] + element];
+                            vertexId = mesh.faceVertexAt(faceId, element);
+                            operand = trace.faceOperand[faceId];
+                            source = sourceCorner < 0 ? MeshTopology.NONE
+                                    : input.faceVertexAt(trace.sourceFace[faceId], sourceCorner);
+                        }
+                        for (int tag = 0; source != MeshTopology.NONE && tag < tagList.size(); tag++) {
+                            boolean[] flags = flagsOfOperand[operand][tag];
+                            targets[tag][vertexId] |= flags != null && source < flags.length && flags[source];
                         }
                     }
-                    carried.put(tag, target);
+                }
+                Map<String, boolean[]> carried = new LinkedHashMap<>();
+                for (int tag = 0; tag < tagList.size(); tag++) {
+                    carried.put(tagList.get(tag), targets[tag]);
                 }
                 slots.put(TagGeometryNode.TAGS_SLOT, carried);
             }
@@ -457,18 +473,4 @@ public final class SlotCarry {
         return new GeometryBundle(mesh, slots);
     }
 
-    /**
-     * One input vertex's flag under a tag.
-     *
-     * @param tag      tag name
-     * @param operand  input index
-     * @param vertexId input vertex id, or {@link MeshTopology#NONE}
-     * @return whether that input tags the vertex
-     */
-    private boolean tagAt(String tag, int operand, int vertexId) {
-        Map<String, boolean[]> tags = TagGeometryNode.getTags(inputs.get(operand));
-        boolean[] flags = tags == null ? null : tags.get(tag);
-        return vertexId != MeshTopology.NONE && flags != null && vertexId < flags.length
-                && flags[vertexId];
-    }
 }

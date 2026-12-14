@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import ixdar.geometry.mesh.data.bundle.CurveGeometry;
+import ixdar.platform.Platforms;
 
 /**
  * A CPU-side ARGB8888 image, one packed int per pixel in row-major order from the top row down.
@@ -51,6 +52,26 @@ public final class PixelImage {
         this.width = width;
         this.height = height;
         this.pixels = new int[width * height];
+    }
+
+    /**
+     * The frame in the bound framebuffer, read back whole and opaque, rows from the top as a
+     * screenshot shows it.
+     *
+     * @return the frame at the framebuffer's size
+     */
+    public static PixelImage ofFramebuffer() {
+        int width = Platforms.get().getFrameBufferWidth();
+        int height = Platforms.get().getFrameBufferHeight();
+        int[] read = Platforms.gl().readPixels(0, 0, width, height, Platforms.gl().RGBA(),
+                Platforms.gl().UNSIGNED_BYTE(), width * height * Integer.BYTES);
+        PixelImage image = new PixelImage(width, height);
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                image.set(x, y, read[(height - 1 - y) * width + x] | OPAQUE);
+            }
+        }
+        return image;
     }
 
     /**

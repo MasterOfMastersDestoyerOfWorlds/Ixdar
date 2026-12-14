@@ -10,6 +10,7 @@ import ixdar.audio.AudioBackend;
 import ixdar.geometry.mesh.csg.MeshBooleanBackend;
 import ixdar.geometry.mesh.quadlayout.quantization.NativeIntegerProgramBackend;
 import ixdar.numeric.sparse.chol.NativeCholeskyBackend;
+import ixdar.graphics.image.PixelImage;
 import ixdar.graphics.render.Texture;
 import ixdar.graphics.render.model.ModelRuntime;
 import ixdar.graphics.render.text.FontAtlasDTO;
@@ -129,6 +130,16 @@ public interface Platform {
      * @return the parsed tree; a null node for empty or malformed input
      */
     JsonValue parseJson(String json);
+
+    /**
+     * Replace the system clipboard's contents with a picture, ready to paste into another program.
+     * Every platform declares what it does; one that cannot says why.
+     *
+     * @param image the picture, rows from the top
+     * @param png   the same picture encoded as a PNG file
+     * @return why the picture is not on the clipboard, or empty when it is
+     */
+    String copyImageToClipboard(PixelImage image, byte[] png);
 
     /**
      * Directory for data the application may regenerate, such as the last-opened-file cache, so

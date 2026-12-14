@@ -745,8 +745,19 @@ public class MeshNodeViewerScene extends ModelScene {
      *
      * @return the surface, or {@code null} if no mesh is loaded
      */
+    @Override
     public MeshTopology halfEdgeSurface() {
         return mesh;
+    }
+
+    /**
+     * The bundle the viewer last uploaded, whose face origins and labels a saved view reads.
+     *
+     * @return the shown bundle, or {@code null} when nothing is loaded
+     */
+    @Override
+    public GeometryBundle shownBundle() {
+        return getGeometryBundle();
     }
 
     /**

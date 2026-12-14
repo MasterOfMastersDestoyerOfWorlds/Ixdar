@@ -133,6 +133,7 @@ public class IxdarWindow {
             throw new RuntimeException(CANVAS3D_NOT_FOUND_FOR + canvasId);
         }
         canvas = (Scene) sceneSupplier.get();
+        canvas.sceneId = canvasId;
         canvas.show();
         System.out.println("[headless] scene '" + canvasId + "' ready at " + size + "x" + size
                 + "; automation server up, screenshot with `ixdar-cli screenshot`");
@@ -275,6 +276,7 @@ public class IxdarWindow {
             throw new RuntimeException(CANVAS3D_NOT_FOUND_FOR + canvasId);
         }
         canvas = (Scene) cs.get();
+        canvas.sceneId = canvasId;
         canvas.show();
         if (gb != null) {
             glfwSetWindowIcon(window, gb);

@@ -84,6 +84,34 @@ public final class MeshLabels {
     }
 
     /**
+     * The regions a bundle's labels resolve against: the ring regions it holds for its own mesh,
+     * else those its edge marks cut.
+     *
+     * @param bundle bundle carrying labels
+     * @return the regions of the bundle's mesh
+     */
+    public static RingRegions regionsOf(GeometryBundle bundle) {
+        return bundle.slots().get(RingRegions.SLOT) instanceof RingRegions held
+                && held.mesh == bundle.mesh() ? held : RingRegions.ofBundle(bundle, "");
+    }
+
+    /**
+     * Each face's label as last {@link #resolve resolved} against {@code regions}.
+     *
+     * @param regions the regions the labels were resolved against
+     * @return label per active face, {@link #UNLABELLED} where none covers it
+     */
+    public int[] labelByActiveFace(RingRegions regions) {
+        int[] labelOf = new int[regions.regionByActiveFace.length];
+        for (int activeFace = 0; activeFace < labelOf.length; activeFace++) {
+            int region = regions.regionByActiveFace[activeFace];
+            labelOf[activeFace] = region >= 0 && region < labelByRegion.length ? labelByRegion[region]
+                    : UNLABELLED;
+        }
+        return labelOf;
+    }
+
+    /**
      * Why a name cannot be a label: it must be one identifier, a letter then
      * letters, digits and underscores, since a saved label statement is bound under
      * it.

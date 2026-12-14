@@ -17,6 +17,7 @@ import ixdar.annotations.scene.SceneAnnotation;
 import ixdar.geometry.mesh.data.paths.query.SurfaceCreases;
 import ixdar.geometry.mesh.data.paths.query.SurfacePicker;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
+import ixdar.geometry.mesh.data.rings.RingRegions;
 import ixdar.graphics.render.model.HalfEdgeMeshRuntime;
 import ixdar.graphics.render.model.MeshOverlayRuntime;
 import ixdar.graphics.render.model.SurfaceLook;
@@ -617,5 +618,22 @@ public class RingScene extends MeshNodeViewerScene {
     @Override
     public Object dataset(Subsystem subsystem) {
         return subsystem == Subsystem.RINGS ? regionLayer : super.dataset(subsystem);
+    }
+
+    /**
+     * The part labels as the editor holds them now, edits not yet saved included, once its
+     * regions are built over the shown surface; the bundle's saved labels before that.
+     *
+     * @param names receives the labels' names
+     * @return label index per active face, {@code -1} where none covers it, or {@code null}
+     */
+    @Override
+    public int[] partLabelsOfFaces(List<String> names) {
+        RingRegions regions = regionLayer.regions;
+        if (regions == null || regions.mesh != halfEdgeSurface() || regionLayer.partLabels.names.isEmpty()) {
+            return super.partLabelsOfFaces(names);
+        }
+        names.addAll(regionLayer.partLabels.names);
+        return regionLayer.partLabels.labelByActiveFace(regions);
     }
 }

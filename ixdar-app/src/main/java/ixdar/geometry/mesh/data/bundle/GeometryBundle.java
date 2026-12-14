@@ -59,6 +59,17 @@ public final class GeometryBundle {
     }
 
     /**
+     * The built bundles this one consists of, read without building a deferred join, which would
+     * copy every face of a chain of joins once per link.
+     *
+     * @return a deferred join's parts in order, or this bundle alone once built and for any other
+     */
+    public List<GeometryBundle> joinParts() {
+        List<GeometryBundle> parts = pendingParts;
+        return parts != null ? parts : List.of(this);
+    }
+
+    /**
      * Whether the bundle's mesh has any vertex, answered for an unbuilt join without building it.
      *
      * @return true when the mesh has at least one vertex

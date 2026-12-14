@@ -6,6 +6,9 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
 
@@ -41,6 +44,10 @@ public final class PngWriter {
 
     public static final int FIELD_BYTES = 4;
 
+    public static final String ITXT = "iTXt";
+
+    public static final int ITXT_HEADER_ZEROS = 5;
+
     private PngWriter() {
     }
 
@@ -52,6 +59,19 @@ public final class PngWriter {
      * @throws IOException if assembling the byte stream fails
      */
     public static byte[] toBytes(PixelImage image) throws IOException {
+        return toBytes(image, Map.of());
+    }
+
+    /**
+     * Encode an image as a complete PNG file carrying text: one uncompressed UTF-8 iTXt chunk per
+     * entry, before the pixels, which {@link #readText} reads back.
+     *
+     * @param image the pixels to encode
+     * @param text  keyword to text; keywords are 1 to 79 Latin-1 characters
+     * @return the PNG file contents
+     * @throws IOException if assembling the byte stream fails
+     */
+    public static byte[] toBytes(PixelImage image, Map<String, String> text) throws IOException {
         ByteArrayOutputStream png = new ByteArrayOutputStream();
         png.write(SIGNATURE);
 
@@ -64,11 +84,59 @@ public final class PngWriter {
         header.write(0);
         header.write(0);
         writeChunk(png, "IHDR", header.toByteArray());
+        for (Map.Entry<String, String> entry : new TreeMap<>(text).entrySet()) {
+            ByteArrayOutputStream chunk = new ByteArrayOutputStream();
+            chunk.write(entry.getKey().getBytes(StandardCharsets.ISO_8859_1));
+            chunk.write(new byte[ITXT_HEADER_ZEROS]);
+            chunk.write(entry.getValue().getBytes(StandardCharsets.UTF_8));
+            writeChunk(png, ITXT, chunk.toByteArray());
+        }
 
         writeChunk(png, "IDAT", deflate(rawScanlines(image)));
         writeChunk(png, "IEND", new byte[0]);
         return png.toByteArray();
     }
+
+    /**
+     * The uncompressed text a PNG carries in its iTXt and tEXt chunks.
+     *
+     * @param png a complete PNG file
+     * @return keyword to text, in file order; empty when the file carries none or is not a PNG
+     */
+    public static Map<String, String> readText(byte[] png) {
+        Map<String, String> text = new LinkedHashMap<>();
+        int cursor = SIGNATURE.length;
+        while (cursor + 2 * FIELD_BYTES <= png.length) {
+            int length = 0;
+            for (int octet = 0; octet < FIELD_BYTES; octet++) {
+                length = (length << OCTET_BITS) | (png[cursor + octet] & BYTE_MASK);
+            }
+            String type = new String(png, cursor + FIELD_BYTES, FIELD_BYTES, StandardCharsets.US_ASCII);
+            int data = cursor + 2 * FIELD_BYTES;
+            if (length < 0 || data + length > png.length) {
+                break;
+            }
+            int keywordEnd = data;
+            while (keywordEnd < data + length && png[keywordEnd] != 0) {
+                keywordEnd++;
+            }
+            String keyword = new String(png, data, keywordEnd - data, StandardCharsets.ISO_8859_1);
+            if (ITXT.equals(type) && keywordEnd + ITXT_HEADER_ZEROS <= data + length
+                    && png[keywordEnd + 1] == 0) {
+                int body = keywordEnd + 1 + 2;
+                for (int separators = 0; separators < 2 && body < data + length; body++) {
+                    separators += png[body] == 0 ? 1 : 0;
+                }
+                text.put(keyword, new String(png, body, data + length - body, StandardCharsets.UTF_8));
+            } else if ("tEXt".equals(type) && keywordEnd < data + length) {
+                text.put(keyword, new String(png, keywordEnd + 1, data + length - keywordEnd - 1,
+                        StandardCharsets.ISO_8859_1));
+            }
+            cursor = data + length + FIELD_BYTES;
+        }
+        return text;
+    }
+
 
     /**
      * Encode an image and write it to a file, creating missing parent directories.

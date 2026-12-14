@@ -862,6 +862,7 @@ public class NodeGraphRuntime {
                 }
                 record.node.evaluate(record);
                 AutoTagHook.applyIfApplicable(record.node, record, id);
+                AutoTagHook.tagStatementObject(record, root);
                 if (!keepIntermediates) {
                     record.node.freeIntermediates(record);
                 }
@@ -908,6 +909,7 @@ public class NodeGraphRuntime {
         if (releasing()) {
             release.groupFinished(record);
         }
+        AutoTagHook.tagStatementObject(record, root);
         return record;
     }
 
