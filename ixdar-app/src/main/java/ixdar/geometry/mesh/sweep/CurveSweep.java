@@ -7,10 +7,12 @@ import org.joml.Vector3f;
 
 import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
+import ixdar.geometry.polygon2d.Polygons;
 
 /**
  * Sweeps a cross-section along curves on their {@link CurveFrames}: a ring of vertices at every
- * point, a quad between consecutive rings, and a disc at each end of an open curve.
+ * point, a quad between consecutive rings, and a disc at each end of an open curve. Faces wind
+ * outward whichever way the cross-section runs.
  */
 public final class CurveSweep {
 
@@ -36,6 +38,12 @@ public final class CurveSweep {
         float[] profileU = section[0];
         float[] profileV = section[1];
         int m = profileU.length;
+        double[] packedSection = new double[2 * m];
+        for (int k = 0; k < m; k++) {
+            packedSection[2 * k] = profileU[k];
+            packedSection[2 * k + 1] = profileV[k];
+        }
+        boolean clockwise = Polygons.area(packedSection) < 0;
         for (int curve = 0; curve < curves.curveCount(); curve++) {
             int stations = curves.pointCount(curve);
             if (stations < 2) {
@@ -73,7 +81,11 @@ public final class CurveSweep {
                 int inext = (i + 1) % stations;
                 for (int j = 0; j < m; j++) {
                     int jn = (j + 1) % m;
-                    mesh.addFace(vid[i][j], vid[i][jn], vid[inext][jn], vid[inext][j]);
+                    if (clockwise) {
+                        mesh.addFace(vid[i][j], vid[inext][j], vid[inext][jn], vid[i][jn]);
+                    } else {
+                        mesh.addFace(vid[i][j], vid[i][jn], vid[inext][jn], vid[inext][j]);
+                    }
                 }
             }
             for (int end = 0; end < 2 && !closed && fillCaps && m >= 3; end++) {
@@ -87,7 +99,7 @@ public final class CurveSweep {
                 int centre = mesh.addVertex(centroid.x, centroid.y, centroid.z);
                 for (int j = 0; j < m; j++) {
                     int jn = (j + 1) % m;
-                    if (end == 1) {
+                    if (end == 1 != clockwise) {
                         mesh.addFace(centre, ring[j], ring[jn]);
                     } else {
                         mesh.addFace(centre, ring[jn], ring[j]);

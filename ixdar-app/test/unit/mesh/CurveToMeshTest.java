@@ -209,6 +209,32 @@ class CurveToMeshTest {
         }
     }
 
+    /**
+     * The sword bars of DSL-175: a circle stood up by a quarter turn about +X runs clockwise in
+     * the profile's x and y, and the sweep without a radius_profile still winds outward.
+     */
+    @Test
+    void aClockwiseDrawnCrossSectionStillWindsOutward() {
+        float[] clockwise = new float[AROUND * PackedPoints.XYZ];
+        float[] counterClockwise = new float[AROUND * PackedPoints.XYZ];
+        for (int corner = 0; corner < AROUND; corner++) {
+            double angle = 2.0 * Math.PI * corner / AROUND;
+            clockwise[PackedPoints.XYZ * corner] = (float) Math.cos(angle);
+            clockwise[PackedPoints.XYZ * corner + 1] = (float) -Math.sin(angle);
+            counterClockwise[PackedPoints.XYZ * corner] = (float) Math.cos(angle);
+            counterClockwise[PackedPoints.XYZ * corner + 1] = (float) Math.sin(angle);
+        }
+        for (float[] section : List.of(clockwise, counterClockwise)) {
+            MeshTopology tube = mesh(new MapNodeContext(new CurveToMeshNode())
+                    .with(CurveToMeshNode.CURVE, curve(0f, 0f, 0f, 0f, 1f, 0.5f, 0f, 2f, 0f))
+                    .with(CurveToMeshNode.PROFILE_CURVE, curve(section)));
+
+            assertEquals(0, tube.boundaryEdgeCount());
+            assertTrue(signedVolume(tube) > 0f, "faces wind outward for a section running "
+                    + (section == clockwise ? "clockwise" : "counter-clockwise"));
+        }
+    }
+
     @Test
     void framesStayAlignedAlongAStraightPath() {
         MeshTopology mesh = mesh(swept(1f, 0f, 1f, 0.3f, 1f, 1.1f, 1f, 2.5f, 1f, 4f));
