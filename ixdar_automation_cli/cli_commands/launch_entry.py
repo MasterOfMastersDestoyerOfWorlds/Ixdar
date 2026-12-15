@@ -32,7 +32,7 @@ from ..automation_client import (
     refuse_second_scene,
 )
 from ..build_state import ANNOTATIONS_CLASSES, CLASSES_DIR, CLASSPATH_FILE, IXDAR_APP_DIR, ensure_build
-from ..checkout import checkout_root
+from ..checkout import checkout_root, workspace_root
 from ..cli_registry import CliCommandResult, CliOption, cli_command
 from ..run_logs import next_log_path, point_latest
 from ..scene_host import scene_host
@@ -66,13 +66,10 @@ CONFIG_TOKEN = re.compile(r"^\$\{config:(?P<setting>[^}]+)\}$")
 AGENT_PREFIX = "-agentpath:"
 PROFILER_LIBRARY_MARK = "asyncProfiler"
 
-LINE_COMMENT = re.compile(r"(^|\s)//[^\n]*")
-
-BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+# A string literal, a line comment or a block comment, whichever starts first.
+JSONC_TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|//[^\n]*|/\*.*?\*/', re.DOTALL)
 
 TRAILING_COMMA = re.compile(r",(\s*[}\]])")
-
-STRING_LITERAL = re.compile(r'"(?:[^"\\]|\\.)*"')
 
 JVM_WARNING_PREFIX = "WARNING: "
 
@@ -103,28 +100,14 @@ def probe_agent_argument(request: str) -> str:
 def strip_jsonc(text: str) -> str:
     """Turn the JSONC that VS Code accepts into JSON that ``json.loads`` accepts.
 
-    Comments are removed only outside string literals, so a URL in a value survives.
+    The text is read left to right, so a URL in a value survives and a quoted word in a comment
+    is no string.
 
     :param text: Raw ``launch.json`` or ``settings.json`` contents.
     :return: The same document with comments and trailing commas removed.
     """
-    pieces: list[str] = []
-    position = 0
-    for literal in STRING_LITERAL.finditer(text):
-        pieces.append(_strip_comments(text[position:literal.start()]))
-        pieces.append(literal.group(0))
-        position = literal.end()
-    pieces.append(_strip_comments(text[position:]))
-    return TRAILING_COMMA.sub(r"\1", "".join(pieces))
-
-
-def _strip_comments(fragment: str) -> str:
-    """Remove line and block comments from a stretch of JSONC that holds no string literal.
-
-    :param fragment: Text between two string literals.
-    :return: The fragment with its comments removed.
-    """
-    return LINE_COMMENT.sub("", BLOCK_COMMENT.sub("", fragment))
+    stripped = JSONC_TOKEN.sub(lambda token: token.group(0) if token.group(0).startswith('"') else "", text)
+    return TRAILING_COMMA.sub(r"\1", stripped)
 
 
 def read_configurations(root: str = "") -> list[dict]:
@@ -249,7 +232,7 @@ def launch_command(configuration: dict, root: str, port: int, profiler_argument:
     arguments so it wins over anything the entry says.
 
     :param configuration: The launch configuration.
-    :param root: Checkout root.
+    :param root: The workspace holding the launch.json, substituted for ``${workspaceFolder}``.
     :param port: Automation port for the scene to bind.
     :param profiler_argument: The ``-agentpath`` from :func:`profiler_agent_argument`, empty only
         when async-profiler is not installed (the entry's own agent is then kept if its
@@ -297,17 +280,27 @@ def entry_scene(configuration: dict) -> str:
     return arguments[0] if arguments else configuration.get("name", "")
 
 
-def working_directory(configuration: dict, root: str) -> str:
+def working_directory(configuration: dict, root: str, checkout: str = "") -> str:
     """Resolve a launch entry's ``cwd``, defaulting to the app module as the entries all do.
 
+    An entry in another repository's workspace (a film worktree) names Ixdar's module under its own
+    ``${workspaceFolder}``, where no such directory exists; that path is read under the Ixdar
+    checkout the scene runs from instead.
+
     :param configuration: The launch configuration.
-    :param root: Checkout root, substituted for ``${workspaceFolder}``.
+    :param root: The workspace holding the launch.json, substituted for ``${workspaceFolder}``.
+    :param checkout: The Ixdar checkout the scene runs from; empty when it is ``root``.
     :return: An absolute directory.
     """
     declared = expand_variables(str(configuration.get("cwd", "")), root)
     if not declared:
         return IXDAR_APP_DIR
-    return declared if os.path.isabs(declared) else os.path.join(root, declared)
+    resolved = declared if os.path.isabs(declared) else os.path.join(root, declared)
+    if os.path.isdir(resolved) or not checkout:
+        return resolved
+    relative = os.path.relpath(resolved, root)
+    in_checkout = os.path.join(checkout, relative)
+    return in_checkout if not relative.startswith(os.pardir) and os.path.isdir(in_checkout) else IXDAR_APP_DIR
 
 
 @cli_command(name="launch")
@@ -329,6 +322,10 @@ def launch(
     automation port so the scene can be waited on and photographed, and the off-screen platform in
     place of a window so it runs from an agent session. It is profiled like every scene, into its
     own ``tmp/profiles/<scene>-<time>-<pid>.html``, named in the output as ``profile``.
+    The entry is read from the launch.json of the checkout the command runs in, a film worktree
+    included, whose root is ``${workspaceFolder}``; the app is built and run from the Ixdar checkout
+    (from a film worktree, the Ixdar worktree of the same name when there is one, else this CLI's).
+    A ``--window`` run stays on this desktop even when the checkout's scenes run on a remote host.
     Like run-scene it records the JVM in ``tmp/automation/`` the moment it starts and refuses while
     a scene ixdar-cli launched in this checkout is still alive.
 
@@ -344,17 +341,23 @@ def launch(
     :param probe_changes: Request file for the changed-method probe (``ixd wt done`` writes it): the run records which changed methods it entered into the report the request names. The payload's ``modelPath`` is the model file the scene loaded, empty for a scene that loads none.
     """
     root = checkout_root()
-    configurations = read_configurations(root)
+    workspace = workspace_root()
+    configurations = read_configurations(workspace)
     if list_entries or not entry:
         names = [configuration.get("name", "") for configuration in configurations]
         return CliCommandResult(
-            payload={"ok": bool(names), "entries": names},
+            payload={"ok": bool(names), "entries": names, "launchJson": os.path.join(workspace, LAUNCH_JSON_RELATIVE)},
             exit_code=0 if entry or list_entries else 6,
         )
 
     configuration = find_configuration(configurations, entry)
+    if not configuration.get("mainClass"):
+        raise ValueError(
+            f"launch entry {configuration.get('name', '')!r} is a {configuration.get('type', 'non-java')!r} entry "
+            f"with no mainClass, not an Ixdar scene; ixdar-cli launch runs java entries only")
     refuse_second_scene("launch", root)
-    host = scene_host(root)
+    # A window is for this desktop, so it never goes to the checkout's remote scene host.
+    host = None if window else scene_host(root)
     if host:
         host.prepare()
     name = configuration.get("name", entry)
@@ -369,15 +372,13 @@ def launch(
     base_url = f"http://{LOOPBACK_HOST}:{port}"
     client = AutomationClient(base_url=base_url)
     profiler_argument, profile_pattern = profiler_agent_argument(scene, root=root)
-    command = launch_command(configuration, root, port, profiler_argument, headless=not window)
+    command = launch_command(configuration, workspace, port, profiler_argument, headless=not window)
     if probe_changes:
         command.insert(1, probe_agent_argument(probe_changes))
-    cwd = working_directory(configuration, root)
-    print(f"Launching entry {name!r} in {cwd}", file=sys.stderr)
+    cwd = working_directory(configuration, workspace, root)
+    print(f"Launching entry {name!r} from {workspace} in {cwd}", file=sys.stderr)
     print(f"  automation: {base_url}", file=sys.stderr)
 
-    if window and host:
-        raise ValueError("--window opens a window on this desktop, but the checkout's scene host is remote")
     with open(log_path, "w", encoding="utf-8") as log_handle:
         process = start_scene(command, cwd, log_handle, name, port, host, root,
                               headless=not window, detached=window)

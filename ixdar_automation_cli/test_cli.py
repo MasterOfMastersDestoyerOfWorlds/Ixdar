@@ -248,6 +248,29 @@ class SceneLifecycleTest(unittest.TestCase):
             finally:
                 os.chdir(previous)
 
+    def test_a_film_worktree_pairs_with_the_ixdar_worktree_of_its_name_else_the_cli_s_checkout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = os.path.realpath(directory)
+            ixdar = make_checkout(os.path.join(home, "Ixdar"))
+            film = os.path.join(home, "cromwell_movie", ".claude", "worktrees", "dsl-1")
+            os.makedirs(os.path.join(film, "assets"))
+            with open(os.path.join(film, ".git"), "w", encoding="utf-8") as handle:
+                handle.write("gitdir: elsewhere\n")
+            previous = os.getcwd()
+            try:
+                os.chdir(os.path.join(film, "assets"))
+                with patch.object(checkout, "PACKAGE_ROOT", ixdar):
+                    self.assertEqual(film, checkout.workspace_root())
+                    self.assertEqual(ixdar, checkout.checkout_root())
+                    paired = make_checkout(os.path.join(ixdar, ".claude", "worktrees", "dsl-1"))
+                    self.assertEqual(paired, checkout.checkout_root())
+                # A CLI installed in another Ixdar worktree still pairs through the main checkout.
+                other = make_checkout(os.path.join(ixdar, ".claude", "worktrees", "tool-1"))
+                with patch.object(checkout, "PACKAGE_ROOT", other):
+                    self.assertEqual(paired, checkout.checkout_root())
+            finally:
+                os.chdir(previous)
+
     def test_read_port_file_accepts_json_and_a_bare_number(self):
         with tempfile.TemporaryDirectory() as directory:
             json_file = os.path.join(directory, "automation.port")
@@ -662,6 +685,11 @@ class LaunchEntryTest(unittest.TestCase):
       "mainClass": "ixdar.canvas.IxdarWindow",
       "args": "quad-layout",
       "vmArgs": "-enableassertions -Xmx4g"
+    },
+    {
+      "name": "Site",
+      "type": "node-terminal",
+      "command": "uv run python tools/serve.py 8766"
     }
   ]
 }"""
@@ -677,12 +705,16 @@ class LaunchEntryTest(unittest.TestCase):
 
     def test_strip_jsonc_removes_comments_and_trailing_commas(self):
         parsed = json.loads(launch_entry.strip_jsonc(self.LAUNCH_JSON))
-        self.assertEqual(2, len(parsed["configurations"]))
+        self.assertEqual(3, len(parsed["configurations"]))
         self.assertEqual("Mesh Node Viewer", parsed["configurations"][0]["name"])
 
     def test_a_url_inside_a_string_survives_comment_stripping(self):
         parsed = json.loads(launch_entry.strip_jsonc('{"doc": "https://example.com/a"}'))
         self.assertEqual("https://example.com/a", parsed["doc"])
+
+    def test_a_quoted_word_inside_a_comment_is_no_string(self):
+        text = '{\n  // open http://localhost:8766 and look at "Doglock pistol" (part preview).\n  "a": 1,\n}'
+        self.assertEqual({"a": 1}, json.loads(launch_entry.strip_jsonc(text)))
 
     def test_find_configuration_matches_exactly_then_by_substring(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -786,6 +818,34 @@ class LaunchEntryTest(unittest.TestCase):
             record = os.path.join(root, "tmp", "automation", f"{payload['pid']}.json")
             with open(record, encoding="utf-8") as handle:
                 self.assertFalse(json.load(handle)["headless"])
+
+    def test_launch_from_a_film_worktree_reads_its_launch_json_and_runs_in_the_ixdar_checkout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = os.path.realpath(directory)
+            ixdar = make_checkout(os.path.join(home, "Ixdar"))
+            film = os.path.join(home, "cromwell_movie", ".claude", "worktrees", "dsl-1")
+            self._checkout(film)
+            with open(os.path.join(film, ".git"), "w", encoding="utf-8") as handle:
+                handle.write("gitdir: elsewhere\n")
+            previous = os.getcwd()
+            os.chdir(film)
+            self.addCleanup(os.chdir, previous)
+            with patch.object(checkout, "PACKAGE_ROOT", ixdar), \
+                    patch.object(launch_entry, "scene_host", return_value=None), \
+                    patch.object(launch_entry, "ensure_build", return_value=[]), \
+                    patch.object(launch_entry, "launch_command", return_value=["java", "-version"]) as command, \
+                    patch.object(launch_entry, "free_port", return_value=47917), \
+                    patch.object(subprocess, "Popen", return_value=FakeProcess()), \
+                    patch("sys.stderr", new_callable=io.StringIO):
+                payload = launch_entry.launch(entry="Mesh Node Viewer", window=True).payload
+                with self.assertRaisesRegex(ValueError, "not an Ixdar scene"):
+                    launch_entry.launch(entry="Site", window=True)
+            os.chdir(previous)
+            self.assertTrue(payload["ok"])
+            # ${workspaceFolder} is the film worktree; its ixdar-app does not exist, Ixdar's does.
+            self.assertEqual(film, command.call_args.args[1])
+            self.assertEqual(os.path.join(ixdar, "ixdar-app"), payload["cwd"])
+            self.assertTrue(os.path.isfile(os.path.join(ixdar, "tmp", "automation", f"{payload['pid']}.json")))
 
     def test_launch_takes_its_entry_as_a_positional_argument(self):
         parsed = ixdar_cli._build_parser().parse_args(["launch", "Mesh Node Viewer"])
