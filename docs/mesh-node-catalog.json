@@ -6713,6 +6713,54 @@
       "description": "Applies translation, rotation, and scale to mesh vertices and curve geometry using standard SRT order."
     },
     {
+      "id": "tube_to_curves",
+      "category": "Curve Operations",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "One elongated unbranched mesh with convex cross sections and two open ends or caps.",
+          "defaultValue": null
+        },
+        {
+          "name": "count",
+          "portType": "INT",
+          "description": "Number of separate strands.",
+          "defaultValue": 100
+        },
+        {
+          "name": "sections",
+          "portType": "INT",
+          "description": "Samples along each strand including both ends.",
+          "defaultValue": 64
+        },
+        {
+          "name": "seed",
+          "portType": "INT",
+          "description": "Repeatable distribution inside the section.",
+          "defaultValue": 0
+        },
+        {
+          "name": "reverse",
+          "portType": "BOOLEAN",
+          "description": "Flip point order. By default start near the first vertex.",
+          "defaultValue": false
+        }
+      ],
+      "outputs": [
+        {
+          "name": "curves",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Open root-to-tip curves for resample_curve or curve_to_mesh."
+        }
+      ],
+      "description": "Fill a bent tube mesh with parallel curves following its shape. Generates hair strands or cable fibers inside a tapering volume."
+    },
+    {
       "id": "uv_sphere",
       "category": "Primitives",
       "scopes": [

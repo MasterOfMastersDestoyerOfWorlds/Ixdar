@@ -60,3 +60,10 @@ def hair(surface: GEOMETRY_BUNDLE, count: INT = 500, length: FLOAT = 0.2, length
     fur = instance_on_points(points=roots.geometry, instance=strand.mesh, rotation=stand.rotation, uniform_scale=shorten.float_out)
     return(geometry=fur.geometry)
 end
+
+# Give a bundle of open fibers thickness, tapering each toward its last point.
+def hair_lock(curves: GEOMETRY_BUNDLE, radius: FLOAT = 0.004, sides: INT = 4) -> GEOMETRY_BUNDLE:
+    taper = float_curve(points="0,1, 0.75,0.85, 1,0.1")
+    swept = curve_to_mesh(curve=curves, radius=radius, radius_closure=taper.closure, resolution=sides, fill_caps=false)
+    return(geometry=swept.geometry)
+end
