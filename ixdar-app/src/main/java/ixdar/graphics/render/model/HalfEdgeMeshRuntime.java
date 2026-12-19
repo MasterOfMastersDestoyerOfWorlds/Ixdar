@@ -20,6 +20,7 @@ import ixdar.geometry.mesh.data.representation.EdgeKey;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.MaterialData;
 import ixdar.geometry.mesh.data.bundle.MaterialSet;
+import ixdar.geometry.mesh.data.ops.MeshSharpEdgeSplit;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.TriangulationRule;
 import ixdar.nodegraph.field.IntField;
@@ -61,6 +62,8 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
     public static final float CLAY_GREEN = 0.78f;
     public static final float CLAY_BLUE = 0.74f;
     public static final int PICK_FACES_PER_TASK = 8192;
+
+    public static final float SMOOTH_SHADING_ANGLE_DEGREES = 30f;
 
     public static final float NEAR_PLANE_DISTANCE_FRACTION = 0.01f;
 
@@ -364,29 +367,86 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
     }
 
     /**
-     * The render buffer of {@code mesh}: one interleaved vertex per active vertex in active order
-     * (position, normal, two zero pads) and its faces fan-triangulated from their first corner.
+     * The render buffer of {@code mesh}, faces fanned from their first corner: one vertex per
+     * vertex and smooth group, normal the corner-angle-weighted mean of the group's faces, so a
+     * flat face shades flat beside a sharp edge.
      *
      * @param mesh source mesh
-     * @return compiled vertices, triangle indices, bounds and bounding sphere
+     * @return compiled vertices, triangle indices, the welded vertex of each, bounds and sphere
      */
     public static HalfEdgeCompiledMeshData compileSurface(MeshTopology mesh) {
-        int vertexCount = mesh.vertexCount();
         int[] activeIndexOfVertex = new int[mesh.vertexIdBound()];
-        float[] vertices = new float[vertexCount * VERTEX_STRIDE];
-        PackedPoints.view(vertices, 0, VERTEX_STRIDE).copyFrom(mesh.packedPositions(activeIndexOfVertex));
+        PackedPoints positions = mesh.packedPositions(activeIndexOfVertex);
+        int[][] buffers = mesh.faceCornerBuffers(activeIndexOfVertex);
+        int[] faceSizes = buffers[0];
+        int[] corner = buffers[1];
+        PackedPoints faceNormal = MeshSharpEdgeSplit.faceNormals(positions, faceSizes, corner);
+        int[] renderVertexOfCorner = MeshSharpEdgeSplit.splitVertexOfCorner(faceSizes, corner, faceNormal,
+                SMOOTH_SHADING_ANGLE_DEGREES);
+        int renderVertexCount = 0;
+        for (int renderVertex : renderVertexOfCorner) {
+            renderVertexCount = Math.max(renderVertexCount, renderVertex + 1);
+        }
+        float[] vertices = new float[renderVertexCount * VERTEX_STRIDE];
+        PackedPoints renderPositions = PackedPoints.view(vertices, 0, VERTEX_STRIDE);
         PackedPoints normals = PackedPoints.view(vertices, VEC3_SIZE, VERTEX_STRIDE);
-        Vector3f scratch = new Vector3f();
-        for (int index = 0; index < vertexCount; index++) {
-            normals.set(index, mesh.vertexNormal(mesh.vertexIdAt(index), scratch));
+        int[] weldedVertexOfRender = new int[renderVertexCount];
+        int triangleCorners = 0;
+        for (int size : faceSizes) {
+            triangleCorners += 3 * Math.max(0, size - 2);
         }
-        int[] indices = mesh.triangulate(TriangulationRule.FAN, null);
-        for (int corner = 0; corner < indices.length; corner++) {
-            indices[corner] = activeIndexOfVertex[indices[corner]];
+        int[] indices = new int[triangleCorners];
+        int[] faceStart = new int[faceSizes.length + 1];
+        for (int face = 0; face < faceSizes.length; face++) {
+            faceStart[face + 1] = faceStart[face] + faceSizes[face];
         }
-        return new HalfEdgeCompiledMeshData(vertices, indices, vertexCount, mesh.faceCount(),
-                mesh.boundsMin(new Vector3f()), mesh.boundsMax(new Vector3f()), mesh.center(new Vector3f()),
-                mesh.radius());
+        float[] cornerAngle = new float[corner.length];
+        Platforms.get().parallel(IntStream.range(0, faceSizes.length)).forEach(face -> {
+            int start = faceStart[face];
+            int end = faceStart[face + 1];
+            for (int slot = start; slot < end; slot++) {
+                int apex = corner[slot];
+                int ahead = corner[slot + 1 < end ? slot + 1 : start];
+                int behind = corner[slot > start ? slot - 1 : end - 1];
+                double dot = 0.0;
+                double aheadSquared = 0.0;
+                double behindSquared = 0.0;
+                for (int axis = 0; axis < VEC3_SIZE; axis++) {
+                    double toAhead = positions.get(ahead, axis) - positions.get(apex, axis);
+                    double toBehind = positions.get(behind, axis) - positions.get(apex, axis);
+                    dot += toAhead * toBehind;
+                    aheadSquared += toAhead * toAhead;
+                    behindSquared += toBehind * toBehind;
+                }
+                double lengths = Math.sqrt(aheadSquared * behindSquared);
+                cornerAngle[slot] = lengths > 0.0 ? (float) Math.acos(Math.max(-1.0, Math.min(1.0, dot / lengths))) : 0f;
+            }
+        });
+        int[] fan = new int[3 * MeshTopology.QUAD_CORNERS];
+        Vector3f position = new Vector3f();
+        Vector3f normal = new Vector3f();
+        int written = 0;
+        for (int face = 0, start = 0; face < faceSizes.length; start += faceSizes[face++]) {
+            int size = faceSizes[face];
+            faceNormal.get(face, normal);
+            for (int slot = start; slot < start + size; slot++) {
+                int renderVertex = renderVertexOfCorner[slot];
+                weldedVertexOfRender[renderVertex] = corner[slot];
+                renderPositions.set(renderVertex, positions.get(corner[slot], position));
+                normals.add(renderVertex, normal, cornerAngle[slot]);
+            }
+            if (fan.length < 3 * size) {
+                fan = new int[3 * size];
+            }
+            int triangles = MeshTopology.triangleCorners(TriangulationRule.FAN, size, true, fan);
+            for (int at = 0; at < 3 * triangles; at++) {
+                indices[written++] = renderVertexOfCorner[start + fan[at]];
+            }
+        }
+        normals.normalizeEach();
+        return new HalfEdgeCompiledMeshData(vertices, indices, weldedVertexOfRender, mesh.vertexCount(),
+                mesh.faceCount(), mesh.boundsMin(new Vector3f()), mesh.boundsMax(new Vector3f()),
+                mesh.center(new Vector3f()), mesh.radius());
     }
 
     /**
@@ -662,14 +722,12 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
         GL gl = Platforms.gl();
         gl.bindVertexArray(surface.vao);
         gl.bindBuffer(gl.ARRAY_BUFFER(), scalarVbo);
-        float[] copy;
-        if (values.length == compiledMesh.vertexCount) {
-            copy = values;
-        } else {
-            copy = new float[compiledMesh.vertexCount];
-            System.arraycopy(values, 0, copy, 0, compiledMesh.vertexCount);
+        int[] weldedOf = compiledMesh.weldedVertexOfRender;
+        float[] perRenderVertex = new float[weldedOf.length];
+        for (int renderVertex = 0; renderVertex < weldedOf.length; renderVertex++) {
+            perRenderVertex[renderVertex] = values[weldedOf[renderVertex]];
         }
-        gl.bufferData(gl.ARRAY_BUFFER(), copy, gl.STATIC_DRAW());
+        gl.bufferData(gl.ARRAY_BUFFER(), perRenderVertex, gl.STATIC_DRAW());
         gl.vertexAttribPointer(SCALAR_ATTRIB_LOCATION, 1, gl.FLOAT(), false, Float.BYTES, 0);
         gl.enableVertexAttribArray(SCALAR_ATTRIB_LOCATION);
         scalarUploaded = true;
@@ -1088,10 +1146,11 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
             maskByTag.put(name, mask);
         }
         String[] triTag = new String[triCount];
+        int[] weldedOf = compiledMesh.weldedVertexOfRender;
         for (int t = 0; t < triCount; t++) {
-            int v0 = originalIndices[t * 3];
-            int v1 = originalIndices[t * 3 + 1];
-            int v2 = originalIndices[t * 3 + 2];
+            int v0 = weldedOf[originalIndices[t * 3]];
+            int v1 = weldedOf[originalIndices[t * 3 + 1]];
+            int v2 = weldedOf[originalIndices[t * 3 + 2]];
             for (String name : tagNames) {
                 boolean[] mask = maskByTag.get(name);
                 if (mask == null) continue;

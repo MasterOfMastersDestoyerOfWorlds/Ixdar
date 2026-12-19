@@ -1,8 +1,6 @@
 package ixdar.geometry.mesh.data.ops;
 
 import java.util.Arrays;
-import java.util.HashMap;
-import java.util.Map;
 
 import org.joml.Vector3f;
 
@@ -10,6 +8,7 @@ import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
+import ixdar.numeric.graph.Buckets;
 import ixdar.numeric.graph.UnionFind;
 
 /**
@@ -32,68 +31,137 @@ public final class MeshSharpEdgeSplit {
     public static HalfEdgeMesh split(MeshTopology mesh, float angleDegrees) {
         PackedPoints source = mesh.packedPositions(null);
         int[][] buffers = mesh.faceCornerBuffers(mesh.activeIndexById());
-        int[] faceSizes = buffers[0];
-        int[] corner = buffers[1];
-        int faces = faceSizes.length;
+        int[] splitVertex = splitVertexOfCorner(buffers[0], buffers[1],
+                faceNormals(source, buffers[0], buffers[1]), angleDegrees);
+        PackedPoints points = new PackedPoints(0);
+        for (int slot = 0; slot < splitVertex.length; slot++) {
+            if (splitVertex[slot] == points.size()) {
+                points.append(source.at(buffers[1][slot]));
+            }
+        }
+        HalfEdgeMesh split = HalfEdgeMeshOps.bulkAllocateMixed(points, buffers[0], splitVertex);
+        split.computeNormals();
+        return split;
+    }
+
+    /**
+     * Each face's unit normal by Newell's sum over its corner loop, zero for a degenerate face.
+     *
+     * @param positions dense vertex positions
+     * @param faceSizes corner count per face
+     * @param corner    dense vertex of every corner, faces end to end
+     * @return one normal per face
+     */
+    public static PackedPoints faceNormals(PackedPoints positions, int[] faceSizes, int[] corner) {
+        PackedPoints normal = new PackedPoints(faceSizes.length);
+        Vector3f from = new Vector3f();
+        Vector3f to = new Vector3f();
+        int face = 0;
+        int faceStart = 0;
+        for (int slot = 0; slot < corner.length; slot++) {
+            while (slot >= faceStart + faceSizes[face]) {
+                faceStart += faceSizes[face++];
+            }
+            int following = slot + 1 < faceStart + faceSizes[face] ? slot + 1 : faceStart;
+            positions.get(corner[slot], from);
+            positions.get(corner[following], to);
+            normal.add(face, to.set((from.y - to.y) * (from.z + to.z), (from.z - to.z) * (from.x + to.x),
+                    (from.x - to.x) * (from.y + to.y)));
+        }
+        normal.normalizeEach();
+        return normal;
+    }
+
+    /**
+     * The split vertex of every face corner: corners of one vertex share it when their faces are
+     * joined around that vertex by manifold edges whose dihedral angle is at most the angle.
+     *
+     * @param faceSizes    corner count per face
+     * @param corner       dense vertex of every corner, faces end to end
+     * @param faceNormal   unit normal of every face; a zero normal joins no neighbour
+     * @param angleDegrees dihedral angle above which an edge is sharp
+     * @return per corner its split vertex, dense and numbered in first-corner order
+     */
+    public static int[] splitVertexOfCorner(int[] faceSizes, int[] corner, PackedPoints faceNormal,
+            float angleDegrees) {
         int slots = corner.length;
-        int[] next = new int[slots];
         int[] faceOfSlot = new int[slots];
-        for (int face = 0, start = 0; face < faces; start += faceSizes[face++]) {
-            for (int k = 0; k < faceSizes[face]; k++) {
-                next[start + k] = start + (k + 1) % faceSizes[face];
-                faceOfSlot[start + k] = face;
-            }
+        int[] faceStart = new int[faceSizes.length + 1];
+        int vertices = 0;
+        for (int face = 0; face < faceSizes.length; face++) {
+            faceStart[face + 1] = faceStart[face] + faceSizes[face];
+            Arrays.fill(faceOfSlot, faceStart[face], faceStart[face + 1], face);
         }
-        Vector3f[] normal = new Vector3f[faces];
-        Arrays.setAll(normal, face -> new Vector3f());
-        long[] edgeKey = new long[slots];
-        Map<Long, Integer> slotsOnEdge = new HashMap<>();
+        int[] edgeEnd = new int[slots];
         for (int slot = 0; slot < slots; slot++) {
-            int a = corner[slot];
-            int b = corner[next[slot]];
-            Vector3f from = source.at(a);
-            Vector3f to = source.at(b);
-            normal[faceOfSlot[slot]].add((from.y - to.y) * (from.z + to.z), (from.z - to.z) * (from.x + to.x),
-                    (from.x - to.x) * (from.y + to.y));
-            edgeKey[slot] = (long) Math.min(a, b) << Integer.SIZE | Math.max(a, b);
-            slotsOnEdge.merge(edgeKey[slot], 1, Integer::sum);
+            edgeEnd[slot] = Math.min(corner[slot], corner[following(slot, faceOfSlot, faceStart)]);
+            vertices = Math.max(vertices, corner[slot] + 1);
         }
-        for (Vector3f faceNormal : normal) {
-            if (faceNormal.lengthSquared() > 0f) {
-                faceNormal.normalize();
-            }
+        int[] bucketStart = Buckets.starts(edgeEnd, slots, vertices);
+        int[] slotsByLowEnd = Buckets.items(edgeEnd, slots, bucketStart);
+        int[] highEnd = edgeEnd;
+        for (int slot = 0; slot < slots; slot++) {
+            highEnd[slot] = Math.max(corner[slot], corner[following(slot, faceOfSlot, faceStart)]);
         }
         int[] group = UnionFind.singletons(slots);
         float smoothDot = (float) Math.cos(Math.toRadians(angleDegrees));
-        Map<Long, Integer> firstSlotOnEdge = new HashMap<>();
-        for (int slot = 0; slot < slots; slot++) {
-            if (slotsOnEdge.get(edgeKey[slot]) != 2) {
-                continue;
+        Vector3f normal = new Vector3f();
+        Vector3f otherNormal = new Vector3f();
+        for (int vertex = 0; vertex < vertices; vertex++) {
+            int end = bucketStart[vertex + 1];
+            for (int sorted = bucketStart[vertex] + 1; sorted < end; sorted++) {
+                int moving = slotsByLowEnd[sorted];
+                int hole = sorted;
+                while (hole > bucketStart[vertex] && highEnd[slotsByLowEnd[hole - 1]] > highEnd[moving]) {
+                    slotsByLowEnd[hole] = slotsByLowEnd[hole - 1];
+                    hole--;
+                }
+                slotsByLowEnd[hole] = moving;
             }
-            Integer other = firstSlotOnEdge.remove(edgeKey[slot]);
-            if (other == null) {
-                firstSlotOnEdge.put(edgeKey[slot], slot);
-                continue;
-            }
-            if (normal[faceOfSlot[slot]].dot(normal[faceOfSlot[other]]) >= smoothDot) {
+            for (int runStart = bucketStart[vertex], runEnd; runStart < end; runStart = runEnd) {
+                runEnd = runStart + 1;
+                while (runEnd < end && highEnd[slotsByLowEnd[runEnd]] == highEnd[slotsByLowEnd[runStart]]) {
+                    runEnd++;
+                }
+                if (runEnd - runStart != 2) {
+                    continue;
+                }
+                int slot = slotsByLowEnd[runStart];
+                int other = slotsByLowEnd[runStart + 1];
+                faceNormal.get(faceOfSlot[slot], normal);
+                if (normal.dot(faceNormal.get(faceOfSlot[other], otherNormal)) < smoothDot) {
+                    continue;
+                }
+                int slotNext = following(slot, faceOfSlot, faceStart);
+                int otherNext = following(other, faceOfSlot, faceStart);
                 boolean sameDirection = corner[slot] == corner[other];
-                UnionFind.union(group, slot, sameDirection ? other : next[other]);
-                UnionFind.union(group, next[slot], sameDirection ? next[other] : other);
+                UnionFind.union(group, slot, sameDirection ? other : otherNext);
+                UnionFind.union(group, slotNext, sameDirection ? otherNext : other);
             }
         }
-        PackedPoints points = new PackedPoints(0);
-        int[] vertexOfRoot = new int[slots];
+        int[] vertexOfRoot = highEnd;
         Arrays.fill(vertexOfRoot, -1);
-        int[] flat = new int[slots];
+        int[] splitVertex = slotsByLowEnd;
+        int splitCount = 0;
         for (int slot = 0; slot < slots; slot++) {
             int root = UnionFind.find(group, slot);
             if (vertexOfRoot[root] < 0) {
-                vertexOfRoot[root] = points.append(source.at(corner[slot]));
+                vertexOfRoot[root] = splitCount++;
             }
-            flat[slot] = vertexOfRoot[root];
+            splitVertex[slot] = vertexOfRoot[root];
         }
-        HalfEdgeMesh split = HalfEdgeMeshOps.bulkAllocateMixed(points, faceSizes, flat);
-        split.computeNormals();
-        return split;
+        return splitVertex;
+    }
+
+    /**
+     * The corner after {@code slot} around its face, wrapping from the last corner to the first.
+     *
+     * @param slot       a corner
+     * @param faceOfSlot face of every corner
+     * @param faceStart  first corner of every face, one past the last at the end
+     * @return the next corner of the same face
+     */
+    private static int following(int slot, int[] faceOfSlot, int[] faceStart) {
+        return slot + 1 < faceStart[faceOfSlot[slot] + 1] ? slot + 1 : faceStart[faceOfSlot[slot]];
     }
 }
