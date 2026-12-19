@@ -1853,6 +1853,30 @@
           "portType": "FLOAT",
           "description": "With radius_profile: rotation of each ring about the path in radians (counterclockwise looking against the path), one value for all rings or a float field with one value per radius_profile point (build it with a `geometry` port naming that curve). Rings twisted against each other join in triangles along the shorter diagonal.",
           "defaultValue": 0.0
+        },
+        {
+          "name": "width_scale",
+          "portType": "CLOSURE",
+          "description": "Positive local X scale over normalized station index, multiplied by radius_closure.",
+          "defaultValue": null
+        },
+        {
+          "name": "depth_scale",
+          "portType": "CLOSURE",
+          "description": "Positive local Y scale over normalized station index, multiplied by radius_closure.",
+          "defaultValue": null
+        },
+        {
+          "name": "roll",
+          "portType": "CLOSURE",
+          "description": "Absolute rotation about the tangent in radians along the path. Use twist for radius_profile.",
+          "defaultValue": null
+        },
+        {
+          "name": "shear",
+          "portType": "CLOSURE",
+          "description": "Local X displacement per unit of scaled Y before roll, over normalized station index.",
+          "defaultValue": null
         }
       ],
       "outputs": [

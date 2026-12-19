@@ -1,7 +1,9 @@
 package ixdar.geometry.mesh.sweep;
 
+import java.util.function.DoubleFunction;
 import java.util.function.DoubleUnaryOperator;
 
+import org.joml.Matrix2f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -30,10 +32,11 @@ public final class CurveSweep {
      * @param faceUAxis    the profile face's first plane axis, or null with {@code faceNormal}
      * @param stationScale maps the position along the path in 0 to 1 to a scale for the section, or null for 1
      * @param fillCaps     whether an open curve gets a disc at each end
+     * @param transform optional matrix acting on local profile coordinates at each station
      * @return the swept mesh, normals not yet computed
      */
     public static HalfEdgeMesh sweep(CurveGeometry curves, float[][] section, Vector3f faceNormal,
-            Vector3f faceUAxis, DoubleUnaryOperator stationScale, boolean fillCaps) {
+            Vector3f faceUAxis, DoubleUnaryOperator stationScale, boolean fillCaps, DoubleFunction<Matrix2f> transform) {
         HalfEdgeMesh mesh = new HalfEdgeMesh();
         float[] profileU = section[0];
         float[] profileV = section[1];
@@ -66,9 +69,16 @@ public final class CurveSweep {
                 Vector3f p = points[i];
                 Vector3f uDir = frames.sides[i];
                 Vector3f vDir = frames.outwards[i];
+                float t = (float) i / (stations - 1);
+                if (transform != null) {
+                    Matrix2f mtx = transform.apply(t);
+                    Vector3f u = new Vector3f(uDir).mul(mtx.m00()).fma(mtx.m01(), vDir);
+                    vDir = new Vector3f(vDir).mul(mtx.m11()).fma(mtx.m10(), uDir);
+                    uDir = u;
+                }
                 float scale = 1.0f;
                 if (stationScale != null) {
-                    scale = (float) stationScale.applyAsDouble((float) i / (stations - 1));
+                    scale = (float) stationScale.applyAsDouble(t);
                 }
                 for (int k = 0; k < m; k++) {
                     float pu = profileU[k] * scale;

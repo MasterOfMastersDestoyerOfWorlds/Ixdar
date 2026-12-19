@@ -1,9 +1,12 @@
 package ixdar.nodegraph.nodes.curve;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.DoubleFunction;
 
+import org.joml.Matrix2f;
 import org.joml.Vector3f;
 
 import ixdar.nodegraph.api.InputPort;
@@ -46,6 +49,10 @@ public class CurveToMeshNode implements MeshNode {
     public static final InputPort FILL_CAPS = new InputPort("fill_caps", PortType.BOOLEAN, true);
     public static final InputPort RADIUS_CLOSURE = new InputPort("radius_closure", PortType.CLOSURE, null);
     public static final InputPort RADIUS_PROFILE = new InputPort("radius_profile", PortType.GEOMETRY_BUNDLE, null);
+    public static final InputPort WIDTH = new InputPort("width_scale", PortType.CLOSURE, null);
+    public static final InputPort DEPTH = new InputPort("depth_scale", PortType.CLOSURE, null);
+    public static final InputPort ROLL = new InputPort("roll", PortType.CLOSURE, null);
+    public static final InputPort SHEAR = new InputPort("shear", PortType.CLOSURE, null);
     public static final InputPort TWIST = new InputPort("twist", PortType.FLOAT, 0f);
     public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
 
@@ -56,7 +63,7 @@ public class CurveToMeshNode implements MeshNode {
 
     @Override
     public Map<String, String> socketDocs() {
-        return Map.of(
+        Map<String, String> docs = new LinkedHashMap<>(Map.of(
                 CURVE.name, "Path curve to sweep along.",
                 PROFILE_CURVE.name, "Optional custom cross-section curve. If null, a circle of `radius` and `resolution` is used.",
                 PROFILE_FACE.name, "Optional profile mesh whose first face is the cross-section, carried along the path with its normal aligned to the path tangent at the start; its corner count sets the segment resolution. Wins over profile_curve.",
@@ -67,12 +74,18 @@ public class CurveToMeshNode implements MeshNode {
                 RADIUS_PROFILE.name, "Optional curve whose points are (radius, distance along the path from its first point), one ring per point in order, so corners are exact and two rings may sit at one distance (a flat step). Past either end of the path the end tangent continues. The cross-section (`profile_face`, else `profile_curve`, a closing repeat of its first point dropped; the face's plane axes are U and V) is then drawn for radius 1 and scaled by each ring's radius (`radius`, `radius_closure` are ignored, and only the first curve of `curve` is swept). A point at radius 0 is one pole vertex; with fill_caps an end off the axis gets a flat polygon. Along +Y the cross-section's x is world +X and its y is world -Z.",
                 TWIST.name, "With radius_profile: rotation of each ring about the path in radians (counterclockwise looking against the path), one value for all rings or a float field with one value per radius_profile point (build it with a `geometry` port naming that curve). Rings twisted against each other join in triangles along the shorter diagonal.",
                 GEOMETRY.name, "Tube mesh as a geometry bundle, without the path curve, so field and placement nodes read the tube's vertices."
-        );
+        ));
+        docs.put(WIDTH.name, "Positive local X scale over normalized station index, multiplied by radius_closure.");
+        docs.put(DEPTH.name, "Positive local Y scale over normalized station index, multiplied by radius_closure.");
+        docs.put(ROLL.name, "Absolute rotation about the tangent in radians along the path. Use twist for radius_profile.");
+        docs.put(SHEAR.name, "Local X displacement per unit of scaled Y before roll, over normalized station index.");
+        return docs;
     }
 
     @Override
     public List<InputPort> inputs() {
-        return List.of(CURVE, PROFILE_CURVE, PROFILE_FACE, RADIUS, RESOLUTION, FILL_CAPS, RADIUS_CLOSURE, RADIUS_PROFILE, TWIST);
+        return List.of(CURVE, PROFILE_CURVE, PROFILE_FACE, RADIUS, RESOLUTION, FILL_CAPS, RADIUS_CLOSURE, RADIUS_PROFILE, TWIST,
+                WIDTH, DEPTH, ROLL, SHEAR);
     }
 
     @Override
@@ -120,8 +133,16 @@ public class CurveToMeshNode implements MeshNode {
             return;
         }
 
+        FloatCurveKernel width = ctx.getInput(WIDTH.name, FloatCurveKernel.class);
+        FloatCurveKernel depth = ctx.getInput(DEPTH.name, FloatCurveKernel.class);
+        FloatCurveKernel roll = ctx.getInput(ROLL.name, FloatCurveKernel.class);
+        FloatCurveKernel shear = ctx.getInput(SHEAR.name, FloatCurveKernel.class);
+        boolean shaped = width != null || depth != null || roll != null || shear != null;
         CurveGeometry corners = CurveGeometry.of(ctx.getInput(RADIUS_PROFILE.name, GeometryBundle.class));
         if (corners != null && corners.pointCount() > 0 && cg.pointCount(0) >= 2) {
+            if (shaped) {
+                throw new IllegalArgumentException("Use radius_closure with width_scale, depth_scale, roll or shear. The distance profile has its own twist input.");
+            }
             int rings = corners.pointCount();
             float[] ringRadius = new float[rings];
             float[] ringDistance = new float[rings];
@@ -150,8 +171,22 @@ public class CurveToMeshNode implements MeshNode {
         }
 
         FloatCurveKernel radiusClosure = ctx.getInput(RADIUS_CLOSURE.name, FloatCurveKernel.class);
+        DoubleFunction<Matrix2f> transform = !shaped ? null : station -> {
+            float t = (float) station;
+            float u = width == null ? 1 : width.evaluate(t);
+            float v = depth == null ? 1 : depth.evaluate(t);
+            float angle = roll == null ? 0 : roll.evaluate(t);
+            float slant = shear == null ? 0 : shear.evaluate(t);
+            if (!(u > 0 && v > 0) || !Float.isFinite(u) || !Float.isFinite(v)
+                    || !Float.isFinite(angle) || !Float.isFinite(slant)) {
+                throw new IllegalArgumentException("Profile scales must be positive and all profile controls finite.");
+            }
+            float cos = (float) Math.cos(angle);
+            float sin = (float) Math.sin(angle);
+            return new Matrix2f(u * cos, u * sin, v * (slant * cos - sin), v * (slant * sin + cos));
+        };
         HalfEdgeMesh mesh = CurveSweep.sweep(cg, section, faceNormal, faceUAxis,
-                radiusClosure == null ? null : station -> radiusClosure.evaluate((float) station), fillCaps);
+                radiusClosure == null ? null : station -> radiusClosure.evaluate((float) station), fillCaps, transform);
         mesh.computeNormals();
         ctx.setOutput(GEOMETRY.name, curveGb.withoutSlot(CurveGeometry.SLOT).withMesh(mesh));
     }
