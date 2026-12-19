@@ -68,6 +68,18 @@ public class MergeCurvesNode implements MeshNode {
                 sets.add(curves);
             }
         }
+        CurveGeometry result = merge(sets);
+        ctx.setOutput(GEOMETRY.name, result == null ? GeometryBundle.empty()
+                : GeometryBundle.empty().withSlot(CurveGeometry.SLOT, result));
+    }
+
+    /**
+     * Concatenate curve sets in input order while preserving point and curve attributes.
+     *
+     * @param sets input curve sets
+     * @return merged geometry, or null when there are no points
+     */
+    public static CurveGeometry merge(List<CurveGeometry> sets) {
         int points = 0;
         int curveTotal = 0;
         Map<String, float[]> pointAttributes = new TreeMap<>();
@@ -106,9 +118,7 @@ public class MergeCurvesNode implements MeshNode {
             pointBase += set.pointCount();
             curveBase += set.curveCount();
         }
-        ctx.setOutput(GEOMETRY.name, curveTotal == 0 ? GeometryBundle.empty()
-                : GeometryBundle.empty().withSlot(CurveGeometry.SLOT,
-                        new CurveGeometry(positions, offsets, closed, pointAttributes, curveAttributes,
-                                CurveSegments.merged(sets.stream().map(set -> set.segments).toList()))));
+        return curveTotal == 0 ? null : new CurveGeometry(positions, offsets, closed, pointAttributes, curveAttributes,
+                CurveSegments.merged(sets.stream().map(set -> set.segments).toList()));
     }
 }

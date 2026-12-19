@@ -67,3 +67,54 @@ def hair_lock(curves: GEOMETRY_BUNDLE, radius: FLOAT = 0.004, sides: INT = 4) ->
     swept = curve_to_mesh(curve=curves, radius=radius, radius_closure=taper.closure, resolution=sides, fill_caps=false)
     return(geometry=swept.geometry)
 end
+
+# Reconstruct a lock from a center path and a radius ramp before sampling the mesh.
+def lock_envelope(path: STRING, profile: STRING, stations: INT = 40, sides: INT = 12) -> GEOMETRY_BUNDLE:
+    guide = curve_through_points(points=path, resolution=8)
+    sampled = resample_curve(curve=guide.geometry, mode=COUNT, count=stations)
+    envelope_width = float_curve(points=profile)
+    skin = curve_to_mesh(curve=sampled.geometry, radius=1.0, radius_closure=envelope_width.closure, resolution=sides, fill_caps=false)
+    return(mesh=skin.geometry)
+end
+
+# The path describes the silhouette only. The strands use the resulting surface.
+def groom_lock(path: STRING, profile: STRING, seed: INT, count: INT = 48, sections: INT = 40, radius: FLOAT = 0.009, strays: FLOAT = 0.04, ripple: FLOAT = 0.08, clumps: INT = 0, taper: FLOAT = 0.0) -> GEOMETRY_BUNDLE:
+    shape = lock_envelope(path=path, profile=profile, stations=sections)
+    fibers = tube_to_curves(geometry=shape.mesh, count=count, sections=sections, seed=seed, strays=strays, ripple=ripple, clumps=clumps, clump_taper=taper)
+    drawn = hair_lock(curves=fibers.curves, radius=radius, sides=3)
+    return(geometry=drawn.geometry, curves=fibers.curves)
+end
+
+# The open child meshes can be split again or sampled independently.
+def split_tube(geometry: GEOMETRY_BUNDLE, count: INT = 4, sections: INT = 40, taper: FLOAT = 0.3, seed: INT = 0) -> GEOMETRY_BUNDLE:
+    split = tube_to_curves(geometry=geometry, per_island=true, count=1, clumps=count, sections=sections, seed=seed, clump_taper=taper)
+    return(geometry=split.bundles)
+end
+
+# Seeded XYZ displacement along each strand. The root stays on its attachment point.
+def noise_curves(curves: GEOMETRY_BUNDLE, amplitude: FLOAT = 0.01, frequency: FLOAT = 6.0, seed: INT = 0) -> GEOMETRY_BUNDLE:
+    varied = curve_deform(curve=curves, amplitude=amplitude, noise_frequency=frequency, noise_seed=seed)
+    return(geometry=varied.geometry)
+end
+
+# Distribute strands and guides independently on every input island. Two bands of
+# variation are independent of the tube shape and preserve the first point.
+def style_tubes(geometry: GEOMETRY_BUNDLE, count: INT = 64, sections: INT = 48, seed: INT = 0, guides: INT = 3, strength: FLOAT = 0.62, amplitude: FLOAT = 0.025, strays: FLOAT = 0.05) -> GEOMETRY_BUNDLE:
+    outside = float_curve(points="0,0, 0.55,0, 0.8,0.36, 1,1")
+    fibers = tube_to_curves(geometry=geometry, per_island=true, count=count, sections=sections, seed=seed, strays=strays, stray_weight=outside.closure, stray_lift=2.2)
+    paths = tube_to_curves(geometry=geometry, per_island=true, count=guides, sections=sections, seed=seed)
+    gathered = clump_curves(curves=fibers.curves, guides=paths.curves, strength=strength, power=0.8)
+    waves = noise_curves(curves=gathered.geometry, amplitude=amplitude, frequency=4.0, seed=seed)
+    fine_scale = float_math(operation="MULTIPLY", a=amplitude, b=0.35)
+    fly = noise_curves(curves=waves.geometry, amplitude=fine_scale.result, frequency=16.0, seed=seed)
+    return(curves=fly.geometry, guides=paths.curves, roots=fibers.curves, grouped=gathered.geometry)
+end
+
+# Model a broad lock once, then evaluate every child as its own tube.
+def layered_lock(path: STRING, profile: STRING, seed: INT, cells: INT = 4, count: INT = 96, sections: INT = 76, radius: FLOAT = 0.004, taper: FLOAT = 0.42, strength: FLOAT = 0.58, amplitude: FLOAT = 0.052, strays: FLOAT = 0.06) -> GEOMETRY_BUNDLE:
+    envelope = lock_envelope(path=path, profile=profile, stations=sections, sides=16)
+    parts = split_tube(geometry=envelope.mesh, count=cells, sections=sections, taper=taper, seed=seed)
+    groom = style_tubes(geometry=parts.geometry, count=count, sections=sections, seed=seed, strength=strength, amplitude=amplitude, strays=strays)
+    swept = hair_lock(curves=groom.curves, radius=radius, sides=3)
+    return(geometry=swept.geometry, curves=groom.curves, parts=parts.geometry, guides=groom.guides)
+end

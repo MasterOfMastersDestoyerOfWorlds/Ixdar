@@ -1120,6 +1120,48 @@
       "description": "Lets a sheet fall under gravity from its pinned vertices and settle against a body: edge and diagonal lengths are kept, the body is not entered, and with `self_distance` above 0 its vertices keep that far from each other\u0027s. One settle, no time output."
     },
     {
+      "id": "clump_curves",
+      "category": "Curve Operations",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "curves",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Open curves to move. The first point of each is the root.",
+          "defaultValue": null
+        },
+        {
+          "name": "guides",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Guide polylines sampled by arc length. Matching respects tube_id when both sets have it.",
+          "defaultValue": null
+        },
+        {
+          "name": "strength",
+          "portType": "FLOAT",
+          "description": "Tip attraction. One brings each tip to its guide tip.",
+          "defaultValue": 0.75
+        },
+        {
+          "name": "power",
+          "portType": "FLOAT",
+          "description": "Exponent on normalized arc length. Higher values concentrate the effect near the ends.",
+          "defaultValue": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Original curve order and attributes plus the selected guide index as clump_id."
+        }
+      ],
+      "description": "Clump hair fibers or open paths around the closest guide curves by root distance, keeping the first point fixed."
+    },
+    {
       "id": "combine_xyz",
       "category": "Math \u0026 Logic",
       "scopes": [
@@ -1685,6 +1727,18 @@
           "portType": "FLOAT",
           "description": "Multiplier on the closure\u0027s output before adding to the target axis.",
           "defaultValue": 1.0
+        },
+        {
+          "name": "noise_frequency",
+          "portType": "FLOAT",
+          "description": "Positive values switch to independent 3D noise along each open curve, in lattice cells per strand. Amplitude is in world units.",
+          "defaultValue": 0.0
+        },
+        {
+          "name": "noise_seed",
+          "portType": "INT",
+          "description": "Seed for per-curve offsets. Noise grows from zero at the root.",
+          "defaultValue": 0
         }
       ],
       "outputs": [
@@ -1694,7 +1748,7 @@
           "description": "Deformed curve."
         }
       ],
-      "description": "Deforms curve points by mapping a source axis coordinate through a float curve closure and adding the scaled result to a target axis."
+      "description": "Adds seeded 3D noise along each open curve with a pinned root, or deforms curve points by mapping a source axis coordinate through a float curve closure and adding the scaled result to a target axis."
     },
     {
       "id": "curve_through_points",
@@ -6723,31 +6777,113 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "One elongated unbranched mesh with convex cross sections and two open ends or caps.",
+          "description": "An elongated tube with convex sections. Use open rims for the geodesic view.",
           "defaultValue": null
         },
         {
           "name": "count",
           "portType": "INT",
-          "description": "Number of separate strands.",
+          "description": "Independent strands or equally spaced perimeter lines in OUTER.",
           "defaultValue": 100
         },
         {
           "name": "sections",
           "portType": "INT",
-          "description": "Samples along each strand including both ends.",
+          "description": "Longitudinal samples including both ends.",
           "defaultValue": 64
         },
         {
           "name": "seed",
           "portType": "INT",
-          "description": "Repeatable distribution inside the section.",
+          "description": "Repeatable sampling and strand variation.",
           "defaultValue": 0
         },
         {
           "name": "reverse",
           "portType": "BOOLEAN",
-          "description": "Flip point order. By default start near the first vertex.",
+          "description": "Reverse the order of each strand after styling.",
+          "defaultValue": false
+        },
+        {
+          "name": "view",
+          "portType": "STRING",
+          "description": "STRANDS, RAW spectral isolines, CLOSED intact contours, GEODESIC edge distances from the first rim, RINGS repaired sections, OUTER corresponding perimeter paths.",
+          "defaultValue": "STRANDS",
+          "canonicalModes": [
+            "STRANDS",
+            "RAW",
+            "CLOSED",
+            "GEODESIC",
+            "RINGS",
+            "OUTER"
+          ],
+          "aliases": {},
+          "defaultMode": "STRANDS"
+        },
+        {
+          "name": "radial_power",
+          "portType": "FLOAT",
+          "description": "Raise uniform disk radii to this power. Zero gives the surface, one uniform area on a disk, higher values favor the core.",
+          "defaultValue": 1.0
+        },
+        {
+          "name": "radius_map",
+          "portType": "CLOSURE",
+          "description": "Optional float curve remapping the powered disk radius to a fraction of the section radius.",
+          "defaultValue": null
+        },
+        {
+          "name": "smooth",
+          "portType": "INT",
+          "description": "Perimeter smoothing passes with nearest-surface projection. End rings remain fixed.",
+          "defaultValue": 0
+        },
+        {
+          "name": "surface_field",
+          "portType": "VECTOR3",
+          "description": "Optional vertex vector field, such as RGB or UV with zero Z. Transfers to surface_x, surface_y and surface_z point attributes.",
+          "defaultValue": null
+        },
+        {
+          "name": "clumps",
+          "portType": "INT",
+          "description": "Voronoi sites on the root section. Zero disables grouping.",
+          "defaultValue": 0
+        },
+        {
+          "name": "clump_taper",
+          "portType": "FLOAT",
+          "description": "Fraction of each cell pulled toward its tracked site at the tip.",
+          "defaultValue": 0.0
+        },
+        {
+          "name": "strays",
+          "portType": "FLOAT",
+          "description": "Fraction of strands that stray outward, with roots fixed.",
+          "defaultValue": 0.0
+        },
+        {
+          "name": "stray_weight",
+          "portType": "CLOSURE",
+          "description": "Optional selection weight over normalized radius. Zero excludes a strand. Selects the rounded quota per tube when enough candidates exist.",
+          "defaultValue": null
+        },
+        {
+          "name": "stray_lift",
+          "portType": "FLOAT",
+          "description": "Extra outward excursion of loose hairs in multiples of their local radius.",
+          "defaultValue": 1.0
+        },
+        {
+          "name": "ripple",
+          "portType": "FLOAT",
+          "description": "Periodic variation as a fraction of local strand distance from the center.",
+          "defaultValue": 0.0
+        },
+        {
+          "name": "per_island",
+          "portType": "BOOLEAN",
+          "description": "Process every disconnected tube independently. Count and clumps apply to each tube in vertex order.",
           "defaultValue": false
         }
       ],
@@ -6755,7 +6891,12 @@
         {
           "name": "curves",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Open root-to-tip curves for resample_curve or curve_to_mesh."
+          "description": "Open fibers or diagnostic section curves. Fibers carry tube_id, strand_id, strand_factor, cell, radial and stray attributes."
+        },
+        {
+          "name": "bundles",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Open polygonal sub-tubes for nonzero clumps in STRANDS and OUTER views. The first section should be planar and convex."
         }
       ],
       "description": "Fill a bent tube mesh with parallel curves following its shape. Generates hair strands or cable fibers inside a tapering volume."

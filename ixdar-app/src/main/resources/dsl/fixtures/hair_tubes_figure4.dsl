@@ -1,0 +1,23 @@
+# Narayan2023 Figure 4 — open rim, partial contours, retained loops and end repair.
+from lib.hair import *
+shell = lock_envelope(path="0.14,1.65,0; 0,1.23,0; -0.105,0.59,0; -0.11,-0.14,0; -0.075,-0.85,0; 0,-1.49,0", profile="0,0.33, 0.42,0.66, 1,0.87", stations=30, sides=40)
+# Cut through rows of faces to leave actual steps along both boundary loops.
+axes = separate_xyz(vector=input_position(geometry=shell.mesh).vector)
+cut_height = float_math(operation=ADD, a=axes.y, b=axes.x * 0.31)
+top = compare(a=cut_height.result, b=1.45, mode=GREATER)
+bottom = compare(a=cut_height.result, b=-1.25, mode=LESS)
+trim = boolean_math(a=top.value, b=bottom.value, operation=OR)
+lock = delete_geometry(geometry=shell.mesh, selection=trim.value, domain=POINT)
+panel_source = transform_geometry(geometry=lock.geometry, translation=<-3.675,0,0>)
+raw = tube_to_curves(geometry=lock.geometry, view=RAW, sections=16)
+raw_mesh = curve_to_mesh(curve=raw.curves, radius=0.009, resolution=3, fill_caps=false)
+panel_raw = transform_geometry(geometry=raw_mesh.geometry, translation=<-1.225,0,0>)
+retained = tube_to_curves(geometry=lock.geometry, view=CLOSED, sections=16)
+retained_mesh = curve_to_mesh(curve=retained.curves, radius=0.009, resolution=3, fill_caps=false)
+panel_retained = transform_geometry(geometry=retained_mesh.geometry, translation=<1.225,0,0>)
+repaired = tube_to_curves(geometry=lock.geometry, view=RINGS, sections=16)
+repaired_mesh = curve_to_mesh(curve=repaired.curves, radius=0.009, resolution=3, fill_caps=false)
+panel_repaired = transform_geometry(geometry=repaired_mesh.geometry, translation=<3.675,0,0>)
+pair1 = join_geometry(a=panel_source.geometry, b=panel_raw.geometry)
+pair2 = join_geometry(a=panel_retained.geometry, b=panel_repaired.geometry)
+preview = join_geometry(a=pair1.geometry, b=pair2.geometry)

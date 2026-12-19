@@ -1,12 +1,12 @@
 package ixdar.nodegraph.nodes.curve;
 
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import org.joml.Vector3f;
+
+import ixdar.numeric.graph.Dijkstra;
+import ixdar.geometry.mesh.data.representation.MeshTopology;
 
 import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
@@ -17,147 +17,142 @@ record TubeSections(PackedPoints ring, Vector3f center) {
         return new IllegalArgumentException("Expected one loop per section. Split branches, remove holes and check the tube ends.");
     }
 
-    static TubeSections[] trace(PackedPoints points, int[] faces, int samples) {
-        if (faces.length == 0) {
+    public static TubeContours contours(MeshTopology mesh, PackedPoints points, int[] faces, int samples, String mode) {
+        boolean geodesic = mode.equals(TubeToCurvesNode.GEODESIC);
+        boolean inspect = geodesic || mode.equals(TubeToCurvesNode.RAW) || mode.equals(TubeToCurvesNode.CLOSED);
+        TubeContours contours = new TubeContours(faces, !inspect || geodesic);
+        long[] triangleEdges = contours.triangleEdges;
+        List<List<Long>> ends = contours.rims;
+        double[] field;
+        if (geodesic) {
+            if (ends.isEmpty()) {
+                throw new IllegalArgumentException("Geodesic comparison needs an open tube.");
+            }
+            int[] sources = ends.getFirst().stream().mapToInt(v -> mesh.vertexIdAt(v.intValue())).toArray();
+            double[] distances = Dijkstra.forest(mesh, sources, Dijkstra.edgeLengths(mesh)).distance;
+            field = new double[mesh.vertexCount()];
+            Arrays.setAll(field, i -> distances[mesh.vertexIdAt(i)]);
+        } else {
+            field = new TubeField(points, faces).solve();
+        }
+        var range = Arrays.stream(field).summaryStatistics();
+        double span = range.getMax() - range.getMin();
+        if (!(span > 0) || !Double.isFinite(span)) {
             throw invalid();
         }
-        double[] field = new TubeField(points, faces).solve();
-        long[] triangleEdges = new long[faces.length];
-        for (int i = 0; i < faces.length; i += 3) {
-            for (int j = 0; j < 3; j++) {
-                triangleEdges[i + j] = TubeField.key(faces[i + j], faces[i + (j + 1) % 3]);
+        for (int i = 0; i < field.length; i++) {
+            field[i] = (field[i] - range.getMin()) / span;
+        }
+        double start = 0;
+        double finish = 1;
+        if (!inspect && ends.size() == 1 && field[ends.getFirst().getFirst().intValue()] > 0.5) {
+            for (int i = 0; i < field.length; i++) {
+                field[i] = 1 - field[i];
             }
         }
-        List<List<Long>> ends = boundaries(triangleEdges);
-        List<PackedPoints> lines = new ArrayList<>();
-        double low = Arrays.stream(field).min().orElseThrow();
-        double high = Arrays.stream(field).max().orElseThrow();
-        if (!ends.isEmpty()) {
+        if (!inspect && !ends.isEmpty()) {
             ends.sort((a, b) -> Double.compare(field[a.getFirst().intValue()], field[b.getFirst().intValue()]));
-            double start = ends.getFirst().stream().mapToDouble(v -> field[v.intValue()]).max().orElseThrow();
-            double finish = ends.getLast().stream().mapToDouble(v -> field[v.intValue()]).min().orElseThrow();
+            start = ends.getFirst().stream().mapToDouble(v -> field[v.intValue()]).max().orElseThrow();
+            if (ends.size() == 2) {
+                finish = ends.getLast().stream().mapToDouble(v -> field[v.intValue()]).min().orElseThrow();
+            }
             if (start >= finish) {
                 throw invalid();
             }
-            // A single endpoint value closes partial contours right up to each open rim.
-            for (long v : ends.getFirst()) {
-                field[(int) v] = low;
-            }
-            for (long v : ends.getLast()) {
-                field[(int) v] = high;
-            }
         }
-        for (int i = 0; i < samples; i++) {
-            if (!ends.isEmpty() && (i == 0 || i == samples - 1)) {
-                lines.add(boundary(points, ends.get(i == 0 ? 0 : 1)));
-            } else {
-                double t = ends.isEmpty() ? (i + 0.5) / samples : (double) i / (samples - 1);
-                // Invert the cosine profile of a tube's first Neumann mode near the ends.
-                double level = low + (high - low) * (1 - Math.cos(Math.PI * t)) / 2;
-                lines.add(contour(points, triangleEdges, field, level));
+        for (int section = 0; section < samples; section++) {
+            if (!inspect && (!ends.isEmpty() && section == 0 || ends.size() == 2 && section == samples - 1)) {
+                List<Long> vertices = ends.get(section == 0 ? 0 : 1);
+                PackedPoints line = new PackedPoints(vertices.size());
+                for (int i = 0; i < vertices.size(); i++) {
+                    line.set(i, points.at(vertices.get(i).intValue()));
+                }
+                contours.lines.add(line);
+                continue;
             }
-        }
-        int size = lines.stream().mapToInt(PackedPoints::size).max().orElseThrow();
-        TubeSections[] result = new TubeSections[samples];
-        for (int i = 0; i < samples; i++) {
-            PackedPoints ring = CurveGeometry.singlePolyline(lines.get(i), true).resampled(size).positions;
-            if (i > 0) {
-                ring = align(result[i - 1].ring, ring);
+            double t = inspect || ends.isEmpty() ? (section + 0.5) / samples : section / (samples - ends.size() * 0.5);
+            double level = geodesic ? t : (1 - Math.cos(Math.PI * t)) / 2;
+            if (!inspect && (level <= start || level >= finish)) {
+                if (level <= start) {
+                    contours.first = section;
+                }
+                continue;
             }
-            Vector3f center = new Vector3f();
-            for (int k = 0; k < size; k++) {
-                center.add(ring.at(k));
-            }
-            result[i] = new TubeSections(ring, center.div(size));
-        }
-        return result;
-    }
-
-    private static PackedPoints boundary(PackedPoints points, List<Long> vertices) {
-        PackedPoints line = new PackedPoints(vertices.size());
-        for (int i = 0; i < vertices.size(); i++) {
-            line.set(i, points.at(vertices.get(i).intValue()));
-        }
-        return line;
-    }
-
-    private static List<List<Long>> boundaries(long[] triangleEdges) {
-        Map<Long, Integer> counts = new HashMap<>();
-        for (long edge : triangleEdges) {
-            counts.merge(edge, 1, Integer::sum);
-        }
-        Map<Long, List<Long>> edges = new HashMap<>();
-        counts.forEach((key, count) -> {
-            if (count > 2) {
-                throw invalid();
-            }
-            if (count == 1) {
-                connect(edges, key >>> Integer.SIZE, key.intValue());
-            }
-        });
-        List<List<Long>> loops = new ArrayList<>();
-        while (!edges.isEmpty()) {
-            loops.add(loop(edges));
-        }
-        if (!loops.isEmpty() && loops.size() != 2) {
-            throw invalid();
-        }
-        return loops;
-    }
-
-    private static void connect(Map<Long, List<Long>> edges, long a, long b) {
-        edges.computeIfAbsent(a, key -> new ArrayList<>(2)).add(b);
-        edges.computeIfAbsent(b, key -> new ArrayList<>(2)).add(a);
-    }
-
-    private static List<Long> loop(Map<Long, List<Long>> edges) {
-        List<Long> path = new ArrayList<>();
-        long start = edges.keySet().stream().mapToLong(Long::longValue).min().orElseThrow(TubeSections::invalid);
-        long current = start;
-        long previous = -1;
-        do {
-            List<Long> neighbors = edges.remove(current);
-            if (neighbors == null || neighbors.size() != 2) {
-                throw invalid();
-            }
-            path.add(current);
-            long next = neighbors.getFirst() == previous ? neighbors.getLast() : neighbors.getFirst();
-            previous = current;
-            current = next;
-        } while (current != start);
-        return path;
-    }
-
-    private static PackedPoints contour(PackedPoints points, long[] triangleEdges, double[] field, double level) {
-        Map<Long, List<Long>> edges = new HashMap<>();
-        for (int i = 0; i < triangleEdges.length; i += 3) {
-            long first = -1;
-            for (int j = 0; j < 3; j++) {
-                long edge = triangleEdges[i + j];
-                int a = (int) (edge >>> Integer.SIZE);
-                int b = (int) edge;
-                if ((field[a] < level) != (field[b] < level)) {
-                    if (first == -1) {
-                        first = edge;
-                    } else {
-                        connect(edges, first, edge);
+            for (int i = 0; i < triangleEdges.length; i += 3) {
+                long first = -1;
+                for (int j = 0; j < 3; j++) {
+                    long edge = triangleEdges[i + j];
+                    int a = (int) (edge >>> Integer.SIZE);
+                    int b = (int) edge;
+                    if ((field[a] < level) != (field[b] < level)) {
+                        if (first == -1) {
+                            first = edge;
+                        } else {
+                            contours.connect(first, edge);
+                        }
                     }
                 }
             }
+            if (inspect && contours.edges.isEmpty()) {
+                continue;
+            }
+            do {
+                if (contours.edges.isEmpty()) {
+                    throw invalid();
+                }
+                List<Long> keys = contours.takePath(inspect);
+                boolean closed = contours.closedPath;
+                if (!inspect && !contours.edges.isEmpty()) {
+                    throw invalid();
+                }
+                if (!closed && mode.equals(TubeToCurvesNode.CLOSED)) {
+                    continue;
+                }
+                PackedPoints line = new PackedPoints(keys.size());
+                for (int i = 0; i < keys.size(); i++) {
+                    long key = keys.get(i);
+                    int a = (int) (key >>> Integer.SIZE);
+                    int b = (int) key;
+                    float fraction = (float) ((level - field[a]) / (field[b] - field[a]));
+                    line.set(i, points.at(a).lerp(points.at(b), fraction));
+                }
+                contours.lines.add(line);
+                if (inspect) {
+                    contours.closed.add(closed);
+                    contours.levels.add((float) level);
+                }
+            } while (!contours.edges.isEmpty());
         }
-        List<Long> keys = loop(edges);
-        if (!edges.isEmpty()) {
+        if (contours.lines.size() < (inspect ? 1 : 3)) {
             throw invalid();
         }
-        PackedPoints line = new PackedPoints(keys.size());
-        for (int i = 0; i < keys.size(); i++) {
-            long key = keys.get(i);
-            int a = (int) (key >>> Integer.SIZE);
-            int b = (int) key;
-            float t = (float) ((level - field[a]) / (field[b] - field[a]));
-            line.set(i, points.at(a).lerp(points.at(b), t));
+        return contours;
+    }
+
+    public static TubeSections[] aligned(TubeContours contours, int samples) {
+        List<PackedPoints> lines = contours.lines;
+        int size = lines.stream().mapToInt(PackedPoints::size).max().orElseThrow();
+        TubeSections[] result = new TubeSections[samples];
+        int index = 0;
+        for (int i = 0; i < lines.size(); i++) {
+            PackedPoints ring = CurveGeometry.singlePolyline(lines.get(i), true).resampled(size).positions;
+            if (i > 0) {
+                ring = align(result[index].ring, ring);
+            }
+            Vector3f center = ring.centroid();
+            int target = i == 0 ? 0 : i == lines.size() - 1 ? samples - 1 : contours.first + i;
+            result[target] = new TubeSections(ring, center);
+            for (int j = index + 1; j < target; j++) {
+                float t = (float) (j - index) / (target - index);
+                PackedPoints bridge = new PackedPoints(size);
+                for (int k = 0; k < size; k++) {
+                    bridge.set(k, result[index].ring.at(k).lerp(ring.at(k), t));
+                }
+                result[j] = new TubeSections(bridge, new Vector3f(result[index].center).lerp(center, t));
+            }
+            index = target;
         }
-        return line;
+        return result;
     }
 
     private static PackedPoints align(PackedPoints previous, PackedPoints next) {
@@ -186,7 +181,6 @@ record TubeSections(PackedPoints ring, Vector3f center) {
         for (int i = 0; i < size; i++) {
             aligned.set(i, next.at((size + offset + step * i) % size));
         }
-        // Refine the integer seam by a fractional edge to avoid a sawtooth on long strands.
         double numerator = 0;
         double denominator = 0;
         for (int i = 0; i < size; i++) {
@@ -206,7 +200,7 @@ record TubeSections(PackedPoints ring, Vector3f center) {
         return aligned;
     }
 
-    void sample(double turn, float radius, Vector3f out) {
+    public void sample(double turn, float radius, Vector3f out) {
         double coordinate = turn * ring.size();
         int left = (int) coordinate;
         int right = (left + 1) % ring.size();

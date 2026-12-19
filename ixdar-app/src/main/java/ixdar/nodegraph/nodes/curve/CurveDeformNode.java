@@ -1,6 +1,8 @@
 package ixdar.nodegraph.nodes.curve;
 
 import java.util.Objects;
+import java.util.Random;
+import ixdar.numeric.noise.GradientNoise;
 import java.util.List;
 import java.util.Map;
 
@@ -40,11 +42,13 @@ public class CurveDeformNode implements MeshNode {
     public static final InputPort FROM_MAX = new InputPort("from_max", PortType.FLOAT, 1f, -100f, 100f);
     public static final InputPort AMPLITUDE = new InputPort("amplitude", PortType.FLOAT, 1f, -100f, 100f);
 
+    public static final InputPort FREQUENCY = new InputPort("noise_frequency", PortType.FLOAT, 0f, 0f, 1000f);
+    public static final InputPort SEED = new InputPort("noise_seed", PortType.INT, 0);
     public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
 
     @Override
     public String description() {
-        return "Deforms curve points by mapping a source axis coordinate through a float curve closure and adding the scaled result to a target axis.";
+        return "Adds seeded 3D noise along each open curve with a pinned root, or deforms curve points by mapping a source axis coordinate through a float curve closure and adding the scaled result to a target axis.";
     }
 
     @Override
@@ -57,13 +61,15 @@ public class CurveDeformNode implements MeshNode {
                 FROM_MIN.name, "Low end of the source axis range remapped to closure input 0.",
                 FROM_MAX.name, "High end of the source axis range remapped to closure input 1.",
                 AMPLITUDE.name, "Multiplier on the closure's output before adding to the target axis.",
+                FREQUENCY.name, "Positive values switch to independent 3D noise along each open curve, in lattice cells per strand. Amplitude is in world units.",
+                SEED.name, "Seed for per-curve offsets. Noise grows from zero at the root.",
                 GEOMETRY.name, "Deformed curve."
         );
     }
 
     @Override
     public List<InputPort> inputs() {
-        return List.of(CURVE, CLOSURE, SOURCE_AXIS, TARGET_AXIS, FROM_MIN, FROM_MAX, AMPLITUDE);
+        return List.of(CURVE, CLOSURE, SOURCE_AXIS, TARGET_AXIS, FROM_MIN, FROM_MAX, AMPLITUDE, FREQUENCY, SEED);
     }
 
     @Override
@@ -75,6 +81,29 @@ public class CurveDeformNode implements MeshNode {
     public void evaluate(NodeContext ctx) {
         GeometryBundle base = Objects.requireNonNullElse(ctx.getInput(CURVE.name, GeometryBundle.class), GeometryBundle.empty());
         FloatCurveKernel kernel = ctx.getInput(CLOSURE.name, FloatCurveKernel.class);
+        float frequency = FieldBroadcast.numberInput(ctx, FREQUENCY).floatValue();
+        if (frequency > 0 && CurveGeometry.of(base) != null) {
+            long seed = FieldBroadcast.numberInput(ctx, SEED).longValue();
+            float amplitude = FieldBroadcast.numberInput(ctx, AMPLITUDE).floatValue();
+            CurveGeometry curves = CurveGeometry.of(base);
+            GradientNoise noise = new GradientNoise(seed);
+            Random random = new Random(seed);
+            float[] progress = CurveProgress.rooted(curves);
+            PackedPoints result = curves.positions.copy();
+            for (int c = 0; c < curves.curveCount(); c++) {
+                for (int axis = 0; axis < CurveGeometry.XYZ; axis++) {
+                    float y = random.nextFloat() * GradientNoise.TABLE_SIZE;
+                    float z = random.nextFloat() * GradientNoise.TABLE_SIZE;
+                    for (int i = curves.firstPoint(c) + 1; i < curves.curveOffsets[c + 1]; i++) {
+                        float t = progress[i];
+                        float displacement = amplitude * t * noise.value(t * frequency, y, z);
+                        result.set(i, axis, result.get(i, axis) + displacement);
+                    }
+                }
+            }
+            ctx.setOutput(GEOMETRY.name, base.withSlot(CurveGeometry.SLOT, curves.withPositions(result)));
+            return;
+        }
         if (kernel == null) {
             ctx.setOutput(GEOMETRY.name, base);
             return;
@@ -115,7 +144,6 @@ public class CurveDeformNode implements MeshNode {
         CurveGeometry deformed = cg.withPositions(dstPos);
         ctx.setOutput(GEOMETRY.name, base.withSlot(CurveGeometry.SLOT, deformed));
     }
-
     private static int axisIndex(Object axisObj) {
         if (axisObj instanceof String s) {
             return switch (s.toUpperCase()) {

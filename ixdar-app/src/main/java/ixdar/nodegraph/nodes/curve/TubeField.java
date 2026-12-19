@@ -1,13 +1,14 @@
 package ixdar.nodegraph.nodes.curve;
 
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
 
 import org.joml.Vector3d;
 
+import ixdar.geometry.mesh.data.representation.EdgeKey;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
+import ixdar.numeric.graph.UnionFind;
 import ixdar.numeric.sparse.DirectSolver;
 import ixdar.numeric.sparse.matrix.NormalMatrix;
 import ixdar.numeric.sparse.ordering.OrderingMethod;
@@ -24,8 +25,7 @@ final class TubeField {
     TubeField(PackedPoints points, int[] faces) {
         mass = new double[points.size()];
         diagonal = new double[mass.length];
-        parents = new int[mass.length];
-        Arrays.setAll(parents, i -> i);
+        parents = UnionFind.singletons(mass.length);
         for (int i = 0; i < faces.length; i += 3) {
             int a = faces[i];
             int b = faces[i + 1];
@@ -46,32 +46,20 @@ final class TubeField {
             edge(a, b, (ac.lengthSquared() - dot) / area);
         }
         for (int i = 0; i < mass.length; i++) {
-            if (mass[i] == 0 || root(i) != root(0)) {
+            if (mass[i] == 0 || UnionFind.find(parents, i) != UnionFind.find(parents, 0)) {
                 throw new IllegalArgumentException("Separate disconnected tubes and remove unused vertices.");
             }
         }
     }
 
-    private int root(int i) {
-        while (parents[i] != i) {
-            parents[i] = parents[parents[i]];
-            i = parents[i];
-        }
-        return i;
-    }
-
-    static long key(int a, int b) {
-        return ((long) Math.min(a, b) << Integer.SIZE) | Math.max(a, b);
-    }
-
     private void edge(int a, int b, double weight) {
-        parents[root(a)] = root(b);
+        UnionFind.union(parents, b, a);
         diagonal[a] += weight;
         diagonal[b] += weight;
-        upper.merge(key(a, b), -weight, Double::sum);
+        upper.merge(EdgeKey.undirected(a, b), -weight, Double::sum);
     }
 
-    double[] solve() {
+    public double[] solve() {
         NormalMatrix matrix = new NormalMatrix(diagonal, upper, new double[mass.length]);
         boolean[] fixed = new boolean[mass.length];
         fixed[0] = true;
