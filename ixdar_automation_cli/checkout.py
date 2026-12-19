@@ -16,7 +16,7 @@ MODULE_DIRECTORY = "ixdar-app"
 POM_FILE = "pom.xml"
 MAVEN_FAILURE_TAIL_LINES = 25
 GIT_ENTRY = ".git"
-WORKTREES_DIRECTORY = os.path.join(".claude", "worktrees")
+WORKTREES_DIRECTORY = tuple(os.path.join(root, "worktrees") for root in (".ixd", ".claude"))
 
 
 def _is_ixdar_checkout(directory: str) -> bool:
@@ -81,8 +81,11 @@ def _paired_ixdar_worktree() -> str:
     ixdar_main = PACKAGE_ROOT
     if os.path.dirname(PACKAGE_ROOT).endswith(WORKTREES_DIRECTORY):
         ixdar_main = os.path.dirname(os.path.dirname(os.path.dirname(PACKAGE_ROOT)))
-    paired = os.path.join(ixdar_main, WORKTREES_DIRECTORY, os.path.basename(workspace))
-    return paired if _is_ixdar_checkout(paired) else ""
+    for directory in WORKTREES_DIRECTORY:
+        paired = os.path.join(ixdar_main, directory, os.path.basename(workspace))
+        if _is_ixdar_checkout(paired):
+            return paired
+    return ""
 
 
 def dsl_path(path: str) -> str:

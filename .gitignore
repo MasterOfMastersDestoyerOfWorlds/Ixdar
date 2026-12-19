@@ -53,3 +53,4 @@ jacoco.exec
 .settings/
 .factorypath
 workspace/.metadata/*
+.ixd/worktrees/**
