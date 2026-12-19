@@ -736,8 +736,8 @@ class LaunchEntryTest(unittest.TestCase):
             configuration = launch_entry.find_configuration(configurations, "Mesh Node Viewer")
             with patch.object(launch_entry, "CLASSPATH_FILE", classpath_file):
                 command = launch_entry.launch_command(configuration, root, 47909, "")
-            self.assertEqual(os.path.join(root, "ixdar-app"),
-                             launch_entry.working_directory(configuration, root))
+            self.assertEqual(Path(root, "ixdar-app"),
+                             Path(launch_entry.working_directory(configuration, root)))
             # ${workspaceFolder} is substituted inside the ${config:…} value, where the profiler
             # agent path lives; an unsubstituted token would be a fatal -agentpath.
             self.assertIn(f"-agentpath:{root}/.profiler/lib.so", command)
@@ -2403,6 +2403,41 @@ class SceneHostTest(unittest.TestCase):
         """
         return [run["command"] for run in self.runs if run["command"][0] == "rsync"
                 and run["command"][-2] == f"{self.HOST}:{self.REMOTE_ROOT}/"]
+
+    def test_remote_probe_ships_a_private_request_and_reads_only_its_report(self):
+        host = scene_host.SceneHost(self.HOST, self.DIRECTORY, self.root, self.REMOTE_HOME, "/data")
+        target = Path(self.root, "ixdar-app", "target")
+        jar = target / "changed-method-probe.jar"
+        request = Path(self.root, "tmp", "request.txt")
+        report = request.with_suffix(".tsv")
+        change = "change\tixdar/Test.java\t10 12\n"
+        original = f"report\t{report}\nclasses\t{target / 'classes'}\n" + change
+        request.write_text(original, encoding="utf-8")
+        sent = {}
+
+        def capture(base, paths, remote):
+            self.assertEqual(remote, self.REMOTE_ROOT)
+            for path in paths:
+                sent[host.remote_path(os.path.join(base, path))] = Path(base, path).read_bytes()
+
+        with patch.object(launch_entry, "PROBE_AGENT_JAR", str(jar)), patch.object(host, "send", capture):
+            agent, local, remote = launch_entry.remote_probe(host, str(request))
+            other = launch_entry.remote_probe(host, str(request))[2]
+        self.assertNotEqual(remote, other)
+        self.assertEqual(request.read_text(encoding="utf-8"), original)
+        self.assertEqual(local, str(report))
+        mapped = host.remote_java_command(["java", agent], [])[-1]
+        archive, staged = mapped.removeprefix("-javaagent:").split("=", 1)
+        self.assertEqual(sent[archive], jar.read_bytes())
+        self.assertEqual(sent[staged].decode(), f"report\t{remote}\nclasses\t{self.REMOTE_ROOT}/ixdar-app/target/classes\n" + change)
+        report.write_text("old", encoding="utf-8")
+        with patch.object(host, "ssh", return_value=""):
+            with self.assertRaises(scene_host.SceneHostError):
+                launch_entry.collect_probe(host, remote, local)
+        with patch.object(host, "ssh", return_value="fresh\n") as read:
+            launch_entry.collect_probe(host, remote, local)
+            self.assertEqual(read.call_args.args[1], remote)
+        self.assertEqual(report.read_text(encoding="utf-8"), "fresh\n")
 
     def test_run_scene_ships_the_build_tunnels_the_port_and_records_the_host(self):
         scan = os.path.join(self.data_root, "crawfish", "IMG_4112.glb")

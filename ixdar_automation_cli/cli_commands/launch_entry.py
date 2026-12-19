@@ -21,6 +21,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import zipfile
 from typing import Annotated
 
@@ -35,7 +36,7 @@ from ..build_state import ANNOTATIONS_CLASSES, CLASSES_DIR, CLASSPATH_FILE, IXDA
 from ..checkout import checkout_root, workspace_root
 from ..cli_registry import CliCommandResult, CliOption, cli_command
 from ..run_logs import next_log_path, point_latest
-from ..scene_host import scene_host
+from ..scene_host import SceneHost, SceneHostError, scene_host
 from .link_profiler import capture_path, profiler_agent_argument
 from .profile_report import profile_report
 from .run_scene import (
@@ -95,6 +96,42 @@ def probe_agent_argument(request: str) -> str:
     with zipfile.ZipFile(PROBE_AGENT_JAR, "w") as jar:
         jar.writestr("META-INF/MANIFEST.MF", manifest)
     return f"-javaagent:{PROBE_AGENT_JAR}={os.path.abspath(request)}"
+
+
+def remote_probe(host: SceneHost, request: str) -> tuple[str, str, str]:
+    """Stage a launch-specific request without editing the local gate's input."""
+    with open(request, encoding="utf-8") as source:
+        rows = source.read().splitlines()
+    probe_agent_argument(request)
+    target = os.path.dirname(PROBE_AGENT_JAR)
+    with tempfile.TemporaryDirectory(dir=target, prefix="probe-") as stage:
+        staged = os.path.join(stage, "request.txt")
+        remote_report = host.remote_path(os.path.join(stage, "report.tsv"))
+        report = ""
+        for index, row in enumerate(rows):
+            key, _, path = row.partition("\t")
+            if key == "report":
+                report = path
+                rows[index] = "report\t" + remote_report
+            elif key == "classes":
+                rows[index] = "classes\t" + host.remote_path(path)
+        if not report:
+            raise SceneHostError("probe request has no report destination")
+        with open(staged, "w", encoding="utf-8", newline="\n") as output:
+            output.write("\n".join(rows) + "\n")
+        host.send(host.root, [os.path.relpath(path, host.root) for path in (PROBE_AGENT_JAR, staged)],
+                  host.remote_root)
+        return f"-javaagent:{PROBE_AGENT_JAR}={staged}", report, remote_report
+
+
+def collect_probe(host: SceneHost, remote_report: str, report: str) -> None:
+    """Require the current launch's report even if an earlier report still exists locally."""
+    data = host.ssh('cat "$1"', remote_report)
+    if not data.strip():
+        raise SceneHostError("empty changed-method report from " + host.host)
+    os.makedirs(os.path.dirname(os.path.abspath(report)), exist_ok=True)
+    with open(report, "w", encoding="utf-8", newline="\n") as output:
+        output.write(data)
 
 
 def strip_jsonc(text: str) -> str:
@@ -374,7 +411,11 @@ def launch(
     profiler_argument, profile_pattern = profiler_agent_argument(scene, root=root)
     command = launch_command(configuration, workspace, port, profiler_argument, headless=not window)
     if probe_changes:
-        command.insert(1, probe_agent_argument(probe_changes))
+        if host:
+            argument, report, remote_report = remote_probe(host, probe_changes)
+        else:
+            argument = probe_agent_argument(probe_changes)
+        command.insert(1, argument)
     cwd = working_directory(configuration, workspace, root)
     print(f"Launching entry {name!r} from {workspace} in {cwd}", file=sys.stderr)
     print(f"  automation: {base_url}", file=sys.stderr)
@@ -420,6 +461,8 @@ def launch(
                 payload["hotMethods"] = profile_report(path=payload["profile"]).payload["report"]
             elif profiler_argument:
                 payload["profileError"] = "async-profiler wrote no file (was the JVM shut down cleanly?)"
+        if host and probe_changes and status["ready"]:
+            collect_probe(host, remote_report, report)
     return CliCommandResult(payload=payload, exit_code=0 if payload["ok"] else 1)
 
 
