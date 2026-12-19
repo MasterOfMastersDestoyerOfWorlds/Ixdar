@@ -184,6 +184,9 @@ public final class MeshTopologyAnalysis {
     /** Dense vertices with a second outgoing boundary edge, which stops the loop walk. */
     private boolean[] ambiguousBoundaryVertex = new boolean[0];
 
+    /** Whether each face winds into the volume, the faces {@link #inwardFaceCount} counts. */
+    private boolean[] inwardOfFace = new boolean[0];
+
     /** Shell index of each face, in largest-first shell order. */
     private int[] shellOfFace = new int[0];
 
@@ -226,7 +229,7 @@ public final class MeshTopologyAnalysis {
         }
         soup.buildColumns();
         int[] facing = soup.facing(null);
-        boolean[] inwardOfFace = new boolean[faceCount];
+        inwardOfFace = new boolean[faceCount];
         inwardFaceCount = 0;
         int triangle = 0;
         for (int activeFace = 0; activeFace < faceCount; activeFace++) {
@@ -487,6 +490,31 @@ public final class MeshTopologyAnalysis {
             }
         }
         return Arrays.copyOf(ends, found * FLOATS_PER_EDGE_ENDS);
+    }
+
+    /**
+     * Where the faces {@link #inwardFaceCount} counts sit, in face order.
+     *
+     * @param limit most faces to return
+     * @return three floats per face, the average of its corners, at most {@code limit} faces
+     */
+    public float[] inwardFaceCentroids(int limit) {
+        float[][] axes = {positionX, positionY, positionZ};
+        float[] centroids = new float[Math.min(limit, inwardFaceCount) * axes.length];
+        int found = 0;
+        for (int activeFace = 0; activeFace < faceCount && found * axes.length < centroids.length; activeFace++) {
+            if (inwardOfFace[activeFace]) {
+                int start = faceCornerStart[activeFace];
+                int end = faceCornerStart[activeFace + 1];
+                for (int axis = 0; axis < axes.length; axis++) {
+                    for (int side = start; side < end; side++) {
+                        centroids[found * axes.length + axis] += axes[axis][faceCorners[side]] / (end - start);
+                    }
+                }
+                found++;
+            }
+        }
+        return centroids;
     }
 
     /** Records, per vertex, the boundary edge that leaves it, and where two of them collide. */

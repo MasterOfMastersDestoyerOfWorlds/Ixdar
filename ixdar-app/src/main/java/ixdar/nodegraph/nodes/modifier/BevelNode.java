@@ -70,7 +70,7 @@ public class BevelNode implements MeshNode {
     public Map<String, String> socketDocs() {
         return Map.of(
                 GEOMETRY.name, "Input/output. Closed or open polygon meshes of any face size; per-vertex and per-face slots follow their source vertex and face.",
-                WIDTH.name, "How far the faces on each side pull back from a bevelled edge, in mesh units. Clamped near a vertex to just under half the shortest edge there.",
+                WIDTH.name, "How far the faces on each side pull back from a bevelled edge, in mesh units. Clamped near a vertex to just under half the shortest edge there and half the width of each face it pulls across, so no face folds over.",
                 SEGMENTS.name, "Quads across each bevel, 1 to 16. 1 is a flat chamfer; more round it along a quadratic curve through the original edge.",
                 ANGLE.name, "Degrees. An edge is bevelled when its two faces turn away from each other by at least this much; 0 bevels every edge, 90 only right angles and sharper.",
                 SELECTION.name, "Per-face BOOLEAN. An edge qualifies only when at least one of its two faces is true."

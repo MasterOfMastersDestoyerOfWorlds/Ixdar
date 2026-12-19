@@ -15,8 +15,6 @@ import ixdar.geometry.mesh.data.representation.PackedPoints;
  * from the bevelled edges, the edges become strips of quads and the vertices where strips meet get a cap polygon.
  */
 public final class MeshBevel {
-    public static final float HALF_EDGE_LIMIT = 0.49f;
-
     public static final int PAIR_SHIFT = 32;
 
     /** Output vertex positions. Filled by {@link #bevel}. */
@@ -96,9 +94,7 @@ public final class MeshBevel {
                 }
                 fanVertex[fan] = keptVertex[vertex];
             } else if (fanVertex[fan] < 0) {
-                float scale = Math.min(width,
-                        HALF_EDGE_LIMIT * fans.shortestEdge[fan] / Math.max(fans.offset[fan].length(), BevelFans.PARALLEL_TOLERANCE));
-                fanVertex[fan] = positions.append(in.at(vertex).fma(scale, fans.offset[fan]));
+                fanVertex[fan] = positions.append(in.at(vertex).fma(Math.min(width, fans.limit[fan]), fans.offset[fan]));
                 setSource(fanVertex[fan], vertex);
             }
             cornerVertex[corner] = fanVertex[fan];

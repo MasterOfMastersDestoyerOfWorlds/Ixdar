@@ -578,7 +578,7 @@
         {
           "name": "width",
           "portType": "FLOAT",
-          "description": "How far the faces on each side pull back from a bevelled edge, in mesh units. Clamped near a vertex to just under half the shortest edge there.",
+          "description": "How far the faces on each side pull back from a bevelled edge, in mesh units. Clamped near a vertex to just under half the shortest edge there and half the width of each face it pulls across, so no face folds over.",
           "defaultValue": 0.01
         },
         {

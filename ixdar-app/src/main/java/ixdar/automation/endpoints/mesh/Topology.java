@@ -12,6 +12,7 @@ import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
 import ixdar.annotations.automation.RouteParamType;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
+import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.ops.MeshTopologyAnalysis;
 import ixdar.automation.AutomationEndpoint;
@@ -30,6 +31,8 @@ public class Topology extends AutomationEndpoint implements AutomationRoute {
 
     public static final String FACES = "faces";
 
+    public static final String INWARD_FACE_LIMIT = "inward_face_limit";
+
     /**
      * {@code POST /mesh/topology}: counts, edge-connected shells and boundary loops of a mesh
      * file, or of the active viewer mesh when no path is given.
@@ -44,12 +47,13 @@ public class Topology extends AutomationEndpoint implements AutomationRoute {
         double tolerance = body.has(DUPLICATE_TOLERANCE)
                 ? body.get(DUPLICATE_TOLERANCE).getAsDouble()
                 : DEFAULT_DUPLICATE_TOLERANCE;
+        int inwardFaceLimit = body.has(INWARD_FACE_LIMIT) ? body.get(INWARD_FACE_LIMIT).getAsInt() : 0;
         if (!path.isEmpty()) {
             File file = resolvePath(path);
             if (file == null) {
                 return failure("File not found: " + path);
             }
-            return report(MeshLoader.load(file.getAbsolutePath()), tolerance, path);
+            return report(MeshLoader.load(file.getAbsolutePath()), tolerance, inwardFaceLimit, path);
         }
         try {
             return runtime.runOnMainThread(() -> {
@@ -60,7 +64,7 @@ public class Topology extends AutomationEndpoint implements AutomationRoute {
                 if (mesh == null) {
                     return failure("Mesh not loaded yet");
                 }
-                return report(mesh, tolerance, "");
+                return report(mesh, tolerance, inwardFaceLimit, "");
             });
         } catch (Exception failed) {
             return failure(failed.getMessage() == null ? failed.toString() : failed.getMessage());
@@ -79,6 +83,8 @@ public class Topology extends AutomationEndpoint implements AutomationRoute {
                         String.valueOf(DEFAULT_DUPLICATE_TOLERANCE),
                         "Distance below which two vertices count as one position; 0 skips the scan.",
                         "1e-6")
+                .param(INWARD_FACE_LIMIT, RouteParamType.INT, false, "0",
+                        "Most inward faces to list by centre in inward_face_centres, so they can be framed and picked.", "20")
                 .responseHint("{ok, source, vertex_count, edge_count, face_count, face_side_count, "
                         + "triangle_count, euler_characteristic, inward_face_count, "
                         + "boundary_edge_count, "
@@ -88,7 +94,7 @@ public class Topology extends AutomationEndpoint implements AutomationRoute {
                         + "boundary_loop_count, "
                         + "shells:[{faces, vertices, edges, boundary_edges, boundary_loops, euler, "
                         + "signed_volume, min_x, min_y, min_z, extent_x, extent_y, extent_z}, ...], "
-                        + "orientation_patches:[{faces, inward_faces, bounds}, ...], text}")
+                        + "orientation_patches:[{faces, inward_faces, bounds}, ...], inward_face_centres:[[x, y, z], ...], text}")
                 .waitSeconds(WAIT_SECONDS)
                 .build();
     }
@@ -98,10 +104,11 @@ public class Topology extends AutomationEndpoint implements AutomationRoute {
      *
      * @param mesh mesh to analyse
      * @param tolerance duplicate-position distance to pass the analysis
+     * @param inwardFaceLimit most inward faces to list by centre
      * @param source path the mesh came from, empty when it is the active viewer mesh
      * @return the response payload
      */
-    private static JsonObject report(MeshTopology mesh, double tolerance, String source) {
+    private static JsonObject report(MeshTopology mesh, double tolerance, int inwardFaceLimit, String source) {
         MeshTopologyAnalysis analysis = new MeshTopologyAnalysis();
         analysis.duplicateTolerance = tolerance;
         analysis.analyze(mesh);
@@ -158,6 +165,16 @@ public class Topology extends AutomationEndpoint implements AutomationRoute {
             patches.add(entry);
         }
         result.add("orientation_patches", patches);
+        JsonArray centres = new JsonArray();
+        float[] centroids = analysis.inwardFaceCentroids(inwardFaceLimit);
+        for (int face = 0; face * PackedPoints.XYZ < centroids.length; face++) {
+            JsonArray centre = new JsonArray();
+            for (int axis = 0; axis < PackedPoints.XYZ; axis++) {
+                centre.add(centroids[face * PackedPoints.XYZ + axis]);
+            }
+            centres.add(centre);
+        }
+        result.add("inward_face_centres", centres);
         result.addProperty("text", analysis.toText());
         return result;
     }

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
 
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.data.ops.MeshBevel;
@@ -35,14 +36,34 @@ class MeshBevelTest {
 
     private static final float TOLERANCE = 1e-5f;
 
+    private static final int[] CUBE_QUADS = {0, 2, 3, 1, 4, 5, 7, 6, 0, 1, 5, 4, 2, 6, 7, 3, 0, 4, 6, 2, 1, 3, 7, 5};
+
+    private static final float STONE_HALF_WIDTH = 0.15f;
+
+    private static final float STONE_HALF_HEIGHT = 0.1f;
+
+    private static final float STONE_DEPTH = 0.1f;
+
+    private static final float RING_SIDE = 0.02f;
+
+    private static final float RING_TOP = 0.0066f;
+
+    private static final float PANEL_RISE = 0.004f;
+
+    private static final float STONE_TWIST = 0.003f;
+
+    private static final float STONE_BEVEL_WIDTH = 0.006f;
+
+    private static final float STONE_BEVEL_ANGLE = 35f;
+
     @Test
     void chamferOfACubeIsAClosedManifoldWithAStripPerEdgeAndACapPerCorner() {
-        MeshBevel bevel = bevelled(1);
+        MeshBevel bevel = bevelled(cube(), CUBE_QUADS, WIDTH, 1, RIGHT_ANGLE);
 
         assertEquals(CUBE_EDGES, bevel.bevelledEdges, "all twelve edges are sharp");
         assertEquals(CUBE_FACES + CUBE_EDGES + CUBE_CORNERS, bevel.faceSizes.length, "faces, strips and caps");
         assertEquals(CUBE_CORNERS * 3, bevel.positions.size(), "each of the 24 face corners became a vertex");
-        MeshBevel rounded = bevelled(2);
+        MeshBevel rounded = bevelled(cube(), CUBE_QUADS, WIDTH, 2, RIGHT_ANGLE);
         assertEquals(CUBE_FACES + CUBE_EDGES * 2 + CUBE_CORNERS, rounded.faceSizes.length, "two quads across each edge");
         for (MeshBevel result : new MeshBevel[] {bevel, rounded}) {
             int cornerTotal = Arrays.stream(result.faceSizes).sum();
@@ -54,7 +75,7 @@ class MeshBevelTest {
 
     @Test
     void roundedBevelPointsTakeTheInputVertexTheyRound() {
-        MeshBevel rounded = bevelled(2);
+        MeshBevel rounded = bevelled(cube(), CUBE_QUADS, WIDTH, 2, RIGHT_ANGLE);
 
         assertEquals(rounded.positions.size(), rounded.sourceVertex.length);
         for (int vertex = 0; vertex < rounded.positions.size(); vertex++) {
@@ -69,7 +90,7 @@ class MeshBevelTest {
 
     @Test
     void bevelledCubeStaysInsideTheOriginalAndKeepsItsFlatFaces() {
-        MeshBevel bevel = bevelled(1);
+        MeshBevel bevel = bevelled(cube(), CUBE_QUADS, WIDTH, 1, RIGHT_ANGLE);
 
         long onFace = 0;
         for (int vertex = 0; vertex < bevel.positions.size(); vertex++) {
@@ -108,18 +129,60 @@ class MeshBevelTest {
         assertEquals(positions.size(), bevel.positions.size(), "no vertex moved or added");
     }
 
-    private static MeshBevel bevelled(int segments) {
+    /**
+     * MESH-130: a 6 mm bevel on an ashlar stone whose 6.6 mm front ring is twisted 3 mm, or flat, leaves every face facing the way its
+     * source face does.
+     */
+    @Test
+    void narrowRingOfATiltedStoneKeepsEveryFaceOutward() {
+        for (float twist : new float[] {STONE_TWIST, 0f}) {
+            PackedPoints positions = new PackedPoints(0);
+            float[] depths = {0f, STONE_DEPTH, STONE_DEPTH, STONE_DEPTH + PANEL_RISE};
+            float[] halfWidths = {STONE_HALF_WIDTH, STONE_HALF_WIDTH, STONE_HALF_WIDTH - RING_SIDE, STONE_HALF_WIDTH - RING_SIDE};
+            float[] halfHeights = {STONE_HALF_HEIGHT, STONE_HALF_HEIGHT, STONE_HALF_HEIGHT - RING_TOP, STONE_HALF_HEIGHT - RING_TOP};
+            for (int layer = 0; layer < depths.length; layer++) {
+                for (int corner = 0; corner < ExtractedQuadMesh.QUAD_CORNERS; corner++) {
+                    float x = (corner == 1 || corner == 2 ? 1f : -1f) * halfWidths[layer];
+                    float y = (corner >= 2 ? 1f : -1f) * halfHeights[layer];
+                    float bend = layer == 0 ? 0f : twist * x / STONE_HALF_WIDTH * y / STONE_HALF_HEIGHT;
+                    positions.append(x, y, depths[layer] + bend);
+                }
+            }
+            int[] corners = {0, 3, 2, 1, 0, 1, 5, 4, 1, 2, 6, 5, 2, 3, 7, 6, 3, 0, 4, 7, 4, 5, 9, 8, 5, 6, 10, 9, 6, 7, 11, 10, 7, 4, 8, 11,
+                8, 9, 13, 12, 9, 10, 14, 13, 10, 11, 15, 14, 11, 8, 12, 15, 12, 13, 14, 15};
+
+            MeshBevel bevel = bevelled(positions, corners, STONE_BEVEL_WIDTH, 1, STONE_BEVEL_ANGLE);
+
+            int[] sizes = new int[corners.length / ExtractedQuadMesh.QUAD_CORNERS];
+            Arrays.fill(sizes, ExtractedQuadMesh.QUAD_CORNERS);
+            HalfEdgeMesh stone = HalfEdgeMeshOps.bulkAllocateMixed(positions, sizes, corners);
+            stone.computeNormals();
+            HalfEdgeMesh result = HalfEdgeMeshOps.bulkAllocateMixed(bevel.positions, bevel.faceSizes, bevel.faceCorners);
+            result.computeNormals();
+            for (int face = 0; face < result.faceCount(); face++) {
+                Vector3f outputNormal = result.faceNormalAtActiveIndex(face, new Vector3f());
+                Vector3f sourceNormal = stone.faceNormalAtActiveIndex(bevel.sourceFace[face], new Vector3f());
+                assertTrue(outputNormal.dot(sourceNormal) > 0f, "twist " + twist + ": output face " + face + " faces the way input face "
+                        + bevel.sourceFace[face] + " does, " + outputNormal + " against " + sourceNormal);
+            }
+        }
+    }
+
+    private static PackedPoints cube() {
         PackedPoints positions = new PackedPoints(0);
         for (int vertex = 0; vertex < CUBE_VERTICES; vertex++) {
             positions.append((vertex & 1) == 0 ? -1f : 1f, (vertex & 2) == 0 ? -1f : 1f, (vertex & 4) == 0 ? -1f : 1f);
         }
-        int[] sizes = new int[CUBE_FACES];
+        return positions;
+    }
+
+    private static MeshBevel bevelled(PackedPoints positions, int[] quadCorners, float width, int segments, float angle) {
+        int[] sizes = new int[quadCorners.length / ExtractedQuadMesh.QUAD_CORNERS];
         Arrays.fill(sizes, ExtractedQuadMesh.QUAD_CORNERS);
-        int[] corners = {0, 2, 3, 1, 4, 5, 7, 6, 0, 1, 5, 4, 2, 6, 7, 3, 0, 4, 6, 2, 1, 3, 7, 5};
-        boolean[] selected = new boolean[CUBE_FACES];
+        boolean[] selected = new boolean[sizes.length];
         Arrays.fill(selected, true);
         MeshBevel bevel = new MeshBevel();
-        bevel.bevel(positions, sizes, corners, selected, WIDTH, segments, RIGHT_ANGLE);
+        bevel.bevel(positions, sizes, quadCorners, selected, width, segments, angle);
         return bevel;
     }
 }

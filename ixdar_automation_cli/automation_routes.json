@@ -954,9 +954,18 @@
           "default": "1.0E-6",
           "help": "Distance below which two vertices count as one position; 0 skips the scan.",
           "example": "1e-6"
+        },
+        {
+          "name": "inward_face_limit",
+          "cliName": "inward_face_limit",
+          "type": "int",
+          "required": false,
+          "default": "0",
+          "help": "Most inward faces to list by centre in inward_face_centres, so they can be framed and picked.",
+          "example": "20"
         }
       ],
-      "responseHint": "{ok, source, vertex_count, edge_count, face_count, face_side_count, triangle_count, euler_characteristic, inward_face_count, boundary_edge_count, non_manifold_edge_count, unoriented_edge_count, isolated_vertex_count, non_manifold_boundary_vertex_count, unwalked_boundary_edge_count, duplicate_position_vertex_count, distinct_position_count, shell_count, boundary_loop_count, shells:[{faces, vertices, edges, boundary_edges, boundary_loops, euler, signed_volume, min_x, min_y, min_z, extent_x, extent_y, extent_z}, ...], orientation_patches:[{faces, inward_faces, bounds}, ...], text}",
+      "responseHint": "{ok, source, vertex_count, edge_count, face_count, face_side_count, triangle_count, euler_characteristic, inward_face_count, boundary_edge_count, non_manifold_edge_count, unoriented_edge_count, isolated_vertex_count, non_manifold_boundary_vertex_count, unwalked_boundary_edge_count, duplicate_position_vertex_count, distinct_position_count, shell_count, boundary_loop_count, shells:[{faces, vertices, edges, boundary_edges, boundary_loops, euler, signed_volume, min_x, min_y, min_z, extent_x, extent_y, extent_z}, ...], orientation_patches:[{faces, inward_faces, bounds}, ...], inward_face_centres:[[x, y, z], ...], text}",
       "waitSeconds": 600
     },
     {

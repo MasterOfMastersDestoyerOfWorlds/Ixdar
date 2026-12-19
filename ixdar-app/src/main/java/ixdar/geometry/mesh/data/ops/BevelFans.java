@@ -15,6 +15,8 @@ import ixdar.numeric.graph.UnionFind;
 public final class BevelFans {
     public static final float PARALLEL_TOLERANCE = 1e-6f;
 
+    public static final float ROOM_SHARE = 0.49f;
+
     public final int[] cornerFan;
 
     public final int count;
@@ -25,8 +27,11 @@ public final class BevelFans {
     /** Per fan, the number of edge sides at its vertex that are boundary or bevelled; zero means the vertex is interior to a flat patch. */
     public final int[] openSides;
 
-    /** Per fan, the shortest edge touching it. */
-    public final float[] shortestEdge;
+    /**
+     * Per fan, the furthest its vertex may pull back from its bevelled edges (in units of {@link #offset}) before a face it touches
+     * folds over.
+     */
+    public final float[] limit;
 
     /**
      * Classifies every edge and groups the corners into fans.
@@ -80,7 +85,7 @@ public final class BevelFans {
         Vector3f[] firstInward = new Vector3f[fans];
         int[] bevelSlots = new int[fans];
         openSides = new int[fans];
-        shortestEdge = new float[fans];
+        float[] shortestEdge = new float[fans];
         Arrays.fill(shortestEdge, Float.MAX_VALUE);
         for (int fan = 0; fan < fans; fan++) {
             offset[fan] = new Vector3f();
@@ -112,6 +117,43 @@ public final class BevelFans {
                 }
                 bevelSlots[fan]++;
             }
+        }
+        limit = new float[fans];
+        for (int fan = 0; fan < fans; fan++) {
+            limit[fan] = ROOM_SHARE * shortestEdge[fan] / Math.max(offset[fan].length(), PARALLEL_TOLERANCE);
+        }
+        for (int face = 0; face < faceNormals.length; face++) {
+            for (int edgeCorner = topology.faceStart[face]; edgeCorner < topology.faceStart[face + 1]; edgeCorner++) {
+                int endCorner = topology.next(edgeCorner);
+                Vector3f start = in.at(vertexOfCorner[edgeCorner]);
+                Vector3f inward = faceNormals[face].cross(in.at(vertexOfCorner[endCorner]).sub(start), new Vector3f());
+                if (inward.lengthSquared() == 0f) {
+                    continue;
+                }
+                inward.normalize();
+                for (int corner = topology.faceStart[face]; corner < topology.faceStart[face + 1]; corner++) {
+                    float room = ROOM_SHARE * in.at(vertexOfCorner[corner]).sub(start).dot(inward);
+                    if (corner == edgeCorner || corner == endCorner || room <= 0f) {
+                        continue;
+                    }
+                    limitApproach(cornerFan[corner], -offset[cornerFan[corner]].dot(inward), room);
+                    limitApproach(cornerFan[edgeCorner], offset[cornerFan[edgeCorner]].dot(inward), room);
+                    limitApproach(cornerFan[endCorner], offset[cornerFan[endCorner]].dot(inward), room);
+                }
+            }
+        }
+    }
+
+    /**
+     * Lowers a fan's limit so that, moving at the given rate toward a line across a face, it covers at most the given room.
+     *
+     * @param fan the fan
+     * @param rate distance gained toward the line per unit of the fan's pull-back; zero or less means it moves away
+     * @param room the share of the corner-to-line distance this fan may close
+     */
+    private void limitApproach(int fan, float rate, float room) {
+        if (rate > 0f) {
+            limit[fan] = Math.min(limit[fan], room / rate);
         }
     }
 }
