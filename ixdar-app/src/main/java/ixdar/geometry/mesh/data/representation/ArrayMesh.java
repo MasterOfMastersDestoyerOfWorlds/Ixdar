@@ -55,6 +55,20 @@ public final class ArrayMesh implements MeshTopology {
     }
 
     /**
+     * Keep assembled buffers and compute area-weighted normals in the same order as an editable mesh.
+     *
+     * @param positions dense output positions
+     * @param faceIndices validated output vertex IDs in face order
+     * @param vertsPerFace uniform output face width
+     * @return packed geometry with lazy connectivity
+     */
+    public static ArrayMesh assembled(PackedPoints positions, int[] faceIndices, int vertsPerFace) {
+        ArrayMesh result = new ArrayMesh(positions, null, faceIndices, vertsPerFace);
+        HalfEdgeMeshOps.computeNormals(result, result.normals, result.faceNormals);
+        return result;
+    }
+
+    /**
      * Load decoded fixed-width faces directly, without constructing editable topology.
      * The mesh keeps the position and index buffers. Connectivity stays lazy.
      *

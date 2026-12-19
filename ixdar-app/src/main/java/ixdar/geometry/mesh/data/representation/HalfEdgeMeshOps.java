@@ -600,14 +600,23 @@ public class HalfEdgeMeshOps {
      * @param mesh target mesh
      */
     public static void computeNormals(HalfEdgeMesh mesh) {
+        computeNormals(mesh, mesh.vertexNormals, mesh.faceNormals);
+    }
+
+    /**
+     * Accumulate polygon area normals in active face order without requiring edge connectivity.
+     *
+     * @param mesh source positions and faces
+     * @param vertexNormals output indexed by vertex ID
+     * @param faceNormals output indexed by face ID
+     */
+    public static void computeNormals(MeshTopology mesh, PackedPoints vertexNormals, PackedPoints faceNormals) {
         Vector3f p0 = new Vector3f();
         Vector3f p1 = new Vector3f();
         Vector3f p2 = new Vector3f();
         Vector3f edgeA = new Vector3f();
         Vector3f edgeB = new Vector3f();
         Vector3f areaNormal = new Vector3f();
-        PackedPoints vertexNormals = mesh.vertexNormals;
-        PackedPoints faceNormals = mesh.faceNormals;
 
         for (int i = 0; i < mesh.vertexCount(); i++) {
             vertexNormals.set(mesh.vertexIdAt(i), 0f, 0f, 0f);

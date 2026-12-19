@@ -6,6 +6,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
+import org.joml.Matrix4fc;
+
+import ixdar.geometry.mesh.data.labels.MeshLabels;
+import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.ops.MeshAppend;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
@@ -141,6 +145,23 @@ public final class GeometryBundle {
     public Map<String, Object> slots() {
         mesh();
         return slots;
+    }
+
+    /**
+     * Map label anchors into the same coordinate frame as the output vertices.
+     *
+     * @param transform position transform applied to this operand
+     * @return bundle with independent transformed labels, or this bundle if unlabelled
+     */
+    public GeometryBundle transformLabels(Matrix4fc transform) {
+        if (!(slots().get(MeshLabels.SLOT) instanceof MeshLabels labels)) {
+            return this;
+        }
+        MeshLabels moved = new MeshLabels(labels);
+        for (PackedPoints points : moved.pointsByLabel) {
+            points.transformPositions(transform);
+        }
+        return withSlot(MeshLabels.SLOT, moved);
     }
 
     /**

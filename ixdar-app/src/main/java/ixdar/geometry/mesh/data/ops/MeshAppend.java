@@ -5,6 +5,7 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
+import ixdar.geometry.mesh.data.representation.ArrayMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 
@@ -15,7 +16,7 @@ import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 
 /**
- * Appends meshes into a single {@link HalfEdgeMesh}.
+ * Concatenates active geometry, preserving packed inputs when every face has the same width.
  */
 public final class MeshAppend {
 
@@ -79,7 +80,7 @@ public final class MeshAppend {
 
     /**
      * Concatenate meshes without welding, in one pass: each part's vertices and faces in active
-     * order, normals recomputed, each element's operand (its part's index) and source recorded.
+     * order, normals recomputed. Editable outputs also record explicit operand and source layers.
      *
      * @param parts the meshes, in order
      * @return combined mesh
@@ -104,25 +105,53 @@ public final class MeshAppend {
             faceTotal += part.faceCount();
         }
         PackedPoints positions = new PackedPoints(vertexTotal);
-        int[] sourceVertex = transform == null ? new int[vertexTotal] : null;
-        int[] vertexOperand = transform == null ? new int[vertexTotal] : null;
-        int[] sourceFace = transform == null ? new int[faceTotal] : null;
-        int[] faceOperand = transform == null ? new int[faceTotal] : null;
+        int width = 0;
+        for (MeshTopology part : parts) {
+            if (part instanceof ArrayMesh packed && packed.faceCount() > 0) {
+                width = packed.vertsPerFace;
+                break;
+            }
+        }
+        for (MeshTopology part : parts) {
+            if (width == 0) {
+                break;
+            }
+            if (part instanceof ArrayMesh packed && packed.vertsPerFace == width) {
+                continue;
+            }
+            for (int i = 0; i < part.faceCount(); i++) {
+                if (part.faceVertexCount(part.faceIdAt(i)) != width) {
+                    width = 0;
+                    break;
+                }
+            }
+        }
+        boolean packedOutput = width >= HalfEdgeMesh.TRIANGLE_CORNERS;
+        boolean record = transform == null && !packedOutput;
+        int[] sourceVertex = record ? new int[vertexTotal] : null;
+        int[] vertexOperand = record ? new int[vertexTotal] : null;
+        int[] sourceFace = record ? new int[faceTotal] : null;
+        int[] faceOperand = record ? new int[faceTotal] : null;
         Vector3f position = new Vector3f();
         int outVertex = 0;
         int outFace = 0;
         for (int operand = 0; operand < parts.size(); operand++) {
             MeshTopology part = parts.get(operand);
+            if (packedOutput && part instanceof ArrayMesh packed) {
+                positions.slice(outVertex, part.vertexCount()).copyFrom(packed.positions);
+                outVertex += part.vertexCount();
+                continue;
+            }
             for (int activeVertex = 0; activeVertex < part.vertexCount(); activeVertex++) {
                 int vertexId = part.vertexIdAt(activeVertex);
                 positions.set(outVertex, part.vertexPosition(vertexId, position));
-                if (transform == null) {
+                if (record) {
                     sourceVertex[outVertex] = vertexId;
                     vertexOperand[outVertex] = operand;
                 }
                 outVertex++;
             }
-            if (transform == null) {
+            if (record) {
                 for (int activeFace = 0; activeFace < part.faceCount(); activeFace++) {
                     sourceFace[outFace] = part.faceIdAt(activeFace);
                     faceOperand[outFace++] = operand;
@@ -132,16 +161,18 @@ public final class MeshAppend {
         if (transform != null) {
             positions.transformPositions(transform);
         }
-        HalfEdgeMesh out = HalfEdgeMesh.copyBulkTopology(parts, positions);
+        HalfEdgeMesh out = packedOutput ? null : HalfEdgeMesh.copyBulkTopology(parts, positions);
         if (out == null) {
-            int[] faceSizes = new int[faceTotal];
-            int corners = 0;
-            outFace = 0;
-            for (MeshTopology part : parts) {
-                for (int face = 0; face < part.faceCount(); face++) {
-                    int size = part.faceVertexCount(part.faceIdAt(face));
-                    faceSizes[outFace++] = size;
-                    corners += size;
+            int[] faceSizes = packedOutput ? null : new int[faceTotal];
+            int corners = packedOutput ? width * faceTotal : 0;
+            if (!packedOutput) {
+                outFace = 0;
+                for (MeshTopology part : parts) {
+                    for (int face = 0; face < part.faceCount(); face++) {
+                        int size = part.faceVertexCount(part.faceIdAt(face));
+                        faceSizes[outFace++] = size;
+                        corners += size;
+                    }
                 }
             }
             int[] faceCorners = new int[corners];
@@ -149,24 +180,34 @@ public final class MeshAppend {
             outVertex = 0;
             outFace = 0;
             for (MeshTopology part : parts) {
+                if (packedOutput && part instanceof ArrayMesh packed) {
+                    for (int id : packed.faceIndices) {
+                        faceCorners[outCorner++] = outVertex + id;
+                    }
+                    outVertex += part.vertexCount();
+                    continue;
+                }
                 int[] outVertexOfId = new int[part.vertexIdBound()];
                 for (int vertex = 0; vertex < part.vertexCount(); vertex++) {
                     outVertexOfId[part.vertexIdAt(vertex)] = outVertex++;
                 }
                 for (int face = 0; face < part.faceCount(); face++) {
                     int faceId = part.faceIdAt(face);
-                    int size = faceSizes[outFace++];
+                    int size = packedOutput ? width : faceSizes[outFace++];
                     for (int corner = 0; corner < size; corner++) {
                         faceCorners[outCorner++] = outVertexOfId[part.faceVertexAt(faceId, corner)];
                     }
                 }
+            }
+            if (packedOutput) {
+                return ArrayMesh.assembled(positions, faceCorners, width);
             }
             out = HalfEdgeMeshOps.bulkAllocateMixed(positions, faceSizes, faceCorners);
         }
         if (out.vertexCount() > 0) {
             out.computeNormals();
         }
-        if (transform == null) {
+        if (record) {
             out.recordSources(sourceVertex, null, sourceFace);
             out.recordOperands(vertexOperand, faceOperand);
         }

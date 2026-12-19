@@ -22,6 +22,7 @@ import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.SlotCarry;
 import ixdar.geometry.mesh.data.ops.MeshAppend;
+import ixdar.geometry.mesh.data.representation.ArrayMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
@@ -34,7 +35,6 @@ import ixdar.nodegraph.nodes.patch.AssignBezierHandlesNode;
  */
 @MeshNodeAnnotation(id = "transform_geometry", category = NodeCategory.TRANSFORM)
 public class TransformGeometryNode implements MeshNode {
-    public static final int VECTOR_STRIDE = 3;
 
     public static final InputPort GEOMETRY = new InputPort("geometry", PortType.GEOMETRY_BUNDLE, null);
     public static final InputPort TRANSLATION = new InputPort("translation", PortType.VECTOR3, new Vector3Value(0f, 0f, 0f));
@@ -107,7 +107,7 @@ public class TransformGeometryNode implements MeshNode {
                 || part.slots().containsKey(AssignBezierHandlesNode.SLOT_HANDLES_END))) {
             List<MeshTopology> meshes = parts.stream().map(GeometryBundle::mesh).toList();
             GeometryBundle joined = GeometryBundle.ofMesh(MeshAppend.join(meshes, mat));
-            ctx.setOutput(GEOMETRY.name, SlotCarry.carryVertices(parts, joined, true).carryEdgesAndFaces());
+            ctx.setOutput(GEOMETRY.name, SlotCarry.carryVertices(parts, joined, true).carryEdgesAndFaces().transformLabels(mat));
             return;
         }
         GeometryBundle result = base;
@@ -115,7 +115,19 @@ public class TransformGeometryNode implements MeshNode {
         MeshTopology mesh = base.mesh();
         HalfEdgeMesh out = null;
         int[] activeVertexOfId = null;
-        if (mesh != null && mesh.vertexCount() > 0) {
+        if (mesh instanceof ArrayMesh packed && packed.vertsPerFace >= HalfEdgeMesh.TRIANGLE_CORNERS) {
+            PackedPoints positions = packed.positions.copy();
+            positions.transformPositions(mat);
+            int[] indices = packed.faceIndices;
+            if (mirrored) {
+                indices = indices.clone();
+                HalfEdgeMeshOps.reverseWinding(indices, 0, packed.vertsPerFace, packed.faceCount());
+            }
+            ArrayMesh moved = ArrayMesh.assembled(positions, indices, packed.vertsPerFace);
+            result = mirrored
+                    ? SlotCarry.carryVertices(List.of(base), GeometryBundle.ofMesh(moved), true).carryEdgesAndFaces()
+                    : base.withMesh(moved);
+        } else if (mesh != null && mesh.vertexCount() > 0) {
             activeVertexOfId = new int[mesh.vertexIdBound()];
             PackedPoints newPositions = mesh.packedPositions(activeVertexOfId);
             newPositions.transformPositions(mat);
@@ -161,6 +173,7 @@ public class TransformGeometryNode implements MeshNode {
                     .withSlot(AssignBezierHandlesNode.SLOT_HANDLES_END, outEnd);
         }
 
+        result = result.transformLabels(mat);
         Object curveObj = base.slots().get(CurveGeometry.SLOT);
         if (curveObj instanceof CurveGeometry cg) {
             result = result.withSlot(CurveGeometry.SLOT, cg.transformed(mat));

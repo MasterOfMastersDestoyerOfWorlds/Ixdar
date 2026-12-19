@@ -1,6 +1,8 @@
 package unit.mesh;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -13,6 +15,11 @@ import org.junit.jupiter.api.Test;
 import ixdar.geometry.mesh.data.bundle.CornerUvField;
 import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.bundle.EdgeMarks;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
+import ixdar.geometry.mesh.data.representation.ArrayMesh;
+import ixdar.nodegraph.nodes.modifier.MirrorGeometryNode;
+import ixdar.nodegraph.nodes.modifier.SetBoneWeightNode;
 import ixdar.geometry.mesh.data.ops.MeshAppend;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
@@ -29,6 +36,9 @@ import ixdar.nodegraph.nodes.transform.TransformGeometryNode;
  * wind the faces the other way: a mirrored closed mesh keeps a positive volume and outward faces.
  */
 class MirroringTransformWindingTest {
+
+    private static final String WING = "wing";
+    private static final String RIM = "rim";
 
     private static final double TOLERANCE = 1e-6;
 
@@ -72,6 +82,75 @@ class MirroringTransformWindingTest {
             Vector3f stored = mesh.faceNormal(faceId, new Vector3f());
             assertTrue(stored.dot(winding) > 0f, "stored normal of face " + faceId + " disagrees with its winding");
         }
+    }
+
+    @Test
+    void packedTransformsMatchAreaWeightedNormalsAndMixedJoinsStayDeferred() {
+        HalfEdgeMesh editable = tetrahedron();
+        int[] triangles = editable.triangulate(TriangulationRule.FAN, null);
+        ArrayMesh mesh = ArrayMesh.assembled(editable.packedPositions(null), triangles, HalfEdgeMesh.TRIANGLE_CORNERS);
+        GeometryBundle packed = GeometryBundle.ofMesh(mesh);
+        GeometryBundle source = GeometryBundle.ofMesh(editable);
+        Vector3Value scale = new Vector3Value(2f, 3f, 4f);
+        assertSame(packed, transformed(packed, new Vector3Value(1f, 1f, 1f)));
+        assertSame(triangles, ((ArrayMesh) transformed(packed, scale).mesh()).faceIndices);
+        GeometryBundle joined = GeometryBundle.joinOf(List.of(packed, source));
+        MeshTopology fused = transformed(joined, scale).mesh();
+        assertTrue(fused instanceof ArrayMesh);
+        assertEquals(2, joined.joinParts().size());
+        assertTrue(joined.mesh() instanceof ArrayMesh);
+        MeshTopology reference = transformed(GeometryBundle.joinOf(List.of(source, source)), scale).mesh();
+        assertArrayEquals(reference.triangulate(TriangulationRule.FAN, null),
+                fused.triangulate(TriangulationRule.FAN, null));
+        for (int vertex = 0; vertex < reference.vertexCount(); vertex++) {
+            assertEquals(reference.vertexPosition(vertex), fused.vertexPosition(vertex));
+            assertEquals(reference.vertexNormal(vertex, new Vector3f()), fused.vertexNormal(vertex, new Vector3f()));
+        }
+        for (int face = 0; face < reference.faceCount(); face++) {
+            assertEquals(reference.faceNormal(face, new Vector3f()), fused.faceNormal(face, new Vector3f()));
+        }
+        MeshTopology quad = new ArrayMesh(mesh.positions, null, new int[] {0, 1, 2, 3}, 4);
+        MeshTopology mixed = MeshAppend.join(mesh, quad);
+        assertTrue(mixed instanceof HalfEdgeMesh);
+        assertEquals(4, mixed.faceVertexCount(mesh.faceCount()));
+    }
+
+    @Test
+    void packedMirrorRemapsMarksLabelsWeightsAndUvs() {
+        HalfEdgeMesh source = tetrahedron();
+        int[] triangles = source.triangulate(TriangulationRule.FAN, null);
+        ArrayMesh packed = ArrayMesh.assembled(source.packedPositions(null), triangles, HalfEdgeMesh.TRIANGLE_CORNERS);
+        boolean[] edges = new boolean[packed.edgeCount()];
+        edges[packed.edgeBetween(0, 1)] = true;
+        MeshLabels labels = new MeshLabels();
+        labels.add(WING, new Vector3f(1f, 0f, 0f));
+        String weight = SetBoneWeightNode.BONE_WEIGHT_PREFIX + WING;
+        double[] u = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+        GeometryBundle base = EdgeMarks.with(GeometryBundle.ofMesh(packed), RIM, edges)
+                .withSlot(MeshLabels.SLOT, labels).withSlot(weight, new float[] {0, 1, 0, 0})
+                .withSlot(CornerUvField.SLOT, new CornerUvField(u, new double[u.length]));
+        GeometryBundle reflected = transformed(base, new Vector3Value(-1f, 1f, 1f));
+        assertTrue(reflected.mesh() instanceof ArrayMesh);
+        assertOutward(reflected.mesh());
+        assertTrue(EdgeMarks.bools(reflected, RIM)[reflected.mesh().edgeBetween(0, 1)]);
+        assertEquals(2d, CornerUvField.of(reflected).u(0, 0));
+        assertEquals(-1f, MeshLabels.inBundle(reflected).pointsByLabel.get(0).get(0, 0));
+        GeometryBundle doubled = new MapNodeContext(new MirrorGeometryNode())
+                .with(MirrorGeometryNode.GEOMETRY, base)
+                .with(MirrorGeometryNode.AXIS, MirrorGeometryNode.X)
+                .with(MirrorGeometryNode.MERGE_DISTANCE, 0f)
+                .eval().output(MirrorGeometryNode.GEOMETRY_OUT, GeometryBundle.class);
+        MeshTopology both = doubled.mesh();
+        assertTrue(both instanceof ArrayMesh);
+        assertEquals(2 * TETRAHEDRON_VOLUME, both.signedVolume(), TOLERANCE);
+        assertTrue(EdgeMarks.bools(doubled, RIM)[both.edgeBetween(4, 5)]);
+        assertArrayEquals(new float[] {0, 1, 0, 0, 0, 1, 0, 0}, (float[]) doubled.slots().get(weight));
+        assertEquals(2d, CornerUvField.of(doubled).u(4, 0));
+        PackedPoints anchors = MeshLabels.inBundle(doubled).pointsByLabel.get(0);
+        assertEquals(1f, anchors.get(0, 0));
+        assertEquals(-1f, anchors.get(1, 0));
+        assertEquals(1, labels.pointsByLabel.get(0).size());
+        assertArrayEquals(source.triangulate(TriangulationRule.FAN, null), packed.faceIndices);
     }
 
     @Test

@@ -18,6 +18,7 @@ import ixdar.nodegraph.api.NodeContext;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.representation.ArrayMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.ops.MeshMergeByDistance;
@@ -88,47 +89,66 @@ public class MirrorGeometryNode implements MeshNode {
         }
 
         int n = mesh.vertexCount();
-        int[] dense = new int[mesh.vertexIdBound()];
-        int[] sourceVertex = new int[n * 2];
-        int[] vertexOperand = new int[n * 2];
-        PackedPoints positions = new PackedPoints(n * 2);
-        Vector3f position = new Vector3f();
-        Vector4f reflected = new Vector4f();
-        for (int i = 0; i < n; i++) {
-            int vertex = mesh.vertexIdAt(i);
-            dense[vertex] = i;
-            sourceVertex[i] = vertex;
-            sourceVertex[n + i] = vertex;
-            vertexOperand[n + i] = 1;
-            mesh.vertexPosition(vertex, position);
-            positions.set(i, position);
-            mirror.transform(reflected.set(position, 1f));
-            positions.set(n + i, reflected.x, reflected.y, reflected.z);
-        }
-        int faceCount = mesh.faceCount();
-        int[] sourceFace = new int[faceCount * 2];
-        int[] faceOperand = new int[faceCount * 2];
-        int[][] original = mesh.faceCornerBuffers(dense);
-        int[] sizes = Arrays.copyOf(original[0], faceCount * 2);
-        int cornerCount = original[1].length;
-        int[] corners = Arrays.copyOf(original[1], cornerCount * 2);
-        int first = 0;
-        for (int fi = 0; fi < faceCount; fi++) {
-            sourceFace[fi] = mesh.faceIdAt(fi);
-            sourceFace[faceCount + fi] = sourceFace[fi];
-            faceOperand[faceCount + fi] = 1;
-            int size = sizes[fi];
-            sizes[faceCount + fi] = size;
-            for (int k = 0; k < size; k++) {
-                corners[cornerCount + first + k] = n + corners[first + size - 1 - k];
+        GeometryBundle output;
+        if (mesh instanceof ArrayMesh packed && packed.vertsPerFace >= HalfEdgeMesh.TRIANGLE_CORNERS) {
+            PackedPoints vertices = new PackedPoints(2 * n);
+            vertices.slice(0, n).copyFrom(packed.positions);
+            PackedPoints opposite = vertices.slice(n, n);
+            opposite.copyFrom(packed.positions);
+            opposite.transformPositions(mirror);
+            int length = packed.faceIndices.length;
+            int[] indices = Arrays.copyOf(packed.faceIndices, 2 * length);
+            for (int i = 0; i < length; i++) {
+                indices[length + i] = packed.faceIndices[i] + n;
             }
-            first += size;
+            HalfEdgeMeshOps.reverseWinding(indices, length, packed.vertsPerFace, packed.faceCount());
+            output = GeometryBundle.ofMesh(ArrayMesh.assembled(vertices, indices, packed.vertsPerFace));
+        } else {
+            int[] dense = new int[mesh.vertexIdBound()];
+            int[] sourceVertex = new int[n * 2];
+            int[] vertexOperand = new int[n * 2];
+            PackedPoints positions = new PackedPoints(n * 2);
+            Vector3f position = new Vector3f();
+            Vector4f reflected = new Vector4f();
+            for (int i = 0; i < n; i++) {
+                int vertex = mesh.vertexIdAt(i);
+                dense[vertex] = i;
+                sourceVertex[i] = vertex;
+                sourceVertex[n + i] = vertex;
+                vertexOperand[n + i] = 1;
+                mesh.vertexPosition(vertex, position);
+                positions.set(i, position);
+                mirror.transform(reflected.set(position, 1f));
+                positions.set(n + i, reflected.x, reflected.y, reflected.z);
+            }
+            int faceCount = mesh.faceCount();
+            int[] sourceFace = new int[faceCount * 2];
+            int[] faceOperand = new int[faceCount * 2];
+            int[][] original = mesh.faceCornerBuffers(dense);
+            int[] sizes = Arrays.copyOf(original[0], faceCount * 2);
+            int cornerCount = original[1].length;
+            int[] corners = Arrays.copyOf(original[1], cornerCount * 2);
+            int first = 0;
+            for (int fi = 0; fi < faceCount; fi++) {
+                sourceFace[fi] = mesh.faceIdAt(fi);
+                sourceFace[faceCount + fi] = sourceFace[fi];
+                faceOperand[faceCount + fi] = 1;
+                int size = sizes[fi];
+                sizes[faceCount + fi] = size;
+                for (int k = 0; k < size; k++) {
+                    corners[cornerCount + first + k] = n + corners[first + size - 1 - k];
+                }
+                first += size;
+            }
+            HalfEdgeMesh editable = HalfEdgeMeshOps.bulkAllocateMixed(positions, sizes, corners);
+            editable.recordSources(sourceVertex, null, sourceFace);
+            editable.recordOperands(vertexOperand, faceOperand);
+            editable.computeNormals();
+            output = GeometryBundle.ofMesh(editable);
         }
-        HalfEdgeMesh combined = HalfEdgeMeshOps.bulkAllocateMixed(positions, sizes, corners);
-        combined.recordSources(sourceVertex, null, sourceFace);
-        combined.recordOperands(vertexOperand, faceOperand);
-        combined.computeNormals();
-        GeometryBundle doubled = SlotCarry.carry(List.of(base, base), GeometryBundle.ofMesh(combined));
+        GeometryBundle other = base.transformLabels(mirror);
+        GeometryBundle doubled = SlotCarry.carryVertices(List.of(base, other), output, true).carryEdgesAndFaces();
+        MeshTopology combined = output.mesh();
 
         if (doubled.slots().get(AssignBezierHandlesNode.SLOT_HANDLES_START) instanceof PackedPoints start
                 && doubled.slots().get(AssignBezierHandlesNode.SLOT_HANDLES_END) instanceof PackedPoints end) {
@@ -139,7 +159,7 @@ public class MirrorGeometryNode implements MeshNode {
             };
             for (int edge = 0; edge < combined.edgeCount(); edge++) {
                 int edgeId = combined.edgeIdAt(edge);
-                if (vertexOperand[combined.halfEdgeVertex(combined.edgeHalfEdge(edgeId))] == 1) {
+                if (combined.halfEdgeVertex(combined.edgeHalfEdge(edgeId)) >= n) {
                     start.set(edgeId, start.get(edgeId, 0) * flip.x, start.get(edgeId, 1) * flip.y,
                             start.get(edgeId, 2) * flip.z);
                     end.set(edgeId, end.get(edgeId, 0) * flip.x, end.get(edgeId, 1) * flip.y,
