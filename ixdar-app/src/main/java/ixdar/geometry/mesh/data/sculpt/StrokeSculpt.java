@@ -4,10 +4,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.DoubleUnaryOperator;
 import java.util.stream.IntStream;
 
 import org.joml.Vector3f;
 
+import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.bundle.EdgeMarks;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.ops.MeshFolds;
@@ -108,6 +110,85 @@ public final class StrokeSculpt {
 
     /** The refinement settings and, after {@link #apply}, its mirror twins. */
     public final StrokeRefinement refinement = new StrokeRefinement();
+
+    /**
+     * Add each guide's normal displacement at its nearest station, preserving the original sampling.
+     *
+     * @param mesh dense stock
+     * @param guide polylines in stock coordinates
+     * @param width half-width by arc fraction
+     * @param depth signed displacement by arc fraction
+     * @param profile transverse multiplier from left to right
+     * @return stock displaced along its original normals
+     * @throws IllegalArgumentException on negative width or nonfinite displacement
+     */
+    public HalfEdgeMesh relief(MeshTopology mesh, CurveGeometry guide, DoubleUnaryOperator width,
+            DoubleUnaryOperator depth, DoubleUnaryOperator profile) {
+        PackedPoints positions = new PackedPoints(mesh.vertexCount());
+        Vector3f point = new Vector3f();
+        Vector3f normal = new Vector3f();
+        Vector3f tangent = new Vector3f();
+        Vector3f delta = new Vector3f();
+        Vector3f side = new Vector3f();
+        movedVerticesByStroke = new int[1];
+        for (int curve = 0; curve < guide.curveCount(); curve++) {
+            int first = guide.firstPoint(curve);
+            int count = guide.pointCount(curve);
+            int segments = guide.closed[curve] ? count : count - 1;
+            if (segments < 1) {
+                continue;
+            }
+            float[] distance = new float[segments + 1];
+            Vector3f[] path = new Vector3f[segments + 1];
+            path[0] = guide.positions.at(first);
+            for (int index = 1; index <= segments; index++) {
+                path[index] = guide.positions.at(first + index % count);
+                distance[index] = distance[index - 1] + path[index].distance(path[index - 1]);
+            }
+            for (int vertex = 0; vertex < mesh.vertexCount(); vertex++) {
+                int vertexId = mesh.vertexIdAt(vertex);
+                mesh.vertexPosition(vertexId, point);
+                mesh.vertexNormal(vertexId, normal);
+                float nearest = Float.POSITIVE_INFINITY;
+                float station = 0;
+                float orientation = 0;
+                for (int index = 0; index < segments; index++) {
+                    tangent.set(path[index + 1]).sub(path[index]);
+                    float squared = tangent.lengthSquared();
+                    if (squared == 0) {
+                        continue;
+                    }
+                    delta.set(point).sub(path[index]);
+                    float fraction = Math.clamp(delta.dot(tangent) / squared, 0f, 1f);
+                    delta.fma(-fraction, tangent);
+                    if (delta.lengthSquared() < nearest) {
+                        nearest = delta.lengthSquared();
+                        orientation = normal.cross(tangent, side).dot(delta);
+                        station = (distance[index] + fraction * (distance[index + 1] - distance[index])) / distance[segments];
+                    }
+                }
+                float radius = (float) width.applyAsDouble(station);
+                if (!Float.isFinite(radius) || radius < 0) {
+                    throw new IllegalArgumentException("Stroke half-width must be finite and nonnegative");
+                }
+                if (nearest < radius * radius) {
+                    float across = Math.copySign((float) Math.sqrt(nearest), orientation) / radius;
+                    float height = (float) (depth.applyAsDouble(station) * profile.applyAsDouble((1 + across) * 0.5f));
+                    if (!Float.isFinite(height)) {
+                        throw new IllegalArgumentException("Stroke height must be finite");
+                    }
+                    positions.add(vertex, normal, height);
+                }
+            }
+        }
+        for (int vertex = 0; vertex < mesh.vertexCount(); vertex++) {
+            if (positions.get(vertex, delta).lengthSquared() > 0) {
+                movedVerticesByStroke[0]++;
+            }
+            positions.add(vertex, mesh.vertexPosition(mesh.vertexIdAt(vertex), point));
+        }
+        return MeshVertexOffset.atPositions(mesh, positions);
+    }
 
     /**
      * Sculpt a mesh with strokes {@code "d r=R [fill] [mirror] [smooth] [silhouette] [eye=...]: x y z

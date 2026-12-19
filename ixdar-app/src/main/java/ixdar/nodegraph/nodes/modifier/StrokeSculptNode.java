@@ -8,6 +8,7 @@ import java.util.Set;
 
 import ixdar.annotations.meshnode.MeshNodeAnnotation;
 import ixdar.annotations.meshnode.NodeCategory;
+import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.sculpt.FillStroke;
 import ixdar.geometry.mesh.data.sculpt.SculptStroke;
@@ -21,6 +22,7 @@ import ixdar.nodegraph.api.NodeContext;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
 import ixdar.nodegraph.field.FieldBroadcast;
+import ixdar.nodegraph.field.FloatCurveKernel;
 
 /**
  * A sculpt's one stroke pass on its base mesh: every stroke, held on the base by the SVG's sidecar
@@ -41,12 +43,16 @@ public class StrokeSculptNode implements MeshNode {
     public static final InputPort SYMMETRY = new InputPort("symmetry", PortType.STRING, NO_SYMMETRY);
     public static final InputPort DISPLACE = new InputPort("displace", PortType.BOOLEAN, true);
     public static final InputPort CREASE = new InputPort("crease", PortType.FLOAT, 2f);
+    public static final InputPort CURVE = new InputPort("curve", PortType.GEOMETRY_BUNDLE, null);
+    public static final InputPort WIDTH = new InputPort("width", PortType.CLOSURE, null);
+    public static final InputPort DEPTH = new InputPort("depth", PortType.CLOSURE, null);
+    public static final InputPort PROFILE = new InputPort("profile", PortType.CLOSURE, null);
     public static final OutputPort GEOMETRY_OUT = new OutputPort(GEOMETRY.name, PortType.GEOMETRY_BUNDLE);
     public static final OutputPort REPORT = new OutputPort("report", PortType.STRING);
 
     @Override
     public List<InputPort> inputs() {
-        return List.of(GEOMETRY, SVG, STROKES, SYMMETRY, DISPLACE, CREASE);
+        return List.of(GEOMETRY, SVG, STROKES, SYMMETRY, DISPLACE, CREASE, CURVE, WIDTH, DEPTH, PROFILE);
     }
 
     @Override
@@ -56,7 +62,8 @@ public class StrokeSculptNode implements MeshNode {
 
     @Override
     public String description() {
-        return "A sculpt's one stroke pass on its base: every stroke is a curve held on the base mesh by the sidecar "
+        return "Raise or recess a custom cross section along curves on an existing surface with independent width and depth taper. "
+                + "Native curves offset existing vertices along local normals. For a drawing, every stroke is a curve held on the base mesh by the sidecar "
                 + "beside the SVG (ixdar-cli sculpt-sync writes both; without one the SVG's strokes are lifted onto the "
                 + "base through the camera the SVG stores), the faces they reach are refined once, then every stroke's "
                 + "move is summed on the base, distinct strokes adding. It refuses an input that is already a "
@@ -82,6 +89,10 @@ public class StrokeSculptNode implements MeshNode {
     @Override
     public Map<String, String> socketDocs() {
         return Map.ofEntries(
+                Map.entry(CURVE.name, "Native relief guides on the stock, one additive stroke per polyline. Uses nearest 3D distance with round ends. Supply a dense mesh. No refinement, crease, symmetry or SVG/text in this mode."),
+                Map.entry(WIDTH.name, "Required with curve. float_curve half-width in world units over normalized arc length. Zero closes the stroke."),
+                Map.entry(DEPTH.name, "Required with curve. float_curve signed height in world units over normalized arc length. Positive raises a bead, negative cuts a gouge."),
+                Map.entry(PROFILE.name, "Required with curve. float_curve height multiplier across the stroke from 0 to 1, centre 0.5, increasing toward normal cross tangent. Use zero at both rims."),
                 Map.entry(GEOMETRY.name, "Input/output. The output carries the strokes' crease marks merged into the float \"crease\" edge marks for subdivision_surface."),
                 Map.entry(SVG.name, "The pass's drawing: an SVG written by `ixdar-cli multiview --svg` (its root records the camera) with <polyline>/<polygon> strokes added, each with data-radius (falloff radius, world units) and, unless a silhouette or smooth, data-depth (signed displacement at the stroke, world units, + raises). Optional data-kind silhouette/ridge/valley (ridge and valley only label the sign), data-mirror=\"x\", data-op=\"smooth\", data-profile=\"bowl\" on a polygon; stroke-width is only drawn. Resolved as a file, then under ixdar-app and src/main/resources/, then on the classpath (e.g. dsl/skull/pass1.svg). A value starting with < is the SVG text itself, as the mesh viewer's stroke-sculpt tool sets an unsaved pass's."),
                 Map.entry(STROKES.name, "Already-lifted strokes in the text form `stroke-lift` prints, applied with the SVG's: \"d r=R [fill] [mirror] [smooth] [silhouette] [eye=ex/ey/ez/fx/fy/fz]: x y z w, ...; ...\", d and R in world units. A stroke with an eye moves only the surface that eye sees; one without moves everything in reach."),
@@ -113,6 +124,22 @@ public class StrokeSculptNode implements MeshNode {
         String strokes = ctx.getInputValue(STROKES.name) instanceof String text ? text : "";
         int textStrokes = strokes.isBlank() ? 0 : strokes.split(StrokeSculpt.STROKE_SEPARATOR).length;
         String svgPath = ctx.getInputValue(SVG.name) instanceof String text ? text.trim() : "";
+        if (ctx.getInputValue(CURVE.name) != null) {
+            CurveGeometry guide = CurveGeometry.of(ctx.getInput(CURVE.name, GeometryBundle.class));
+            FloatCurveKernel width = ctx.getInput(WIDTH.name, FloatCurveKernel.class);
+            FloatCurveKernel depth = ctx.getInput(DEPTH.name, FloatCurveKernel.class);
+            FloatCurveKernel profile = ctx.getInput(PROFILE.name, FloatCurveKernel.class);
+            if (guide == null || width == null || depth == null || profile == null || base.mesh() == null) {
+                throw new IllegalArgumentException("Native relief needs a mesh, curve and width, depth and profile float curves");
+            }
+            if (!strokes.isBlank() || !svgPath.isEmpty() || sculpt.symmetryAxis >= 0 || !sculpt.displace) {
+                throw new IllegalArgumentException("Native relief cannot combine with text, SVG, symmetry or crease-only strokes");
+            }
+            ctx.setOutput(GEOMETRY.name, base.withMesh(sculpt.relief(base.mesh(), guide,
+                    t -> width.evaluate((float) t), t -> depth.evaluate((float) t), t -> profile.evaluate((float) t))));
+            ctx.setOutput(REPORT.name, "Native relief moved " + sculpt.movedVerticesByStroke[0] + " vertices");
+            return;
+        }
         StrokeSketch sketch = null;
         boolean unsynced = false;
         if (!svgPath.isEmpty() && base.mesh().faceCount() > 0) {

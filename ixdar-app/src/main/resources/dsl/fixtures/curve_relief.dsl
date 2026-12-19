@@ -1,0 +1,13 @@
+# Bead above, gouge below. The profile runs from one edge across the centre to the other.
+width = float_curve(points="0,0, 0.12,0.17, 0.42,0.10, 0.5,0, 0.58,0.18, 0.9,0.08, 1,0")
+depth = float_curve(points="0,0, 0.2,0.09, 0.5,0, 0.65,-0.10, 1,0")
+section = float_curve(points="0,0, 0.2,0.15, 0.32,0.70, 0.5,1, 0.68,0.70, 0.8,0.15, 1,0")
+stock = mesh_grid(u_tiles=128, v_tiles=128, u_tile_size=0.015625, v_tile_size=0.015625)
+guide = curve_through_points(points="-0.72,0,-0.35; 0,0,-0.35; 0.60,0,0; 0,0,0.35; -0.72,0,0.35", resolution=32)
+flat = stroke_sculpt(geometry=stock.mesh, curve=guide.geometry, width=width.closure, depth=depth.closure, profile=section.closure)
+left = transform_geometry(geometry=flat.geometry, rotation=<1.5707963,0,0>, translation=<-1.12,0,0>)
+ball = sphere(size=2.0, resolution=160)
+arc = curve_through_points(points="-0.6,0.35,0.7194; 0,0.35,0.93675; 0.44,0.28,0.85323; 0.6,0,0.8; 0.44,-0.28,0.85323; 0,-0.35,0.93675; -0.6,-0.35,0.7194", resolution=24)
+round = stroke_sculpt(geometry=ball.mesh, curve=arc.geometry, width=width.closure, depth=depth.closure, profile=section.closure)
+right = transform_geometry(geometry=round.geometry, translation=<1.12,0,0>)
+preview = join_geometry(a=left.geometry, b=right.geometry)
