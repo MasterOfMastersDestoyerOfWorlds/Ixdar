@@ -31,7 +31,7 @@ public final class CornerTopology {
 
     private final int[] cornerFace;
 
-    private CornerTopology(int[] faceIndices, int[] faceStart, int uniformCorners, int vertexCount) {
+    CornerTopology(int[] faceIndices, int[] faceStart, int uniformCorners, int vertexCount) {
         this.faceIndices = faceIndices;
         this.faceStart = faceStart;
         this.uniformCorners = uniformCorners;

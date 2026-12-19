@@ -2,6 +2,7 @@ package unit.mesh;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import java.util.ArrayList;
@@ -15,6 +16,7 @@ import ixdar.geometry.mesh.data.bundle.EdgeMarks;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.SlotCarry;
 import ixdar.geometry.mesh.data.ops.MeshAppend;
+import ixdar.geometry.mesh.data.representation.ArrayMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
@@ -45,6 +47,22 @@ class JoinChainTest {
             points.set(vertex, vertex % ROW, vertex / ROW + 2f * index, 0f);
         }
         return points;
+    }
+
+    @Test
+    void mixedPackedJoinPreservesOrderAcrossRepeatedJoins() {
+        int[] face = {0, 1, 4};
+        ArrayMesh triangle = new ArrayMesh(stripPoints(0), null, face, 3);
+        HalfEdgeMesh quad = HalfEdgeMeshOps.bulkAllocateMixed(stripPoints(1), new int[] {4}, new int[] {0, 1, 4, ROW});
+        ArrayMesh pair = assertInstanceOf(ArrayMesh.class, MeshAppend.join(triangle, quad));
+        ArrayMesh joined = assertInstanceOf(ArrayMesh.class, MeshAppend.join(pair, triangle));
+        assertArrayEquals(new int[] {0, 1, 4, 6, 7, 10, 9, 12, 13, 16}, joined.faceIndices);
+        assertEquals(4, joined.faceVertexCount(1));
+        assertEquals(3, joined.faceVertexCount(2));
+        assertEquals(1f, joined.faceNormal(1).z);
+        assertEquals(1f, joined.vertexNormal(9, new Vector3f()).z);
+        assertEquals(2, joined.edgeFace(joined.edgeBetween(12, 13), 0));
+        assertEquals(MeshTopology.NONE, joined.edgeFace(joined.edgeBetween(6, 9), 1));
     }
 
     @Test

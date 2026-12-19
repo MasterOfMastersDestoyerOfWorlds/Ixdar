@@ -111,7 +111,7 @@ class MirroringTransformWindingTest {
         }
         MeshTopology quad = new ArrayMesh(mesh.positions, null, new int[] {0, 1, 2, 3}, 4);
         MeshTopology mixed = MeshAppend.join(mesh, quad);
-        assertTrue(mixed instanceof HalfEdgeMesh);
+        assertTrue(mixed instanceof ArrayMesh);
         assertEquals(4, mixed.faceVertexCount(mesh.faceCount()));
     }
 

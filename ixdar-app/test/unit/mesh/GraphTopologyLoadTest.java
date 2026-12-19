@@ -36,6 +36,38 @@ class GraphTopologyLoadTest {
     private static final int READERS = 8;
 
     @Test
+    void mixedFacesShareEdgesAndWrapCornersWithinEachPolygon() {
+        PackedPoints points = new PackedPoints(5);
+        points.set(0, 0, 0, 0);
+        points.set(1, 1, 0, 0);
+        points.set(2, 0, 1, 0);
+        points.set(3, 0, -1, 0);
+        points.set(4, 1, -1, 0);
+        int[] corners = {0, 1, 2, 1, 0, 3, 4};
+        ArrayMesh mesh = new ArrayMesh(points, null, corners, new int[] {3, 4});
+        mesh.computeNormals();
+        assertEquals(2, mesh.faceCount());
+        assertEquals(4, mesh.faceHalfEdgeCount(1));
+        assertEquals(6, mesh.faceHalfEdgeAt(1, 3));
+        assertEquals(1f, mesh.vertexNormal(4, new Vector3f()).z);
+        assertEquals(1f, mesh.faceNormal(1).z);
+        assertEquals(6, mesh.edgeCount());
+        assertEquals(3, mesh.halfEdgeTwin(0));
+        assertEquals(3, mesh.halfEdgeNext(6));
+        assertEquals(6, mesh.halfEdgePrev(3));
+        assertEquals(1, mesh.halfEdgeFace(6));
+        assertEquals(1, mesh.vertexFaceAt(4, 0));
+        int shared = mesh.edgeBetween(0, 1);
+        assertEquals(mesh.edgeBetween(1, 0), shared);
+        assertEquals(0, mesh.edgeFace(shared, 0));
+        assertEquals(1, mesh.edgeFace(shared, 1));
+        assertThrows(IndexOutOfBoundsException.class, () -> mesh.faceHalfEdgeAt(0, 3));
+        assertThrows(IllegalArgumentException.class, () -> new ArrayMesh(points, null, corners, new int[] {3, 3}));
+        assertThrows(IllegalArgumentException.class, () -> new ArrayMesh(points, null, corners, new int[] {3, 5}));
+        assertThrows(IllegalArgumentException.class, () -> new ArrayMesh(points, null, corners, new int[] {2, 5}));
+    }
+
+    @Test
     void coonsCubeLoads() throws Exception {
         assertConnected(execute("dsl/coons_cube.dsl"));
     }

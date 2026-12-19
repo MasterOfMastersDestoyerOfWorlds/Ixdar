@@ -6,8 +6,8 @@ import org.joml.Vector3f;
 
 
 /**
- * Indexed faces of uniform arity, including raw scans with non-manifold or degenerate edges.
- * Face vertices and corner arithmetic need only the index buffer. Edge IDs, twins, outgoing
+ * Indexed polygons, including raw scans with non-manifold or degenerate edges.
+ * Only mixed widths require face offsets. Edge IDs, twins, outgoing
  * corners and incident faces share one topology. Incident edge and vertex-pair queries also
  * build a packed vertex-to-edge index.
  */
@@ -15,10 +15,12 @@ public final class ArrayMesh implements MeshTopology {
     /** Vertex positions by vertex id; ids are dense. */
     public final PackedPoints positions;
 
-    /** Corners of every face end to end, {@link #vertsPerFace} per face, as vertex ids. */
+    /** Corners of every face end to end as vertex ids. */
     public final int[] faceIndices;
 
+    /** Fixed face width, or zero for variable-width polygons. */
     public final int vertsPerFace;
+    private final int[] faceStart;
 
     private final PackedPoints normals;
     private final PackedPoints faceNormals;
@@ -44,14 +46,58 @@ public final class ArrayMesh implements MeshTopology {
      *                                  multiple of {@code vertsPerFace}
      */
     public ArrayMesh(PackedPoints positions, PackedPoints normals, int[] faceIndices, int vertsPerFace) {
-        if (faceIndices.length % vertsPerFace != 0) {
+        this(positions, normals, faceIndices, vertsPerFace, null);
+    }
+
+    /**
+     * Index variable-width polygons without building adjacency.
+     *
+     * @param positions dense vertex coordinates
+     * @param normals optional vertex normals
+     * @param faceIndices vertex IDs in corner order
+     * @param faceSizes widths of successive faces, consumed during construction
+     */
+    public ArrayMesh(PackedPoints positions, PackedPoints normals, int[] faceIndices, int[] faceSizes) {
+        this(positions, normals, faceIndices, 0, Objects.requireNonNull(faceSizes));
+    }
+
+    private ArrayMesh(PackedPoints positions, PackedPoints normals, int[] faceIndices, int vertsPerFace,
+            int[] faceSizes) {
+        if (faceSizes == null && (vertsPerFace <= 0 || faceIndices.length % vertsPerFace != 0)) {
             throw new IllegalArgumentException("faceIndices must group by vertsPerFace");
+        }
+        faceStart = faceSizes == null ? null : new int[faceSizes.length + 1];
+        if (faceSizes != null) {
+            for (int face = 0; face < faceSizes.length; face++) {
+                int size = faceSizes[face];
+                if (size < 3 || size > faceIndices.length - faceStart[face]) {
+                    throw new IllegalArgumentException("Invalid polygon width at face " + face);
+                }
+                faceStart[face + 1] = faceStart[face] + size;
+            }
+            if (faceStart[faceSizes.length] != faceIndices.length) {
+                throw new IllegalArgumentException("Unused polygon corners");
+            }
         }
         this.positions = positions;
         this.normals = normals != null ? normals : new PackedPoints(positions.size());
-        this.faceNormals = new PackedPoints(faceIndices.length / vertsPerFace);
         this.faceIndices = faceIndices;
         this.vertsPerFace = vertsPerFace;
+        this.faceNormals = new PackedPoints(faceCount());
+    }
+
+    /**
+     * Keep ordered polygon buffers and accumulate the same area normals as an editable join.
+     *
+     * @param positions dense output coordinates
+     * @param faceIndices vertex IDs in corner order
+     * @param faceSizes widths of successive polygons
+     * @return joined geometry with lazy connectivity
+     */
+    public static ArrayMesh assembled(PackedPoints positions, int[] faceIndices, int[] faceSizes) {
+        ArrayMesh result = new ArrayMesh(positions, null, faceIndices, faceSizes);
+        HalfEdgeMeshOps.computeNormals(result, result.normals, result.faceNormals);
+        return result;
     }
 
     /**
@@ -113,7 +159,7 @@ public final class ArrayMesh implements MeshTopology {
         if (vertsPerFace != 3) {
             firstTriangles = new int[3 * faceCount()];
             for (int corner = 0; corner < firstTriangles.length; corner++) {
-                firstTriangles[corner] = faceIndices[corner / 3 * vertsPerFace + corner % 3];
+                firstTriangles[corner] = faceVertexAt(corner / 3, corner % 3);
             }
         }
         faceNormals.copyFrom(TriangleGeometry.normals(positions, firstTriangles, new Vector3f(0f, 1f, 0f)));
@@ -121,7 +167,7 @@ public final class ArrayMesh implements MeshTopology {
         Vector3f faceNormal = new Vector3f();
         for (int faceId = 0; faceId < faceCount(); faceId++) {
             faceNormal(faceId, faceNormal);
-            for (int corner = 0; corner < vertsPerFace; corner++) {
+            for (int corner = 0; corner < faceVertexCount(faceId); corner++) {
                 summed.add(faceVertexAt(faceId, corner), faceNormal);
             }
         }
@@ -144,7 +190,7 @@ public final class ArrayMesh implements MeshTopology {
     /** {@inheritDoc}. */
     @Override
     public int faceCount() {
-        return faceIndices.length / vertsPerFace;
+        return faceStart == null ? faceIndices.length / vertsPerFace : faceStart.length - 1;
     }
 
     /** {@inheritDoc}. */
@@ -314,7 +360,7 @@ public final class ArrayMesh implements MeshTopology {
     /** {@inheritDoc}. */
     @Override
     public int vertexFaceAt(int vertexId, int adjacencyIndex) {
-        return vertexOutgoingHalfEdgeAt(vertexId, adjacencyIndex) / vertsPerFace;
+        return halfEdgeFace(vertexOutgoingHalfEdgeAt(vertexId, adjacencyIndex));
     }
 
     /** {@inheritDoc}. */
@@ -332,6 +378,20 @@ public final class ArrayMesh implements MeshTopology {
     @Override
     public int edgeHalfEdge(int edgeId) {
         return topology().edgeHalfEdge[edgeId];
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public int edgeFace(int edgeId, int side) {
+        CornerTopology built = topology();
+        int corner = built.edgeHalfEdge[edgeId];
+        if (side != 0) {
+            corner = built.halfEdgeTwin[corner];
+        }
+        if (corner == NONE) {
+            return NONE;
+        }
+        return vertsPerFace == 3 ? corner / 3 : built.face(corner);
     }
 
     /** {@inheritDoc}. */
@@ -373,34 +433,34 @@ public final class ArrayMesh implements MeshTopology {
     /** {@inheritDoc}. */
     @Override
     public int faceHalfEdge(int faceId) {
-        return faceId * vertsPerFace;
+        return faceStart == null ? faceId * vertsPerFace : faceStart[faceId];
     }
 
     /** {@inheritDoc}. */
     @Override
     public int faceHalfEdgeCount(int faceId) {
-        return vertsPerFace;
+        return faceVertexCount(faceId);
     }
 
     /** {@inheritDoc}. */
     @Override
     public int faceHalfEdgeAt(int faceId, int adjacencyIndex) {
-        if (adjacencyIndex < 0 || adjacencyIndex >= vertsPerFace) {
+        if (adjacencyIndex < 0 || adjacencyIndex >= faceVertexCount(faceId)) {
             throw new IndexOutOfBoundsException();
         }
-        return faceId * vertsPerFace + adjacencyIndex;
+        return faceHalfEdge(faceId) + adjacencyIndex;
     }
 
     /** {@inheritDoc}. */
     @Override
     public int faceVertexCount(int faceId) {
-        return vertsPerFace;
+        return faceStart == null ? vertsPerFace : faceStart[faceId + 1] - faceStart[faceId];
     }
 
     /** {@inheritDoc}. */
     @Override
     public int faceVertexAt(int faceId, int adjacencyIndex) {
-        return faceIndices[faceId * vertsPerFace + adjacencyIndex];
+        return faceIndices[faceHalfEdge(faceId) + adjacencyIndex];
     }
 
     /** {@inheritDoc}. */
@@ -451,12 +511,12 @@ public final class ArrayMesh implements MeshTopology {
         return topology().halfEdgeTwin[halfEdgeId];
     }
 
-    /**
-     * {@inheritDoc} Cycles within the owning face (face id =
-     * {@code halfEdgeId / vertsPerFace}).
-     */
+    /** {@inheritDoc} Cycles within the owning face. */
     @Override
     public int halfEdgeNext(int halfEdgeId) {
+        if (faceStart != null) {
+            return topology().next(halfEdgeId);
+        }
         int vpf = vertsPerFace;
         int f = halfEdgeId / vpf;
         int k = halfEdgeId % vpf;
@@ -466,6 +526,9 @@ public final class ArrayMesh implements MeshTopology {
     /** {@inheritDoc} Cycles within the owning face. */
     @Override
     public int halfEdgePrev(int halfEdgeId) {
+        if (faceStart != null) {
+            return topology().previous(halfEdgeId);
+        }
         int vpf = vertsPerFace;
         int f = halfEdgeId / vpf;
         int k = halfEdgeId % vpf;
@@ -475,7 +538,7 @@ public final class ArrayMesh implements MeshTopology {
     /** {@inheritDoc}. */
     @Override
     public int halfEdgeFace(int halfEdgeId) {
-        return halfEdgeId / vertsPerFace;
+        return faceStart == null ? halfEdgeId / vertsPerFace : topology().face(halfEdgeId);
     }
 
     /** {@inheritDoc}. */
@@ -540,7 +603,8 @@ public final class ArrayMesh implements MeshTopology {
         }
         synchronized (this) {
             if (topology == null) {
-                topology = CornerTopology.uniform(faceIndices, vertsPerFace, vertexCount());
+                topology = faceStart == null ? CornerTopology.uniform(faceIndices, vertsPerFace, vertexCount())
+                        : new CornerTopology(faceIndices, faceStart, 0, vertexCount());
             }
             return topology;
         }
