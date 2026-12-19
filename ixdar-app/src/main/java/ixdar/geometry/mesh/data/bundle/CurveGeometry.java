@@ -495,16 +495,27 @@ public final class CurveGeometry {
      * @return a new geometry with the same curve count and closed flags
      */
     public CurveGeometry resampled(int samples) {
+        return resampled(samples, null);
+    }
+
+    /**
+     * Sample open curves up to individual fractions of their original arc length.
+     * @param samples output points per curve, or zero with ends to retain each count
+     * @param ends retained fraction per curve, ignored for loops, or null for full lengths
+     * @return resampled curves with interpolated point attributes
+     */
+    public CurveGeometry resampled(int samples, float[] ends) {
         int curves = curveCount();
         int[] offsets = new int[curves + 1];
         for (int curve = 0; curve < curves; curve++) {
-            offsets[curve + 1] = offsets[curve] + (pointCount(curve) == 0 ? 0 : samples);
+            offsets[curve + 1] = offsets[curve] + (pointCount(curve) == 0 || samples == 0 && ends != null ? pointCount(curve) : samples);
         }
         int[][] segmentOf = new int[curves][];
         float[][] alongOf = new float[curves][];
         for (int curve = 0; curve < curves; curve++) {
             int points = pointCount(curve);
-            int[] segment = new int[points == 0 ? 0 : samples];
+            int count = offsets[curve + 1] - offsets[curve];
+            int[] segment = new int[count];
             float[] along = new float[segment.length];
             segmentOf[curve] = segment;
             alongOf[curve] = along;
@@ -519,16 +530,17 @@ public final class CurveGeometry {
                 lengthBefore[span + 1] = lengthBefore[span]
                         + (float) Math.sqrt(positions.distanceSquared(to, positions.at(from)));
             }
-            float total = lengthBefore[segments];
+            float fraction = ends == null || closed[curve] ? 1f : Math.clamp(ends[curve], 0f, 1f);
+            float total = lengthBefore[segments] * fraction;
             int span = 0;
-            for (int sample = 0; sample < samples; sample++) {
-                boolean end = !closed[curve] && sample == samples - 1 && samples > 1;
+            for (int sample = 0; sample < count; sample++) {
+                boolean end = !closed[curve] && fraction == 1f && sample == count - 1 && count > 1;
                 if (segments == 0 || sample == 0 || end) {
                     segment[sample] = end ? points - 1 : 0;
                     along[sample] = 0f;
                     continue;
                 }
-                float target = closed[curve] ? total * sample / samples : total * sample / (samples - 1);
+                float target = closed[curve] ? total * sample / count : total * sample / (count - 1);
                 while (span < segments - 1 && lengthBefore[span + 1] < target) {
                     span++;
                 }

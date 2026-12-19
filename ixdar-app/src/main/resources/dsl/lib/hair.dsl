@@ -69,11 +69,11 @@ def hair_lock(curves: GEOMETRY_BUNDLE, radius: FLOAT = 0.004, sides: INT = 4) ->
 end
 
 # Reconstruct a lock from a center path and a radius ramp before sampling the mesh.
-def lock_envelope(path: STRING, profile: STRING, stations: INT = 40, sides: INT = 12) -> GEOMETRY_BUNDLE:
+def lock_envelope(path: STRING, profile: STRING, stations: INT = 40, sides: INT = 12, width: FLOAT = 1.0) -> GEOMETRY_BUNDLE:
     guide = curve_through_points(points=path, resolution=8)
     sampled = resample_curve(curve=guide.geometry, mode=COUNT, count=stations)
     envelope_width = float_curve(points=profile)
-    skin = curve_to_mesh(curve=sampled.geometry, radius=1.0, radius_closure=envelope_width.closure, resolution=sides, fill_caps=false)
+    skin = curve_to_mesh(curve=sampled.geometry, radius=width, radius_closure=envelope_width.closure, resolution=sides, fill_caps=false)
     return(mesh=skin.geometry)
 end
 
@@ -83,6 +83,29 @@ def groom_lock(path: STRING, profile: STRING, seed: INT, count: INT = 48, sectio
     fibers = tube_to_curves(geometry=shape.mesh, count=count, sections=sections, seed=seed, strays=strays, ripple=ripple, clumps=clumps, clump_taper=taper)
     drawn = hair_lock(curves=fibers.curves, radius=radius, sides=3)
     return(geometry=drawn.geometry, curves=fibers.curves)
+end
+
+# Curl a swept lock about Y. The quadratic envelope pins the root and its tangent.
+def curl_lock(path: STRING, seed: INT, width: FLOAT = 0.12, curl: FLOAT = 0.08, turns: FLOAT = 2.0, phase: FLOAT = 0.0, count: INT = 320, sections: INT = 64, guides: INT = 8, strength: FLOAT = 0.37, variation: FLOAT = 0.033, trim: FLOAT = 0.21) -> GEOMETRY_BUNDLE:
+    tube = lock_envelope(path=path, stations=sections, width=width, sides=12, profile="0,0.63, 0.16,0.95, 0.4,0.84, 0.76,1, 0.91,0.86, 1,0.62")
+    # An uncapped sweep stores each ring consecutively. Move all twelve corners together.
+    index = input_vertex_index(geometry=tube.mesh)
+    ring = float_math(operation="DIVIDE", a=index.result, b=12)
+    fraction = float_math(operation="FRACT", a=ring.result)
+    station = float_math(operation="SUBTRACT", a=ring.result, b=fraction.result)
+    last = float_math(operation="SUBTRACT", a=sections, b=1)
+    t = float_math(operation="DIVIDE", a=station.result, b=last.result)
+    angle = float_math(operation="MULTIPLY", a=turns, b=6.2831853)
+    arc = float_math(operation="MULTIPLY", a=t.result, b=angle.result)
+    theta = float_math(operation="ADD", a=arc.result, b=phase)
+    ramp = float_math(operation="MULTIPLY", a=t.result, b=t.result)
+    reach = float_math(operation="MULTIPLY", a=ramp.result, b=curl)
+    x = float_math(operation="MULTIPLY", a=reach.result, b=float_math(operation="COSINE", a=theta.result).result)
+    z = float_math(operation="MULTIPLY", a=reach.result, b=float_math(operation="SINE", a=theta.result).result)
+    shift = combine_xyz(x=x.result, y=0, z=z.result)
+    bent = set_position(geometry=tube.mesh, offset=shift.vector)
+    groom = style_tubes(geometry=bent.geometry, count=count, sections=sections, seed=seed, guides=guides, strength=strength, amplitude=variation, strays=0.055, lift=0.85, trim=trim)
+    return(curves=groom.curves, tube=bent.geometry)
 end
 
 # The open child meshes can be split again or sampled independently.
@@ -99,11 +122,11 @@ end
 
 # Distribute strands and guides independently on every input island. Two bands of
 # variation are independent of the tube shape and preserve the first point.
-def style_tubes(geometry: GEOMETRY_BUNDLE, count: INT = 64, sections: INT = 48, seed: INT = 0, guides: INT = 3, strength: FLOAT = 0.62, amplitude: FLOAT = 0.025, strays: FLOAT = 0.05) -> GEOMETRY_BUNDLE:
+def style_tubes(geometry: GEOMETRY_BUNDLE, count: INT = 64, sections: INT = 48, seed: INT = 0, guides: INT = 3, strength: FLOAT = 0.62, amplitude: FLOAT = 0.025, strays: FLOAT = 0.05, lift: FLOAT = 2.2, trim: FLOAT = 0.0) -> GEOMETRY_BUNDLE:
     outside = float_curve(points="0,0, 0.55,0, 0.8,0.36, 1,1")
-    fibers = tube_to_curves(geometry=geometry, per_island=true, count=count, sections=sections, seed=seed, strays=strays, stray_weight=outside.closure, stray_lift=2.2)
+    fibers = tube_to_curves(geometry=geometry, per_island=true, count=count, sections=sections, seed=seed, strays=strays, stray_weight=outside.closure, stray_lift=lift)
     paths = tube_to_curves(geometry=geometry, per_island=true, count=guides, sections=sections, seed=seed)
-    gathered = clump_curves(curves=fibers.curves, guides=paths.curves, strength=strength, power=0.8)
+    gathered = clump_curves(curves=fibers.curves, guides=paths.curves, strength=strength, power=0.8, trim=trim, seed=seed)
     waves = noise_curves(curves=gathered.geometry, amplitude=amplitude, frequency=4.0, seed=seed)
     fine_scale = float_math(operation="MULTIPLY", a=amplitude, b=0.35)
     fly = noise_curves(curves=waves.geometry, amplitude=fine_scale.result, frequency=16.0, seed=seed)

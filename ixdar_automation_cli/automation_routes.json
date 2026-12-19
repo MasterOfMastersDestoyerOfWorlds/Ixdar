@@ -150,6 +150,62 @@
       "responseHint": "{ok, action, key, control, settled, activeTool, previousTool?, tool:{name, lastRow, error, undo heads, mode?}}, or {ok:false, error, candidates}"
     },
     {
+      "commandName": "curve-intersections",
+      "path": "/mesh/dsl/curve-intersections",
+      "method": "POST",
+      "description": "Find curve centreline segments meeting a mesh in the same coordinates. Reports the first contact per segment, excluding its start. Does not test thickness or containment.",
+      "sourceClass": "ixdar.automation.endpoints.mesh.dsl.CurveIntersections",
+      "sourcePath": "ixdar-app/src/main/java/ixdar/automation/endpoints/mesh/dsl/CurveIntersections.java",
+      "params": [
+        {
+          "name": "curves",
+          "cliName": "curves",
+          "type": "string",
+          "required": true,
+          "default": "",
+          "help": "Curve node path with optional .port (default geometry).",
+          "example": "rooted"
+        },
+        {
+          "name": "surface",
+          "cliName": "surface",
+          "type": "string",
+          "required": false,
+          "default": "",
+          "help": "Mesh node path with optional .port, exclusive with file.",
+          "example": "scalp"
+        },
+        {
+          "name": "file",
+          "cliName": "file",
+          "type": "string",
+          "required": false,
+          "default": "",
+          "help": "Mesh file in graph coordinates, exclusive with surface.",
+          "example": ""
+        },
+        {
+          "name": "skip",
+          "cliName": "skip",
+          "type": "int",
+          "required": false,
+          "default": "0",
+          "help": "Ignore this many initial segments per curve.",
+          "example": "1"
+        },
+        {
+          "name": "limit",
+          "cliName": "limit",
+          "type": "int",
+          "required": false,
+          "default": "20",
+          "help": "Maximum hit records, 0 to 1000. Counts include every hit segment.",
+          "example": "10"
+        }
+      ],
+      "responseHint": "{ok, curves, testedSegments, affectedCurves, hitSegments, truncated, hits:[{curve, segment, face, t, x, y, z}]} (zero-based indices)"
+    },
+    {
       "commandName": "drag",
       "path": "/input/drag",
       "method": "POST",

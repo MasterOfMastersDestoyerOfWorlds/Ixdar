@@ -1156,6 +1156,18 @@
           "portType": "FLOAT",
           "description": "Exponent on normalized arc length. Higher values concentrate the effect near the ends.",
           "defaultValue": 1.0
+        },
+        {
+          "name": "trim",
+          "portType": "FLOAT",
+          "description": "Maximum fraction trimmed from open ends, shared partly by guide and partly per strand.",
+          "defaultValue": 0.0
+        },
+        {
+          "name": "seed",
+          "portType": "INT",
+          "description": "Random seed for length variation.",
+          "defaultValue": 0
         }
       ],
       "outputs": [
@@ -1166,6 +1178,48 @@
         }
       ],
       "description": "Clump hair fibers or open paths around the closest guide curves by root distance, keeping the first point fixed."
+    },
+    {
+      "id": "collide_curves",
+      "category": "Curve Operations",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "curves",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Open polylines. The first point of each stays fixed even inside the target.",
+          "defaultValue": null
+        },
+        {
+          "name": "target",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Closed, outward-wound collision mesh in curve coordinates.",
+          "defaultValue": null
+        },
+        {
+          "name": "clearance",
+          "portType": "FLOAT",
+          "description": "Desired centreline gap in model units. Include the strand radius.",
+          "defaultValue": 0.001
+        },
+        {
+          "name": "iterations",
+          "portType": "INT",
+          "description": "Relaxation passes. Coarse segments and deep folds can retain contacts.",
+          "defaultValue": 8
+        }
+      ],
+      "outputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Adjusted polylines with point order and attributes preserved."
+        }
+      ],
+      "description": "Push strands outside a solid while pinning roots and relaxing changes in length and curvature."
     },
     {
       "id": "combine_xyz",
@@ -1299,6 +1353,31 @@
         }
       ],
       "description": "Generates a cone with a circular base and a single apex point, controlled by radius, height, and segment count."
+    },
+    {
+      "id": "convex_hull",
+      "category": "Geometry Operations",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "desktopOnly": true,
+      "inputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Mesh with at least four noncoplanar vertices in model coordinates.",
+          "defaultValue": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mesh",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Outward-facing triangles. The new surface carries no source attributes."
+        }
+      ],
+      "description": "Build a closed convex hull around all vertices of a mesh, bridging holes and concavities."
     },
     {
       "id": "coons_extrude_mesh",
@@ -5339,6 +5418,90 @@
         }
       ],
       "description": "Splits the surface into the regions its ring mark loops enclose: faces flood across every edge no closed ring marks, and each region records its bounding rings and which side of each it lies on (distal is a ring\u0027s smaller side). An open ring is reported by name and walls nothing; crossing and non-separating rings are reported too."
+    },
+    {
+      "id": "root_curves",
+      "category": "Curve Operations",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "curves",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Open strands in the same coordinate system as the surface.",
+          "defaultValue": null
+        },
+        {
+          "name": "roots",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Point set from scatter_points with at least one available point per strand.",
+          "defaultValue": null
+        },
+        {
+          "name": "normal",
+          "portType": "VECTOR3",
+          "description": "Outward surface normal per candidate root or a constant direction.",
+          "defaultValue": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        {
+          "name": "blend",
+          "portType": "FLOAT",
+          "description": "Fraction of strand arc length over which the original flow resumes.",
+          "defaultValue": 0.3
+        },
+        {
+          "name": "lift",
+          "portType": "FLOAT",
+          "description": "Outward bend in model units near the root.",
+          "defaultValue": 0.03
+        },
+        {
+          "name": "center",
+          "portType": "VECTOR3",
+          "description": "Center of the local whorl.",
+          "defaultValue": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        {
+          "name": "swirl",
+          "portType": "FLOAT",
+          "description": "Signed turn around the normal, fading with distance from the center in units of lift.",
+          "defaultValue": 0.0
+        },
+        {
+          "name": "part_normal",
+          "portType": "VECTOR3",
+          "description": "Keep each root on the same side of a plane through the origin as its curve at the blend distance. Zero disables parting.",
+          "defaultValue": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        {
+          "name": "seed",
+          "portType": "INT",
+          "description": "Seed for strand order and follicle search along the first section.",
+          "defaultValue": 0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Strands with new roots, preserving point order, attributes and tips."
+        }
+      ],
+      "description": "Attach open strands to distinct nearby follicles and ease the growth direction into the original curl."
     },
     {
       "id": "scatter_points",

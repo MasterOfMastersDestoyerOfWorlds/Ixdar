@@ -3,6 +3,7 @@ package ixdar.nodegraph.nodes.curve;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 
 import org.joml.Vector3f;
 
@@ -25,6 +26,8 @@ public final class ClumpCurvesNode implements MeshNode {
     public static final InputPort GUIDES = new InputPort("guides", PortType.GEOMETRY_BUNDLE, null);
     public static final InputPort STRENGTH = new InputPort("strength", PortType.FLOAT, 0.75f, 0f, 1f);
     public static final InputPort POWER = new InputPort("power", PortType.FLOAT, 1f, 0f, 10f);
+    public static final InputPort TRIM = new InputPort("trim", PortType.FLOAT, 0f, 0f, 0.95f);
+    public static final InputPort SEED = new InputPort("seed", PortType.INT, 0);
     public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
     private static final String TUBE = "tube_id";
 
@@ -35,7 +38,7 @@ public final class ClumpCurvesNode implements MeshNode {
 
     @Override
     public List<InputPort> inputs() {
-        return List.of(CURVES, GUIDES, STRENGTH, POWER);
+        return List.of(CURVES, GUIDES, STRENGTH, POWER, TRIM, SEED);
     }
 
     @Override
@@ -49,6 +52,8 @@ public final class ClumpCurvesNode implements MeshNode {
                 GUIDES.name, "Guide polylines sampled by arc length. Matching respects tube_id when both sets have it.",
                 STRENGTH.name, "Tip attraction. One brings each tip to its guide tip.",
                 POWER.name, "Exponent on normalized arc length. Higher values concentrate the effect near the ends.",
+                TRIM.name, "Maximum fraction trimmed from open ends, shared partly by guide and partly per strand.",
+                SEED.name, "Random seed for length variation.",
                 GEOMETRY.name, "Original curve order and attributes plus the selected guide index as clump_id.");
     }
 
@@ -56,7 +61,7 @@ public final class ClumpCurvesNode implements MeshNode {
     public void evaluate(NodeContext ctx) {
         GeometryBundle base = ctx.getInput(CURVES.name, GeometryBundle.class);
         CurveGeometry source = CurveGeometry.of(base);
-        CurveGeometry guides = CurveGeometry.of(ctx.getInput(GUIDES.name, GeometryBundle.class));
+        CurveGeometry guides = CurveProgress.input(ctx, GUIDES);
         if (source == null || guides == null || guides.curveCount() == 0) {
             ctx.setOutput(GEOMETRY.name, base == null ? GeometryBundle.empty() : base);
             return;
@@ -105,6 +110,19 @@ public final class ClumpCurvesNode implements MeshNode {
         Map<String, float[]> attributes = new HashMap<>(source.curveAttributes);
         attributes.put("clump_id", groups);
         CurveGeometry output = new CurveGeometry(result, source.curveOffsets, source.closed, source.pointAttributes, attributes);
+        float trim = Math.clamp(FieldBroadcast.numberInput(ctx, TRIM).floatValue(), 0f, 0.95f);
+        if (trim > 0) {
+            Random random = new Random(FieldBroadcast.numberInput(ctx, SEED).intValue());
+            float[] cuts = new float[guides.curveCount()];
+            for (int i = 0; i < cuts.length; i++) {
+                cuts[i] = random.nextFloat();
+            }
+            float[] ends = new float[groups.length];
+            for (int i = 0; i < ends.length; i++) {
+                ends[i] = 1f - trim * (0.4f * cuts[(int) groups[i]] + 0.6f * random.nextFloat());
+            }
+            output = output.resampled(0, ends);
+        }
         ctx.setOutput(GEOMETRY.name, base.withSlot(CurveGeometry.SLOT, output));
     }
 }

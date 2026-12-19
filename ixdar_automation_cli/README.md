@@ -25,6 +25,7 @@ uv run ixdar-cli gen-docs --check  # CI/pre-commit drift gate
 | --- | --- |
 | [`click`](#click) | Click at a point, or on a drawn label by its text, on the active mouse handler, then wait for the click to be drawn. |
 | [`control`](#control) | Fire a control row by its action id, a tool's, active or not, the scene's own or a tool switch, switching to the tool first as its switch key would, and report the outcome as key and click do. |
+| [`curve-intersections`](#curve-intersections) | Find curve centreline segments meeting a mesh in the same coordinates. Reports the first contact per segment, excluding its start. Does not test thickness or containment. |
 | [`drag`](#drag) | Drag with the left button from one window point to another, a frame drawn after every step. |
 | [`frame`](#frame) | Fit the camera to a selection, a region, a ring, a point and radius or an explicit box, filling the view with it. |
 | [`health`](#health) | Liveness probe reporting server status, recording/replaying flags, and port. |
@@ -162,6 +163,22 @@ Fire a control row by its action id, a tool's, active or not, the scene's own or
   - `--settle` (int, default `2`) — Frames to wait for after the row fired; 0 returns at once., e.g. `0`
 - **Response:** `{ok, action, key, control, settled, activeTool, previousTool?, tool:{name, lastRow, error, undo heads, mode?}}, or {ok:false, error, candidates}`
 - **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/ui/tools/control -d '{"tool": "region tool", "action": "save-rings", "key": "shift+H", "settle": 0}'`
+
+### `curve-intersections`
+
+[↑ Contents](#contents) · [link to code](../ixdar-app/src/main/java/ixdar/automation/endpoints/mesh/dsl/CurveIntersections.java)
+
+Find curve centreline segments meeting a mesh in the same coordinates. Reports the first contact per segment, excluding its start. Does not test thickness or containment.
+
+- **Route:** `POST /mesh/dsl/curve-intersections`
+- **Flags:**
+  - `--curves` (string, required) — Curve node path with optional .port (default geometry)., e.g. `rooted`
+  - `--surface` (string, default ``) — Mesh node path with optional .port, exclusive with file., e.g. `scalp`
+  - `--file` (string, default ``) — Mesh file in graph coordinates, exclusive with surface.
+  - `--skip` (int, default `0`) — Ignore this many initial segments per curve., e.g. `1`
+  - `--limit` (int, default `20`) — Maximum hit records, 0 to 1000. Counts include every hit segment., e.g. `10`
+- **Response:** `{ok, curves, testedSegments, affectedCurves, hitSegments, truncated, hits:[{curve, segment, face, t, x, y, z}]} (zero-based indices)`
+- **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/mesh/dsl/curve-intersections -d '{"curves": "rooted", "surface": "scalp", "file": "", "skip": 1, "limit": 10}'`
 
 ### `drag`
 
