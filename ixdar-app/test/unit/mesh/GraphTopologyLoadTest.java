@@ -99,6 +99,15 @@ class GraphTopologyLoadTest {
         assertEquals(1, source[0]);
         assertEquals(3, sparse.vertexId(2));
         assertEquals(3, sparse.cornerCount());
+        int[] sizes = {0, -1};
+        int[] indices = {0, 0, 0, -1};
+        int[] remap = editable.activeIndexById();
+        assertEquals(3, editable.copyFaceSizesInto(sizes));
+        editable.copyFaceCornersInto(remap, sizes, indices);
+        assertArrayEquals(new int[] {3, -1}, sizes);
+        assertArrayEquals(new int[] {remap[0], remap[2], remap[3], -1}, indices);
+        indices[0] = -1;
+        assertEquals(0, editable.faceVertexAt(1, 0));
         assertEquals(editable.vertexPosition(3), sparse.position(sparse.vertexId(2), new Vector3f()));
         assertArrayEquals(new float[] {1f / 6, 1f / 6, 1f / 6}, editable.vertexAreas());
     }

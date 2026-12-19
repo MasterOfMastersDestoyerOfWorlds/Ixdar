@@ -9,7 +9,7 @@ import org.joml.Vector3f;
 
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
-import ixdar.geometry.mesh.data.representation.TriangulationRule;
+import ixdar.geometry.mesh.data.representation.TriangleView;
 
 /**
  * A surface's ridge and valley lines from its own curvature, after OBS04 (Ohtake, Belyaev and Seidel,
@@ -108,18 +108,16 @@ public final class SurfaceRidges {
         seconds[1] = (System.nanoTime() - started) / 1e9;
         started = System.nanoTime();
         CrestTrace trace = new CrestTrace();
-        int[] corners = mesh.triangulate(TriangulationRule.FAN, null);
-        for (int corner = 0; corner < corners.length; corner++) {
-            int from = activeVertexById[corners[corner]];
-            int to = activeVertexById[corners[corner % 3 == 2 ? corner - 2 : corner + 1]];
+        TriangleView corners = mesh.readTriangles(null);
+        while (trace.nextEdge(corners, activeVertexById)) {
             for (int kind = 0; kind < CrestTrace.KINDS; kind++) {
-                long key = CrestTrace.edgeKey(from, to, vertexCount, kind);
+                long key = CrestTrace.edgeKey(trace.from, trace.to, vertexCount, kind);
                 if (trace.pointByEdge.putIfAbsent(key, -1) != null) {
                     continue;
                 }
                 double sign = kind == 0 ? 1.0 : -1.0;
-                int fromAt = from * ImplicitFit.CURVATURE_LENGTH;
-                int toAt = to * ImplicitFit.CURVATURE_LENGTH;
+                int fromAt = trace.from * ImplicitFit.CURVATURE_LENGTH;
+                int toAt = trace.to * ImplicitFit.CURVATURE_LENGTH;
                 double fromCurvature = sign * curvatures[fromAt + kind];
                 double toCurvature = sign * curvatures[toAt + kind];
                 if (fromCurvature <= Math.abs(curvatures[fromAt + 1 - kind])
@@ -131,7 +129,7 @@ public final class SurfaceRidges {
                 double toAlong = 0.0;
                 int direction = ImplicitFit.DIRECTIONS_START + kind * 3;
                 for (int axis = 0; axis < 3; axis++) {
-                    double edge = (double) vertexXyz.get(to, axis) - vertexXyz.get(from, axis);
+                    double edge = (double) vertexXyz.get(trace.to, axis) - vertexXyz.get(trace.from, axis);
                     agree += curvatures[fromAt + direction + axis] * curvatures[toAt + direction + axis];
                     fromAlong += edge * curvatures[fromAt + direction + axis];
                     toAlong -= edge * curvatures[toAt + direction + axis];
@@ -148,7 +146,7 @@ public final class SurfaceRidges {
                 double fromShare = Math.abs(toSlope) / (Math.abs(fromSlope) + Math.abs(toSlope));
                 double[] point = new double[CrestTrace.KIND_FIELD + 1];
                 for (int axis = 0; axis < 3; axis++) {
-                    point[axis] = fromShare * vertexXyz.get(from, axis) + (1.0 - fromShare) * vertexXyz.get(to, axis);
+                    point[axis] = fromShare * vertexXyz.get(trace.from, axis) + (1.0 - fromShare) * vertexXyz.get(trace.to, axis);
                 }
                 point[CrestTrace.CURVATURE_FIELD] = fromShare * fromCurvature + (1.0 - fromShare) * toCurvature;
                 point[CrestTrace.KIND_FIELD] = kind;

@@ -6,6 +6,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import ixdar.geometry.mesh.data.representation.TriangleView;
+
 /**
  * Crest points found on a mesh's edges, joined through its triangles into polylines (OBS04 section 3):
  * two points of one kind in a triangle by a segment, three each to their centroid.
@@ -23,6 +25,27 @@ public final class CrestTrace {
 
     /** Point index by {@link #edgeKey}; -1 marks an edge tested and found to hold none. */
     public final Map<Long, Integer> pointByEdge = new HashMap<>();
+
+    public int from;
+    public int to;
+    private int corner;
+
+    /**
+     * Advance to the next directed triangle edge, exposing both dense endpoints for crest fitting.
+     *
+     * @param triangles the fan view used throughout this trace
+     * @param activeVertexById dense vertex index by vertex ID
+     * @return whether an edge remains
+     */
+    public boolean nextEdge(TriangleView triangles, int[] activeVertexById) {
+        if (corner >= triangles.cornerCount()) {
+            return false;
+        }
+        from = activeVertexById[triangles.vertexId(corner)];
+        to = activeVertexById[triangles.vertexId(corner % 3 == 2 ? corner - 2 : corner + 1)];
+        corner++;
+        return true;
+    }
 
     /**
      * The key of one kind's point on an edge, whichever way the edge is given.
@@ -46,15 +69,15 @@ public final class CrestTrace {
      * @param vertexCount      the mesh's vertex count
      * @return each chain's point indices in order, a loop ending where it started
      */
-    public List<int[]> chains(int[] corners, int[] activeVertexById, int vertexCount) {
+    public List<int[]> chains(TriangleView corners, int[] activeVertexById, int vertexCount) {
         List<int[]> links = new ArrayList<>();
-        for (int corner = 0; corner + 2 < corners.length; corner += 3) {
+        for (int corner = 0; corner + 2 < corners.cornerCount(); corner += 3) {
             for (int kind = 0; kind < KINDS; kind++) {
                 int[] found = new int[3];
                 int count = 0;
                 for (int side = 0; side < 3; side++) {
-                    Integer point = pointByEdge.get(edgeKey(activeVertexById[corners[corner + side]],
-                            activeVertexById[corners[corner + (side + 1) % 3]], vertexCount, kind));
+                    Integer point = pointByEdge.get(edgeKey(activeVertexById[corners.vertexId(corner + side)],
+                            activeVertexById[corners.vertexId(corner + (side + 1) % 3)], vertexCount, kind));
                     if (point != null && point >= 0) {
                         found[count++] = point;
                     }

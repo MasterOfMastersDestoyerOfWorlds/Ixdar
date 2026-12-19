@@ -1,5 +1,6 @@
 package unit.mesh;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.representation.ArrayMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
@@ -172,6 +174,25 @@ class OrnamentInstancingTest {
             assertCopiesFollow(((GeometryBundle) runtime.getNodeOutput(LEAF, MESH)).mesh(),
                     ((GeometryBundle) runtime.getNodeOutput(PLACED, GEOMETRY)).mesh(), turns, EPSILON);
         }
+    }
+
+    @Test
+    void alternatingMirrorsKeepPolygonBoundariesAndTheOriginalIndices() {
+        PackedPoints places = TRIANGLE_WITH_DISTINCT_EDGES.packedPositions(null);
+        int[] corners = {0, 1, 2, 3, 3, 2, 4};
+        ArrayMesh patch = new ArrayMesh(new PackedPoints(5), null, corners, new int[] {4, 3});
+        GeometryBundle placedGeometry = new MapNodeContext(new InstanceOnPointsNode())
+                .with(InstanceOnPointsNode.POINTS, polyline(places, false))
+                .with(InstanceOnPointsNode.INSTANCE, GeometryBundle.ofMesh(patch))
+                .with(InstanceOnPointsNode.UNIFORM_SCALE, new FloatField(new float[] {-1f, 1f, -1f}))
+                .eval().output(InstanceOnPointsNode.GEOMETRY, GeometryBundle.class);
+        MeshTopology placed = placedGeometry.mesh();
+        int[][] result = placed.faceCornerBuffers(placed.activeIndexById());
+        assertArrayEquals(new int[] {4, 3, 4, 3, 4, 3}, result[0]);
+        assertArrayEquals(new int[] {3, 2, 1, 0, 4, 2, 3, 5, 6, 7, 8, 8, 7, 9, 13, 12, 11, 10, 14, 12, 13},
+                result[1]);
+        assertEquals(0, patch.faceVertexAt(0, 0));
+        assertEquals(4, patch.faceVertexAt(1, 2));
     }
 
     @Test

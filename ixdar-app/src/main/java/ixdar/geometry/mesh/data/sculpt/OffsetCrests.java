@@ -12,7 +12,7 @@ import ixdar.geometry.mesh.data.paths.query.NearestVertex;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.representation.TriangleGeometry;
-import ixdar.geometry.mesh.data.representation.TriangulationRule;
+import ixdar.geometry.mesh.data.representation.TriangleView;
 import ixdar.numeric.DenseLinearSystem;
 
 /**
@@ -151,33 +151,31 @@ public final class OffsetCrests {
             directions.set(activeVertex, new Vector3f(first).mul((float) tangentX).fma((float) tangentY, second));
         }
         CrestTrace trace = new CrestTrace();
-        int[] corners = surface.triangulate(TriangulationRule.FAN, null);
-        for (int corner = 0; corner < corners.length; corner++) {
-            int from = activeVertexById[corners[corner]];
-            int to = activeVertexById[corners[corner % 3 == 2 ? corner - 2 : corner + 1]];
-            int kind = curvature[from] > 0f ? 1 : 0;
-            long key = CrestTrace.edgeKey(from, to, vertexCount, kind);
-            if (trace.pointByEdge.containsKey(key) || curvature[from] * curvature[to] <= 0f) {
+        TriangleView corners = surface.readTriangles(null);
+        while (trace.nextEdge(corners, activeVertexById)) {
+            int kind = curvature[trace.from] > 0f ? 1 : 0;
+            long key = CrestTrace.edgeKey(trace.from, trace.to, vertexCount, kind);
+            if (trace.pointByEdge.containsKey(key) || curvature[trace.from] * curvature[trace.to] <= 0f) {
                 continue;
             }
-            float agree = directions.at(from).dot(directions.at(to));
-            float fromSlope = slope[from];
-            float toSlope = agree < 0f ? -slope[to] : slope[to];
+            float agree = directions.at(trace.from).dot(directions.at(trace.to));
+            float fromSlope = slope[trace.from];
+            float toSlope = agree < 0f ? -slope[trace.to] : slope[trace.to];
             boolean valley = kind == 1;
-            float along = vertices.at(to).sub(vertices.at(from)).dot(directions.at(from));
+            float along = vertices.at(trace.to).sub(vertices.at(trace.from)).dot(directions.at(trace.from));
             if (fromSlope * toSlope >= 0f || (fromSlope * along > 0f) == valley) {
                 trace.pointByEdge.put(key, -1);
                 continue;
             }
             float share = Math.abs(fromSlope) / (Math.abs(fromSlope) + Math.abs(toSlope));
             double[] point = new double[FIELD_VALUE + 1];
-            Vector3f crest = vertices.at(from).lerp(vertices.at(to), share);
+            Vector3f crest = vertices.at(trace.from).lerp(vertices.at(trace.to), share);
             for (int axis = 0; axis < 3; axis++) {
                 point[axis] = crest.get(axis);
             }
-            point[CrestTrace.CURVATURE_FIELD] = curvature[from] + share * (curvature[to] - curvature[from]);
+            point[CrestTrace.CURVATURE_FIELD] = curvature[trace.from] + share * (curvature[trace.to] - curvature[trace.from]);
             point[CrestTrace.KIND_FIELD] = kind;
-            point[FIELD_VALUE] = field[from] + share * (field[to] - field[from]);
+            point[FIELD_VALUE] = field[trace.from] + share * (field[trace.to] - field[trace.from]);
             trace.pointByEdge.put(key, trace.points.size());
             trace.points.add(point);
         }

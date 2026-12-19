@@ -106,19 +106,16 @@ public class InstanceOnPointsNode implements MeshNode {
         int faces = inst.faceCount();
         int[] activeVertexById = new int[inst.vertexIdBound()];
         PackedPoints source = inst.packedPositions(activeVertexById);
-        int[][] buffers = inst.faceCornerBuffers(activeVertexById);
-        int[] faceSizes = buffers[0];
-        int[] corners = buffers[1];
-        int cornerCount = corners.length;
-        int[] mirroredCorners = corners.clone();
-        HalfEdgeMeshOps.reverseWinding(faceSizes, mirroredCorners);
 
         Quaternionf quaternion = new Quaternionf();
         PackedPoints placed = new PackedPoints(points.size() * vertices);
         Matrix3f linear = new Matrix3f();
         int[] placedSizes = new int[points.size() * faces];
+        int cornerCount = inst.copyFaceSizesInto(placedSizes);
         Vector3f scaleAt = new Vector3f();
         int[] placedCorners = new int[points.size() * cornerCount];
+        inst.copyFaceCornersInto(activeVertexById, placedSizes, placedCorners);
+        boolean firstMirrored = false;
         Vector3f vertex = new Vector3f();
         for (int point = 0; point < points.size(); point++) {
             if (rotation instanceof RotationField field) {
@@ -139,10 +136,23 @@ public class InstanceOnPointsNode implements MeshNode {
                 placed.set(point * vertices + v, vertex.x + points.get(point, 0), vertex.y + points.get(point, 1),
                         vertex.z + points.get(point, 2));
             }
-            System.arraycopy(faceSizes, 0, placedSizes, point * faces, faces);
-            int[] sourceCorners = scaleAt.x * scaleAt.y * scaleAt.z < 0f ? mirroredCorners : corners;
-            for (int c = 0; c < cornerCount; c++) {
-                placedCorners[point * cornerCount + c] = sourceCorners[c] + point * vertices;
+            boolean mirrored = scaleAt.x * scaleAt.y * scaleAt.z < 0f;
+            int start = point * cornerCount;
+            if (point > 0) {
+                System.arraycopy(placedSizes, 0, placedSizes, point * faces, faces);
+                for (int c = 0; c < cornerCount; c++) {
+                    placedCorners[start + c] = placedCorners[c] + point * vertices;
+                }
+            }
+            if (mirrored != firstMirrored) {
+                for (int face = 0; face < faces; face++) {
+                    int size = placedSizes[face];
+                    HalfEdgeMeshOps.reverseWinding(placedCorners, start, size, 1);
+                    start += size;
+                }
+            }
+            if (point == 0) {
+                firstMirrored = mirrored;
             }
         }
         HalfEdgeMesh out = HalfEdgeMeshOps.bulkAllocateMixed(placed, placedSizes, placedCorners);

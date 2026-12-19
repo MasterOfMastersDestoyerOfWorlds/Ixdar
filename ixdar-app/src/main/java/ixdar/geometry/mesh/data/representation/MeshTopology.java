@@ -328,19 +328,41 @@ public interface MeshTopology {
      */
     default int[][] faceCornerBuffers(int[] activeVertexById) {
         int[] sizes = new int[faceCount()];
+        int[] corners = new int[copyFaceSizesInto(sizes)];
+        copyFaceCornersInto(activeVertexById, sizes, corners);
+        return new int[][] { sizes, corners };
+    }
+
+    /**
+     * Fill the first faceCount entries in active face order, preserving polygon boundaries.
+     *
+     * @param sizes caller-owned face sizes, possibly followed by room for copies
+     * @return total corner count to reserve per copy
+     */
+    default int copyFaceSizesInto(int[] sizes) {
         int total = 0;
-        for (int activeFace = 0; activeFace < sizes.length; activeFace++) {
+        for (int activeFace = 0; activeFace < faceCount(); activeFace++) {
             sizes[activeFace] = faceVertexCount(faceIdAt(activeFace));
             total += sizes[activeFace];
         }
-        int[] corners = new int[total];
+        return total;
+    }
+
+    /**
+     * Write original polygon corners directly into the start of an assembly buffer.
+     *
+     * @param activeVertexById dense output index by live vertex ID
+     * @param sizes widths from {@link #copyFaceSizesInto} on the unchanged mesh
+     * @param corners destination with room for at least the returned total
+     */
+    default void copyFaceCornersInto(int[] activeVertexById, int[] sizes, int[] corners) {
         int written = 0;
-        for (int activeFace = 0; activeFace < sizes.length; activeFace++) {
+        for (int activeFace = 0; activeFace < faceCount(); activeFace++) {
+            int face = faceIdAt(activeFace);
             for (int corner = 0; corner < sizes[activeFace]; corner++) {
-                corners[written++] = activeVertexById[faceVertexAt(faceIdAt(activeFace), corner)];
+                corners[written++] = activeVertexById[faceVertexAt(face, corner)];
             }
         }
-        return new int[][] { sizes, corners };
     }
 
     /**

@@ -124,10 +124,10 @@ public class MirrorGeometryNode implements MeshNode {
             int faceCount = mesh.faceCount();
             int[] sourceFace = new int[faceCount * 2];
             int[] faceOperand = new int[faceCount * 2];
-            int[][] original = mesh.faceCornerBuffers(dense);
-            int[] sizes = Arrays.copyOf(original[0], faceCount * 2);
-            int cornerCount = original[1].length;
-            int[] corners = Arrays.copyOf(original[1], cornerCount * 2);
+            int[] sizes = new int[faceCount * 2];
+            int cornerCount = mesh.copyFaceSizesInto(sizes);
+            int[] corners = new int[cornerCount * 2];
+            mesh.copyFaceCornersInto(dense, sizes, corners);
             int first = 0;
             for (int fi = 0; fi < faceCount; fi++) {
                 sourceFace[fi] = mesh.faceIdAt(fi);
