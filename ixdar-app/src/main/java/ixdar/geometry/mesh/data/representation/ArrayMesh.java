@@ -175,6 +175,21 @@ public final class ArrayMesh implements MeshTopology {
         normals.copyFrom(summed);
     }
 
+    /** {@inheritDoc} */
+    @Override
+    public boolean hasDenseTriangleFaces() {
+        return vertsPerFace == 3;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public TriangleView readTriangles(int[] faceOfTriangle) {
+        if (!hasDenseTriangleFaces()) {
+            return new TriangleView(positions, triangulate(TriangulationRule.FAN, faceOfTriangle));
+        }
+        return new TriangleView(positions, faceIndices, faceOfTriangle);
+    }
+
     /** {@inheritDoc}. */
     @Override
     public int vertexCount() {

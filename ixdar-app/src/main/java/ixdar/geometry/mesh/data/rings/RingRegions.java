@@ -17,7 +17,6 @@ import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.RingBundle;
 import ixdar.geometry.mesh.data.paths.query.SurfaceConnection;
 import ixdar.geometry.mesh.data.paths.query.SurfaceCreases;
-import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.graphics.render.color.Color;
@@ -352,7 +351,7 @@ public final class RingRegions {
         int faceCount = mesh.faceCount();
         int edgeIdCeiling = RingBundle.edgeIdCeiling(mesh);
         if (!built) {
-            packedTriangles = mesh instanceof HalfEdgeMesh half && half.hasPackedTriangles();
+            packedTriangles = mesh.hasDenseTriangleFaces();
             int vertexIdCeiling = mesh.vertexCount();
             if (!packedTriangles) {
                 int faceIdCeiling = 0;

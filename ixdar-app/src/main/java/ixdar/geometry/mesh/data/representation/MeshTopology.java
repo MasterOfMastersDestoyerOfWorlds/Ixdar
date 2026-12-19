@@ -27,6 +27,23 @@ public interface MeshTopology {
     double TETRAHEDRA_PER_PARALLELEPIPED = 6.0;
 
     /**
+     * Whether each active face is a triangle with its active index as ID.
+     * No edge numbering or manifold guarantee is implied.
+     *
+     * @return true when dense triangle traversal is available
+     */
+    boolean hasDenseTriangleFaces();
+
+    /**
+     * Read fan triangles without requesting a mutable copy. Positions are indexed by
+     * live vertex ID. Discard the view before editing positions or topology.
+     *
+     * @param faceOfTriangle optional caller-owned output for original face IDs
+     * @return a read-only view in the same order as fan triangulation
+     */
+    TriangleView readTriangles(int[] faceOfTriangle);
+
+    /**
      * Live vertex count for this mesh.
      *
      * @return number of live vertices in the mesh
@@ -846,7 +863,7 @@ public interface MeshTopology {
      * @return the signed enclosed volume
      */
     default double signedVolume() {
-        return signedVolume(triangulate(TriangulationRule.FAN, null));
+        return TriangleView.signedVolume(this, null);
     }
 
     /**
@@ -856,17 +873,7 @@ public interface MeshTopology {
      * @return oriented volume
      */
     default double signedVolume(int[] corners) {
-        Vector3f first = new Vector3f();
-        Vector3f second = new Vector3f();
-        Vector3f third = new Vector3f();
-        double tripleProducts = 0.0;
-        for (int corner = 0; corner + 2 < corners.length; corner += 3) {
-            vertexPosition(corners[corner], first);
-            vertexPosition(corners[corner + 1], second);
-            vertexPosition(corners[corner + 2], third);
-            tripleProducts += first.dot(second.cross(third));
-        }
-        return tripleProducts / TETRAHEDRA_PER_PARALLELEPIPED;
+        return TriangleView.signedVolume(this, corners);
     }
 
     /**
@@ -937,15 +944,25 @@ public interface MeshTopology {
      * @return area by dense vertex index, the {@link #packedPositions} order; the caller's to keep
      */
     default float[] vertexAreas() {
-        int[] activeVertexById = new int[vertexIdBound()];
-        PackedPoints xyz = packedPositions(activeVertexById);
-        int[] corners = triangulate(TriangulationRule.FAN, null);
+        TriangleView triangles = readTriangles(null);
+        int[] activeVertexById = null;
+        for (int active = 0; active < vertexCount(); active++) {
+            if (vertexIdAt(active) != active) {
+                activeVertexById = activeIndexById();
+                break;
+            }
+        }
         float[] area = new float[vertexCount()];
-        for (int corner = 0; corner + 2 < corners.length; corner += 3) {
-            int first = activeVertexById[corners[corner]];
-            int second = activeVertexById[corners[corner + 1]];
-            int third = activeVertexById[corners[corner + 2]];
-            float share = (float) (TriangleGeometry.area(xyz, first, second, third) / 3.0);
+        for (int corner = 0; corner < triangles.cornerCount(); corner += 3) {
+            int first = triangles.vertexId(corner);
+            int second = triangles.vertexId(corner + 1);
+            int third = triangles.vertexId(corner + 2);
+            float share = (float) (triangles.area(corner) / 3.0);
+            if (activeVertexById != null) {
+                first = activeVertexById[first];
+                second = activeVertexById[second];
+                third = activeVertexById[third];
+            }
             area[first] += share;
             area[second] += share;
             area[third] += share;

@@ -7,7 +7,7 @@ import org.joml.Vector3f;
 
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
-import ixdar.geometry.mesh.data.representation.TriangulationRule;
+import ixdar.geometry.mesh.data.representation.TriangleView;
 
 /**
  * Poisson-disk points over a mesh surface, drawn in proportion to area times a per-vertex density,
@@ -40,28 +40,30 @@ public class SurfaceScatter {
      * given that is half the square root of the surface area per point. Fills the output arrays.
      */
     public void scatter() {
-        int[] activeOf = surface.activeIndexById();
+        int[] activeOf = density != null || direction != null ? surface.activeIndexById() : null;
         int[] faceOfTriangle = new int[surface.triangleCount()];
-        int[] triangleVertices = surface.triangulate(TriangulationRule.FAN, faceOfTriangle);
+        TriangleView view = surface.readTriangles(faceOfTriangle);
         int[] activeFaceById = new int[surface.faceIdBound()];
         for (int activeFace = 0; activeFace < surface.faceCount(); activeFace++) {
             activeFaceById[surface.faceIdAt(activeFace)] = activeFace;
         }
-        PackedPoints corners = surface.packedPositions(null);
-        int triangles = triangleVertices.length / 3;
+        int triangles = view.cornerCount() / 3;
         double[] cumulative = new double[triangles];
         double weightTotal = 0;
         double areaTotal = 0;
         Vector3f edgeA = new Vector3f();
         Vector3f edgeB = new Vector3f();
+        Vector3f origin = new Vector3f();
         for (int triangle = 0; triangle < triangles; triangle++) {
-            int a = activeOf[triangleVertices[3 * triangle]];
-            int b = activeOf[triangleVertices[3 * triangle + 1]];
-            int c = activeOf[triangleVertices[3 * triangle + 2]];
-            edgeA.set(corners.at(b)).sub(corners.at(a));
-            edgeB.set(corners.at(c)).sub(corners.at(a));
+            int a = view.vertexId(3 * triangle);
+            int b = view.vertexId(3 * triangle + 1);
+            int c = view.vertexId(3 * triangle + 2);
+            view.position(a, origin);
+            view.position(b, edgeA).sub(origin);
+            view.position(c, edgeB).sub(origin);
             double area = 0.5 * edgeA.cross(edgeB).length();
-            double meanDensity = density == null ? 1.0 : (density[a] + density[b] + density[c]) / 3.0;
+            double meanDensity = density == null ? 1.0
+                    : (density[activeOf[a]] + density[activeOf[b]] + density[activeOf[c]]) / 3.0;
             areaTotal += area;
             weightTotal += area * Math.max(meanDensity, 0.0);
             cumulative[triangle] = weightTotal;
@@ -95,11 +97,11 @@ public class SurfaceScatter {
             normal.zero();
             heading.zero();
             for (int corner = 0; corner < 3; corner++) {
-                int vertex = activeOf[triangleVertices[3 * triangle + corner]];
-                point.fma(weight[corner], corners.at(vertex));
-                normal.fma(weight[corner], surface.vertexNormal(surface.vertexIdAt(vertex), vertexNormal));
+                int vertex = view.vertexId(3 * triangle + corner);
+                point.fma(weight[corner], view.position(vertex, origin));
+                normal.fma(weight[corner], surface.vertexNormal(vertex, vertexNormal));
                 if (direction != null) {
-                    heading.fma(weight[corner], direction.at(vertex));
+                    heading.fma(weight[corner], direction.get(activeOf[vertex], edgeA));
                 }
             }
             int cellX = (int) Math.floor(point.x / spacing);

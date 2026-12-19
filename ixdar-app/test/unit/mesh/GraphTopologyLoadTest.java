@@ -1,5 +1,6 @@
 package unit.mesh;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -19,8 +20,12 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.data.representation.ArrayMesh;
+import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
+import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
+import ixdar.geometry.mesh.data.representation.TriangleView;
+import ixdar.geometry.mesh.data.representation.TriangulationRule;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
 
 /**
@@ -65,6 +70,51 @@ class GraphTopologyLoadTest {
         assertThrows(IllegalArgumentException.class, () -> new ArrayMesh(points, null, corners, new int[] {3, 3}));
         assertThrows(IllegalArgumentException.class, () -> new ArrayMesh(points, null, corners, new int[] {3, 5}));
         assertThrows(IllegalArgumentException.class, () -> new ArrayMesh(points, null, corners, new int[] {2, 5}));
+    }
+
+    @Test
+    void readViewsRetainOriginalIdsAndIsolateOwnedCopies() {
+        PackedPoints points = PackedPoints.view(new float[] {
+                0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0}, 0, PackedPoints.XYZ);
+        int[] corners = {0, 1, 2, 0, 2, 3};
+        ArrayMesh array = new ArrayMesh(points, null, corners, 3);
+        HalfEdgeMesh editable = HalfEdgeMeshOps.bulkAllocateMixed(points.copy(), new int[] {3, 3}, corners.clone());
+        for (MeshTopology mesh : new MeshTopology[] {array, editable}) {
+            assertTrue(mesh.hasDenseTriangleFaces());
+            int[] faces = new int[2];
+            TriangleView view = mesh.readTriangles(faces);
+            assertArrayEquals(new int[] {0, 1}, faces);
+            assertEquals(corners.length, view.cornerCount());
+            mesh.triangulate(TriangulationRule.FAN, null)[0] = 3;
+            mesh.packedPositions(null).set(0, 9, 9, 9);
+            assertEquals(0, view.vertexId(0));
+            assertEquals(new Vector3f(), view.position(0, new Vector3f()));
+            assertArrayEquals(new float[] {1f / 3, 1f / 6, 1f / 3, 1f / 6}, mesh.vertexAreas());
+        }
+        editable.removeFace(0);
+        editable.removeVertex(1);
+        assertFalse(editable.hasDenseTriangleFaces());
+        int[] source = new int[1];
+        TriangleView sparse = editable.readTriangles(source);
+        assertEquals(1, source[0]);
+        assertEquals(3, sparse.vertexId(2));
+        assertEquals(3, sparse.cornerCount());
+        assertEquals(editable.vertexPosition(3), sparse.position(sparse.vertexId(2), new Vector3f()));
+        assertArrayEquals(new float[] {1f / 6, 1f / 6, 1f / 6}, editable.vertexAreas());
+    }
+
+    @Test
+    void mixedFanPreservesPolygonAndTriangleOrder() {
+        HalfEdgeMesh mesh = HalfEdgeMeshOps.bulkAllocateMixed(new PackedPoints(5), new int[] {4, 3},
+                new int[] {0, 1, 2, 3, 3, 2, 4});
+        int[] faces = new int[3];
+        TriangleView view = mesh.readTriangles(faces);
+        assertArrayEquals(new int[] {0, 0, 1}, faces);
+        int[] fan = mesh.triangulate(TriangulationRule.FAN, null);
+        assertEquals(fan.length, view.cornerCount());
+        for (int corner = 0; corner < fan.length; corner++) {
+            assertEquals(fan[corner], view.vertexId(corner));
+        }
     }
 
     @Test
