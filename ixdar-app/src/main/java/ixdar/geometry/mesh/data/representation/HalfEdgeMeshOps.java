@@ -1143,6 +1143,7 @@ public class HalfEdgeMeshOps {
         mesh.faceHalfEdges.pack(faceStarts, halfEdgeOfCorner);
         mesh.faceVertices.pack(faceStarts, Arrays.copyOf(faceIndices, cornerCount));
         mesh.faceEdges.pack(faceStarts, faceEdgeIds);
+        mesh.slotsAtBulkBuild = (long) vertexCount + edgeCount + faceCount + halfEdgeCount;
         return mesh;
     }
 

@@ -1025,6 +1025,21 @@ public class MeshNodeViewerScene extends ModelScene {
         Map<String, Object> overrides = new LinkedHashMap<>(current == null
                 ? modelCollection.overrides : modelCollection.overridesFor(current));
         overrides.putAll(extraOverrides);
+        run.releaseAfterLastReader(viewerOutputs(run, resolvedNode, finalPort));
+        Object result = run.executeGraphResult(resolvedNode, finalPort, overrides);
+        run.logTimings(TIMING_PREFIX);
+        return result;
+    }
+
+    /**
+     * Outputs the viewer reads after graph evaluation, including the fallback mesh.
+     *
+     * @param run graph about to execute
+     * @param resolvedNode statement selected for display
+     * @param finalPort requested output on that statement
+     * @return references to keep through the end of the run
+     */
+    public List<String> viewerOutputs(NodeGraphRuntime run, String resolvedNode, String finalPort) {
         String lastNode = run.lastId();
         List<String> shown = new ArrayList<>(List.of(resolvedNode + NodeGraphRuntime.PORT_SEPARATOR + finalPort));
         GraphNodeContext last = lastNode == null ? null : run.statementAt(lastNode);
@@ -1043,10 +1058,7 @@ public class MeshNodeViewerScene extends ModelScene {
                 }
             }
         }
-        run.releaseAfterLastReader(shown);
-        Object result = run.executeGraphResult(resolvedNode, finalPort, overrides);
-        run.logTimings(TIMING_PREFIX);
-        return result;
+        return shown;
     }
 
     /**

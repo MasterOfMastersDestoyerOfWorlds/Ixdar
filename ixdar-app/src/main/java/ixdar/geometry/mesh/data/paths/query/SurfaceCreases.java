@@ -4,6 +4,7 @@ import java.util.stream.IntStream;
 
 import ixdar.geometry.mesh.data.analysis.curvature.PrincipalDirectionField;
 import ixdar.geometry.mesh.data.analysis.segmentation.SemanticPatchDecomposer;
+import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.representation.TriangleGeometry;
@@ -69,30 +70,48 @@ public final class SurfaceCreases {
      */
     public SurfaceCreases(MeshTopology mesh, float[] valleySignal, float[] alongSignal,
             double saturationFloor) {
+        this(mesh, valleySignal, alongSignal, saturationFloor, SemanticPatchDecomposer.positionsById(mesh));
+    }
+
+    private SurfaceCreases(MeshTopology mesh, float[] valleySignal, float[] alongSignal,
+            double saturationFloor, PackedPoints positions) {
         long start = System.nanoTime();
         this.sourceMesh = mesh;
         int vertexIdBound = valleySignal.length;
         int vertexCount = mesh.vertexCount();
-        int[] vertexIds = new int[vertexCount];
-        int[] spokeStart = new int[vertexCount + 1];
-        for (int activeVertex = 0; activeVertex < vertexCount; activeVertex++) {
-            vertexIds[activeVertex] = mesh.vertexIdAt(activeVertex);
-            spokeStart[activeVertex + 1] = spokeStart[activeVertex]
-                    + mesh.vertexEdgeCount(vertexIds[activeVertex]);
-        }
-        int[] spokeVertex = new int[spokeStart[vertexCount]];
-        Platforms.get().parallel(IntStream.range(0, vertexCount)).forEach(activeVertex -> {
-            int vertexId = vertexIds[activeVertex];
-            for (int spoke = spokeStart[activeVertex]; spoke < spokeStart[activeVertex + 1]; spoke++) {
-                spokeVertex[spoke] = mesh.edgeOtherVertex(
-                        mesh.vertexEdgeAt(vertexId, spoke - spokeStart[activeVertex]), vertexId);
+        int[] vertexIds = IntStream.range(0, vertexCount).map(mesh::vertexIdAt).toArray();
+        int[] spokeStart;
+        int[] spokeVertex;
+        if (mesh instanceof HalfEdgeMesh packed && packed.hasPackedTriangles()) {
+            spokeStart = packed.vertexOutgoingHalfEdges.packedStart;
+            int[] outgoing = packed.vertexOutgoingHalfEdges.packedValues;
+            spokeVertex = new int[outgoing.length];
+            Platforms.get().parallel(IntStream.range(0, outgoing.length)).forEach(spoke ->
+                    spokeVertex[spoke] = packed.halfEdgeVertex[outgoing[spoke] ^ 1]);
+        } else {
+            spokeStart = new int[vertexCount + 1];
+            int spokes = 0;
+            int row = 0;
+            for (int vertexId : vertexIds) {
+                spokes += mesh.vertexEdgeCount(vertexId);
+                spokeStart[++row] = spokes;
             }
-        });
-        double[] smoothed = diffuse(valleySignal, true, vertexIds, spokeStart, spokeVertex);
+            spokeVertex = new int[spokes];
+            int next = 0;
+            for (int vertexId : vertexIds) {
+                int degree = mesh.vertexEdgeCount(vertexId);
+                for (int index = 0; index < degree; index++) {
+                    int edge = mesh.vertexEdgeAt(vertexId, index);
+                    spokeVertex[next++] = mesh.edgeOtherVertex(edge, vertexId);
+                }
+            }
+        }
+        double[][] fields = diffuse(valleySignal, alongSignal, vertexIds, spokeStart, spokeVertex);
+        double[] smoothed = fields[0];
         if (alongSignal == null) {
             alongCurvature = null;
         } else {
-            double[] along = diffuse(alongSignal, false, vertexIds, spokeStart, spokeVertex);
+            double[] along = fields[1];
             alongCurvature = new float[vertexIdBound];
             for (int vertexId = 0; vertexId < vertexIdBound; vertexId++) {
                 alongCurvature[vertexId] = (float) along[vertexId];
@@ -118,12 +137,7 @@ public final class SurfaceCreases {
             valleyStrength[vertexId] = (float) Math.min(1.0,
                     saturation > 0.0 ? signal[vertexId] / saturation : 0.0);
         });
-        PackedPoints positions = SemanticPatchDecomposer.positionsById(mesh);
-        int edgeIdBound = 0;
-        for (int activeEdge = 0; activeEdge < mesh.edgeCount(); activeEdge++) {
-            edgeIdBound = Math.max(edgeIdBound, mesh.edgeIdAt(activeEdge) + 1);
-        }
-        edgeCost = new double[edgeIdBound];
+        edgeCost = new double[mesh.edgeIdBound()];
         Platforms.get().parallel(IntStream.range(0, mesh.edgeCount())).forEach(activeEdge -> {
             int edgeId = mesh.edgeIdAt(activeEdge);
             int halfEdge = mesh.edgeHalfEdge(edgeId);
@@ -142,36 +156,54 @@ public final class SurfaceCreases {
      * edge scale averages out while a feature a few edges wide survives.
      *
      * @param signal        per mesh vertex id
-     * @param positivesOnly whether negative values count as zero rather than keeping their sign
+     * @param alongSignal   optional signed curvature smoothed over the same spokes
      * @param vertexIds     the active vertex ids, in the order the spokes follow
      * @param spokeStart    each active vertex's first spoke, plus a closing total
      * @param spokeVertex   the vertex at the far end of each spoke
-     * @return the diffused signal per mesh vertex id
+     * @return the diffused valley and signed curvature fields in vertex id order
      */
-    private static double[] diffuse(float[] signal, boolean positivesOnly, int[] vertexIds,
+    private static double[][] diffuse(float[] signal, float[] alongSignal, int[] vertexIds,
             int[] spokeStart, int[] spokeVertex) {
         int steps = (int) Math.ceil(SMOOTHING_EDGES * SMOOTHING_EDGES);
         double[] smoothed = new double[signal.length];
         double[] next = new double[signal.length];
+        double[] along = alongSignal == null ? null : new double[signal.length];
+        double[] nextAlong = alongSignal == null ? null : new double[signal.length];
         for (int vertexId = 0; vertexId < signal.length; vertexId++) {
-            smoothed[vertexId] = positivesOnly ? Math.max(0.0, signal[vertexId]) : signal[vertexId];
+            smoothed[vertexId] = Math.max(0.0, signal[vertexId]);
+            if (along != null) {
+                along[vertexId] = alongSignal[vertexId];
+            }
         }
         for (int step = 0; step < steps; step++) {
             double[] source = smoothed;
             double[] target = next;
+            double[] signed = along;
+            double[] signedTarget = nextAlong;
             Platforms.get().parallel(IntStream.range(0, vertexIds.length)).forEach(activeVertex -> {
                 int vertexId = vertexIds[activeVertex];
                 double sum = source[vertexId];
+                double signedSum = signed == null ? 0.0 : signed[vertexId];
                 for (int spoke = spokeStart[activeVertex]; spoke < spokeStart[activeVertex + 1];
                         spoke++) {
-                    sum += source[spokeVertex[spoke]];
+                    int neighbor = spokeVertex[spoke];
+                    sum += source[neighbor];
+                    if (signed != null) {
+                        signedSum += signed[neighbor];
+                    }
                 }
-                target[vertexId] = sum / (spokeStart[activeVertex + 1] - spokeStart[activeVertex] + 1);
+                int count = spokeStart[activeVertex + 1] - spokeStart[activeVertex] + 1;
+                target[vertexId] = sum / count;
+                if (signedTarget != null) {
+                    signedTarget[vertexId] = signedSum / count;
+                }
             });
             smoothed = target;
             next = source;
+            along = signedTarget;
+            nextAlong = signed;
         }
-        return smoothed;
+        return new double[][] { smoothed, along };
     }
 
     /**
@@ -186,10 +218,11 @@ public final class SurfaceCreases {
         long start = System.nanoTime();
         int[] triangles = mesh.triangulate(TriangulationRule.FAN, null);
         PackedPoints positions = SemanticPatchDecomposer.positionsById(mesh);
+        int[][] neighbours = mesh instanceof HalfEdgeMesh packed && packed.hasPackedTriangles()
+                ? null : TriangleSoup.oneRings(triangles, mesh.vertexIdBound());
         PrincipalDirectionField curvature = PrincipalDirectionField.compute(mesh, positions,
-                triangles, TriangleGeometry.normals(positions, triangles),
-                TriangleSoup.oneRings(triangles, mesh.vertexIdBound()));
-        boolean outward = mesh.signedVolume() >= 0.0;
+                triangles, TriangleGeometry.normals(positions, triangles), neighbours);
+        boolean outward = mesh.signedVolume(triangles) >= 0.0;
         float[] signal = new float[mesh.vertexIdBound()];
         float[] along = new float[mesh.vertexIdBound()];
         double[] magnitude = new double[mesh.vertexCount()];
@@ -203,7 +236,7 @@ public final class SurfaceCreases {
                     Math.abs(curvature.kappaMin(vertexId)));
         }
         SurfaceCreases creases = new SurfaceCreases(mesh, signal, along, magnitude.length == 0 ? 0.0
-                : smallest(magnitude, magnitude.length, magnitude.length / 2));
+                : smallest(magnitude, magnitude.length, magnitude.length / 2), positions);
         creases.buildMillis = (System.nanoTime() - start) / 1e6;
         return creases;
     }

@@ -4,6 +4,7 @@ import java.util.Arrays;
 
 import ixdar.geometry.mesh.data.paths.query.RayBatch;
 import ixdar.geometry.mesh.data.paths.query.TriangleBvh;
+import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 
@@ -34,9 +35,9 @@ public final class MeshProjection {
      * @return the nearer hit per point
      */
     public static MeshProjection along(PackedPoints origins, PackedPoints directions, MeshTopology target) {
+        TriangleBvh tree = target instanceof HalfEdgeMesh surface ? surface.projectionTree()
+                : TriangleBvh.over(target, new int[target.triangleCount()]);
         MeshProjection projection = new MeshProjection(origins.size());
-        int[] faceOfTriangle = new int[target.triangleCount()];
-        TriangleBvh tree = TriangleBvh.over(target, faceOfTriangle);
         new RayBatch(tree, 0).forEach(projection.offset.length, (rays, point) -> {
             double nearest = Double.POSITIVE_INFINITY;
             for (int sign = 1; sign >= -1; sign -= 2) {
@@ -47,7 +48,7 @@ public final class MeshProjection {
                         rays.parameter);
                 if (triangle >= 0) {
                     nearest = rays.parameter[0];
-                    projection.hitFace[point] = faceOfTriangle[triangle];
+                    projection.hitFace[point] = tree.faceOfTriangle[triangle];
                     projection.offset[point] = (float) (sign * nearest);
                 }
             }

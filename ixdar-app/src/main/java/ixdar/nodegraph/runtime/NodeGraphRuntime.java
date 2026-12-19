@@ -796,6 +796,7 @@ public class NodeGraphRuntime {
      */
     private void endEvaluation() {
         if (--activeEvaluations == 0) {
+            root.workspaces = null;
             root.elapsedNanos += System.nanoTime() - evaluationStartedNanos;
             heapSampler.stop();
             revision++;

@@ -27,6 +27,7 @@ import ixdar.nodegraph.api.MeshNode;
 import ixdar.nodegraph.api.NodeContext;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
+import ixdar.numeric.graph.Dijkstra;
 
 /**
  * Rings a surface with a closed cubic spline through authored anchor points, traced by recursive
@@ -157,7 +158,8 @@ public class SplineRingNode implements MeshNode {
             ctx.setOutput(SELECTION.name, false);
             return;
         }
-        AuthoredSplineRing ring = new AuthoredSplineRing(SurfaceGeodesics.over(metric));
+        Dijkstra search = ctx.evaluationWorkspace(Dijkstra.class, Dijkstra::new);
+        AuthoredSplineRing ring = new AuthoredSplineRing(SurfaceGeodesics.over(metric, search));
         ring.mode = RingSegmentMode.named(ctx.getInput(MODE.name, String.class));
         ring.creases = ctx.getInput(CREASES.name, SurfaceCreases.class);
         if (ring.mode == RingSegmentMode.CREASE && ring.creases == null) {

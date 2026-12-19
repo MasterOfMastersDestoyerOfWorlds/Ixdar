@@ -35,10 +35,24 @@ public final class ConformingLoopSnap {
     /** Vertices one gap-closing walk may settle. */
     public int searchBudget = DEFAULT_SEARCH_BUDGET;
 
-    private final Dijkstra walk = new Dijkstra();
+    private final Dijkstra walk;
     private int vertexIdBound;
     private final Vector3f scratchPosition = new Vector3f();
     private final Vector3f otherPosition = new Vector3f();
+
+    /** Create a standalone snapper with its own search. */
+    public ConformingLoopSnap() {
+        this(new Dijkstra());
+    }
+
+    /**
+     * Use the completed trace's search storage when closing gaps.
+     *
+     * @param walk workspace no longer needed by the trace
+     */
+    public ConformingLoopSnap(Dijkstra walk) {
+        this.walk = walk;
+    }
 
     /**
      * Marks the edges of the conforming path nearest a traced geodesic, only ever the mesh's own

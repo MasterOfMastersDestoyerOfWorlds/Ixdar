@@ -1,8 +1,22 @@
 package ixdar.nodegraph.api;
 
 import java.nio.file.Path;
+import java.util.function.Supplier;
 
 public interface NodeContext {
+    /**
+     * Temporary storage shared by successive node evaluations in the same run. Never keep it
+     * in an output or use it across a nested evaluation. Standalone nodes get fresh storage.
+     *
+     * @param <T> kind of storage
+     * @param type key identifying this workspace
+     * @param create factory for an empty workspace
+     * @return reusable storage whose contents must be reset before use
+     */
+    default <T> T evaluationWorkspace(Class<T> type, Supplier<T> create) {
+        return create.get();
+    }
+
     /**
      * Read a typed input value by port name, cast to the requested type.
      *

@@ -79,6 +79,39 @@ class SurfaceSplineTest {
     private static final long RANDOM_SEED = 30L;
 
     @Test
+    void fitMidpointsSaveWalksWithoutChangingTheTraceOrSurvivingTheFit() {
+        MeshTopology mesh = sphere();
+        NearestVertex grid = NearestVertex.over(mesh);
+        int[] ids = {
+            grid.find(new Vector3f(SPHERE_RADIUS, 0f, 0f)),
+            grid.find(new Vector3f(0f, 0f, SPHERE_RADIUS)),
+            grid.find(new Vector3f(-SPHERE_RADIUS, 0f, 0f)),
+            grid.find(new Vector3f(0f, 0f, -SPHERE_RADIUS))
+        };
+        SurfaceGeodesics paths = SurfaceGeodesics.over(SurfaceMetric.of(mesh));
+        SurfaceSplineTracer tracer = new SurfaceSplineTracer(paths);
+        assertTrue(tracer.setAnchors(ids, ids.length));
+        TracedSurfacePath expected = tracer.tracedRing();
+        long full = paths.geodesicCount;
+        tracer.shareMidpoints(true);
+        tracer.retraceAll();
+        long start = paths.geodesicCount;
+        tracer.retraceAll();
+        assertTrue(paths.geodesicCount - start < full);
+        TracedSurfacePath actual = tracer.tracedRing();
+        assertArrayEquals(expected.positions.array(), actual.positions.array());
+        assertArrayEquals(expected.surfacePositions.array(), actual.surfacePositions.array());
+        assertArrayEquals(expected.vertexId, actual.vertexId);
+        assertArrayEquals(expected.edgeId, actual.edgeId);
+        assertArrayEquals(expected.faceId, actual.faceId);
+        assertArrayEquals(expected.fraction, actual.fraction);
+        tracer.shareMidpoints(false);
+        start = paths.geodesicCount;
+        tracer.retraceAll();
+        assertEquals(full, paths.geodesicCount - start);
+    }
+
+    @Test
     void fourAnchorsOnASphereReproduceTheGreatCircle() {
         MeshTopology sphere = sphere();
         PackedPoints anchors = new PackedPoints(SplineAnchorFit.STARTING_ANCHORS);

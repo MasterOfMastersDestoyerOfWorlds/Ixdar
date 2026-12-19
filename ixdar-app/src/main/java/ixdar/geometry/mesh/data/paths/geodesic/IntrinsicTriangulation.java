@@ -44,8 +44,6 @@ public final class IntrinsicTriangulation {
     private int[] occupiedSlot = new int[0];
     private int occupiedCount;
     private int hashShift;
-    private final double[] diamondX = new double[4];
-    private final double[] diamondY = new double[4];
 
     private IntrinsicTriangulation(SurfaceMetric metric) {
         this.metric = metric;
@@ -222,12 +220,20 @@ public final class IntrinsicTriangulation {
         double adjacent = edgeLength(halfEdge >> 1);
         double other = edgeLength(halfEdgePrevious(halfEdge) >> 1);
         double opposite = edgeLength(halfEdgeNext(halfEdge) >> 1);
+        return angleFromSides(adjacent, other, opposite);
+    }
+
+    private static double angleFromSides(double adjacent, double other, double opposite) {
         double denominator = 2.0 * adjacent * other;
         if (denominator <= 0.0) {
             return 0.0;
         }
-        double cosine = (adjacent * adjacent + other * other - opposite * opposite) / denominator;
+        double cosine = twiceDotProduct(adjacent, other, opposite) / denominator;
         return Math.acos(Math.max(-1.0, Math.min(1.0, cosine)));
+    }
+
+    private static double twiceDotProduct(double a, double b, double opposite) {
+        return a * a + b * b - opposite * opposite;
     }
 
     /**
@@ -281,11 +287,8 @@ public final class IntrinsicTriangulation {
     }
 
     /**
-     * Flips an intrinsic edge when the two triangles around it lay out as a convex diamond.
-     *
-     * <p>
-     * Refusing an inverted or degenerate result is exactly the {@code beta &lt; pi} condition of
-     * Sharp &amp; Crane 2020 §3.
+     * Flip a convex diamond (Sharp &amp; Crane 2020 §3). The back apex is the origin.
+     * The previous half-edges become the clockwise neighbours with unchanged signposts.
      *
      * @param edge dense intrinsic edge index to flip
      * @return true when the edge was flipped, false when it was left alone
@@ -312,28 +315,45 @@ public final class IntrinsicTriangulation {
             return false;
         }
 
-        diamondX[3] = 0.0;
-        diamondY[3] = 0.0;
-        diamondX[0] = edgeLength(backPrevious >> 1);
-        diamondY[0] = 0.0;
-        layOutTriangleVertex(3, 0, edgeLength(edge), edgeLength(backNext >> 1), 2);
-        layOutTriangleVertex(2, 0, edgeLength(frontNext >> 1), edgeLength(frontPrevious >> 1), 1);
-        double firstArea = cross(diamondX[1] - diamondX[0], diamondY[1] - diamondY[0],
-                diamondX[3] - diamondX[0], diamondY[3] - diamondY[0]);
-        double secondArea = cross(diamondX[3] - diamondX[2], diamondY[3] - diamondY[2],
-                diamondX[1] - diamondX[2], diamondY[1] - diamondY[2]);
+        double backSide = edgeLength(backNext >> 1);
+        double frontSide = edgeLength(frontPrevious >> 1);
+        double opposite = edgeLength(frontNext >> 1);
+        double headX = edgeLength(backPrevious >> 1);
+        if (headX <= 0.0) {
+            return false;
+        }
+        double tailX = twiceDotProduct(backSide, headX, edgeLength(edge)) / (2.0 * headX);
+        double tailY = Math.sqrt(Math.max(0.0, backSide * backSide - tailX * tailX));
+        double base = Math.hypot(headX - tailX, tailY);
+        double frontX = tailX;
+        double frontY = tailY;
+        if (base > 0.0) {
+            double along = twiceDotProduct(frontSide, base, opposite) / (2.0 * base);
+            double across = Math.sqrt(Math.max(0.0, frontSide * frontSide - along * along));
+            double unitX = (headX - tailX) / base;
+            double unitY = -tailY / base;
+            frontX = tailX + unitX * along - unitY * across;
+            frontY = tailY + unitY * along + unitX * across;
+        }
+        double firstArea = frontY * headX;
+        double secondArea = -tailX * (frontY - tailY) + tailY * (frontX - tailX);
         double areaFloor = TRIANGLE_TEST_EPSILON * (firstArea + secondArea);
         if (firstArea < areaFloor || secondArea < areaFloor) {
             return false;
         }
-        double newLength = Math.hypot(diamondX[1] - diamondX[3], diamondY[1] - diamondY[3]);
+        double newLength = Math.hypot(frontX, frontY);
         if (!Double.isFinite(newLength) || newLength <= 0.0) {
             return false;
         }
 
+        double frontSignpost = standardizeAngle(frontApex, signpostAngle(frontPrevious)
+                + angleFromSides(frontSide, newLength, backSide));
+        double backSignpost = standardizeAngle(backApex, signpostAngle(backPrevious)
+                + angleFromSides(headX, newLength, opposite));
         int slot = touch(frontHalfEdge, HALF_EDGE_KIND);
         slotFirst[slot] = backPrevious;
         slotSecond[slot] = frontApex;
+        slotValue[slot] = frontSignpost;
         slot = touch(backPrevious, HALF_EDGE_KIND);
         slotFirst[slot] = frontNext;
         slot = touch(frontNext, HALF_EDGE_KIND);
@@ -341,6 +361,7 @@ public final class IntrinsicTriangulation {
         slot = touch(backHalfEdge, HALF_EDGE_KIND);
         slotFirst[slot] = frontPrevious;
         slotSecond[slot] = backApex;
+        slotValue[slot] = backSignpost;
         slot = touch(frontPrevious, HALF_EDGE_KIND);
         slotFirst[slot] = backNext;
         slot = touch(backNext, HALF_EDGE_KIND);
@@ -355,12 +376,6 @@ public final class IntrinsicTriangulation {
         }
         slot = touch(edge, EDGE_KIND);
         slotValue[slot] = newLength;
-        double frontSignpost = clockwiseSignpost(frontHalfEdge);
-        slot = touch(frontHalfEdge, HALF_EDGE_KIND);
-        slotValue[slot] = frontSignpost;
-        double backSignpost = clockwiseSignpost(backHalfEdge);
-        slot = touch(backHalfEdge, HALF_EDGE_KIND);
-        slotValue[slot] = backSignpost;
         return true;
     }
 
@@ -390,44 +405,6 @@ public final class IntrinsicTriangulation {
         return total;
     }
 
-    /**
-     * The signpost angle a just-flipped half-edge takes: its clockwise neighbour's angle plus the
-     * corner between them, or the fixed angle at either end of a boundary fan.
-     */
-    private double clockwiseSignpost(int halfEdge) {
-        int tail = halfEdgeTail(halfEdge);
-        if (halfEdgeNext(halfEdge) < 0) {
-            return metric.vertexAngleSum[tail];
-        }
-        if (halfEdgeNext(halfEdge ^ 1) < 0) {
-            return 0.0;
-        }
-        int clockwise = clockwiseNeighbor(halfEdge);
-        return standardizeAngle(tail, signpostAngle(clockwise) + cornerAngle(clockwise));
-    }
-
-    private void layOutTriangleVertex(int corner, int otherCorner, double oppositeToCorner,
-            double toCorner, int target) {
-        double dx = diamondX[otherCorner] - diamondX[corner];
-        double dy = diamondY[otherCorner] - diamondY[corner];
-        double base = Math.hypot(dx, dy);
-        if (base <= 0.0) {
-            diamondX[target] = diamondX[corner];
-            diamondY[target] = diamondY[corner];
-            return;
-        }
-        double along = (toCorner * toCorner + base * base - oppositeToCorner * oppositeToCorner)
-                / (2.0 * base);
-        double across = Math.sqrt(Math.max(0.0, toCorner * toCorner - along * along));
-        double unitX = dx / base;
-        double unitY = dy / base;
-        diamondX[target] = diamondX[corner] + unitX * along - unitY * across;
-        diamondY[target] = diamondY[corner] + unitY * along + unitX * across;
-    }
-
-    private static double cross(double firstX, double firstY, double secondX, double secondY) {
-        return firstX * secondY - firstY * secondX;
-    }
 
     /** The overlay slot holding an element, or -1 when the element still reads as the metric. */
     private int find(int element, int kind) {

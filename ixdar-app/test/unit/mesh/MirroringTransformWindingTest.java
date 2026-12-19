@@ -1,7 +1,10 @@
 package unit.mesh;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
 
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -12,8 +15,10 @@ import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.ops.MeshAppend;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
+import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
+import ixdar.geometry.mesh.data.representation.TriangulationRule;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.field.Vector3Value;
 import ixdar.nodegraph.nodes.modifier.InstanceOnPointsNode;
@@ -70,6 +75,36 @@ class MirroringTransformWindingTest {
     }
 
     @Test
+    void bulkTransformUsesCurrentPositionsAndOwnsItsTopology() {
+        HalfEdgeMesh source = tetrahedron();
+        int[] ids = new int[source.vertexCount()];
+        PackedPoints positions = source.packedPositions(ids);
+        HalfEdgeMesh packed = HalfEdgeMeshOps.bulkAllocate(positions, source.faceCornerBuffers(ids)[1], 3);
+        int[] faces = new int[packed.faceCount()];
+        int[] corners = packed.triangulate(TriangulationRule.FAN, faces);
+        for (int i = 0; i < faces.length; i++) {
+            assertEquals(i, faces[i]);
+        }
+        assertEquals(packed.signedVolume(), packed.signedVolume(corners));
+        corners[0] = -1;
+        assertEquals(source.faceVertexAt(0, 0), packed.faceVertexAt(0, 0));
+        assertEquals(TETRAHEDRON_VOLUME, packed.signedVolume(), TOLERANCE);
+        packed.setVertexPosition(1, 2f, 0f, 0f);
+        Vector3Value scale = new Vector3Value(1f, 2f, 1f);
+        HalfEdgeMesh copy = (HalfEdgeMesh) transformed(GeometryBundle.ofMesh(packed), scale).mesh();
+        assertEquals(TETRAHEDRON_VOLUME * 2 * 2, copy.signedVolume(), TOLERANCE);
+        assertOutward(copy);
+        copy.removeFace(0);
+        assertNull(copy.copyBulkTopology(copy.packedPositions(null)));
+        assertEquals(source.faceCount(), packed.faceCount());
+        assertEquals(TETRAHEDRON_VOLUME * 2, packed.signedVolume(), TOLERANCE);
+        assertEquals(copy.faceCount(), transformed(GeometryBundle.ofMesh(copy), scale).mesh().faceCount());
+        assertOutward(transformed(GeometryBundle.ofMesh(packed), new Vector3Value(-1f, 1f, 1f)).mesh());
+        packed.addVertex(2f, 2f, 2f);
+        assertNull(packed.copyBulkTopology(packed.packedPositions(null)));
+    }
+
+    @Test
     void sourceTetrahedronIsOutward() {
         assertEquals(TETRAHEDRON_VOLUME, tetrahedron().signedVolume(), TOLERANCE);
         assertOutward(tetrahedron());
@@ -94,6 +129,23 @@ class MirroringTransformWindingTest {
         MeshTopology inverted = transformed(GeometryBundle.ofMesh(tetrahedron()), new Vector3Value(-1f, -1f, -1f)).mesh();
         assertEquals(TETRAHEDRON_VOLUME, inverted.signedVolume(), TOLERANCE);
         assertOutward(inverted);
+    }
+
+    @Test
+    void transformingPlainPartsDoesNotBuildOrMutateTheSourceJoin() {
+        GeometryBundle part = GeometryBundle.ofMesh(tetrahedron());
+        GeometryBundle pending = GeometryBundle.joinOf(List.of(part, part));
+        Vector3Value scale = new Vector3Value(2f, 3f, 4f);
+        MeshTopology fused = transformed(pending, scale).mesh();
+        assertEquals(2, pending.joinParts().size());
+        assertEquals(2 * TETRAHEDRON_VOLUME, pending.mesh().signedVolume(), TOLERANCE);
+        MeshTopology eager = transformed(pending, scale).mesh();
+        assertEquals(eager.faceCount(), fused.faceCount());
+        assertEquals(eager.vertexCount(), fused.vertexCount());
+        for (int vertex = 0; vertex < eager.vertexCount(); vertex++) {
+            assertEquals(eager.vertexPosition(vertex), fused.vertexPosition(vertex));
+        }
+        assertEquals(eager.signedVolume(), fused.signedVolume());
     }
 
     @Test

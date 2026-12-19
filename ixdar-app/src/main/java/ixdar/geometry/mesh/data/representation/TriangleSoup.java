@@ -68,13 +68,16 @@ public final class TriangleSoup {
         }
         int[] fill = Arrays.copyOf(start, vertexBound);
         int[] offered = new int[start[vertexBound]];
-        for (int corner = 0; corner < triangles.length; corner++) {
-            int triangle = corner / 3 * 3;
-            for (int other = 0; other < 3; other++) {
-                if (triangle + other != corner) {
-                    offered[fill[triangles[corner]]++] = triangles[triangle + other];
-                }
-            }
+        for (int triangle = 0; triangle < triangles.length; triangle += 3) {
+            int first = triangles[triangle];
+            int second = triangles[triangle + 1];
+            int third = triangles[triangle + 2];
+            offered[fill[first]++] = second;
+            offered[fill[first]++] = third;
+            offered[fill[second]++] = first;
+            offered[fill[second]++] = third;
+            offered[fill[third]++] = first;
+            offered[fill[third]++] = second;
         }
         int[][] rings = new int[vertexBound][];
         Platforms.get().parallel(IntStream.range(0, (vertexBound + VERTICES_PER_TASK - 1) / VERTICES_PER_TASK))
@@ -85,49 +88,67 @@ public final class TriangleSoup {
                 if (ring.length < start[vertex + 1] - start[vertex]) {
                     ring = new int[start[vertex + 1] - start[vertex]];
                 }
-                int size = 0;
-                int table = NEIGHBOUR_SET_FIRST_TABLE;
-                boolean longBin = false;
-                for (int slot = start[vertex]; slot < start[vertex + 1] && !longBin; slot++) {
-                    int neighbour = offered[slot];
-                    int bucket = bucket(neighbour, table);
-                    int sameBucket = 0;
-                    boolean seen = false;
-                    for (int kept = 0; kept < size && !seen; kept++) {
-                        seen = ring[kept] == neighbour;
-                        sameBucket += bucket(ring[kept], table) == bucket ? 1 : 0;
-                    }
-                    if (seen) {
-                        continue;
-                    }
-                    longBin = sameBucket >= NEIGHBOUR_SET_LONG_BIN;
-                    ring[size++] = neighbour;
-                    if (size > table / 4 * 3) {
-                        table *= 2;
-                    }
-                }
-                if (longBin) {
-                    HashSet<Integer> set = new HashSet<>(NEIGHBOUR_SET_ORDER_FIXING_CAPACITY);
-                    for (int slot = start[vertex]; slot < start[vertex + 1]; slot++) {
-                        set.add(offered[slot]);
-                    }
-                    rings[vertex] = set.stream().mapToInt(Integer::intValue).toArray();
-                    continue;
-                }
-                for (int sorted = 1; sorted < size; sorted++) {
-                    int neighbour = ring[sorted];
-                    int bucket = bucket(neighbour, table);
-                    int insert = sorted;
-                    while (insert > 0 && bucket(ring[insert - 1], table) > bucket) {
-                        ring[insert] = ring[insert - 1];
-                        insert--;
-                    }
-                    ring[insert] = neighbour;
-                }
+                int size = orderedNeighbours(offered, start[vertex], start[vertex + 1], ring);
                 rings[vertex] = Arrays.copyOf(ring, size);
             }
         });
         return rings;
+    }
+
+    /**
+     * Deduplicate one vertex's neighbours in the same iteration order as a corner-by-corner
+     * hash set, so curvature sums remain identical when reusing a row buffer.
+     *
+     * @param offered neighbours in triangle corner order
+     * @param first first entry to read
+     * @param end exclusive end of the input row
+     * @param ring separate destination with room for the input row
+     * @return number of unique neighbours written
+     */
+    public static int orderedNeighbours(int[] offered, int first, int end, int[] ring) {
+        int size = 0;
+        int table = NEIGHBOUR_SET_FIRST_TABLE;
+        boolean longBin = false;
+        for (int slot = first; slot < end && !longBin; slot++) {
+            int neighbour = offered[slot];
+            int bucket = bucket(neighbour, table);
+            int sameBucket = 0;
+            boolean seen = false;
+            for (int kept = 0; kept < size && !seen; kept++) {
+                seen = ring[kept] == neighbour;
+                sameBucket += bucket(ring[kept], table) == bucket ? 1 : 0;
+            }
+            if (seen) {
+                continue;
+            }
+            longBin = sameBucket >= NEIGHBOUR_SET_LONG_BIN;
+            ring[size++] = neighbour;
+            if (size > table / 4 * 3) {
+                table *= 2;
+            }
+        }
+        if (longBin) {
+            HashSet<Integer> set = new HashSet<>(NEIGHBOUR_SET_ORDER_FIXING_CAPACITY);
+            for (int slot = first; slot < end; slot++) {
+                set.add(offered[slot]);
+            }
+            size = 0;
+            for (int neighbour : set) {
+                ring[size++] = neighbour;
+            }
+            return size;
+        }
+        for (int sorted = 1; sorted < size; sorted++) {
+            int neighbour = ring[sorted];
+            int bucket = bucket(neighbour, table);
+            int insert = sorted;
+            while (insert > 0 && bucket(ring[insert - 1], table) > bucket) {
+                ring[insert] = ring[insert - 1];
+                insert--;
+            }
+            ring[insert] = neighbour;
+        }
+        return size;
     }
 
     /**

@@ -20,6 +20,8 @@ import ixdar.nodegraph.field.Vector3Value;
 import ixdar.geometry.mesh.data.bundle.CornerUvField;
 import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.bundle.SlotCarry;
+import ixdar.geometry.mesh.data.ops.MeshAppend;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
@@ -97,6 +99,17 @@ public class TransformGeometryNode implements MeshNode {
             mat.scale(sc.x(), sc.y(), sc.z());
         }
 
+        boolean mirrored = HalfEdgeMeshOps.mirrors(mat.get3x3(new Matrix3f()));
+        List<GeometryBundle> parts = base.joinParts();
+        if (!mirrored && parts.size() > 1 && parts.stream().noneMatch(part ->
+                part.slots().containsKey(CornerUvField.SLOT) || part.slots().containsKey(CurveGeometry.SLOT)
+                || part.slots().containsKey(AssignBezierHandlesNode.SLOT_HANDLES_START)
+                || part.slots().containsKey(AssignBezierHandlesNode.SLOT_HANDLES_END))) {
+            List<MeshTopology> meshes = parts.stream().map(GeometryBundle::mesh).toList();
+            GeometryBundle joined = GeometryBundle.ofMesh(MeshAppend.join(meshes, mat));
+            ctx.setOutput(GEOMETRY.name, SlotCarry.carryVertices(parts, joined, true).carryEdgesAndFaces());
+            return;
+        }
         GeometryBundle result = base;
 
         MeshTopology mesh = base.mesh();
@@ -106,14 +119,19 @@ public class TransformGeometryNode implements MeshNode {
             activeVertexOfId = new int[mesh.vertexIdBound()];
             PackedPoints newPositions = mesh.packedPositions(activeVertexOfId);
             newPositions.transformPositions(mat);
-            int[][] cornerBuffers = mesh.faceCornerBuffers(activeVertexOfId);
-            if (HalfEdgeMeshOps.mirrors(mat.get3x3(new Matrix3f()))) {
-                HalfEdgeMeshOps.reverseWinding(cornerBuffers[0], cornerBuffers[1]);
-                if (result.slots().get(CornerUvField.SLOT) instanceof CornerUvField uv) {
-                    result = result.withSlot(CornerUvField.SLOT, uv.withReversedWinding());
-                }
+            if (!mirrored && mesh instanceof HalfEdgeMesh halfEdges) {
+                out = halfEdges.copyBulkTopology(newPositions);
             }
-            out = HalfEdgeMeshOps.bulkAllocateMixed(newPositions, cornerBuffers[0], cornerBuffers[1]);
+            if (out == null) {
+                int[][] cornerBuffers = mesh.faceCornerBuffers(activeVertexOfId);
+                if (mirrored) {
+                    HalfEdgeMeshOps.reverseWinding(cornerBuffers[0], cornerBuffers[1]);
+                    if (result.slots().get(CornerUvField.SLOT) instanceof CornerUvField uv) {
+                        result = result.withSlot(CornerUvField.SLOT, uv.withReversedWinding());
+                    }
+                }
+                out = HalfEdgeMeshOps.bulkAllocateMixed(newPositions, cornerBuffers[0], cornerBuffers[1]);
+            }
             out.computeNormals();
             result = result.withMesh(out);
         }

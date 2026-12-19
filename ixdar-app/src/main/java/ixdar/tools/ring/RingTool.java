@@ -1816,6 +1816,10 @@ public final class RingTool extends Tool {
      */
     public void adoptGraphRings(MeshTopology surface) {
         graphRingsPending = false;
+        if (scene.ringMarksByLabel.isEmpty()) {
+            invalidateRings();
+            return;
+        }
         long start = System.nanoTime();
         if (!readyGeodesics(surface)) {
             invalidateRings();

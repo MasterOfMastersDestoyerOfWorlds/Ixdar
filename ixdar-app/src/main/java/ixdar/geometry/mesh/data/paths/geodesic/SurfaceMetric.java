@@ -7,8 +7,10 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 import ixdar.geometry.mesh.data.paths.query.NearestVertex;
+import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
+import ixdar.platform.Platforms;
 
 /**
  * A surface's intrinsic metric and connection: its unflipped signpost intrinsic triangulation
@@ -125,6 +127,20 @@ public final class SurfaceMetric {
     }
 
     private void buildConnectivity(MeshTopology mesh) {
+        if (mesh instanceof HalfEdgeMesh packed && packed.vertexCount() > 0 && packed.hasPackedTriangles()) {
+            int halves = packed.halfEdgeCount();
+            sourceVertexId = IntStream.range(0, packed.vertexCount()).toArray();
+            vertexIndexByVertexId = sourceVertexId.clone();
+            sourceEdgeId = IntStream.range(0, packed.edgeCount()).toArray();
+            sourceFaceId = IntStream.range(0, packed.faceCount()).toArray();
+            edgeLength = new double[packed.edgeCount()];
+            signpostAngle = new double[halves];
+            halfEdgeTail = Arrays.copyOf(packed.halfEdgeVertex, halves);
+            halfEdgeNext = Arrays.copyOf(packed.halfEdgeNext, halves);
+            halfEdgeFace = Arrays.copyOf(packed.halfEdgeFace, halves);
+            faceHalfEdge = Arrays.copyOf(packed.faceHalfEdge, packed.faceCount());
+            return;
+        }
         int maxVertexId = 0;
         for (int index = 0; index < mesh.vertexCount(); index++) {
             maxVertexId = Math.max(maxVertexId, mesh.vertexIdAt(index));
@@ -163,11 +179,7 @@ public final class SurfaceMetric {
         Arrays.fill(halfEdgeNext, -1);
         Arrays.fill(halfEdgeFace, -1);
 
-        int maxHalfEdgeId = 0;
-        for (int index = 0; index < mesh.halfEdgeCount(); index++) {
-            maxHalfEdgeId = Math.max(maxHalfEdgeId, mesh.halfEdgeIdAt(index));
-        }
-        int[] halfEdgeIndexByHalfEdgeId = new int[maxHalfEdgeId + 1];
+        int[] halfEdgeIndexByHalfEdgeId = new int[mesh.halfEdgeIdBound()];
         Arrays.fill(halfEdgeIndexByHalfEdgeId, -1);
         Arrays.fill(sourceEdgeId, sourceEdgeCount, edgeCount, MeshTopology.NONE);
         for (int index = 0; index < sourceEdgeCount; index++) {
@@ -189,9 +201,11 @@ public final class SurfaceMetric {
         faceHalfEdge = new int[faceCount];
         int nextSplitEdge = sourceEdgeCount;
         int nextFreeFace = 0;
+        int[] triangle = new int[TRIANGLE_SIDES];
         for (int index = 0; index < mesh.faceCount(); index++) {
             int faceId = mesh.faceIdAt(index);
-            int[] boundary = new int[mesh.faceHalfEdgeCount(faceId)];
+            int sides = mesh.faceHalfEdgeCount(faceId);
+            int[] boundary = sides == TRIANGLE_SIDES ? triangle : new int[sides];
             for (int side = 0; side < boundary.length; side++) {
                 boundary[side] = halfEdgeIndexByHalfEdgeId[mesh.faceHalfEdgeAt(faceId, side)];
                 if (boundary[side] < 0) {
@@ -253,26 +267,6 @@ public final class SurfaceMetric {
             }
             linkTriangle(ring[0], ring[1], ring[2], nextFreeFace++, faceId);
         }
-
-        vertexIsBoundary = new boolean[vertexCount];
-        vertexReferenceHalfEdge = new int[vertexCount];
-        Arrays.fill(vertexReferenceHalfEdge, -1);
-        for (int halfEdge = 0; halfEdge < halfEdgeCount; halfEdge++) {
-            if (halfEdgeNext[halfEdge] < 0) {
-                vertexIsBoundary[halfEdgeTail[halfEdge]] = true;
-                vertexIsBoundary[halfEdgeTail[halfEdge ^ 1]] = true;
-            }
-        }
-        for (int halfEdge = halfEdgeCount - 1; halfEdge >= 0; halfEdge--) {
-            int tail = halfEdgeTail[halfEdge];
-            if (halfEdgeNext[halfEdge] < 0) {
-                continue;
-            }
-            boolean startsBoundaryFan = halfEdgeNext[halfEdge ^ 1] < 0;
-            if (!vertexIsBoundary[tail] || startsBoundaryFan) {
-                vertexReferenceHalfEdge[tail] = halfEdge;
-            }
-        }
     }
 
     /**
@@ -313,11 +307,35 @@ public final class SurfaceMetric {
      */
     private void layOutSignposts() {
         int vertexCount = sourceVertexId.length;
+        int halfEdgeCount = halfEdgeTail.length;
+        vertexIsBoundary = new boolean[vertexCount];
+        vertexReferenceHalfEdge = new int[vertexCount];
+        Arrays.fill(vertexReferenceHalfEdge, -1);
+        for (int halfEdge = 0; halfEdge < halfEdgeCount; halfEdge++) {
+            if (halfEdgeNext[halfEdge] < 0) {
+                vertexIsBoundary[halfEdgeTail[halfEdge]] = true;
+                vertexIsBoundary[halfEdgeTail[halfEdge ^ 1]] = true;
+            }
+        }
+        for (int halfEdge = halfEdgeCount - 1; halfEdge >= 0; halfEdge--) {
+            int tail = halfEdgeTail[halfEdge];
+            if (halfEdgeNext[halfEdge] < 0) {
+                continue;
+            }
+            boolean startsBoundaryFan = halfEdgeNext[halfEdge ^ 1] < 0;
+            if (!vertexIsBoundary[tail] || startsBoundaryFan) {
+                vertexReferenceHalfEdge[tail] = halfEdge;
+            }
+        }
         vertexAngleSum = new double[vertexCount];
         double[] cornerAngles = new double[halfEdgeTail.length];
-        for (int halfEdge = 0; halfEdge < halfEdgeTail.length; halfEdge++) {
+        Platforms.get().parallel(IntStream.range(0, halfEdgeTail.length)).forEach(halfEdge -> {
             if (halfEdgeNext[halfEdge] >= 0) {
                 cornerAngles[halfEdge] = cornerAngle(halfEdge);
+            }
+        });
+        for (int halfEdge = 0; halfEdge < halfEdgeTail.length; halfEdge++) {
+            if (halfEdgeNext[halfEdge] >= 0) {
                 vertexAngleSum[halfEdgeTail[halfEdge]] += cornerAngles[halfEdge];
             }
         }

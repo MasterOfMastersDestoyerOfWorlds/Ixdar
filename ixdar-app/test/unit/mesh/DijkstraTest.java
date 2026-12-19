@@ -27,6 +27,22 @@ class DijkstraTest {
     private static final int POP_ONE_IN = 3;
 
     @Test
+    void partialFrontierIsClearedAcrossLargerAndSmallerSearches() {
+        Dijkstra walk = new Dijkstra();
+        for (int bound : new int[] { NODES, 2 * NODES, NODES, 2 * NODES }) {
+            walk.start(bound);
+            int last = bound - 1;
+            assertFalse(walk.isReached(last));
+            walk.relax(last, 1, -1);
+            walk.relax(0, 1, -1);
+            assertEquals(0, walk.settle());
+            assertEquals(last, walk.settle());
+            assertEquals(-1, walk.settle());
+            walk.relax(last, 0, -1);
+        }
+    }
+
+    @Test
     void equalDistancesSettleLowestNodeFirst() {
         Random random = new Random(SEED);
         Dijkstra walk = new Dijkstra();

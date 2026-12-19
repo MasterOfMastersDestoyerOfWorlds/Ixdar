@@ -39,14 +39,60 @@ class JoinChainTest {
 
     private static final String CREASE = "crease";
 
+    private static PackedPoints stripPoints(int index) {
+        PackedPoints points = new PackedPoints(STRIP_VERTICES);
+        for (int vertex = 0; vertex < STRIP_VERTICES; vertex++) {
+            points.set(vertex, vertex % ROW, vertex / ROW + 2f * index, 0f);
+        }
+        return points;
+    }
+
+    @Test
+    void packedJoinMatchesRebuildAcrossBoundariesAndAnEditedPart() {
+        int[] quads = {0, 1, 4, ROW, 1, 2, 5, 4};
+        HalfEdgeMesh strip = HalfEdgeMeshOps.bulkAllocateMixed(stripPoints(0), new int[] {4, 4}, quads);
+        HalfEdgeMesh edited = HalfEdgeMeshOps.bulkAllocateMixed(stripPoints(1), new int[] {4, 4}, quads);
+        edited.removeFace(0);
+        HalfEdgeMesh triangle = HalfEdgeMeshOps.bulkAllocateMixed(stripPoints(2),
+                new int[] {3}, new int[] {0, 1, ROW});
+        List<MeshTopology> parts = List.of(strip, edited, triangle);
+        HalfEdgeMesh joined = (HalfEdgeMesh) MeshAppend.join(parts);
+        PackedPoints positions = joined.packedPositions(null);
+        assertNotNull(HalfEdgeMesh.copyBulkTopology(parts, positions));
+        HalfEdgeMesh rebuilt = HalfEdgeMeshOps.bulkAllocateMixed(positions, new int[] {4, 4, 4, 3},
+                new int[] {0, 1, 4, ROW, 1, 2, 5, 4, 7, 8, 11, 10, 12, 13, 15});
+        assertArrayEquals(rebuilt.vertexOutgoing, joined.vertexOutgoing);
+        assertArrayEquals(rebuilt.edgeHalfEdge, joined.edgeHalfEdge);
+        assertArrayEquals(rebuilt.faceHalfEdge, joined.faceHalfEdge);
+        assertArrayEquals(rebuilt.halfEdgeTwin, joined.halfEdgeTwin);
+        assertArrayEquals(rebuilt.halfEdgeNext, joined.halfEdgeNext);
+        assertArrayEquals(rebuilt.halfEdgePrev, joined.halfEdgePrev);
+        assertArrayEquals(rebuilt.halfEdgeVertex, joined.halfEdgeVertex);
+        assertArrayEquals(rebuilt.halfEdgeFace, joined.halfEdgeFace);
+        assertArrayEquals(rebuilt.halfEdgeEdge, joined.halfEdgeEdge);
+        var expected = List.of(rebuilt.vertexOutgoingHalfEdges, rebuilt.vertexEdges, rebuilt.vertexFaces,
+                rebuilt.faceHalfEdges, rebuilt.faceVertices, rebuilt.faceEdges);
+        var actual = List.of(joined.vertexOutgoingHalfEdges, joined.vertexEdges, joined.vertexFaces,
+                joined.faceHalfEdges, joined.faceVertices, joined.faceEdges);
+        for (int i = 0; i < expected.size(); i++) {
+            assertArrayEquals(expected.get(i).packedStart, actual.get(i).packedStart);
+            assertArrayEquals(expected.get(i).packedValues, actual.get(i).packedValues);
+        }
+        assertEquals(1, joined.faceLayers[joined.faceLayer(HalfEdgeMesh.SOURCE_FACE)][2]);
+        joined.removeFace(0);
+        assertEquals(2, strip.faceCount());
+        assertArrayEquals(quads, strip.faceVertices.packedValues);
+        strip.ensureVertexCapacity(STRIP_VERTICES + 1);
+        HalfEdgeMesh expanded = (HalfEdgeMesh) MeshAppend.join(strip, triangle);
+        assertEquals(STRIP_VERTICES * 2, expanded.vertexOutgoing.length);
+        assertEquals(STRIP_VERTICES, expanded.faceVertexAt(2, 0));
+    }
+
     @Test
     void aDeferredChainMatchesTheEagerPairwiseChain() {
         List<GeometryBundle> parts = new ArrayList<>();
         for (int index = 0; index < PARTS; index++) {
-            PackedPoints positions = new PackedPoints(STRIP_VERTICES);
-            for (int vertex = 0; vertex < STRIP_VERTICES; vertex++) {
-                positions.set(vertex, vertex % ROW, vertex / ROW + 2f * index, 0f);
-            }
+            PackedPoints positions = stripPoints(index);
             HalfEdgeMesh mesh = HalfEdgeMeshOps.bulkAllocate(positions,
                     new int[] {0, 1, 4, ROW, 1, 2, 5, 4}, ExtractedQuadMesh.QUAD_CORNERS);
             mesh.computeNormals();

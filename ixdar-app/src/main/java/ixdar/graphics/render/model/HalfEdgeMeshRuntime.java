@@ -197,7 +197,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
         clearTexturedDraw();
         if (mesh == null) {
             compiledMesh = null;
-            uploadEdgeData(null);
+            resetEdgeData(null);
             tagRanges = List.of();
             scalarUploaded = false;
             return;
@@ -206,7 +206,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
         tagRanges = List.of();  // new mesh, any prior tag partitioning is invalid
         scalarUploaded = false; // per-vertex scalar is size-coupled to vertex count
         uploadCompiledMesh(Platforms.gl().STATIC_DRAW());
-        uploadEdgeData(mesh);
+        resetEdgeData(mesh);
     }
 
     /**
@@ -226,7 +226,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
         tagRanges = List.of();
         scalarUploaded = false;
         uploadCompiledMesh(Platforms.gl().STATIC_DRAW());
-        uploadEdgeData(bundle.mesh());
+        resetEdgeData(bundle.mesh());
 
         MaterialData[] materials = MaterialSet.materialsOf(bundle);
         materialTextures = new Texture[materials.length + 1];
@@ -354,7 +354,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
         clearTexturedDraw();
         if (mesh == null) {
             compiledMesh = null;
-            uploadEdgeData(null);
+            resetEdgeData(null);
             tagRanges = List.of();
             scalarUploaded = false;
             return;
@@ -363,7 +363,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
         tagRanges = List.of();
         scalarUploaded = false;
         uploadCompiledMesh(Platforms.gl().DYNAMIC_DRAW());
-        uploadEdgeData(mesh);
+        resetEdgeData(mesh);
     }
 
     /**
@@ -537,9 +537,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
                         Platforms.gl().UNSIGNED_INT(),
                         materialRangeStart[range] * Integer.BYTES);
             }
-            if (wireframe) {
-                renderEdges(camera);
-            }
+            renderEdges(camera);
             return;
         }
 
@@ -564,9 +562,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
                         range.indexStart * Integer.BYTES);
             }
         }
-        if (wireframe) {
-            renderEdges(camera);
-        }
+        renderEdges(camera);
         renderFeatureEdgeOverlay(camera);
     }
 
@@ -601,7 +597,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
      * subsequent draw calls are no-ops.
      */
     public void dispose() {
-        edgeLines.delete();
+        resetEdgeData(null);
         featureEdgeLines.delete();
         if (scalarVbo != 0) {
             Platforms.gl().deleteBuffers(scalarVbo);
@@ -613,23 +609,15 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
     }
 
     /**
-     * Take {@code mesh} as the surface the overlay lines lie on, and upload its edges as surface
-     * lines for the wireframe; {@code null} drops both.
+     * Invalidate the locator and wireframe on every upload, including edits to the same mesh.
+     * Feature lines can use the new surface without building the full wireframe.
      *
      * @param mesh the mesh just uploaded, or {@code null}
      */
-    private void uploadEdgeData(MeshTopology mesh) {
+    private void resetEdgeData(MeshTopology mesh) {
         surfaceMesh = mesh;
         surfaceFaceLocator = null;
-        if (mesh == null) {
-            edgeLines.delete();
-            return;
-        }
-        LineSet lines = new LineSet(mesh.edgeCount());
-        for (int edge = 0; edge < mesh.edgeCount(); edge++) {
-            lines.edge(mesh, mesh.edgeIdAt(edge));
-        }
-        edgeLines.upload(LineSet.LAYOUT, lines.vertices, null);
+        edgeLines.delete();
     }
 
     /**
@@ -1017,14 +1005,21 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
 
     /**
      * Wireframe overlay: every mesh edge, dropped where both faces beside it turn away from the
-     * camera and otherwise hidden only by nearer surface. Called by {@link #render(Camera3D)}
-     * when {@link #isWireframe()} is set.
+     * camera and otherwise hidden only by nearer surface. Build the buffer on the first enabled
+     * draw and reuse it across toggles until the next mesh upload.
      *
      * @param camera 3D camera supplying the view matrix
      */
     public void renderEdges(Camera3D camera) {
-        if (lineShader.ID < 0 || edgeLines.vao == 0) {
+        if (!wireframe || lineShader.ID < 0 || surfaceMesh == null || surfaceMesh.edgeCount() == 0) {
             return;
+        }
+        if (edgeLines.vao == 0) {
+            LineSet lines = new LineSet(surfaceMesh.edgeCount());
+            for (int edge = 0; edge < surfaceMesh.edgeCount(); edge++) {
+                lines.edge(surfaceMesh, surfaceMesh.edgeIdAt(edge));
+            }
+            edgeLines.upload(LineSet.LAYOUT, lines.vertices, null);
         }
         lineShader.use(camera.view, camera.projection, modelMatrix);
         lineShader.setVec4(SOLIDCOLOR, Scene.activePalette().line);

@@ -1,12 +1,16 @@
 package unit.mesh;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.ops.MeshProjection;
+import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
+import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.nodes.modifier.MergeByDistanceNode;
 import ixdar.nodegraph.nodes.modifier.ShrinkwrapMeshNode;
@@ -24,6 +28,26 @@ class ShrinkwrapMeshNodeTest {
     private static final float FACET_SAG_FRACTION_OF_RADIUS = 0.03f;
 
     private static final float ROUNDING = 1e-4f;
+
+    @Test
+    void projectionTracksPositionAndFaceChanges() {
+        HalfEdgeMesh target = new HalfEdgeMesh();
+        target.addVertex(-1f, -1f, 1f);
+        target.addVertex(1f, -1f, 1f);
+        target.addVertex(0f, 1f, 1f);
+        target.addFace(0, 1, 2);
+        PackedPoints origins = new PackedPoints(1);
+        PackedPoints directions = new PackedPoints(1);
+        directions.set(0, 0f, 0f, 1f);
+        assertEquals(1f, MeshProjection.along(origins, directions, target).offset[0], ROUNDING);
+        directions.set(0, 0f, 0f, -1f);
+        assertEquals(-1f, MeshProjection.along(origins, directions, target).offset[0], ROUNDING);
+        target.setVertexPosition(2, 0f, 1f, 3f);
+        assertEquals(-2f, MeshProjection.along(origins, directions, target).offset[0], ROUNDING);
+        target.removeFace(0);
+        target.addFace(0, 2, 1);
+        assertEquals(target.faceIdAt(0), MeshProjection.along(origins, directions, target).hitFace[0]);
+    }
 
     @Test
     void aSphereWrappedOntoALargerOneLiesOnItAtTheKeptDistance() {

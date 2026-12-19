@@ -109,7 +109,7 @@ public final class SurfaceSpline {
      */
     public static SurfaceSpline of(SurfaceSplineTracer tracer) {
         SurfaceSpline spline = unsnapped(tracer);
-        spline.marks = new ConformingLoopSnap().edgeLoop(tracer.geodesics.mesh, spline.path);
+        spline.marks = new ConformingLoopSnap(tracer.geodesics.search).edgeLoop(tracer.geodesics.mesh, spline.path);
         spline.measureCorners(tracer.geodesics.metric.meanEdgeLength);
         return spline;
     }

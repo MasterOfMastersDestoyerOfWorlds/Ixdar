@@ -74,6 +74,9 @@ public final class TriangleBvh {
     /** Three position indices per triangle. */
     public int[] triangleCorners = new int[0];
 
+    /** Source face ids for a tree built over a mesh with a face map, otherwise null. */
+    public int[] faceOfTriangle;
+
     /**
      * Group of each triangle; a negative group leaves the triangle out of the tree. Null when the
      * soup has no groups and every triangle takes part.
@@ -245,6 +248,7 @@ public final class TriangleBvh {
     public static TriangleBvh over(MeshTopology mesh, int[] faceOfTriangle) {
         TriangleBvh bvh = new TriangleBvh();
         bvh.triangleCorners = mesh.triangulate(TriangulationRule.FAN, faceOfTriangle);
+        bvh.faceOfTriangle = faceOfTriangle;
         bvh.triangleCount = mesh.triangleCount();
         bvh.positions = SemanticPatchDecomposer.positionsById(mesh);
         bvh.build();

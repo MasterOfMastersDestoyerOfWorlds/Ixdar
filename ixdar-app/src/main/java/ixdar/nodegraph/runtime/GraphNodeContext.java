@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 import ixdar.nodegraph.api.MeshNode;
 import ixdar.nodegraph.api.NodeContext;
@@ -99,6 +100,9 @@ public class GraphNodeContext implements NodeContext {
 
     /** On the root, the folder of the DSL file the run was read from; null for text and below the root. */
     public Path folder;
+
+    /** Allocated only on the root while running nodes that request scratch space. */
+    Map<Class<?>, Object> workspaces;
 
     private final Map<String, Object> inputs = new LinkedHashMap<>();
     private final Map<String, Object> outputs = new HashMap<>();
@@ -261,6 +265,18 @@ public class GraphNodeContext implements NodeContext {
             root = root.parent;
         }
         return root.folder;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public <T> T evaluationWorkspace(Class<T> type, Supplier<T> create) {
+        if (parent != null) {
+            return parent.evaluationWorkspace(type, create);
+        }
+        if (workspaces == null) {
+            workspaces = new HashMap<>();
+        }
+        return type.cast(workspaces.computeIfAbsent(type, key -> create.get()));
     }
 
     /**

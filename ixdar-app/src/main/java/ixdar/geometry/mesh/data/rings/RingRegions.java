@@ -17,6 +17,7 @@ import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.RingBundle;
 import ixdar.geometry.mesh.data.paths.query.SurfaceConnection;
 import ixdar.geometry.mesh.data.paths.query.SurfaceCreases;
+import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.graphics.render.color.Color;
@@ -72,6 +73,8 @@ public final class RingRegions {
     private static final int PAIR_SHIFT = 32;
 
     private static final long LOW_HALF = 0xFFFFFFFFL;
+
+    private static final int WALL_SLOT = -2;
 
     /** Surface the regions partition. */
     public final MeshTopology mesh;
@@ -216,7 +219,7 @@ public final class RingRegions {
 
     private int[] slotStart = new int[0];
 
-    private int[] slotEdgeId = new int[0];
+    private boolean packedTriangles;
 
     private int[] slotNeighbour = new int[0];
 
@@ -225,8 +228,6 @@ public final class RingRegions {
     private boolean[] noEdges = new boolean[0];
 
     private int[] wallsByEdgeId = new int[0];
-
-    private boolean[] slotWalled = new boolean[0];
 
     private int[] edgeStamp = new int[0];
 
@@ -261,8 +262,6 @@ public final class RingRegions {
     private int[] ringSteps = new int[0];
 
     private boolean[] faceInterior = new boolean[0];
-
-    private boolean[] faceVisited = new boolean[0];
 
     /**
      * Stores the surface and rings whose regions {@link #build} computes.
@@ -353,38 +352,37 @@ public final class RingRegions {
         int faceCount = mesh.faceCount();
         int edgeIdCeiling = RingBundle.edgeIdCeiling(mesh);
         if (!built) {
-            int faceIdCeiling = 0;
-            slotStart = new int[faceCount + 1];
-            for (int activeFace = 0; activeFace < faceCount; activeFace++) {
-                int faceId = mesh.faceIdAt(activeFace);
-                faceIdCeiling = Math.max(faceIdCeiling, faceId + 1);
-                slotStart[activeFace + 1] = slotStart[activeFace] + mesh.faceHalfEdgeCount(faceId);
-            }
-            int slots = slotStart[faceCount];
-            int vertexIdCeiling = 0;
-            for (int activeVertex = 0; activeVertex < mesh.vertexCount(); activeVertex++) {
-                vertexIdCeiling = Math.max(vertexIdCeiling, mesh.vertexIdAt(activeVertex) + 1);
-            }
-            activeFaceByFaceId = new int[faceIdCeiling];
-            Arrays.fill(activeFaceByFaceId, MeshTopology.NONE);
-            for (int activeFace = 0; activeFace < faceCount; activeFace++) {
-                activeFaceByFaceId[mesh.faceIdAt(activeFace)] = activeFace;
+            packedTriangles = mesh instanceof HalfEdgeMesh half && half.hasPackedTriangles();
+            int vertexIdCeiling = mesh.vertexCount();
+            if (!packedTriangles) {
+                int faceIdCeiling = 0;
+                slotStart = new int[faceCount + 1];
+                for (int activeFace = 0; activeFace < faceCount; activeFace++) {
+                    int faceId = mesh.faceIdAt(activeFace);
+                    faceIdCeiling = Math.max(faceIdCeiling, faceId + 1);
+                    slotStart[activeFace + 1] = slotStart[activeFace] + mesh.faceHalfEdgeCount(faceId);
+                }
+                for (int activeVertex = 0; activeVertex < mesh.vertexCount(); activeVertex++) {
+                    vertexIdCeiling = Math.max(vertexIdCeiling, mesh.vertexIdAt(activeVertex) + 1);
+                }
+                activeFaceByFaceId = emptyIds(faceIdCeiling);
+                for (int activeFace = 0; activeFace < faceCount; activeFace++) {
+                    activeFaceByFaceId[mesh.faceIdAt(activeFace)] = activeFace;
+                }
             }
             faceArea = new double[faceCount];
             faceCentroid = mesh.faceCentroids();
-            slotEdgeId = new int[slots];
-            slotNeighbour = new int[slots];
+            slotNeighbour = new int[firstSlot(faceCount)];
             Platforms.get().parallel(IntStream.range(0, (faceCount + FACES_PER_TASK - 1) / FACES_PER_TASK))
                     .forEach(task -> {
                 for (int activeFace = task * FACES_PER_TASK;
                         activeFace < Math.min(faceCount, (task + 1) * FACES_PER_TASK); activeFace++) {
                     int faceId = mesh.faceIdAt(activeFace);
                     faceArea[activeFace] = mesh.faceArea(faceId);
-                    int slot = slotStart[activeFace];
+                    int slot = firstSlot(activeFace);
                     for (int side = 0; side < mesh.faceHalfEdgeCount(faceId); side++) {
                         int halfEdge = mesh.faceHalfEdgeAt(faceId, side);
                         int twin = mesh.halfEdgeTwin(halfEdge);
-                        slotEdgeId[slot] = mesh.halfEdgeEdge(halfEdge);
                         slotNeighbour[slot++] = twin == MeshTopology.NONE ? MeshTopology.NONE
                                 : activeFaceOf(mesh.halfEdgeFace(twin));
                     }
@@ -405,165 +403,15 @@ public final class RingRegions {
             componentCount = 0;
             regionByActiveFace = new int[0];
         }
-
-        int ringCount = labels.length;
-        int formerRings = built ? ringLabels.length : 0;
-        boolean[] formerClaimed = new boolean[formerRings];
-        int[] formerRingOf = new int[ringCount];
-        boolean[] isWall = new boolean[ringCount];
-        int[] edgeCount = new int[ringCount];
-        int[][] edgeIds = new int[ringCount][];
-        int[][] vertexIds = new int[ringCount][];
-        int[][] looseEnds = new int[ringCount][];
-        int[] junctions = new int[ringCount];
-        int[] ringOfFormer = new int[formerRings];
-        for (int ring = 0; ring < ringCount; ring++) {
-            formerRingOf[ring] = MeshTopology.NONE;
-            for (int former = 0; former < formerRings && formerRingOf[ring] < 0; former++) {
-                if (!formerClaimed[former] && (ringMarksByEdgeId[former] == masks[ring]
-                        || ringLabels[former].equals(labels[ring])
-                                && Arrays.equals(ringMarksByEdgeId[former], masks[ring]))) {
-                    formerClaimed[former] = true;
-                    formerRingOf[ring] = former;
-                    ringOfFormer[former] = ring;
-                }
-            }
-            int former = formerRingOf[ring];
-            if (former != MeshTopology.NONE) {
-                edgeCount[ring] = ringEdgeCount[former];
-                edgeIds[ring] = ringEdgeIds[former];
-                vertexIds[ring] = ringVertexIds[former];
-                looseEnds[ring] = ringLooseEnds[former];
-                junctions[ring] = ringJunctions[former];
-            }
-        }
-        Platforms.get().parallel(IntStream.range(0, ringCount)).forEach(ring -> {
-            if (formerRingOf[ring] != MeshTopology.NONE) {
-                return;
-            }
-            boolean[] marks = masks[ring];
-            int scanned = Math.min(marks.length, edgeIdCeiling);
-            int[] ringEdges = new int[0];
-            int edges = 0;
-            for (int from = 0; from < scanned;) {
-                int clearRun = Arrays.mismatch(marks, from, scanned, noEdges, from, scanned);
-                if (clearRun < 0) {
-                    break;
-                }
-                int edgeId = from + clearRun;
-                from = edgeId + 1;
-                if (!edgeActive[edgeId]) {
-                    continue;
-                }
-                if (edges == ringEdges.length) {
-                    ringEdges = Arrays.copyOf(ringEdges, Math.max(1, 2 * edges));
-                }
-                ringEdges[edges++] = edgeId;
-            }
-            ringEdges = Arrays.copyOf(ringEdges, edges);
-            int[] ends = new int[2 * edges];
-            for (int edge = 0; edge < edges; edge++) {
-                int halfEdge = mesh.edgeHalfEdge(ringEdges[edge]);
-                ends[2 * edge] = mesh.halfEdgeVertex(halfEdge);
-                ends[2 * edge + 1] = mesh.halfEdgeEndVertex(halfEdge);
-            }
-            Arrays.sort(ends);
-            int[] ringVertices = new int[ends.length];
-            int[] loose = new int[ends.length];
-            int vertices = 0;
-            int looseCount = 0;
-            for (int run = 0; run < ends.length;) {
-                int next = run + 1;
-                while (next < ends.length && ends[next] == ends[run]) {
-                    next++;
-                }
-                ringVertices[vertices++] = ends[run];
-                if (next - run == 1) {
-                    loose[looseCount++] = ends[run];
-                } else if (next - run > 2) {
-                    junctions[ring]++;
-                }
-                run = next;
-            }
-            looseEnds[ring] = Arrays.copyOf(loose, looseCount);
-            edgeCount[ring] = edges;
-            edgeIds[ring] = ringEdges;
-            vertexIds[ring] = Arrays.copyOf(ringVertices, vertices);
-        });
-
-        boolean[] isBisector = new boolean[ringCount];
-        int wallStamp = ++vertexEpoch;
-        for (boolean grew = true; grew;) {
-            grew = false;
-            for (int ring = 0; ring < ringCount; ring++) {
-                boolean closed = edgeCount[ring] > 0 && looseEnds[ring].length == 0;
-                boolean landed = !closed && edgeCount[ring] > 0;
-                for (int vertexId : landed ? looseEnds[ring] : new int[0]) {
-                    landed &= vertexStamp[vertexId] == wallStamp;
-                }
-                if (isWall[ring] || !closed && !landed) {
-                    continue;
-                }
-                isWall[ring] = true;
-                isBisector[ring] = !closed;
-                grew = true;
-                for (int vertexId : vertexIds[ring]) {
-                    vertexStamp[vertexId] = wallStamp;
-                }
-            }
-        }
-
-        int[] changedEdges = new int[0];
-        int changed = 0;
-        for (int pass = 0; pass < 2; pass++) {
-            int rings = pass == 0 ? formerRings : ringCount;
-            for (int ring = 0; ring < rings; ring++) {
-                boolean leaving = pass == 0 && ringIsWall[ring]
-                        && (!formerClaimed[ring] || !isWall[ringOfFormer[ring]]);
-                boolean arriving = pass == 1 && isWall[ring]
-                        && (formerRingOf[ring] == MeshTopology.NONE
-                                || !ringIsWall[formerRingOf[ring]]);
-                if (!leaving && !arriving) {
-                    continue;
-                }
-                int[] walls = leaving ? ringEdgeIds[ring] : edgeIds[ring];
-                if (changedEdges.length < changed + walls.length) {
-                    changedEdges = Arrays.copyOf(changedEdges,
-                            Math.max(2 * changedEdges.length, changed + walls.length));
-                }
-                for (int edgeId : walls) {
-                    wallsByEdgeId[edgeId] += leaving ? -1 : 1;
-                    if (wallsByEdgeId[edgeId] == (leaving ? 0 : 1)) {
-                        changedEdges[changed++] = edgeId;
-                    }
-                }
-            }
-        }
-        if (slotWalled.length != slotEdgeId.length) {
-            slotWalled = new boolean[slotEdgeId.length];
-        }
-        Platforms.get().parallel(IntStream.range(0, slotWalled.length)).forEach(slot -> {
-            slotWalled[slot] = wallsByEdgeId[slotEdgeId[slot]] > 0;
-        });
-
-        int[] formerRegionByActiveFace = regionByActiveFace;
-        int[] formerRegionFaceCount = regionFaceCount;
+        RegionUpdate update = new RegionUpdate(labels, masks, edgeIdCeiling);
+        update.updateWalls();
         refloodedFaces = 0;
-        if (!built || changed > 0) {
+        if (!built || update.changed > 0) {
             if (!built) {
                 Arrays.fill(componentByActiveFace, MeshTopology.NONE);
             } else {
-                boolean[] cleared = new boolean[componentCount];
-                for (int index = 0; index < changed; index++) {
-                    for (int side = 0; side < 2; side++) {
-                        int activeFace = activeFaceOf(mesh.edgeFace(changedEdges[index], side));
-                        if (activeFace != MeshTopology.NONE) {
-                            cleared[componentByActiveFace[activeFace]] = true;
-                        }
-                    }
-                }
                 for (int activeFace = 0; activeFace < faceCount; activeFace++) {
-                    if (cleared[componentByActiveFace[activeFace]]) {
+                    if (update.cleared[componentByActiveFace[activeFace]]) {
                         componentByActiveFace[activeFace] = MeshTopology.NONE;
                     }
                 }
@@ -573,401 +421,633 @@ public final class RingRegions {
                 if (componentByActiveFace[seed] != MeshTopology.NONE) {
                     continue;
                 }
-                int head = 0;
-                int tail = 0;
-                frontier[tail++] = seed;
-                componentByActiveFace[seed] = nextComponent;
-                while (head < tail) {
-                    int activeFace = frontier[head++];
-                    for (int slot = slotStart[activeFace]; slot < slotStart[activeFace + 1];
-                            slot++) {
-                        int neighbour = slotNeighbour[slot];
-                        if (neighbour == MeshTopology.NONE || slotWalled[slot]
-                                || componentByActiveFace[neighbour] != MeshTopology.NONE) {
-                            continue;
-                        }
-                        componentByActiveFace[neighbour] = nextComponent;
-                        frontier[tail++] = neighbour;
+                frontier[0] = seed;
+                componentByActiveFace[seed] = nextComponent++;
+                refloodedFaces += flood(componentByActiveFace, 1, MeshTopology.NONE, 0);
+            }
+            if (built) {
+                int[] canonical = emptyIds(nextComponent);
+                componentCount = 0;
+                for (int face = 0; face < faceCount; face++) {
+                    int component = componentByActiveFace[face];
+                    if (canonical[component] < 0) {
+                        canonical[component] = componentCount++;
+                    }
+                    componentByActiveFace[face] = canonical[component];
+                }
+            } else {
+                componentCount = nextComponent;
+            }
+        }
+        update.assembleRegions();
+        update.connectRegions();
+        update.measureSides();
+        update.checkContacts();
+        return this;
+    }
+
+    /** Temporary ring correspondences and component tables shared across one rebuild. */
+    private final class RegionUpdate {
+
+        private final String[] labels;
+        private final boolean[][] masks;
+        private final int faceCount = mesh.faceCount();
+        private final int edgeIdCeiling;
+        private final int ringCount;
+        private final int formerRings;
+        private final int[] formerRingOf;
+        private final boolean[] isWall;
+        private final int[] edgeCount;
+        private final int[][] edgeIds;
+        private final int[][] vertexIds;
+        private final int[][] looseEnds;
+        private final int[] junctions;
+        private final int[] ringOfFormer;
+        private final boolean[] isBisector;
+        private final boolean[] cleared = new boolean[componentCount];
+        private int[] changedEdges;
+        private int changed;
+        private double[] componentArea;
+        private int wallEdges;
+        private int[] wallEdgeIds;
+        private int[] wallLeftComponent;
+        private int[] wallRightComponent;
+        private int[] regionOfComponent;
+        private int[] largestComponent;
+
+        private RegionUpdate(String[] labels, boolean[][] masks, int edgeIdCeiling) {
+            this.labels = labels;
+            this.masks = masks;
+            this.edgeIdCeiling = edgeIdCeiling;
+            ringCount = labels.length;
+            formerRings = built ? ringLabels.length : 0;
+            ringOfFormer = emptyIds(formerRings);
+            formerRingOf = emptyIds(ringCount);
+            edgeCount = new int[ringCount];
+            isWall = new boolean[ringCount];
+            isBisector = new boolean[ringCount];
+            junctions = new int[ringCount];
+            edgeIds = new int[ringCount][];
+            vertexIds = new int[ringCount][];
+            looseEnds = new int[ringCount][];
+            for (int ring = 0; ring < ringCount; ring++) {
+                for (int former = 0; former < formerRings && formerRingOf[ring] < 0; former++) {
+                    if (ringOfFormer[former] < 0 && (ringMarksByEdgeId[former] == masks[ring]
+                            || ringLabels[former].equals(labels[ring])
+                                    && Arrays.equals(ringMarksByEdgeId[former], masks[ring]))) {
+                        formerRingOf[ring] = former;
+                        ringOfFormer[former] = ring;
                     }
                 }
-                refloodedFaces += tail;
-                nextComponent++;
-            }
-            int[] canonical = new int[nextComponent];
-            Arrays.fill(canonical, MeshTopology.NONE);
-            componentCount = 0;
-            for (int activeFace = 0; activeFace < faceCount; activeFace++) {
-                int component = componentByActiveFace[activeFace];
-                if (canonical[component] == MeshTopology.NONE) {
-                    canonical[component] = componentCount++;
-                }
-                componentByActiveFace[activeFace] = canonical[component];
-            }
-        }
-        int[] componentFaces = new int[componentCount];
-        double[] componentArea = new double[componentCount];
-        for (int activeFace = 0; activeFace < faceCount; activeFace++) {
-            componentFaces[componentByActiveFace[activeFace]]++;
-            componentArea[componentByActiveFace[activeFace]] += faceArea[activeFace];
-        }
-
-        edgeEpoch++;
-        int wallEdges = 0;
-        for (int ring = 0; ring < ringCount; ring++) {
-            for (int edgeId : isWall[ring] ? edgeIds[ring] : new int[0]) {
-                if (edgeStamp[edgeId] != edgeEpoch) {
-                    edgeStamp[edgeId] = edgeEpoch;
-                    wallEdges++;
+                int former = formerRingOf[ring];
+                if (former != MeshTopology.NONE) {
+                    edgeCount[ring] = ringEdgeCount[former];
+                    edgeIds[ring] = ringEdgeIds[former];
+                    vertexIds[ring] = ringVertexIds[former];
+                    looseEnds[ring] = ringLooseEnds[former];
+                    junctions[ring] = ringJunctions[former];
                 }
             }
-        }
-        int[] wallEdgeIds = new int[wallEdges];
-        int[] wallLeftComponent = new int[wallEdges];
-        int[] wallRightComponent = new int[wallEdges];
-        edgeEpoch++;
-        int wallCursor = 0;
-        for (int ring = 0; ring < ringCount; ring++) {
-            for (int edgeId : isWall[ring] ? edgeIds[ring] : new int[0]) {
-                if (edgeStamp[edgeId] == edgeEpoch) {
-                    continue;
+            Platforms.get().parallel(IntStream.range(0, ringCount)).forEach(ring -> {
+                if (formerRingOf[ring] != MeshTopology.NONE) {
+                    return;
                 }
-                edgeStamp[edgeId] = edgeEpoch;
-                int leftFace = activeFaceOf(mesh.edgeFace(edgeId, 0));
-                int rightFace = activeFaceOf(mesh.edgeFace(edgeId, 1));
-                wallEdgeIds[wallCursor] = edgeId;
-                wallLeftComponent[wallCursor] = leftFace == MeshTopology.NONE ? MeshTopology.NONE
-                        : componentByActiveFace[leftFace];
-                wallRightComponent[wallCursor++] = rightFace == MeshTopology.NONE
-                        ? MeshTopology.NONE : componentByActiveFace[rightFace];
-            }
-        }
-
-        int[] parent = UnionFind.singletons(componentCount);
-        if (absorbBelowFaces > 0) {
-            int[] largestNeighbour = new int[componentCount];
-            Arrays.fill(largestNeighbour, MeshTopology.NONE);
-            for (int wall = 0; wall < wallEdges; wall++) {
-                for (int side = 0; side < 2; side++) {
-                    int sliver = side == 0 ? wallLeftComponent[wall] : wallRightComponent[wall];
-                    int across = side == 0 ? wallRightComponent[wall] : wallLeftComponent[wall];
-                    if (sliver == MeshTopology.NONE || across == MeshTopology.NONE
-                            || sliver == across || componentFaces[sliver] >= absorbBelowFaces) {
+                boolean[] marks = masks[ring];
+                int scanned = Math.min(marks.length, edgeIdCeiling);
+                int[] ringEdges = new int[0];
+                int edges = 0;
+                for (int from = 0; from < scanned;) {
+                    int clearRun = Arrays.mismatch(marks, from, scanned, noEdges, from, scanned);
+                    if (clearRun < 0) {
+                        break;
+                    }
+                    int edgeId = from + clearRun;
+                    from = edgeId + 1;
+                    if (!edgeActive[edgeId]) {
                         continue;
                     }
-                    int best = largestNeighbour[sliver];
-                    if (best == MeshTopology.NONE || componentFaces[across] > componentFaces[best]
-                            || componentFaces[across] == componentFaces[best] && across < best) {
-                        largestNeighbour[sliver] = across;
+                    if (edges == ringEdges.length) {
+                        ringEdges = Arrays.copyOf(ringEdges, Math.max(1, 2 * edges));
+                    }
+                    ringEdges[edges++] = edgeId;
+                }
+                ringEdges = Arrays.copyOf(ringEdges, edges);
+                int[] ends = new int[2 * edges];
+                for (int edge = 0; edge < edges; edge++) {
+                    int halfEdge = mesh.edgeHalfEdge(ringEdges[edge]);
+                    ends[2 * edge] = mesh.halfEdgeVertex(halfEdge);
+                    ends[2 * edge + 1] = mesh.halfEdgeEndVertex(halfEdge);
+                }
+                Arrays.sort(ends);
+                int[] ringVertices = new int[ends.length];
+                int[] loose = new int[ends.length];
+                int vertices = 0;
+                int looseCount = 0;
+                for (int run = 0; run < ends.length;) {
+                    int next = run + 1;
+                    while (next < ends.length && ends[next] == ends[run]) {
+                        next++;
+                    }
+                    ringVertices[vertices++] = ends[run];
+                    if (next - run == 1) {
+                        loose[looseCount++] = ends[run];
+                    } else if (next - run > 2) {
+                        junctions[ring]++;
+                    }
+                    run = next;
+                }
+                looseEnds[ring] = Arrays.copyOf(loose, looseCount);
+                edgeCount[ring] = edges;
+                edgeIds[ring] = ringEdges;
+                vertexIds[ring] = Arrays.copyOf(ringVertices, vertices);
+            });
+        }
+
+        /** Resolve bisectors and restore or block the slots touched by wall transitions. */
+        private void updateWalls() {
+            int wallStamp = ++vertexEpoch;
+            for (boolean grew = true; grew;) {
+                grew = false;
+                for (int ring = 0; ring < ringCount; ring++) {
+                    boolean closed = edgeCount[ring] > 0 && looseEnds[ring].length == 0;
+                    boolean landed = !closed && edgeCount[ring] > 0;
+                    for (int vertexId : landed ? looseEnds[ring] : new int[0]) {
+                        landed &= vertexStamp[vertexId] == wallStamp;
+                    }
+                    if (isWall[ring] || !closed && !landed) {
+                        continue;
+                    }
+                    isWall[ring] = true;
+                    isBisector[ring] = !closed;
+                    grew = true;
+                    for (int vertexId : vertexIds[ring]) {
+                        vertexStamp[vertexId] = wallStamp;
                     }
                 }
             }
-            for (int component = 0; component < componentCount; component++) {
-                if (largestNeighbour[component] != MeshTopology.NONE) {
-                    UnionFind.union(parent, largestNeighbour[component], component);
+
+            changedEdges = new int[0];
+            changed = 0;
+            for (int pass = 0; pass < 2; pass++) {
+                int rings = pass == 0 ? formerRings : ringCount;
+                for (int ring = 0; ring < rings; ring++) {
+                    boolean leaving = pass == 0 && ringIsWall[ring]
+                            && (ringOfFormer[ring] < 0 || !isWall[ringOfFormer[ring]]);
+                    boolean arriving = pass == 1 && isWall[ring]
+                            && (formerRingOf[ring] == MeshTopology.NONE
+                                    || !ringIsWall[formerRingOf[ring]]);
+                    if (!leaving && !arriving) {
+                        continue;
+                    }
+                    int[] walls = leaving ? ringEdgeIds[ring] : edgeIds[ring];
+                    if (changedEdges.length < changed + walls.length) {
+                        changedEdges = Arrays.copyOf(changedEdges,
+                                Math.max(2 * changedEdges.length, changed + walls.length));
+                    }
+                    for (int edgeId : walls) {
+                        wallsByEdgeId[edgeId] += leaving ? -1 : 1;
+                        if (wallsByEdgeId[edgeId] == (leaving ? 0 : 1)) {
+                            changedEdges[changed++] = edgeId;
+                        }
+                    }
+                }
+            }
+            for (int index = 0; index < changed; index++) {
+                int edge = changedEdges[index];
+                for (int side = 0; side < 2; side++) {
+                    int face = mesh.edgeFace(edge, side);
+                    int active = activeFaceOf(face);
+                    if (active == MeshTopology.NONE) {
+                        continue;
+                    }
+                    if (built) {
+                        cleared[componentByActiveFace[active]] = true;
+                    }
+                    for (int i = 0; i < mesh.faceHalfEdgeCount(face); i++) {
+                        if (mesh.halfEdgeEdge(mesh.faceHalfEdgeAt(face, i)) == edge) {
+                            slotNeighbour[firstSlot(active) + i] = wallsByEdgeId[edge] > 0 ? WALL_SLOT
+                                    : activeFaceOf(mesh.edgeFace(edge, 1 - side));
+                        }
+                    }
                 }
             }
         }
-        int[] regionOfComponent = new int[componentCount];
-        int[] regionOfRoot = new int[componentCount];
-        Arrays.fill(regionOfRoot, MeshTopology.NONE);
-        regionCount = 0;
-        for (int component = 0; component < componentCount; component++) {
-            int root = UnionFind.find(parent, component);
-            if (regionOfRoot[root] == MeshTopology.NONE) {
-                regionOfRoot[root] = regionCount++;
-            }
-            regionOfComponent[component] = regionOfRoot[root];
-        }
-        regionByActiveFace = new int[faceCount];
-        for (int activeFace = 0; activeFace < faceCount; activeFace++) {
-            regionByActiveFace[activeFace] = regionOfComponent[componentByActiveFace[activeFace]];
-        }
-        regionFaceCount = new int[regionCount];
-        regionArea = new double[regionCount];
-        int[] largestComponent = new int[regionCount];
-        Arrays.fill(largestComponent, MeshTopology.NONE);
-        for (int component = 0; component < componentCount; component++) {
-            int region = regionOfComponent[component];
-            regionFaceCount[region] += componentFaces[component];
-            regionArea[region] += componentArea[component];
-            if (largestComponent[region] == MeshTopology.NONE
-                    || componentFaces[component] > componentFaces[largestComponent[region]]) {
-                largestComponent[region] = component;
-            }
-        }
 
-        formerRegionByRegion = new int[regionCount];
-        Arrays.fill(formerRegionByRegion, MeshTopology.NONE);
-        regionKeptFaces = new boolean[regionCount];
-        if (formerRegionByActiveFace.length == faceCount) {
-            boolean[] mixed = new boolean[regionCount];
-            boolean[] seen = new boolean[regionCount];
+        /** Merge small components and track regions preserved from the previous build. */
+        private void assembleRegions() {
+            int[] formerRegionByActiveFace = regionByActiveFace;
+            int[] formerRegionFaceCount = regionFaceCount;
+            int[] componentFaces = new int[componentCount];
+            componentArea = new double[componentCount];
             for (int activeFace = 0; activeFace < faceCount; activeFace++) {
-                int region = regionByActiveFace[activeFace];
-                if (!seen[region]) {
-                    seen[region] = true;
-                    formerRegionByRegion[region] = formerRegionByActiveFace[activeFace];
-                }
-                mixed[region] |= formerRegionByActiveFace[activeFace]
-                        != formerRegionByRegion[region];
+                componentFaces[componentByActiveFace[activeFace]]++;
+                componentArea[componentByActiveFace[activeFace]] += faceArea[activeFace];
             }
-            for (int region = 0; region < regionCount; region++) {
-                regionKeptFaces[region] = !mixed[region] && regionFaceCount[region]
-                        == formerRegionFaceCount[formerRegionByRegion[region]];
+
+            int capacity = 0;
+            for (int ring = 0; ring < ringCount; ring++) {
+                if (isWall[ring]) {
+                    capacity += edgeIds[ring].length;
+                }
+            }
+            wallEdgeIds = new int[capacity];
+            edgeEpoch++;
+            for (int ring = 0; ring < ringCount; ring++) {
+                if (!isWall[ring]) {
+                    continue;
+                }
+                for (int edgeId : edgeIds[ring]) {
+                    if (edgeStamp[edgeId] != edgeEpoch) {
+                        edgeStamp[edgeId] = edgeEpoch;
+                        wallEdgeIds[wallEdges++] = edgeId;
+                    }
+                }
+            }
+            wallLeftComponent = new int[wallEdges];
+            wallRightComponent = new int[wallEdges];
+            for (int wall = 0; wall < wallEdges; wall++) {
+                int left = faceAcross(wallEdgeIds[wall], 0);
+                int right = faceAcross(wallEdgeIds[wall], 1);
+                wallLeftComponent[wall] = left < 0 ? MeshTopology.NONE : componentByActiveFace[left];
+                wallRightComponent[wall] = right < 0 ? MeshTopology.NONE : componentByActiveFace[right];
+            }
+
+            int[] parent = UnionFind.singletons(componentCount);
+            if (absorbBelowFaces > 0) {
+                int[] largestNeighbour = emptyIds(componentCount);
+                for (int wall = 0; wall < wallEdges; wall++) {
+                    for (int side = 0; side < 2; side++) {
+                        int sliver = side == 0 ? wallLeftComponent[wall] : wallRightComponent[wall];
+                        int across = side == 0 ? wallRightComponent[wall] : wallLeftComponent[wall];
+                        if (sliver == MeshTopology.NONE || across == MeshTopology.NONE
+                                || sliver == across || componentFaces[sliver] >= absorbBelowFaces) {
+                            continue;
+                        }
+                        int best = largestNeighbour[sliver];
+                        if (best == MeshTopology.NONE || componentFaces[across] > componentFaces[best]
+                                || componentFaces[across] == componentFaces[best] && across < best) {
+                            largestNeighbour[sliver] = across;
+                        }
+                    }
+                }
+                for (int component = 0; component < componentCount; component++) {
+                    if (largestNeighbour[component] != MeshTopology.NONE) {
+                        UnionFind.union(parent, largestNeighbour[component], component);
+                    }
+                }
+            }
+            regionOfComponent = new int[componentCount];
+            int[] regionOfRoot = emptyIds(componentCount);
+            regionCount = 0;
+            for (int component = 0; component < componentCount; component++) {
+                int root = UnionFind.find(parent, component);
+                if (regionOfRoot[root] == MeshTopology.NONE) {
+                    regionOfRoot[root] = regionCount++;
+                }
+                regionOfComponent[component] = regionOfRoot[root];
+            }
+            regionByActiveFace = new int[faceCount];
+            for (int activeFace = 0; activeFace < faceCount; activeFace++) {
+                regionByActiveFace[activeFace] = regionOfComponent[componentByActiveFace[activeFace]];
+            }
+            regionFaceCount = new int[regionCount];
+            regionArea = new double[regionCount];
+            largestComponent = emptyIds(regionCount);
+            for (int component = 0; component < componentCount; component++) {
+                int region = regionOfComponent[component];
+                regionFaceCount[region] += componentFaces[component];
+                regionArea[region] += componentArea[component];
+                if (largestComponent[region] == MeshTopology.NONE
+                        || componentFaces[component] > componentFaces[largestComponent[region]]) {
+                    largestComponent[region] = component;
+                }
+            }
+
+            formerRegionByRegion = emptyIds(regionCount);
+            regionKeptFaces = new boolean[regionCount];
+            if (formerRegionByActiveFace.length == faceCount) {
+                boolean[] mixed = new boolean[regionCount];
+                boolean[] seen = new boolean[regionCount];
+                for (int activeFace = 0; activeFace < faceCount; activeFace++) {
+                    int region = regionByActiveFace[activeFace];
+                    if (!seen[region]) {
+                        seen[region] = true;
+                        formerRegionByRegion[region] = formerRegionByActiveFace[activeFace];
+                    }
+                    mixed[region] |= formerRegionByActiveFace[activeFace]
+                            != formerRegionByRegion[region];
+                }
+                for (int region = 0; region < regionCount; region++) {
+                    regionKeptFaces[region] = !mixed[region] && regionFaceCount[region]
+                            == formerRegionFaceCount[formerRegionByRegion[region]];
+                }
             }
         }
 
-        long[] pairs = new long[wallEdges];
-        int pairCount = 0;
-        for (int wall = 0; wall < wallEdges; wall++) {
-            if (wallLeftComponent[wall] == MeshTopology.NONE
-                    || wallRightComponent[wall] == MeshTopology.NONE) {
-                continue;
+        /** Build the region adjacency and bounding ring lists. */
+        private void connectRegions() {
+            long[] pairs = new long[wallEdges];
+            int pairCount = 0;
+            for (int wall = 0; wall < wallEdges; wall++) {
+                if (wallLeftComponent[wall] == MeshTopology.NONE
+                        || wallRightComponent[wall] == MeshTopology.NONE) {
+                    continue;
+                }
+                int left = regionOfComponent[wallLeftComponent[wall]];
+                int right = regionOfComponent[wallRightComponent[wall]];
+                if (left != right) {
+                    pairs[pairCount++] = (long) Math.min(left, right) << PAIR_SHIFT
+                            | Math.max(left, right);
+                }
             }
-            int left = regionOfComponent[wallLeftComponent[wall]];
-            int right = regionOfComponent[wallRightComponent[wall]];
-            if (left != right) {
-                pairs[pairCount++] = (long) Math.min(left, right) << PAIR_SHIFT
-                        | Math.max(left, right);
+            Arrays.sort(pairs, 0, pairCount);
+            int[] neighbourTotal = new int[regionCount];
+            int unique = 0;
+            for (int pair = 0; pair < pairCount; pair++) {
+                if (pair == 0 || pairs[pair] != pairs[pair - 1]) {
+                    pairs[unique++] = pairs[pair];
+                    neighbourTotal[(int) (pairs[pair] >>> PAIR_SHIFT)]++;
+                    neighbourTotal[(int) (pairs[pair] & LOW_HALF)]++;
+                }
             }
-        }
-        Arrays.sort(pairs, 0, pairCount);
-        int[] neighbourTotal = new int[regionCount];
-        for (int pair = 0; pair < pairCount; pair++) {
-            if (pair == 0 || pairs[pair] != pairs[pair - 1]) {
-                neighbourTotal[(int) (pairs[pair] >>> PAIR_SHIFT)]++;
-                neighbourTotal[(int) (pairs[pair] & LOW_HALF)]++;
+            neighboursByRegion = new int[regionCount][];
+            for (int region = 0; region < regionCount; region++) {
+                neighboursByRegion[region] = new int[neighbourTotal[region]];
+                neighbourTotal[region] = 0;
             }
-        }
-        neighboursByRegion = new int[regionCount][];
-        for (int region = 0; region < regionCount; region++) {
-            neighboursByRegion[region] = new int[neighbourTotal[region]];
-            neighbourTotal[region] = 0;
-        }
-        for (int pair = 0; pair < pairCount; pair++) {
-            if (pair == 0 || pairs[pair] != pairs[pair - 1]) {
+            for (int pair = 0; pair < unique; pair++) {
                 int low = (int) (pairs[pair] >>> PAIR_SHIFT);
                 int high = (int) (pairs[pair] & LOW_HALF);
                 neighboursByRegion[low][neighbourTotal[low]++] = high;
                 neighboursByRegion[high][neighbourTotal[high]++] = low;
             }
-        }
-        for (int[] neighbours : neighboursByRegion) {
-            Arrays.sort(neighbours);
-        }
-        boolean[][] boundedByRegionRing = new boolean[regionCount][ringCount];
-        boolean[] splitsNothing = new boolean[ringCount];
-        for (int ring = 0; ring < ringCount; ring++) {
-            int twoSided = 0;
-            int oneRegion = 0;
-            for (int edgeId : isWall[ring] ? edgeIds[ring] : new int[0]) {
-                int leftFace = activeFaceOf(mesh.edgeFace(edgeId, 0));
-                int rightFace = activeFaceOf(mesh.edgeFace(edgeId, 1));
-                for (int activeFace : new int[] { leftFace, rightFace }) {
-                    if (activeFace != MeshTopology.NONE) {
-                        boundedByRegionRing[regionByActiveFace[activeFace]][ring] = true;
+            for (int[] neighbours : neighboursByRegion) {
+                Arrays.sort(neighbours);
+            }
+            boolean[][] boundedByRegionRing = new boolean[regionCount][ringCount];
+            boolean[] splitsNothing = new boolean[ringCount];
+            for (int ring = 0; ring < ringCount; ring++) {
+                int twoSided = 0;
+                int oneRegion = 0;
+                for (int edgeId : isWall[ring] ? edgeIds[ring] : new int[0]) {
+                    int leftFace = faceAcross(edgeId, 0);
+                    int rightFace = faceAcross(edgeId, 1);
+                    if (leftFace >= 0) {
+                        boundedByRegionRing[regionByActiveFace[leftFace]][ring] = true;
+                    }
+                    if (rightFace >= 0) {
+                        boundedByRegionRing[regionByActiveFace[rightFace]][ring] = true;
+                    }
+                    if (leftFace != MeshTopology.NONE && rightFace != MeshTopology.NONE) {
+                        twoSided++;
+                        oneRegion += regionByActiveFace[leftFace] == regionByActiveFace[rightFace]
+                                ? 1 : 0;
                     }
                 }
-                if (leftFace != MeshTopology.NONE && rightFace != MeshTopology.NONE) {
-                    twoSided++;
-                    oneRegion += regionByActiveFace[leftFace] == regionByActiveFace[rightFace]
-                            ? 1 : 0;
-                }
+                splitsNothing[ring] = isWall[ring] && twoSided > 0 && oneRegion == twoSided;
             }
-            splitsNothing[ring] = isWall[ring] && twoSided > 0 && oneRegion == twoSided;
-        }
-        boundingRingsByRegion = new int[regionCount][];
-        for (int region = 0; region < regionCount; region++) {
-            int bounding = 0;
-            for (int ring = 0; ring < ringCount; ring++) {
-                bounding += boundedByRegionRing[region][ring] ? 1 : 0;
-            }
-            boundingRingsByRegion[region] = new int[bounding];
-            int cursor = 0;
-            for (int ring = 0; ring < ringCount; ring++) {
-                if (boundedByRegionRing[region][ring]) {
-                    boundingRingsByRegion[region][cursor++] = ring;
-                }
-            }
-        }
-
-        ringLabels = labels;
-        ringMarksByEdgeId = masks;
-        ringIsWall = isWall;
-        ringEdgeCount = edgeCount;
-        ringEdgeIds = edgeIds;
-        ringVertexIds = vertexIds;
-        ringLooseEnds = looseEnds;
-        ringJunctions = junctions;
-        ringSplitsNothing = splitsNothing;
-        ringSeparates = new boolean[ringCount];
-        built = true;
-        formerFlatnessCreases = flatnessCreases;
-        flatnessCreases = null;
-        regionWallsChanged = new boolean[regionCount];
-        for (int index = 0; index < changed; index++) {
-            for (int side = 0; side < 2; side++) {
-                int activeFace = activeFaceOf(mesh.edgeFace(changedEdges[index], side));
-                if (activeFace != MeshTopology.NONE) {
-                    regionWallsChanged[regionByActiveFace[activeFace]] = true;
-                }
-            }
-        }
-
-        problems.clear();
-        Vector3f position = new Vector3f();
-        for (int ring = 0; ring < ringCount; ring++) {
-            if (edgeCount[ring] == 0) {
-                problems.add(labels[ring] + " marks no edge of this surface");
-            } else if (!isWall[ring]) {
-                mesh.vertexPosition(looseEnds[ring][0], position);
-                problems.add(String.format(Locale.ROOT,
-                        "%s is open: %d loose end(s), the first at %.4f,%.4f,%.4f, not all on "
-                                + "another wall; it walls nothing",
-                        labels[ring], looseEnds[ring].length, position.x, position.y,
-                        position.z));
-            } else if (junctions[ring] > 0) {
-                problems.add(labels[ring] + " meets itself at " + junctions[ring]
-                        + " vertex(es); it still walls, but is not one simple loop");
-            }
-        }
-
-        sideByRingRegion = new byte[ringCount][regionCount];
-        int[] pieceOf = new int[componentCount];
-        double[] pieceArea = new double[componentCount];
-        boolean[] adjacent = new boolean[componentCount];
-        for (int ring = 0; ring < ringCount; ring++) {
-            Arrays.fill(sideByRingRegion[ring], SIDE_NONE);
-            if (!isWall[ring] || isBisector[ring]) {
-                continue;
-            }
-            boolean[] marks = masks[ring];
-            for (int component = 0; component < componentCount; component++) {
-                pieceOf[component] = component;
-            }
-            for (int wall = 0; wall < wallEdges; wall++) {
-                int edgeId = wallEdgeIds[wall];
-                if (edgeId < marks.length && marks[edgeId]
-                        || wallLeftComponent[wall] == MeshTopology.NONE
-                        || wallRightComponent[wall] == MeshTopology.NONE) {
-                    continue;
-                }
-                UnionFind.union(pieceOf, wallRightComponent[wall], wallLeftComponent[wall]);
-            }
-            Arrays.fill(pieceArea, 0.0);
-            Arrays.fill(adjacent, false);
-            for (int component = 0; component < componentCount; component++) {
-                pieceOf[component] = UnionFind.find(pieceOf, component);
-                pieceArea[pieceOf[component]] += componentArea[component];
-            }
-            int sameSideEdges = 0;
-            for (int edgeId : edgeIds[ring]) {
-                int leftFace = activeFaceOf(mesh.edgeFace(edgeId, 0));
-                int rightFace = activeFaceOf(mesh.edgeFace(edgeId, 1));
-                for (int activeFace : new int[] { leftFace, rightFace }) {
-                    if (activeFace != MeshTopology.NONE) {
-                        adjacent[pieceOf[componentByActiveFace[activeFace]]] = true;
-                    }
-                }
-                if (leftFace != MeshTopology.NONE && rightFace != MeshTopology.NONE
-                        && pieceOf[componentByActiveFace[leftFace]]
-                                == pieceOf[componentByActiveFace[rightFace]]) {
-                    sameSideEdges++;
-                }
-            }
-            int firstSide = MeshTopology.NONE;
-            int secondSide = MeshTopology.NONE;
-            int pockets = 0;
-            for (int component = 0; component < componentCount; component++) {
-                int piece = pieceOf[component];
-                if (!adjacent[piece]) {
-                    continue;
-                }
-                adjacent[piece] = false;
-                pockets++;
-                if (firstSide == MeshTopology.NONE || pieceArea[piece] > pieceArea[firstSide]) {
-                    secondSide = firstSide;
-                    firstSide = piece;
-                } else if (secondSide == MeshTopology.NONE
-                        || pieceArea[piece] > pieceArea[secondSide]) {
-                    secondSide = piece;
-                }
-            }
-            pockets = Math.max(0, pockets - 2);
-            boolean separates = sameSideEdges == 0 && secondSide != MeshTopology.NONE;
-            ringSeparates[ring] = separates;
-            if (!separates) {
-                continue;
-            }
-            if (pockets > 0) {
-                problems.add(labels[ring] + " also walls off " + pockets + " stray pocket(s) "
-                        + "beside its loop; their faces lie on neither side");
-            }
-            int distal = pieceArea[firstSide] <= pieceArea[secondSide] ? firstSide : secondSide;
-            int proximal = distal == firstSide ? secondSide : firstSide;
+            boundingRingsByRegion = new int[regionCount][];
             for (int region = 0; region < regionCount; region++) {
-                int piece = pieceOf[largestComponent[region]];
-                sideByRingRegion[ring][region] = piece == distal ? SIDE_DISTAL
-                        : piece == proximal ? SIDE_PROXIMAL : SIDE_NONE;
+                int bounding = 0;
+                for (int ring = 0; ring < ringCount; ring++) {
+                    bounding += boundedByRegionRing[region][ring] ? 1 : 0;
+                }
+                boundingRingsByRegion[region] = new int[bounding];
+                int cursor = 0;
+                for (int ring = 0; ring < ringCount; ring++) {
+                    if (boundedByRegionRing[region][ring]) {
+                        boundingRingsByRegion[region][cursor++] = ring;
+                    }
+                }
+            }
+
+            ringLabels = labels;
+            ringMarksByEdgeId = masks;
+            ringIsWall = isWall;
+            ringEdgeCount = edgeCount;
+            ringEdgeIds = edgeIds;
+            ringVertexIds = vertexIds;
+            ringLooseEnds = looseEnds;
+            ringJunctions = junctions;
+            ringSplitsNothing = splitsNothing;
+            ringSeparates = new boolean[ringCount];
+            built = true;
+            formerFlatnessCreases = flatnessCreases;
+            flatnessCreases = null;
+            regionWallsChanged = new boolean[regionCount];
+            for (int index = 0; index < changed; index++) {
+                for (int side = 0; side < 2; side++) {
+                    int activeFace = activeFaceOf(mesh.edgeFace(changedEdges[index], side));
+                    if (activeFace != MeshTopology.NONE) {
+                        regionWallsChanged[regionByActiveFace[activeFace]] = true;
+                    }
+                }
             }
         }
 
-        boolean[][] crossed = new boolean[ringCount][ringCount];
-        for (int ring = 0; ring < ringCount; ring++) {
-            for (int other = 0; ringSeparates[ring] && other < ringCount; other++) {
-                if (other == ring || !isWall[other] || isBisector[other]
-                        || ringSeparates[other] && other < ring) {
-                    continue;
-                }
-                if (sidesReached(other, ring) == (SIDE_MASK_DISTAL | SIDE_MASK_PROXIMAL)) {
-                    problems.add(labels[ring] + " and " + labels[other] + " cross");
-                    crossed[ring][other] = true;
-                    crossed[other][ring] = true;
+        /** Classify the pieces on either side of each closed wall. */
+        private void measureSides() {
+            problems.clear();
+            Vector3f position = new Vector3f();
+            for (int ring = 0; ring < ringCount; ring++) {
+                if (edgeCount[ring] == 0) {
+                    problems.add(labels[ring] + " marks no edge of this surface");
+                } else if (!isWall[ring]) {
+                    mesh.vertexPosition(looseEnds[ring][0], position);
+                    problems.add(String.format(Locale.ROOT,
+                            "%s is open: %d loose end(s), the first at %.4f,%.4f,%.4f, not all on "
+                                    + "another wall; it walls nothing",
+                            labels[ring], looseEnds[ring].length, position.x, position.y,
+                            position.z));
+                } else if (junctions[ring] > 0) {
+                    problems.add(labels[ring] + " meets itself at " + junctions[ring]
+                            + " vertex(es); it still walls, but is not one simple loop");
                 }
             }
-        }
-        int[] bisectorEdge = new int[2];
-        for (int ring = 0; ring < ringCount; ring++) {
-            int stamp = ++vertexEpoch;
-            for (int vertexId : isWall[ring] ? vertexIds[ring] : new int[0]) {
-                vertexStamp[vertexId] = stamp;
-            }
-            for (int other = ring + 1; isWall[ring] && other < ringCount; other++) {
-                if (!isWall[other] || crossed[ring][other]) {
+
+            sideByRingRegion = new byte[ringCount][regionCount];
+            int[] pieceOf = new int[componentCount];
+            double[] pieceArea = new double[componentCount];
+            boolean[] adjacent = new boolean[componentCount];
+            for (int ring = 0; ring < ringCount; ring++) {
+                Arrays.fill(sideByRingRegion[ring], SIDE_NONE);
+                if (!isWall[ring] || isBisector[ring]) {
                     continue;
                 }
-                boolean[] marks = ringMarksByEdgeId[ring];
-                boolean[] otherMarks = ringMarksByEdgeId[other];
-                int shared = 0;
-                for (int vertexId : vertexIds[other]) {
-                    boolean pinchesNothing = isBisector[ring]
-                            && Arrays.binarySearch(looseEnds[ring], vertexId) >= 0
-                            || isBisector[other] && Arrays.binarySearch(looseEnds[other], vertexId) >= 0;
-                    pinchesNothing |= vertexStamp[vertexId] == stamp
-                            && EdgeMarks.markedAt(mesh, vertexId, marks, otherMarks) > 0;
-                    boolean[] bisectorMarks = isBisector[ring] ? marks : otherMarks;
-                    int bisectorEdges = 0;
-                    for (int slot = 0; vertexStamp[vertexId] == stamp && !pinchesNothing
-                            && (isBisector[ring] || isBisector[other])
-                            && slot < mesh.vertexEdgeCount(vertexId); slot++) {
-                        int edgeId = mesh.vertexEdgeAt(vertexId, slot);
-                        if (edgeId < bisectorMarks.length && bisectorMarks[edgeId]) {
-                            bisectorEdge[Math.min(1, bisectorEdges++)] = edgeId;
+                boolean[] marks = masks[ring];
+                for (int component = 0; component < componentCount; component++) {
+                    pieceOf[component] = component;
+                }
+                for (int wall = 0; wall < wallEdges; wall++) {
+                    int edgeId = wallEdgeIds[wall];
+                    if (edgeId < marks.length && marks[edgeId]
+                            || wallLeftComponent[wall] == MeshTopology.NONE
+                            || wallRightComponent[wall] == MeshTopology.NONE) {
+                        continue;
+                    }
+                    UnionFind.union(pieceOf, wallRightComponent[wall], wallLeftComponent[wall]);
+                }
+                Arrays.fill(pieceArea, 0.0);
+                Arrays.fill(adjacent, false);
+                for (int component = 0; component < componentCount; component++) {
+                    pieceOf[component] = UnionFind.find(pieceOf, component);
+                    pieceArea[pieceOf[component]] += componentArea[component];
+                }
+                int sameSideEdges = 0;
+                for (int edgeId : edgeIds[ring]) {
+                    int leftFace = faceAcross(edgeId, 0);
+                    int rightFace = faceAcross(edgeId, 1);
+                    for (int activeFace : new int[] { leftFace, rightFace }) {
+                        if (activeFace != MeshTopology.NONE) {
+                            adjacent[pieceOf[componentByActiveFace[activeFace]]] = true;
                         }
                     }
-                    pinchesNothing |= bisectorEdges == 2 && RingAttachment.crossesAt(mesh,
-                            vertexId, bisectorEdge[0], bisectorEdge[1],
-                            isBisector[ring] ? otherMarks : marks);
-                    shared += vertexStamp[vertexId] == stamp && !pinchesNothing ? 1 : 0;
+                    if (leftFace != MeshTopology.NONE && rightFace != MeshTopology.NONE
+                            && pieceOf[componentByActiveFace[leftFace]]
+                                    == pieceOf[componentByActiveFace[rightFace]]) {
+                        sameSideEdges++;
+                    }
                 }
-                if (shared > 0) {
-                    problems.add(labels[ring] + " and " + labels[other]
-                            + " touch or cross at " + shared + " vertex(es); slivers between "
-                            + "them are regions of their own");
+                int firstSide = MeshTopology.NONE;
+                int secondSide = MeshTopology.NONE;
+                int pockets = 0;
+                for (int component = 0; component < componentCount; component++) {
+                    int piece = pieceOf[component];
+                    if (!adjacent[piece]) {
+                        continue;
+                    }
+                    adjacent[piece] = false;
+                    pockets++;
+                    if (firstSide == MeshTopology.NONE || pieceArea[piece] > pieceArea[firstSide]) {
+                        secondSide = firstSide;
+                        firstSide = piece;
+                    } else if (secondSide == MeshTopology.NONE
+                            || pieceArea[piece] > pieceArea[secondSide]) {
+                        secondSide = piece;
+                    }
+                }
+                pockets = Math.max(0, pockets - 2);
+                boolean separates = sameSideEdges == 0 && secondSide != MeshTopology.NONE;
+                ringSeparates[ring] = separates;
+                if (!separates) {
+                    continue;
+                }
+                if (pockets > 0) {
+                    problems.add(labels[ring] + " also walls off " + pockets + " stray pocket(s) "
+                            + "beside its loop; their faces lie on neither side");
+                }
+                int distal = pieceArea[firstSide] <= pieceArea[secondSide] ? firstSide : secondSide;
+                int proximal = distal == firstSide ? secondSide : firstSide;
+                for (int region = 0; region < regionCount; region++) {
+                    int piece = pieceOf[largestComponent[region]];
+                    sideByRingRegion[ring][region] = piece == distal ? SIDE_DISTAL
+                            : piece == proximal ? SIDE_PROXIMAL : SIDE_NONE;
                 }
             }
         }
-        return this;
+
+        /** Report intersecting walls and shared vertices. */
+        private void checkContacts() {
+            boolean[][] crossed = new boolean[ringCount][ringCount];
+            for (int ring = 0; ring < ringCount; ring++) {
+                for (int other = 0; ringSeparates[ring] && other < ringCount; other++) {
+                    if (other == ring || !isWall[other] || isBisector[other]
+                            || ringSeparates[other] && other < ring) {
+                        continue;
+                    }
+                    if (sidesReached(other, ring) == (SIDE_MASK_DISTAL | SIDE_MASK_PROXIMAL)) {
+                        problems.add(labels[ring] + " and " + labels[other] + " cross");
+                        crossed[ring][other] = true;
+                        crossed[other][ring] = true;
+                    }
+                }
+            }
+            int[] bisectorEdge = new int[2];
+            for (int ring = 0; ring < ringCount; ring++) {
+                int stamp = ++vertexEpoch;
+                for (int vertexId : isWall[ring] ? vertexIds[ring] : new int[0]) {
+                    vertexStamp[vertexId] = stamp;
+                }
+                for (int other = ring + 1; isWall[ring] && other < ringCount; other++) {
+                    if (!isWall[other] || crossed[ring][other]) {
+                        continue;
+                    }
+                    boolean[] marks = ringMarksByEdgeId[ring];
+                    boolean[] otherMarks = ringMarksByEdgeId[other];
+                    int shared = 0;
+                    for (int vertexId : vertexIds[other]) {
+                        boolean pinchesNothing = isBisector[ring]
+                                && Arrays.binarySearch(looseEnds[ring], vertexId) >= 0
+                                || isBisector[other] && Arrays.binarySearch(looseEnds[other], vertexId) >= 0;
+                        pinchesNothing |= vertexStamp[vertexId] == stamp
+                                && EdgeMarks.markedAt(mesh, vertexId, marks, otherMarks) > 0;
+                        boolean[] bisectorMarks = isBisector[ring] ? marks : otherMarks;
+                        int bisectorEdges = 0;
+                        for (int slot = 0; vertexStamp[vertexId] == stamp && !pinchesNothing
+                                && (isBisector[ring] || isBisector[other])
+                                && slot < mesh.vertexEdgeCount(vertexId); slot++) {
+                            int edgeId = mesh.vertexEdgeAt(vertexId, slot);
+                            if (edgeId < bisectorMarks.length && bisectorMarks[edgeId]) {
+                                bisectorEdge[Math.min(1, bisectorEdges++)] = edgeId;
+                            }
+                        }
+                        pinchesNothing |= bisectorEdges == 2 && RingAttachment.crossesAt(mesh,
+                                vertexId, bisectorEdge[0], bisectorEdge[1],
+                                isBisector[ring] ? otherMarks : marks);
+                        shared += vertexStamp[vertexId] == stamp && !pinchesNothing ? 1 : 0;
+                    }
+                    if (shared > 0) {
+                        problems.add(labels[ring] + " and " + labels[other]
+                                + " touch or cross at " + shared + " vertex(es); slivers between "
+                                + "them are regions of their own");
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Read an edge side in active face order.
+     * @param edgeId mesh edge
+     * @param side incident side
+     * @return active face or NONE
+     */
+    private int faceAcross(int edgeId, int side) {
+        return activeFaceOf(mesh.edgeFace(edgeId, side));
+    }
+
+    /**
+     * Allocate a table of unassigned mesh IDs.
+     * @param size entry count
+     * @return table filled with NONE
+     */
+    private static int[] emptyIds(int size) {
+        int[] ids = new int[size];
+        Arrays.fill(ids, MeshTopology.NONE);
+        return ids;
+    }
+
+    /**
+     * Spread component IDs or distances from the seeded frontier across open slots.
+     * @param values face labels
+     * @param tail number of seeds
+     * @param unseen unvisited label
+     * @param step increment per crossing
+     * @return number of faces reached
+     */
+    private int flood(int[] values, int tail, int unseen, int step) {
+        for (int head = 0; head < tail; head++) {
+            int face = frontier[head];
+            int next = values[face] + step;
+            for (int slot = firstSlot(face), end = firstSlot(face + 1); slot < end; slot++) {
+                int neighbour = slotNeighbour[slot];
+                if (neighbour >= 0 && values[neighbour] == unseen) {
+                    values[neighbour] = next;
+                    frontier[tail++] = neighbour;
+                }
+            }
+        }
+        return tail;
     }
 
     /**
@@ -1248,8 +1328,8 @@ public final class RingRegions {
         }
         int faceCount = regionByActiveFace.length;
         if (faceCurvatureCreases != creases) {
-            float[] curvatureOfFace = new float[faceCount];
-            boolean[] inCrease = new boolean[faceCount];
+            faceCurvature = new float[faceCount];
+            faceInCrease = new boolean[faceCount];
             Platforms.get().parallel(IntStream.range(0, faceCount)).forEach(activeFace -> {
                 int faceId = mesh.faceIdAt(activeFace);
                 int corners = mesh.faceVertexCount(faceId);
@@ -1260,11 +1340,9 @@ public final class RingRegions {
                     strength += creases.valleyStrength[vertexId];
                     curvature += creases.valleyCurvature[vertexId];
                 }
-                curvatureOfFace[activeFace] = curvature / corners;
-                inCrease[activeFace] = strength / corners >= SurfaceCreases.CREASE_STRENGTH;
+                faceCurvature[activeFace] = curvature / corners;
+                faceInCrease[activeFace] = strength / corners >= SurfaceCreases.CREASE_STRENGTH;
             });
-            faceCurvature = curvatureOfFace;
-            faceInCrease = inCrease;
             faceCurvatureCreases = creases;
         }
         boolean reusing = formerFlatnessCreases == creases;
@@ -1275,38 +1353,24 @@ public final class RingRegions {
         if (ringSteps.length != faceCount) {
             ringSteps = new int[faceCount];
             faceInterior = new boolean[faceCount];
-            faceVisited = new boolean[faceCount];
         }
         Arrays.fill(ringSteps, Integer.MAX_VALUE);
-        Arrays.fill(faceVisited, false);
         int tail = 0;
         for (int activeFace = 0; activeFace < faceCount; activeFace++) {
             if (!measured[regionByActiveFace[activeFace]]) {
                 continue;
             }
-            for (int slot = slotStart[activeFace]; slot < slotStart[activeFace + 1]; slot++) {
-                if (slotWalled[slot]) {
+            for (int slot = firstSlot(activeFace); slot < firstSlot(activeFace + 1); slot++) {
+                if (slotNeighbour[slot] == WALL_SLOT) {
                     ringSteps[activeFace] = 0;
                     frontier[tail++] = activeFace;
                     break;
                 }
             }
         }
-        for (int head = 0; head < tail; head++) {
-            int activeFace = frontier[head];
-            for (int slot = slotStart[activeFace]; slot < slotStart[activeFace + 1]; slot++) {
-                int neighbour = slotNeighbour[slot];
-                if (neighbour == MeshTopology.NONE || slotWalled[slot]
-                        || ringSteps[neighbour] != Integer.MAX_VALUE) {
-                    continue;
-                }
-                ringSteps[neighbour] = ringSteps[activeFace] + 1;
-                frontier[tail++] = neighbour;
-            }
-        }
+        flood(ringSteps, tail, Integer.MAX_VALUE, 1);
         int[] regionDepth = new int[regionCount];
-        int[] deepestFace = new int[regionCount];
-        Arrays.fill(deepestFace, MeshTopology.NONE);
+        int[] deepestFace = emptyIds(regionCount);
         for (int activeFace = 0; activeFace < faceCount; activeFace++) {
             int region = regionByActiveFace[activeFace];
             if (ringSteps[activeFace] != Integer.MAX_VALUE) {
@@ -1322,17 +1386,14 @@ public final class RingRegions {
         for (int activeFace = 0; activeFace < faceCount; activeFace++) {
             faceInterior[activeFace] = ringSteps[activeFace] > Math.max(NEAR_RING_FACE_STEPS,
                     NEAR_RING_DEPTH_SHARE * regionDepth[regionByActiveFace[activeFace]]);
+            ringSteps[activeFace] = faceInCrease[activeFace] ? (faceInterior[activeFace] ? 1 : 0)
+                    : MeshTopology.NONE;
         }
         double[] creaseArea = new double[regionCount];
         double[] interiorArea = new double[regionCount];
-        double[] largestNearArea = new double[regionCount];
-        int[] largestNearFace = new int[regionCount];
-        double[] largestInteriorArea = new double[regionCount];
-        int[] largestInteriorFace = new int[regionCount];
-        int[] peakFace = new int[regionCount];
-        Arrays.fill(largestNearFace, MeshTopology.NONE);
-        Arrays.fill(largestInteriorFace, MeshTopology.NONE);
-        Arrays.fill(peakFace, MeshTopology.NONE);
+        double[][] largestArea = new double[2][regionCount];
+        int[][] largestFace = { emptyIds(regionCount), emptyIds(regionCount) };
+        int[] peakFace = emptyIds(regionCount);
         for (int seed = 0; seed < faceCount; seed++) {
             int region = regionByActiveFace[seed];
             if (!measured[region]) {
@@ -1342,41 +1403,28 @@ public final class RingRegions {
                     || faceCurvature[seed] > faceCurvature[peakFace[region]]) {
                 peakFace[region] = seed;
             }
-            if (!faceInCrease[seed] || faceVisited[seed]) {
+            int band = ringSteps[seed];
+            if (band < 0) {
                 continue;
             }
-            faceVisited[seed] = true;
+            ringSteps[seed] = MeshTopology.NONE;
             frontier[0] = seed;
-            tail = 1;
+            int reached = flood(ringSteps, 1, band, 0);
             double area = 0.0;
             int steepest = seed;
-            for (int head = 0; head < tail; head++) {
+            for (int head = 0; head < reached; head++) {
                 int activeFace = frontier[head];
                 area += faceArea[activeFace];
                 steepest = faceCurvature[activeFace] > faceCurvature[steepest] ? activeFace
                         : steepest;
-                for (int slot = slotStart[activeFace]; slot < slotStart[activeFace + 1]; slot++) {
-                    int neighbour = slotNeighbour[slot];
-                    if (neighbour == MeshTopology.NONE || slotWalled[slot]
-                            || !faceInCrease[neighbour] || faceVisited[neighbour]
-                            || faceInterior[neighbour] != faceInterior[seed]) {
-                        continue;
-                    }
-                    faceVisited[neighbour] = true;
-                    frontier[tail++] = neighbour;
-                }
             }
             creaseArea[region] += area;
-            if (!faceInterior[seed] && area > largestNearArea[region]) {
-                largestNearArea[region] = area;
-                largestNearFace[region] = steepest;
-            }
-            if (faceInterior[seed]) {
+            if (band == 1) {
                 interiorArea[region] += area;
-                if (area > largestInteriorArea[region]) {
-                    largestInteriorArea[region] = area;
-                    largestInteriorFace[region] = steepest;
-                }
+            }
+            if (area > largestArea[band][region]) {
+                largestArea[band][region] = area;
+                largestFace[band][region] = steepest;
             }
         }
         double[] formerCreaseShare = regionCreaseShare;
@@ -1411,10 +1459,10 @@ public final class RingRegions {
             regionCreaseShare[region] = area > 0.0 ? creaseArea[region] / area : 0.0;
             regionInteriorCreaseShare[region] = area > 0.0 ? interiorArea[region] / area : 0.0;
             boolean joint = regionInteriorCreaseShare[region] >= INTERIOR_JOINT_SHARE;
-            int pointFace = joint ? largestInteriorFace[region]
-                    : largestNearFace[region] != MeshTopology.NONE ? largestNearFace[region]
-                            : largestInteriorFace[region] != MeshTopology.NONE
-                                    ? largestInteriorFace[region] : peakFace[region];
+            int pointFace = joint ? largestFace[1][region]
+                    : largestFace[0][region] != MeshTopology.NONE ? largestFace[0][region]
+                            : largestFace[1][region] != MeshTopology.NONE
+                                    ? largestFace[1][region] : peakFace[region];
             if (pointFace == MeshTopology.NONE) {
                 continue;
             }
@@ -1456,7 +1504,19 @@ public final class RingRegions {
     }
 
     private int activeFaceOf(int faceId) {
+        if (packedTriangles) {
+            return faceId >= 0 && faceId < mesh.faceCount() ? faceId : MeshTopology.NONE;
+        }
         return faceId < 0 || faceId >= activeFaceByFaceId.length ? MeshTopology.NONE
                 : activeFaceByFaceId[faceId];
+    }
+
+    /**
+     * Locate a face in the flattened neighbour array.
+     * @param activeFace dense face index or the end of the face range
+     * @return start of its neighbours in face winding order
+     */
+    private int firstSlot(int activeFace) {
+        return packedTriangles ? 3 * activeFace : slotStart[activeFace];
     }
 }

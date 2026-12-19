@@ -1,10 +1,13 @@
 package ixdar.geometry.mesh.data.paths.spline;
 
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 
 import org.joml.Vector3f;
 
 import ixdar.geometry.mesh.data.paths.geodesic.SurfaceGeodesics;
+import ixdar.geometry.mesh.data.representation.EdgeKey;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.paths.geodesic.TracedSurfacePath;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
@@ -120,6 +123,9 @@ public final class SurfaceSplineTracer {
     private double[] emittedFraction = new double[0];
     private int emittedCount;
     private int emittedDepth;
+    private Map<Long, Midpoint> fitMidpoints;
+
+    private record Midpoint(int vertex, Vector3f position) {}
 
     /**
      * Binds the tracer to the surface engine every geodesic will run on.
@@ -128,6 +134,16 @@ public final class SurfaceSplineTracer {
      */
     public SurfaceSplineTracer(SurfaceGeodesics surfaceGeodesics) {
         this.geodesics = surfaceGeodesics;
+    }
+
+    /**
+     * Share directed surface midpoints across subdivisions of one anchor fit. Control offsets
+     * can change between subdivisions and are always applied separately.
+     *
+     * @param enabled true at the start of a fit, false to release its scratch space
+     */
+    public void shareMidpoints(boolean enabled) {
+        fitMidpoints = enabled ? new HashMap<>() : null;
     }
 
     /**
@@ -486,14 +502,30 @@ public final class SurfaceSplineTracer {
      * their vertices, moved by the same blend of the two points' own offsets from those vertices.
      */
     private void average(int fromVertexId, Vector3f from, int toVertexId, Vector3f to, int slot) {
-        if (fromVertexId == toVertexId || !geodesics.geodesic(fromVertexId, toVertexId)) {
+        if (fromVertexId == toVertexId) {
             midpointVertex[slot] = fromVertexId;
             midpoints.set(slot, from);
             return;
         }
-        Vector3f middle = geodesics.pointAtFraction(0.5);
-        int vertexId = geodesics.vertexAtFraction(0.5);
-        midpointVertex[slot] = vertexId < 0 ? fromVertexId : vertexId;
+        long key = EdgeKey.directed(fromVertexId, toVertexId);
+        Midpoint known = fitMidpoints == null ? null : fitMidpoints.get(key);
+        Vector3f middle;
+        if (known != null) {
+            middle = new Vector3f(known.position());
+            midpointVertex[slot] = known.vertex();
+        } else {
+            if (!geodesics.geodesic(fromVertexId, toVertexId)) {
+                midpointVertex[slot] = fromVertexId;
+                midpoints.set(slot, from);
+                return;
+            }
+            middle = geodesics.pointAtFraction(0.5);
+            int vertexId = geodesics.vertexAtFraction(0.5);
+            midpointVertex[slot] = vertexId < 0 ? fromVertexId : vertexId;
+            if (fitMidpoints != null) {
+                fitMidpoints.put(key, new Midpoint(midpointVertex[slot], new Vector3f(middle)));
+            }
+        }
         geodesics.mesh.vertexPosition(fromVertexId, previousPosition);
         geodesics.mesh.vertexPosition(toVertexId, nextPosition);
         Vector3f offset = from.sub(previousPosition).add(to).sub(nextPosition);

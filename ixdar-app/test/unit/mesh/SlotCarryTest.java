@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.joml.Vector3f;
@@ -20,6 +21,8 @@ import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.api.MapNodeContext;
+import ixdar.nodegraph.field.Vector3Value;
+import ixdar.nodegraph.nodes.transform.TransformGeometryNode;
 import ixdar.nodegraph.field.BoolField;
 import ixdar.nodegraph.nodes.data.TagGeometryNode;
 import ixdar.nodegraph.nodes.geometry.JoinGeometryNode;
@@ -57,15 +60,43 @@ class SlotCarryTest {
 
     private static final float HANDLE_Z = 3f;
 
+    private static GeometryBundle markedStrip(HalfEdgeMesh strip, int vertex) {
+        boolean[] tagged = new boolean[strip.vertexIdBound()];
+        tagged[vertex] = true;
+        boolean[] marked = new boolean[strip.edgeIdBound()];
+        marked[strip.edgeBetween(0, 1)] = true;
+        return EdgeMarks.with(GeometryBundle.ofMesh(strip).withSlot(TagGeometryNode.TAGS_SLOT,
+                Map.of(TAG, tagged)), CREASE, marked);
+    }
+
+    @Test
+    void disjointJoinKeepsMarksAndTagsOnOnlyTheirOperand() {
+        HalfEdgeMesh strip = quadStrip();
+        int start = strip.vertexCount();
+        GeometryBundle plain = GeometryBundle.ofMesh(strip);
+        List<GeometryBundle> operands = List.of(plain, markedStrip(strip, 1), plain);
+        GeometryBundle joined = GeometryBundle.joinOf(operands);
+        assertEquals(operands, joined.joinParts());
+        GeometryBundle fused = new MapNodeContext(new TransformGeometryNode())
+                .with(TransformGeometryNode.GEOMETRY, joined)
+                .with(TransformGeometryNode.SCALE, new Vector3Value(2f, 2f, 2f))
+                .eval().output(TransformGeometryNode.GEOMETRY_OUT, GeometryBundle.class);
+        assertEquals(3, joined.joinParts().size());
+        MeshTopology mesh = joined.mesh();
+        boolean[] expectedTags = new boolean[mesh.vertexIdBound()];
+        expectedTags[start + 1] = true;
+        boolean[] expectedMarks = new boolean[mesh.edgeIdBound()];
+        expectedMarks[mesh.edgeBetween(start, start + 1)] = true;
+        assertArrayEquals(expectedTags, TagGeometryNode.getTags(joined).get(TAG));
+        assertArrayEquals(expectedMarks, EdgeMarks.bools(joined, CREASE));
+        assertArrayEquals(expectedTags, TagGeometryNode.getTags(fused).get(TAG));
+        assertArrayEquals(expectedMarks, EdgeMarks.bools(fused, CREASE));
+    }
+
     @Test
     void extrudeCarriesTagsAndMarksOntoTheGeometryTheyDescribed() {
         HalfEdgeMesh strip = quadStrip();
-        boolean[] tagged = new boolean[strip.vertexIdBound()];
-        tagged[0] = true;
-        boolean[] crease = new boolean[strip.edgeIdBound()];
-        crease[strip.edgeBetween(0, 1)] = true;
-        GeometryBundle base = EdgeMarks.with(GeometryBundle.ofMesh(strip)
-                .withSlot(TagGeometryNode.TAGS_SLOT, Map.of(TAG, tagged)), CREASE, crease);
+        GeometryBundle base = markedStrip(strip, 0);
 
         GeometryBundle out = new MapNodeContext(new ExtrudeMeshNode())
                 .with(ExtrudeMeshNode.GEOMETRY, base)
@@ -110,9 +141,7 @@ class SlotCarryTest {
     @Test
     void loopCutKeepsAMarkOnBothHalvesOfTheEdgeItSplits() {
         HalfEdgeMesh strip = quadStrip();
-        boolean[] crease = new boolean[strip.edgeIdBound()];
-        crease[strip.edgeBetween(0, 1)] = true;
-        GeometryBundle base = EdgeMarks.with(GeometryBundle.ofMesh(strip), CREASE, crease);
+        GeometryBundle base = markedStrip(strip, 0);
 
         GeometryBundle out = new MapNodeContext(new LoopCutNode())
                 .with(LoopCutNode.GEOMETRY_IN, base)
@@ -137,6 +166,27 @@ class SlotCarryTest {
             markedCount += marks[edgeId] ? 1 : 0;
         }
         assertEquals(2, markedCount, "both halves of the creased edge");
+    }
+
+    @Test
+    void mirroredSeamWeldKeepsWindingAndTags() {
+        HalfEdgeMesh triangle = HalfEdgeMeshOps.bulkAllocate(triangle(0f), new int[] {0, 1, 2},
+                TRIANGLE_CORNERS);
+        MapNodeContext mirror = new MapNodeContext(new MirrorGeometryNode());
+        mirror.with(MirrorGeometryNode.GEOMETRY, markedStrip(triangle, 1));
+        mirror.with(MirrorGeometryNode.MERGE_DISTANCE, WELD_DISTANCE);
+        GeometryBundle joined = mirror.eval().output(MirrorGeometryNode.GEOMETRY_OUT, GeometryBundle.class);
+        MeshTopology mesh = joined.mesh();
+        assertEquals(QUAD_CORNERS, mesh.vertexCount());
+        assertEquals(2, mesh.faceCount());
+        boolean[] tagged = TagGeometryNode.getTags(joined).get(TAG);
+        for (int i = 0; i < mesh.vertexCount(); i++) {
+            int vertex = mesh.vertexIdAt(i);
+            assertEquals(Math.abs(mesh.vertexPosition(vertex).x) > EPSILON, tagged[vertex]);
+        }
+        for (int face = 0; face < mesh.faceCount(); face++) {
+            assertEquals(1f, mesh.faceNormal(mesh.faceIdAt(face)).z, EPSILON);
+        }
     }
 
     @Test

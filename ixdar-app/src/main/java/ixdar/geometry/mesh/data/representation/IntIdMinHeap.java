@@ -157,6 +157,22 @@ public final class IntIdMinHeap {
         size = 0;
     }
 
+    /**
+     * Start an empty frontier with room to look up every possible id. Only the ids actually
+     * queued determine how much storage the heap and its priorities need.
+     *
+     * @param idBound one past the largest id in the new search
+     */
+    public void clear(int idBound) {
+        if (slotById.length < idBound) {
+            size = 0;
+            slotById = new int[idBound];
+            Arrays.fill(slotById, ABSENT);
+        } else {
+            clear();
+        }
+    }
+
     private void requireNonEmpty() {
         if (size == 0) {
             throw new IllegalStateException("the heap is empty");

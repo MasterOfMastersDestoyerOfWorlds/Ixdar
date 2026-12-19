@@ -1,7 +1,7 @@
 package ixdar.nodegraph.nodes.modifier;
 
 import java.util.Objects;
-import java.util.HashMap;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -19,7 +19,7 @@ import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
-import ixdar.geometry.mesh.data.ops.MeshAppend;
+import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.ops.MeshMergeByDistance;
 import ixdar.geometry.mesh.data.bundle.SlotCarry;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
@@ -87,49 +87,44 @@ public class MirrorGeometryNode implements MeshNode {
             default -> mirror.scaling(-1, 1, 1);
         }
 
-        HalfEdgeMesh mirrored = new HalfEdgeMesh();
-        Vector3f p = new Vector3f();
-        Vector4f ph = new Vector4f();
         int n = mesh.vertexCount();
-        HashMap<Integer, Integer> idMap = new HashMap<>();
-        for (int i = 0; i < n; i++) {
-            int vid = mesh.vertexIdAt(i);
-            mesh.vertexPosition(vid, p);
-            ph.set(p.x, p.y, p.z, 1f);
-            mirror.transform(ph);
-            int nid = mirrored.addVertex(ph.x, ph.y, ph.z);
-            idMap.put(vid, nid);
-        }
-        for (int fi = 0; fi < mesh.faceCount(); fi++) {
-            int fid = mesh.faceIdAt(fi);
-            int fc = mesh.faceVertexCount(fid);
-            int[] nv = new int[fc];
-            for (int k = 0; k < fc; k++) {
-                int ov = mesh.faceVertexAt(fid, fc - 1 - k);
-                nv[k] = idMap.get(ov);
-            }
-            mirrored.addFace(nv);
-        }
-
-        HalfEdgeMesh combined = new HalfEdgeMesh();
-        Matrix4f identity = new Matrix4f();
-        MeshAppend.append(combined, mesh, identity);
-        MeshAppend.append(combined, mirrored, identity);
+        int[] dense = new int[mesh.vertexIdBound()];
         int[] sourceVertex = new int[n * 2];
         int[] vertexOperand = new int[n * 2];
+        PackedPoints positions = new PackedPoints(n * 2);
+        Vector3f position = new Vector3f();
+        Vector4f reflected = new Vector4f();
         for (int i = 0; i < n; i++) {
-            sourceVertex[i] = mesh.vertexIdAt(i);
-            sourceVertex[n + i] = sourceVertex[i];
+            int vertex = mesh.vertexIdAt(i);
+            dense[vertex] = i;
+            sourceVertex[i] = vertex;
+            sourceVertex[n + i] = vertex;
             vertexOperand[n + i] = 1;
+            mesh.vertexPosition(vertex, position);
+            positions.set(i, position);
+            mirror.transform(reflected.set(position, 1f));
+            positions.set(n + i, reflected.x, reflected.y, reflected.z);
         }
         int faceCount = mesh.faceCount();
         int[] sourceFace = new int[faceCount * 2];
         int[] faceOperand = new int[faceCount * 2];
+        int[][] original = mesh.faceCornerBuffers(dense);
+        int[] sizes = Arrays.copyOf(original[0], faceCount * 2);
+        int cornerCount = original[1].length;
+        int[] corners = Arrays.copyOf(original[1], cornerCount * 2);
+        int first = 0;
         for (int fi = 0; fi < faceCount; fi++) {
             sourceFace[fi] = mesh.faceIdAt(fi);
             sourceFace[faceCount + fi] = sourceFace[fi];
             faceOperand[faceCount + fi] = 1;
+            int size = sizes[fi];
+            sizes[faceCount + fi] = size;
+            for (int k = 0; k < size; k++) {
+                corners[cornerCount + first + k] = n + corners[first + size - 1 - k];
+            }
+            first += size;
         }
+        HalfEdgeMesh combined = HalfEdgeMeshOps.bulkAllocateMixed(positions, sizes, corners);
         combined.recordSources(sourceVertex, null, sourceFace);
         combined.recordOperands(vertexOperand, faceOperand);
         combined.computeNormals();

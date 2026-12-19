@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Test;
 import ixdar.geometry.mesh.data.bundle.EdgeMarks;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
+import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
+import ixdar.geometry.mesh.data.representation.TriangulationRule;
 import ixdar.geometry.mesh.data.rings.AuthoredSplineRing;
 import ixdar.geometry.mesh.data.rings.GeodesicRefit;
 import ixdar.geometry.mesh.data.paths.geodesic.TracedSurfacePath;
@@ -87,6 +89,59 @@ class CreaseRingTest {
     private static final int CROWDED_ANCHORS = 24;
 
     private static final MeshTopology NOTCHED = tube(NOTCH_DEPTH);
+
+    @Test
+    void packedSurfaceMatchesTheGeneralRouteOnAnOpenTube() {
+        int[] faces = NOTCHED.triangulate(TriangulationRule.FAN, null);
+        HalfEdgeMesh packed = HalfEdgeMeshOps.bulkAllocate(NOTCHED.packedPositions(null), faces, XYZ);
+        HalfEdgeMesh edited = new HalfEdgeMesh();
+        for (int vertex = 0; vertex < packed.vertexCount(); vertex++) {
+            edited.addVertex(packed.vertexPosition(vertex));
+        }
+        for (int i = 0; i < faces.length; i += XYZ) {
+            edited.addFace(faces[i], faces[i + 1], faces[i + 2]);
+        }
+        assertTrue(packed.hasPackedTriangles());
+        assertFalse(edited.hasPackedTriangles());
+        SurfaceMetric fast = SurfaceMetric.of(packed);
+        SurfaceMetric general = SurfaceMetric.of(edited);
+        assertArrayEquals(new int[][] {general.halfEdgeTail, general.halfEdgeNext, general.halfEdgeFace,
+                general.faceHalfEdge, general.vertexReferenceHalfEdge},
+                new int[][] {fast.halfEdgeTail, fast.halfEdgeNext, fast.halfEdgeFace,
+                        fast.faceHalfEdge, fast.vertexReferenceHalfEdge}, "intrinsic connectivity");
+        assertArrayEquals(general.vertexIsBoundary, fast.vertexIsBoundary);
+        assertArrayEquals(general.edgeLength, fast.edgeLength);
+        assertArrayEquals(general.signpostAngle, fast.signpostAngle);
+        assertArrayEquals(general.vertexAngleSum, fast.vertexAngleSum);
+        SurfaceCreases expected = SurfaceCreases.of(edited);
+        SurfaceCreases actual = SurfaceCreases.of(packed);
+        assertArrayEquals(new float[][] {expected.valleyCurvature, expected.alongCurvature, expected.valleyStrength},
+                new float[][] {actual.valleyCurvature, actual.alongCurvature, actual.valleyStrength}, "crease fields");
+        assertArrayEquals(expected.edgeCost, actual.edgeCost);
+        packed.removeFace(0);
+        assertFalse(packed.hasPackedTriangles());
+        assertArrayEquals(general.halfEdgeFace, fast.halfEdgeFace);
+    }
+
+    @Test
+    void sharedSpokesKeepTheSignedAndClippedFieldsIndependent() {
+        float[] valley = new float[NOTCHED.vertexIdBound()];
+        float[] along = new float[valley.length];
+        for (int i = 0; i < valley.length; i++) {
+            valley[i] = i % 7 - 3;
+            along[i] = -(i % 5);
+        }
+        SurfaceCreases both = new SurfaceCreases(NOTCHED, valley, along, 0.0);
+        SurfaceCreases single = new SurfaceCreases(NOTCHED, valley, null, 0.0);
+        assertArrayEquals(single.valleyCurvature, both.valleyCurvature);
+        for (int i = 0; i < along.length; i++) {
+            along[i] = -along[i];
+        }
+        SurfaceCreases opposite = new SurfaceCreases(NOTCHED, along, null, 0.0);
+        for (int i = 0; i < along.length; i++) {
+            assertEquals(-opposite.valleyCurvature[i], both.alongCurvature[i], 0.0f);
+        }
+    }
 
     @Test
     void theCreaseRingRunsThroughTheClickAndRoundTheNotch() {

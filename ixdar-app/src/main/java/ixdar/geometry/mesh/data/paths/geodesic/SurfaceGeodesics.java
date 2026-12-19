@@ -62,8 +62,10 @@ public final class SurfaceGeodesics {
     /** Geodesics computed since this engine was built, the measure of a trace's cost. */
     public long geodesicCount;
 
+    /** Scratch for sequential seed, tracing and snapping walks. Each walk starts a new search. */
+    public final Dijkstra search;
+
     private final FlipGeodesics flipper = new FlipGeodesics();
-    private final Dijkstra search = new Dijkstra();
     private final Vector3f scratchPosition = new Vector3f();
     private final Vector3f otherPosition = new Vector3f();
     private final Vector3f targetPosition = new Vector3f();
@@ -73,7 +75,8 @@ public final class SurfaceGeodesics {
     private int seedVertexCount;
     private int[] seedHalfEdge = new int[0];
 
-    private SurfaceGeodesics() {
+    private SurfaceGeodesics(Dijkstra search) {
+        this.search = search;
     }
 
     /**
@@ -83,7 +86,18 @@ public final class SurfaceGeodesics {
      * @return an engine bound to the metric's source mesh
      */
     public static SurfaceGeodesics over(SurfaceMetric metric) {
-        SurfaceGeodesics geodesics = new SurfaceGeodesics();
+        return over(metric, new Dijkstra());
+    }
+
+    /**
+     * Bind a surface engine to an exclusive workspace for the duration of its use.
+     *
+     * @param metric immutable surface measurement
+     * @param search scratch shared only by consecutive walks
+     * @return the surface engine
+     */
+    public static SurfaceGeodesics over(SurfaceMetric metric, Dijkstra search) {
+        SurfaceGeodesics geodesics = new SurfaceGeodesics(search);
         geodesics.metric = metric;
         geodesics.mesh = metric.sourceMesh;
         geodesics.intrinsic = IntrinsicTriangulation.over(metric);

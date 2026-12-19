@@ -37,6 +37,8 @@ import ixdar.geometry.mesh.data.paths.spline.SurfaceSpline;
 import ixdar.geometry.mesh.data.paths.spline.SurfaceSplineTracer;
 import ixdar.geometry.mesh.data.paths.spline.SurfaceWaypoints;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
+import ixdar.nodegraph.nodes.data.SurfaceMetricNode;
+import ixdar.nodegraph.nodes.data.SurfaceCreasesNode;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.nodes.selection.SplineCutNode;
@@ -706,6 +708,19 @@ class BisectorTest {
                 "the reloaded bisector runs along other edges than the one confirmed");
     }
 
+    @Test
+    void emptyOverlayDefersMeasurementUntilTheFirstRing() {
+        MeshTopology surface = tube();
+        RingTool tool = toolOn(surface, null);
+        tool.geodesics = null;
+        tool.graphRingsChanged();
+        tool.adoptGraphRings(surface);
+        assertNull(tool.geodesics);
+        assertFalse(tool.graphRingsPending);
+        ring(tool, FIRST_RING_ROW);
+        assertSame(surface, tool.geodesics.mesh);
+    }
+
     /**
      * A loaded graph's spline rings and bisector are adopted as the very splines
      * the graph traced, holding what a trace of their statements would, and an
@@ -744,18 +759,26 @@ class BisectorTest {
                 vertex(MIDDLE_ROW, TOP_SIDE + 2));
         assertTrue(saving.saveRings(), saving.lastError);
         String saved = new String(Files.readAllBytes(dsl), StandardCharsets.UTF_8);
-        String[] sources = { saved.replaceFirst(", normal=\"[^\"]*\"", ""), saved };
+        String withCreases = saved.replaceFirst("(?m)^([^\\r\\n]*= spline_ring\\()",
+                "test_creases = surface_creases(geometry=surface.geometry)\n$1creases=test_creases.creases, ");
+        String[] sources = { saved.replaceFirst(", normal=\"[^\"]*\"", ""), withCreases, saved };
         assertFalse(sources[0].equals(saved), "the saved rings carry no normal:\n" + saved);
         RingTool adopting = null;
         GeometryBundle output = null;
         for (String source : sources) {
             NodeGraphRuntime graph = NodeGraphRuntime.fromSource(source, dsl);
+            Object scratch = graph.root.evaluationWorkspace(Object.class, Object::new);
+            assertSame(scratch, graph.root.evaluationWorkspace(Object.class, Object::new));
+            graph.releaseAfterLastReader(saving.scene.viewerOutputs(graph, graph.lastId(),
+                    RingDslWriter.DEFAULT_UPSTREAM_PORT));
             output = (GeometryBundle) graph.executeGraphResult(graph.lastId(),
                     RingDslWriter.DEFAULT_UPSTREAM_PORT);
+            assertNotSame(scratch, graph.root.evaluationWorkspace(Object.class, Object::new));
             MeshTopology tube = output.mesh();
             assertEquals(written.vertexCount(), tube.vertexCount());
 
             adopting = toolOn(tube, dsl);
+            adopting.geodesics = null;
             adopting.scene.graph = graph;
             assertSame(output, adopting.scene.getGeometryBundle());
             RingTool tracing = toolOn(tube, dsl);
@@ -768,6 +791,15 @@ class BisectorTest {
                 tool.adoptGraphRings(tube);
                 assertEquals(saving.confirmedRings.size(), tool.confirmedRings.size(),
                         tool.lastError);
+            }
+            assertSame(graph.statementAt(RingDslWriter.METRIC_STATEMENT_ID)
+                    .getOutput(SurfaceMetricNode.METRIC.name), adopting.geodesics.metric);
+            if (source.equals(withCreases)) {
+                assertTrue(adopting.readyCreases(tube));
+                assertSame(graph.statementAt("test_creases").getOutput(SurfaceCreasesNode.CREASES.name),
+                        adopting.creases);
+                assertTrue(adopting.readyCreases(written));
+                assertSame(written, adopting.creases.sourceMesh);
             }
             for (int ring = 0; ring < adopting.confirmedRings.size(); ring++) {
                 ConfirmedRing adopted = adopting.confirmedRings.get(ring);

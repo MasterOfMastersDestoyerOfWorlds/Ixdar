@@ -99,7 +99,7 @@ public final class AuthoredSplineRing {
     private int[] spanLabel = new int[0];
     private boolean cycleDoublesBack;
     private int referencePoints;
-    private final Dijkstra sheetSearch = new Dijkstra();
+    private final Dijkstra sheetSearch;
     private int[] sheetBranch = new int[0];
     private int[] laidPointByState = new int[0];
     private int[] layStampByState = new int[0];
@@ -112,6 +112,7 @@ public final class AuthoredSplineRing {
      * @param geodesics engine holding the surface's cached triangulation
      */
     public AuthoredSplineRing(SurfaceGeodesics geodesics) {
+        this.sheetSearch = geodesics.search;
         this.tracer = new SurfaceSplineTracer(geodesics);
         this.fit = new SplineAnchorFit(tracer);
     }
@@ -507,13 +508,18 @@ public final class AuthoredSplineRing {
         simple = false;
         authoredVertexId = new int[0];
         tracer.maximumDepth = SUPPORTING_FIT_DEPTH;
-        if (!fit.fit(reference, points, referenceVertexId, fit.authoredPoint[0])) {
-            failure = "the fit traced no spline on a " + points + "-point reference loop";
-            return false;
-        }
-        if (finalDepth != SUPPORTING_FIT_DEPTH) {
-            tracer.maximumDepth = finalDepth;
-            tracer.retraceAll();
+        tracer.shareMidpoints(true);
+        try {
+            if (!fit.fit(reference, points, referenceVertexId, fit.authoredPoint[0])) {
+                failure = "the fit traced no spline on a " + points + "-point reference loop";
+                return false;
+            }
+            if (finalDepth != SUPPORTING_FIT_DEPTH) {
+                tracer.maximumDepth = finalDepth;
+                tracer.retraceAll();
+            }
+        } finally {
+            tracer.shareMidpoints(false);
         }
         int authored = fit.authoredVertexId.length;
         int[] placed = new int[authored];

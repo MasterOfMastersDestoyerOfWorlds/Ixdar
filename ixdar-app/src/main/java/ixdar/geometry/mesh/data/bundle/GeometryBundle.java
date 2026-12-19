@@ -122,7 +122,8 @@ public final class GeometryBundle {
                     for (GeometryBundle part : parts) {
                         meshes.add(part.mesh());
                     }
-                    GeometryBundle built = SlotCarry.carry(parts, ofMesh(MeshAppend.join(meshes)));
+                    GeometryBundle built = SlotCarry.carryVertices(parts, ofMesh(MeshAppend.join(meshes)), true)
+                            .carryEdgesAndFaces();
                     slots = built.slots;
                     mesh = built.mesh;
                     pendingParts = null;

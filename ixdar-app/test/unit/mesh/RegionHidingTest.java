@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.rings.RingRegions;
+import ixdar.graphics.cameras.Camera3D;
 import ixdar.graphics.render.model.HalfEdgeMeshRuntime;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.GL;
@@ -122,6 +123,43 @@ class RegionHidingTest {
     @AfterEach
     void restoreSuitePlatform() {
         Platforms.init(suitePlatform, suiteGl);
+    }
+
+    /** A shaded upload needs no edge buffer. Only a mesh edit invalidates a drawn wireframe. */
+    @Test
+    void wireframeBuildsOncePerUploadedSurface() {
+        HalfEdgeMeshRuntime runtime = scene.meshRuntime;
+        Camera3D camera = new Camera3D(new Vector3f(), 0f, 0f);
+        int shader = runtime.lineShader.ID;
+        try {
+            runtime.lineShader.ID = 1;
+            runtime.renderEdges(camera);
+            assertEquals(0, runtime.edgeLines.vao);
+            runtime.setWireframe(true);
+            runtime.renderEdges(camera);
+            assertEquals(2 * cylinder.edgeCount(), runtime.edgeLines.vertexCount);
+            float[] first = lastFloatUpload;
+            runtime.setWireframe(false);
+            runtime.renderEdges(camera);
+            runtime.setWireframe(true);
+            runtime.renderEdges(camera);
+            assertSame(first, lastFloatUpload);
+            runtime.reupload(cylinder);
+            assertEquals(0, runtime.edgeLines.vao);
+            runtime.renderEdges(camera);
+            assertEquals(2 * cylinder.edgeCount(), runtime.edgeLines.vertexCount);
+            assertNotSame(first, lastFloatUpload);
+            runtime.upload(null);
+            runtime.renderEdges(camera);
+            assertEquals(0, runtime.edgeLines.vao);
+            runtime.upload(cylinder);
+            runtime.renderEdges(camera);
+            runtime.dispose();
+            assertNull(runtime.surfaceMesh);
+            assertEquals(0, runtime.edgeLines.vao);
+        } finally {
+            runtime.lineShader.ID = shader;
+        }
     }
 
     /**

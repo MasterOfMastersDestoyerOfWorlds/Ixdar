@@ -48,6 +48,31 @@ class FlipGeodesicsTest {
     private static final String MESH_PORT = "mesh";
 
     @Test
+    void flippedSignpostsMatchTheRewiredCorners() {
+        SurfaceMetric metric = SurfaceMetric.of(torus());
+        IntrinsicTriangulation intrinsic = IntrinsicTriangulation.over(metric);
+        int flipped = 0;
+        for (int edge = 0; edge < metric.edgeLength.length; edge++) {
+            if (!intrinsic.flipIfPossible(edge)) {
+                continue;
+            }
+            flipped++;
+            for (int side = 0; side < 2; side++) {
+                int halfEdge = (edge << 1) | side;
+                int clockwise = intrinsic.clockwiseNeighbor(halfEdge);
+                double expected = intrinsic.standardizeAngle(intrinsic.halfEdgeTail(halfEdge),
+                        intrinsic.signpostAngle(clockwise) + intrinsic.cornerAngle(clockwise));
+                assertEquals(expected, intrinsic.signpostAngle(halfEdge));
+            }
+        }
+        assertTrue(flipped > IntrinsicTriangulation.INITIAL_OVERLAY_CAPACITY);
+        intrinsic.discardFlips();
+        for (int halfEdge = 0; halfEdge < metric.signpostAngle.length; halfEdge++) {
+            assertEquals(metric.signpostAngle[halfEdge], intrinsic.signpostAngle(halfEdge));
+        }
+    }
+
+    @Test
     void torusLoopTightensToTheMinimalMeridian() {
         MeshTopology torus = torus();
         IntrinsicTriangulation intrinsic = IntrinsicTriangulation.over(SurfaceMetric.of(torus));

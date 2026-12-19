@@ -770,7 +770,16 @@ public interface MeshTopology {
      * @return the signed enclosed volume
      */
     default double signedVolume() {
-        int[] corners = triangulate(TriangulationRule.FAN, null);
+        return signedVolume(triangulate(TriangulationRule.FAN, null));
+    }
+
+    /**
+     * Measure volume from triangles already gathered for another surface calculation.
+     *
+     * @param corners triangle vertex ids in fan order
+     * @return oriented volume
+     */
+    default double signedVolume(int[] corners) {
         Vector3f first = new Vector3f();
         Vector3f second = new Vector3f();
         Vector3f third = new Vector3f();

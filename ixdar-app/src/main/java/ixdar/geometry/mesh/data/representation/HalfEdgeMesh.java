@@ -1,8 +1,13 @@
 package ixdar.geometry.mesh.data.representation;
 
 import java.util.Arrays;
+import java.util.List;
+import java.util.function.Function;
+import java.util.function.ToIntFunction;
 
 import org.joml.Vector3f;
+
+import ixdar.geometry.mesh.data.paths.query.TriangleBvh;
 
 
 /**
@@ -102,6 +107,9 @@ public class HalfEdgeMesh implements MeshTopology {
     boolean[] faceActive;
     boolean[] halfEdgeActive;
 
+    /** Id bounds only grow. Any new slot raises this sum, and a deletion leaves a hole. */
+    long slotsAtBulkBuild = -1;
+
     /**
      * Positions by vertex id, one point per reserved id slot; written only through methods that
      * advance {@link #geometryVersion}.
@@ -110,6 +118,9 @@ public class HalfEdgeMesh implements MeshTopology {
 
     /** Advanced by every position write and every vertex or face added or removed. */
     private int geometryVersion;
+
+    private TriangleBvh projectionTree;
+    private int projectionVersion = -1;
 
     /**
      * Cached bounding box, minimum xyz then maximum xyz, valid while {@link #boundsVersion} equals
@@ -189,6 +200,147 @@ public class HalfEdgeMesh implements MeshTopology {
         fillWithNone(halfEdgeVertex);
         fillWithNone(halfEdgeFace);
         fillWithNone(halfEdgeEdge);
+    }
+
+    /**
+     * Copies the connectivity that a bulk rebuild in face order would produce. Edited meshes
+     * need that rebuild to compact ids and discard loose edges. Normals and measurements must
+     * be computed from the new positions, and all topology buffers remain independently editable.
+     *
+     * @param positions replacement positions in active order
+     * @return a mesh awaiting normals, or null when the topology needs rebuilding
+     */
+    public HalfEdgeMesh copyBulkTopology(PackedPoints positions) {
+        return copyBulkTopology(List.of(this), positions);
+    }
+
+    /**
+     * Concatenate disjoint meshes in bulk face order. Rebuild noncanonical parts locally
+     * only when the packed parts cover at least as many faces.
+     *
+     * @param parts meshes in output order
+     * @param positions output positions in the same active vertex order
+     * @return independent connectivity without normals, or null to rebuild the whole mesh
+     */
+    public static HalfEdgeMesh copyBulkTopology(List<MeshTopology> parts, PackedPoints positions) {
+        HalfEdgeMesh[] packed = new HalfEdgeMesh[parts.size()];
+        int vertices = 0;
+        int faces = 0;
+        int reused = 0;
+        for (int i = 0; i < packed.length; i++) {
+            MeshTopology part = parts.get(i);
+            vertices += part.vertexCount();
+            faces += part.faceCount();
+            if (part instanceof HalfEdgeMesh mesh && mesh.slotsAtBulkBuild ==
+                    (long) mesh.nextVertexId + mesh.nextEdgeId + mesh.nextFaceId + mesh.nextHalfEdgeId
+                    && mesh.vertexOutgoing.length == mesh.nextVertexId && mesh.edgeHalfEdge.length == mesh.nextEdgeId
+                    && mesh.faceHalfEdge.length == mesh.nextFaceId && mesh.halfEdgeTwin.length == mesh.nextHalfEdgeId
+                    && mesh.vertexCount() == mesh.nextVertexId && mesh.edgeCount() == mesh.nextEdgeId
+                    && mesh.faceCount() == mesh.nextFaceId && mesh.halfEdgeCount() == mesh.nextHalfEdgeId) {
+                packed[i] = mesh;
+                reused += mesh.faceCount();
+            }
+        }
+        if (vertices != positions.size() || reused < faces - reused || reused == 0) {
+            return null;
+        }
+        int edges = 0;
+        int halves = 0;
+        for (int i = 0; i < packed.length; i++) {
+            if (packed[i] == null) {
+                MeshTopology part = parts.get(i);
+                int[] dense = new int[part.vertexIdBound()];
+                PackedPoints local = part.packedPositions(dense);
+                int[][] corners = part.faceCornerBuffers(dense);
+                packed[i] = HalfEdgeMeshOps.bulkAllocateMixed(local, corners[0], corners[1]);
+            }
+            edges += packed[i].nextEdgeId;
+            halves += packed[i].nextHalfEdgeId;
+        }
+
+        HalfEdgeMesh copy = new HalfEdgeMesh();
+        copy.setPositionsById(positions);
+        copy.vertexNormals = new PackedPoints(vertices);
+        copy.faceNormals = new PackedPoints(faces);
+        copy.vertexActive = activate(copy.activeVertexIds, vertices);
+        copy.edgeActive = activate(copy.activeEdgeIds, edges);
+        copy.faceActive = activate(copy.activeFaceIds, faces);
+        copy.halfEdgeActive = activate(copy.activeHalfEdgeIds, halves);
+        copy.nextVertexId = vertices;
+        copy.nextEdgeId = edges;
+        copy.nextFaceId = faces;
+        copy.nextHalfEdgeId = halves;
+        copy.vertexOutgoing = joinIds(packed, m -> m.vertexOutgoing, m -> m.nextHalfEdgeId, false);
+        copy.edgeHalfEdge = joinIds(packed, m -> m.edgeHalfEdge, m -> m.nextHalfEdgeId, false);
+        copy.faceHalfEdge = joinIds(packed, m -> m.faceHalfEdge, m -> m.nextHalfEdgeId, false);
+        copy.halfEdgeTwin = joinIds(packed, m -> m.halfEdgeTwin, m -> m.nextHalfEdgeId, false);
+        copy.halfEdgeNext = joinIds(packed, m -> m.halfEdgeNext, m -> m.nextHalfEdgeId, false);
+        copy.halfEdgePrev = joinIds(packed, m -> m.halfEdgePrev, m -> m.nextHalfEdgeId, false);
+        copy.halfEdgeVertex = joinIds(packed, m -> m.halfEdgeVertex, m -> m.nextVertexId, false);
+        copy.halfEdgeFace = joinIds(packed, m -> m.halfEdgeFace, m -> m.nextFaceId, false);
+        copy.halfEdgeEdge = joinIds(packed, m -> m.halfEdgeEdge, m -> m.nextEdgeId, false);
+
+        int[] outgoing = joinIds(packed, m -> m.vertexEdges.packedStart, m -> m.nextHalfEdgeId, true);
+        int[] incident = joinIds(packed, m -> m.vertexFaces.packedStart, m -> m.faceVertices.packedValues.length, true);
+        int[] corners = joinIds(packed, m -> m.faceVertices.packedStart, m -> m.faceVertices.packedValues.length, true);
+        copy.vertexOutgoingHalfEdges.pack(outgoing,
+                joinIds(packed, m -> m.vertexOutgoingHalfEdges.packedValues, m -> m.nextHalfEdgeId, false));
+        copy.vertexEdges.pack(outgoing, joinIds(packed, m -> m.vertexEdges.packedValues, m -> m.nextEdgeId, false));
+        copy.vertexFaces.pack(incident, joinIds(packed, m -> m.vertexFaces.packedValues, m -> m.nextFaceId, false));
+        copy.faceHalfEdges.pack(corners, joinIds(packed, m -> m.faceHalfEdges.packedValues, m -> m.nextHalfEdgeId, false));
+        copy.faceVertices.pack(corners, joinIds(packed, m -> m.faceVertices.packedValues, m -> m.nextVertexId, false));
+        copy.faceEdges.pack(corners, joinIds(packed, m -> m.faceEdges.packedValues, m -> m.nextEdgeId, false));
+        copy.slotsAtBulkBuild = (long) vertices + edges + faces + halves;
+        return copy;
+    }
+
+    private static boolean[] activate(ActiveIdSet active, int count) {
+        active.addFirstIds(count);
+        boolean[] flags = new boolean[count];
+        Arrays.fill(flags, true);
+        return flags;
+    }
+
+    /** Offsets share their terminal entry with the next part's first row. Missing ids stay missing. */
+    private static int[] joinIds(HalfEdgeMesh[] parts, Function<HalfEdgeMesh, int[]> column,
+            ToIntFunction<HalfEdgeMesh> domainSize, boolean offsets) {
+        if (parts.length == 1) {
+            return column.apply(parts[0]).clone();
+        }
+        int overlap = offsets ? 1 : 0;
+        int length = overlap;
+        for (HalfEdgeMesh part : parts) {
+            length += column.apply(part).length - overlap;
+        }
+        int[] result = new int[length];
+        int start = 0;
+        int base = 0;
+        for (HalfEdgeMesh part : parts) {
+            int[] source = column.apply(part);
+            if (base == 0) {
+                System.arraycopy(source, 0, result, start, source.length);
+            } else {
+                for (int i = 0; i < source.length; i++) {
+                    result[start + i] = source[i] == MeshTopology.NONE ? MeshTopology.NONE : source[i] + base;
+                }
+            }
+            start += source.length - overlap;
+            base += domainSize.applyAsInt(part);
+        }
+        return result;
+    }
+
+    /**
+     * Shares an index across projections until positions or connectivity change.
+     *
+     * @return the mesh-owned tree and source face map, both read-only to callers
+     */
+    public synchronized TriangleBvh projectionTree() {
+        if (projectionVersion != geometryVersion) {
+            projectionTree = TriangleBvh.over(this, new int[triangleCount()]);
+            projectionVersion = geometryVersion;
+        }
+        return projectionTree;
     }
 
     /**
@@ -595,6 +747,40 @@ public class HalfEdgeMesh implements MeshTopology {
     @Override
     public int faceCount() {
         return activeFaceIds.size();
+    }
+
+    /**
+     * Whether the original bulk triangle layout still matches all live elements.
+     *
+     * @return true for dense, paired half-edges with three consecutive corners per face
+     */
+    public boolean hasPackedTriangles() {
+        if (faceCount() != nextFaceId || vertexCount() != nextVertexId
+                || edgeCount() != nextEdgeId || halfEdgeCount() != nextHalfEdgeId
+                || slotsAtBulkBuild != (long) nextVertexId + nextEdgeId + nextFaceId + nextHalfEdgeId
+                || faceVertices.packedValues == null || faceVertices.packedValues.length != 3 * nextFaceId) {
+            return false;
+        }
+        for (int face = 0; face < nextFaceId; face++) {
+            if (faceVertices.packedStart[face] != 3 * face) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public int[] triangulate(TriangulationRule rule, int[] faceOfTriangle) {
+        if (rule != TriangulationRule.FAN || !hasPackedTriangles()) {
+            return MeshTopology.super.triangulate(rule, faceOfTriangle);
+        }
+        if (faceOfTriangle != null) {
+            for (int face = 0; face < nextFaceId; face++) {
+                faceOfTriangle[face] = face;
+            }
+        }
+        return faceVertices.packedValues.clone();
     }
 
     /** {@inheritDoc}. */

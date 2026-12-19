@@ -128,7 +128,7 @@ public final class Dijkstra {
             stamp = -1;
         }
         stamp += STAMPS_PER_RUN;
-        frontier.clear();
+        frontier.clear(nodeBound);
     }
 
     /**
