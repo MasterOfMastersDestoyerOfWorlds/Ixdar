@@ -451,23 +451,6 @@ public final class SemanticPatchDecomposer {
     }
 
     /**
-     * Vertex positions read in place and indexed by vertex id: vertex {@code vertexId} sits at
-     * {@code 3 * vertexId}, and the slots of ids the mesh no longer uses stay zero.
-     *
-     * @param mesh mesh to read
-     * @return {@code mesh.vertexIdBound()} new points
-     */
-    public static PackedPoints positionsById(MeshTopology mesh) {
-        PackedPoints positions = new PackedPoints(mesh.vertexIdBound());
-        Vector3f position = new Vector3f();
-        for (int activeVertex = 0; activeVertex < mesh.vertexCount(); activeVertex++) {
-            int vertexId = mesh.vertexIdAt(activeVertex);
-            positions.set(vertexId, mesh.vertexPosition(vertexId, position));
-        }
-        return positions;
-    }
-
-    /**
      * A patch's fan triangles as the face ids they came from, each face once. A face whose fan
      * triangles landed in several patches belongs to the patch holding most of them, the lowest
      * patch id on a tie, so every face is in exactly one patch.
@@ -528,7 +511,7 @@ public final class SemanticPatchDecomposer {
     public static EdgeDihedrals computeEdgeDihedrals(MeshTopology mesh) {
         int[] triangleFaces = new int[mesh.triangleCount()];
         int[] faceIdx = mesh.triangulate(TriangulationRule.FAN, triangleFaces);
-        PackedPoints positions = positionsById(mesh);
+        PackedPoints positions = mesh.copyPositionsById();
         PackedPoints normals = TriangleGeometry.normals(positions, faceIdx);
         Map<Long, int[]> edgeFaces = TriangleSoup.edgeFaces(faceIdx);
         Map<Long, Float> dihedrals = new HashMap<>();

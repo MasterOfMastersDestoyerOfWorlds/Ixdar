@@ -9,7 +9,6 @@ import org.joml.Matrix3f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
-import ixdar.geometry.mesh.data.analysis.segmentation.SemanticPatchDecomposer;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.representation.TriangleGeometry;
@@ -250,7 +249,7 @@ public final class TriangleBvh {
         bvh.triangleCorners = mesh.triangulate(TriangulationRule.FAN, faceOfTriangle);
         bvh.faceOfTriangle = faceOfTriangle;
         bvh.triangleCount = mesh.triangleCount();
-        bvh.positions = SemanticPatchDecomposer.positionsById(mesh);
+        bvh.positions = mesh.copyPositionsById();
         bvh.build();
         return bvh;
     }

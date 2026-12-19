@@ -6,11 +6,10 @@ import java.util.Map;
 
 import org.joml.Vector3f;
 
-import ixdar.geometry.mesh.data.analysis.segmentation.SemanticPatchDecomposer;
 import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
-import ixdar.geometry.mesh.data.representation.TriangulationRule;
+import ixdar.geometry.mesh.data.representation.TriangleView;
 import ixdar.numeric.graph.Dijkstra;
 
 /**
@@ -129,16 +128,18 @@ public final class MeshSkeletonExtractor {
 
 
     private void voxelizeScanline(MeshTopology mesh) {
-        PackedPoints pos = SemanticPatchDecomposer.positionsById(mesh);
 
         @SuppressWarnings("unchecked")
         ArrayList<Float>[] crossings = new ArrayList[ry * rz];
 
-        int[] triangles = mesh.triangulate(TriangulationRule.FAN, null);
-        for (int triangleCorner = 0; triangleCorner < triangles.length; triangleCorner += 3) {
-            Vector3f a = pos.at(triangles[triangleCorner]);
-            Vector3f b = pos.at(triangles[triangleCorner + 1]);
-            Vector3f c = pos.at(triangles[triangleCorner + 2]);
+        TriangleView triangles = mesh.readTriangles(null);
+        Vector3f a = new Vector3f();
+        Vector3f b = new Vector3f();
+        Vector3f c = new Vector3f();
+        for (int triangleCorner = 0; triangleCorner < triangles.cornerCount(); triangleCorner += 3) {
+            triangles.position(triangles.vertexId(triangleCorner), a);
+            triangles.position(triangles.vertexId(triangleCorner + 1), b);
+            triangles.position(triangles.vertexId(triangleCorner + 2), c);
             float ay = a.y, az = a.z;
             float by = b.y, bz = b.z;
             float cy = c.y, cz = c.z;

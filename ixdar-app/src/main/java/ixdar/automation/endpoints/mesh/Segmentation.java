@@ -42,12 +42,8 @@ public class Segmentation extends AutomationEndpoint implements AutomationRoute 
         Map<String, int[]> tags;
         switch (method) {
         case "components" -> tags = MeshSegmenter.segmentComponents(mesh);
-        case "curvature" -> tags = MeshSegmenter.segmentCurvature(
-                mesh,
-                nClusters);
-        case SPATIAL -> tags = MeshSegmenter.segmentSpatial(
-                mesh,
-                nClusters);
+        case "curvature" -> tags = MeshSegmenter.segmentClusters(mesh, nClusters, true);
+        case SPATIAL -> tags = MeshSegmenter.segmentClusters(mesh, nClusters, false);
         default -> {
             return failure("Unknown method: " + method + " (expected components|curvature|spatial)");
         }

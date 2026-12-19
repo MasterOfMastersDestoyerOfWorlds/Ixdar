@@ -10,7 +10,6 @@ import java.util.Set;
 
 import org.joml.Vector3f;
 
-import ixdar.geometry.mesh.data.analysis.segmentation.SemanticPatchDecomposer;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.field.BoolField;
 import ixdar.nodegraph.api.InputPort;
@@ -490,8 +489,6 @@ public class InsetFacesNode implements MeshNode {
             allQuads &= corners == 4;
             widestFace = Math.max(widestFace, corners);
         }
-        PackedPoints srcPos = SemanticPatchDecomposer.positionsById(topology);
-        int[] activeVertexOfId = topology.activeIndexById();
 
         boolean[] selected = new boolean[faceCount];
         int selectedCount = 0;
@@ -505,8 +502,9 @@ public class InsetFacesNode implements MeshNode {
             return MeshVertexOffset.apply(topology, null);
         }
 
+        int[] activeVertexOfId = topology.activeIndexById();
         if (allQuads) {
-            return insetFacesQuadWithSharedEdgeMerge(topology, srcPos, activeVertexOfId,
+            return insetFacesQuadWithSharedEdgeMerge(topology, topology.copyPositionsById(), activeVertexOfId,
                     vertCount, faceCount, selected, Math.min(inset, 1f));
         }
 
@@ -527,7 +525,7 @@ public class InsetFacesNode implements MeshNode {
         int[] sourceFace = new int[faceCount + sideFaceCount];
         for (int vi = 0; vi < vertCount; vi++) {
             int vertexId = topology.vertexIdAt(vi);
-            sourceVertex[out.addVertex(srcPos.at(vertexId))] = vertexId;
+            sourceVertex[out.addVertex(topology.vertexPosition(vertexId))] = vertexId;
         }
 
         int[][] faceInnerVerts = new int[faceCount][];
@@ -541,7 +539,7 @@ public class InsetFacesNode implements MeshNode {
             int[] innerVerts = new int[vpf];
             for (int k = 0; k < vpf; k++) {
                 int vid = topology.faceVertexAt(fid, k);
-                innerVerts[k] = out.addVertex(srcPos.at(vid).lerp(center, Math.min(inset, 1.0f)));
+                innerVerts[k] = out.addVertex(topology.vertexPosition(vid).lerp(center, Math.min(inset, 1.0f)));
                 sourceVertex[innerVerts[k]] = vid;
             }
             faceInnerVerts[fi] = innerVerts;

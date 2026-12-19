@@ -4,7 +4,6 @@ import java.util.Set;
 
 import org.joml.Vector3f;
 
-import ixdar.geometry.mesh.data.analysis.segmentation.SemanticPatchDecomposer;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.representation.TriangulationRule;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
@@ -80,7 +79,7 @@ public final class ClothTestMeshes {
     public static int crossingPairs(MeshTopology sheet, PackedPoints sheetAt, MeshTopology other) {
         int[][] triangles = {sheet.triangulate(TriangulationRule.FAN, new int[sheet.triangleCount()]),
             other.triangulate(TriangulationRule.FAN, new int[other.triangleCount()])};
-        PackedPoints[] positions = {sheetAt, SemanticPatchDecomposer.positionsById(other)};
+        PackedPoints[] positions = {sheetAt, other.copyPositionsById()};
         int count = 0;
         Vector3f from = new Vector3f();
         Vector3f to = new Vector3f();

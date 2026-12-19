@@ -1,5 +1,6 @@
 package unit.mesh;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -10,29 +11,50 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
+import ixdar.geometry.mesh.data.analysis.segmentation.MeshSegmenter;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
+import ixdar.geometry.mesh.data.representation.MeshTopology;
+import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.nodes.primitives.GridMeshNode;
 
 /**
- * The dense live-id set underneath {@code vertexCount()}/{@code faceIdAt()} and
- * friends, exercised through a real {@link HalfEdgeMesh} because that is the
- * only way it is reachable — it is package private, and deliberately so.
- *
- * <p>
- * The property that matters is not the order of the dense walk but its
- * <em>contents</em>: after any sequence of additions and removals, walking
- * {@code [0, count())} must enumerate exactly the live ids, each once. Removal
- * fills the vacated slot with the last id rather than shifting the tail down,
- * so positions move and the walk is no longer ascending in id; these tests are
- * written against the contract {@code MeshTopology} actually makes — a stable
- * <em>id</em> at a dense position — and would fail if anything reintroduced an
- * ordering assumption.
+ * Dense iteration visits each live ID once. Removing a slot can move the last ID
+ * into its place, so active order can differ from ID order.
  */
 class ActiveIdSetTest {
 
     private static final int GRID = 6;
+
+    @Test
+    void positionCopiesKeepIdHolesDistinctFromDenseOrder() {
+        HalfEdgeMesh mesh = new HalfEdgeMesh();
+        assertEquals(new Vector3f(), mesh.vertexCentroid());
+        for (int id = 0; id < GRID; id++) {
+            mesh.addVertex(id, 1, 2);
+        }
+        assertEquals(mesh.packedPositions(null).at(1), mesh.copyPositionsById().at(1));
+        mesh.removeVertex(1);
+        PackedPoints byId = mesh.copyPositionsById();
+        assertEquals(mesh.vertexIdBound(), byId.size());
+        assertEquals(new Vector3f(), byId.at(1));
+        int[] active = mesh.activeIndexById();
+        assertEquals(MeshTopology.NONE, active[1]);
+        PackedPoints dense = mesh.packedPositions(null);
+        assertEquals(dense.centroid(), mesh.vertexCentroid());
+        for (int index = 0; index < mesh.vertexCount(); index++) {
+            int id = mesh.vertexIdAt(index);
+            assertEquals(index, active[id]);
+            assertEquals(dense.at(index), byId.at(id));
+        }
+        assertArrayEquals(new int[] {0, 2, 3, 4, 5},
+                MeshSegmenter.segmentClusters(mesh, 1, false).values().iterator().next());
+        byId.set(0, 1, 1, 1);
+        dense.set(0, 2, 2, 2);
+        assertEquals(new Vector3f(0, 1, 2), mesh.vertexPosition(0));
+    }
 
     @Test
     void denseWalkEnumeratesExactlyTheLiveFacesAfterInterleavedRemoval() {

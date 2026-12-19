@@ -11,7 +11,6 @@ import java.util.stream.IntStream;
 import org.joml.Vector3f;
 
 import ixdar.geometry.mesh.data.representation.MeshTopology;
-import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.representation.TriangulationRule;
 import ixdar.numeric.cluster.EMeans;
 import ixdar.numeric.graph.UnionFind;
@@ -61,66 +60,79 @@ public final class MeshSegmenter {
     }
 
     /**
-     * K-means segmentation in a 4D feature space combining vertex curvature
-     * and normalized position.
+     * Cluster live vertices using normalized xyz coordinates and optionally curvature.
+     * Labels and cluster centroids follow active order while output tags use stable IDs.
      *
      * @param mesh source mesh
-     * @param nClusters target cluster count for k-means
-     * @return tag map keyed {@code curvature_<i>}, each value a sorted vertex-index array
+     * @param nClusters target cluster count
+     * @param useCurvature include curvature and use curvature tags instead of spatial tags
+     * @return cluster tags mapped to sorted vertex IDs
      */
-    public static Map<String, int[]> segmentCurvature(MeshTopology mesh, int nClusters) {
-        PackedPoints positions = SemanticPatchDecomposer.positionsById(mesh);
-        float[] curvature = SemanticPatchDecomposer.computeVertexCurvature(mesh);
-        int[] bucket = liveVertexIds(mesh);
-        float[] bounds = computeBounds(positions, bucket);
-        float posScale = 1.0f / Math.max(EPSILON, bounds[6]);
-        int[] labels = kmeans(bucket, positions, curvature, bounds, posScale, nClusters);
+    public static Map<String, int[]> segmentClusters(MeshTopology mesh, int nClusters, boolean useCurvature) {
+        float[] curvature = useCurvature ? SemanticPatchDecomposer.computeVertexCurvature(mesh) : null;
+        int size = mesh.vertexCount();
+        Vector3f min = new Vector3f(Float.POSITIVE_INFINITY);
+        Vector3f max = new Vector3f(Float.NEGATIVE_INFINITY);
+        Vector3f point = new Vector3f();
+        float curvMax = 0f;
+        for (int active = 0; active < size; active++) {
+            int id = mesh.vertexIdAt(active);
+            mesh.vertexPosition(id, point);
+            min.min(point);
+            max.max(point);
+            if (useCurvature) {
+                curvMax = Math.max(curvMax, curvature[id]);
+            }
+        }
+        int[] labels;
+        if (size <= nClusters) {
+            labels = IntStream.range(0, size).toArray();
+        } else {
+            Vector3f extent = new Vector3f(max).sub(min);
+            float posScale = 1.0f / Math.max(EPSILON, extent.get(extent.maxComponent()));
+            if (curvMax < EPSILON) curvMax = 1f;
+            double[] feat = new double[size * FEATURE_DIM];
+            for (int active = 0; active < size; active++) {
+                int id = mesh.vertexIdAt(active);
+                mesh.vertexPosition(id, point);
+                if (useCurvature) {
+                    feat[active * FEATURE_DIM] = CURVATURE_WEIGHT * (curvature[id] / curvMax);
+                }
+                for (int axis = 0; axis < 3; axis++) {
+                    feat[active * FEATURE_DIM + 1 + axis] =
+                            POSITION_WEIGHT * (point.get(axis) - min.get(axis)) * posScale;
+                }
+            }
+            EMeans clustering = new EMeans(FEATURE_DIM, nClusters);
+            clustering.seed = KMEANS_SEED ^ mesh.vertexIdAt(0);
+            clustering.begin(feat, size, EMeans.sampleCentroids(feat, size, nClusters, FEATURE_DIM, clustering.seed));
+            while (clustering.step()) {
+                continue;
+            }
+            labels = clustering.labels;
+        }
         Map<Integer, List<Integer>> byLabel = new LinkedHashMap<>();
-        for (int i = 0; i < bucket.length; i++) {
-            byLabel.computeIfAbsent(labels[i], kk -> new ArrayList<>()).add(bucket[i]);
+        for (int i = 0; i < size; i++) {
+            byLabel.computeIfAbsent(labels[i], key -> new ArrayList<>()).add(mesh.vertexIdAt(i));
         }
         Map<String, int[]> out = new LinkedHashMap<>();
-        for (int i = 0; i < nClusters; i++) {
-            List<Integer> verts = byLabel.get(i);
-            if (verts == null || verts.isEmpty()) continue;
-            int[] arr = verts.stream().mapToInt(Integer::intValue).toArray();
-            Arrays.sort(arr);
-            out.put("curvature_" + i, arr);
+        if (useCurvature) {
+            for (int i = 0; i < nClusters; i++) {
+                List<Integer> verts = byLabel.get(i);
+                if (verts == null || verts.isEmpty()) continue;
+                out.put("curvature_" + i, verts.stream().mapToInt(Integer::intValue).sorted().toArray());
+            }
+            return out;
         }
-        return out;
-    }
-
-    /**
-     * Pure spatial k-means segmentation (curvature feature zeroed) with cluster
-     * names tagged by the dominant axis offset of each centroid from the mesh center.
-     *
-     * @param mesh source mesh
-     * @param nClusters target cluster count for k-means
-     * @return tag map keyed {@code spatial_<axis><sign>_<i>}, each value a sorted vertex-index array
-     */
-    public static Map<String, int[]> segmentSpatial(MeshTopology mesh, int nClusters) {
-        PackedPoints positions = SemanticPatchDecomposer.positionsById(mesh);
-        float[] flatCurv = new float[mesh.vertexIdBound()];
-        int[] bucket = liveVertexIds(mesh);
-        float[] bounds = computeBounds(positions, bucket);
-        float posScale = 1.0f / Math.max(EPSILON, bounds[6]);
-        int[] labels = kmeans(bucket, positions, flatCurv, bounds, posScale, nClusters);
-        Map<Integer, List<Integer>> byLabel = new LinkedHashMap<>();
-        for (int i = 0; i < bucket.length; i++) {
-            byLabel.computeIfAbsent(labels[i], k -> new ArrayList<>()).add(bucket[i]);
-        }
-        float meanX = (bounds[0] + bounds[3]) * 0.5f;
-        float meanY = (bounds[1] + bounds[4]) * 0.5f;
-        float meanZ = (bounds[2] + bounds[5]) * 0.5f;
-        Map<String, int[]> out = new LinkedHashMap<>();
+        Vector3f center = min.add(max).mul(0.5f);
         String[] axisNames = {"X", "Y", "Z"};
         for (Map.Entry<Integer, List<Integer>> e : byLabel.entrySet()) {
             Vector3f sum = new Vector3f();
             for (int v : e.getValue()) {
-                sum.add(positions.at(v));
+                sum.add(mesh.vertexPosition(v, point));
             }
             float n = e.getValue().size();
-            Vector3f off = sum.div(n, n, n).sub(meanX, meanY, meanZ);
+            Vector3f off = sum.div(n, n, n).sub(center);
             int dominant = new Vector3f(off).absolute().maxComponent();
             String sign = off.get(dominant) > 0 ? "+" : "-";
             int[] arr = e.getValue().stream().mapToInt(Integer::intValue).toArray();
@@ -129,80 +141,4 @@ public final class MeshSegmenter {
         }
         return out;
     }
-
-
-    /**
-     * The mesh's live vertex ids in active order.
-     *
-     * @param mesh mesh to read
-     * @return one vertex id per active index
-     */
-    private static int[] liveVertexIds(MeshTopology mesh) {
-        int[] vertexIds = new int[mesh.vertexCount()];
-        for (int activeVertex = 0; activeVertex < vertexIds.length; activeVertex++) {
-            vertexIds[activeVertex] = mesh.vertexIdAt(activeVertex);
-        }
-        return vertexIds;
-    }
-
-    /**
-     * Axis-aligned bounds of the given vertices and their largest extent.
-     *
-     * @param positions positions by vertex id
-     * @param vertexIds vertices to bound
-     * @return {@code [minX, minY, minZ, maxX, maxY, maxZ, extent]}
-     */
-    private static float[] computeBounds(PackedPoints positions, int[] vertexIds) {
-        Vector3f min = new Vector3f(Float.POSITIVE_INFINITY);
-        Vector3f max = new Vector3f(Float.NEGATIVE_INFINITY);
-        for (int vertexId : vertexIds) {
-            Vector3f position = positions.at(vertexId);
-            min.min(position);
-            max.max(position);
-        }
-        Vector3f extent = new Vector3f(max).sub(min);
-        return new float[]{min.x, min.y, min.z, max.x, max.y, max.z, extent.get(extent.maxComponent())};
-    }
-
-    /**
-     * E-means labels of the vertices in a curvature-plus-position feature space, seeded from the
-     * first vertex id so a mesh always splits the same way; at most {@code k} vertices each get
-     * their own cluster.
-     *
-     * @param bucket    vertex ids to cluster
-     * @param positions positions by vertex id
-     * @param curvature curvature by vertex id
-     * @param bounds    {@link #computeBounds} of the bucket
-     * @param posScale  reciprocal of the bucket's largest extent
-     * @param k         cluster count
-     * @return cluster label per bucket entry, in {@code [0, k)}
-     */
-    private static int[] kmeans(int[] bucket, PackedPoints positions, float[] curvature,
-                                float[] bounds, float posScale, int k) {
-        int n = bucket.length;
-        if (n <= k) {
-            return IntStream.range(0, n).toArray();
-        }
-        double[] feat = new double[n * FEATURE_DIM];
-        float curvMax = 0f;
-        for (int v : bucket) curvMax = Math.max(curvMax, curvature[v]);
-        if (curvMax < EPSILON) curvMax = 1f;
-        for (int i = 0; i < n; i++) {
-            int v = bucket[i];
-            feat[i * FEATURE_DIM] = CURVATURE_WEIGHT * (curvature[v] / curvMax);
-            for (int axis = 0; axis < 3; axis++) {
-                feat[i * FEATURE_DIM + 1 + axis] =
-                        POSITION_WEIGHT * (positions.get(v, axis) - bounds[axis]) * posScale;
-            }
-        }
-        EMeans clustering = new EMeans(FEATURE_DIM, k);
-        clustering.seed = KMEANS_SEED ^ bucket[0];
-        clustering.begin(feat, n, EMeans.sampleCentroids(feat, n, k, FEATURE_DIM, clustering.seed));
-        while (clustering.step()) {
-            continue;
-        }
-        return clustering.labels;
-    }
-
-
 }

@@ -264,6 +264,42 @@ public interface MeshTopology {
     }
 
     /**
+     * Average live coordinates in active order without packing a temporary point array.
+     *
+     * @return vertex mean or the origin for an empty mesh
+     */
+    default Vector3f vertexCentroid() {
+        double x = 0;
+        double y = 0;
+        double z = 0;
+        Vector3f point = new Vector3f();
+        int count = vertexCount();
+        for (int active = 0; active < count; active++) {
+            vertexPosition(vertexIdAt(active), point);
+            x += point.x;
+            y += point.y;
+            z += point.z;
+        }
+        return count == 0 ? point : point.set((float) (x / count), (float) (y / count), (float) (z / count));
+    }
+
+    /**
+     * Copy coordinates into an owned buffer indexed by stable vertex ID. Removed IDs
+     * stay at the origin. Use vertexPosition for scoped reads without a snapshot.
+     *
+     * @return positions with one slot per ID below the vertex bound
+     */
+    default PackedPoints copyPositionsById() {
+        PackedPoints positions = new PackedPoints(vertexIdBound());
+        Vector3f point = new Vector3f();
+        for (int active = 0; active < vertexCount(); active++) {
+            int id = vertexIdAt(active);
+            positions.set(id, vertexPosition(id, point));
+        }
+        return positions;
+    }
+
+    /**
      * Every live vertex's position packed xyz by dense index, the {@link #vertexIdAt} order.
      *
      * @param activeVertexById receives each vertex id's dense index when not null; sized to

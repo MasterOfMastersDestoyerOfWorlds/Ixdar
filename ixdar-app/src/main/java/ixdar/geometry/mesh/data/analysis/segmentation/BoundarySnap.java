@@ -14,7 +14,7 @@ import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.TriangleSoup;
 import ixdar.geometry.mesh.data.representation.TriangulationRule;
 import ixdar.geometry.mesh.data.representation.EdgeKey;
-import ixdar.geometry.mesh.data.representation.PackedPoints;
+import org.joml.Vector3f;
 import ixdar.numeric.graph.Dijkstra;
 
 /**
@@ -59,7 +59,6 @@ public final class BoundarySnap {
                               Set<Long> crestEdges) {
         int[] faceIdx = mesh.triangulate(TriangulationRule.FAN, null);
         int nv = mesh.vertexIdBound();
-        PackedPoints positions = SemanticPatchDecomposer.positionsById(mesh);
 
         int[][] ring = TriangleSoup.oneRings(faceIdx, nv);
         Map<Long, int[]> edgeFaces = TriangleSoup.edgeFaces(faceIdx);
@@ -116,7 +115,7 @@ public final class BoundarySnap {
                 skippedClosed++;
             } else {
                 List<Integer> reroute = rerouteCurve(c, faceLabels, ring,
-                        vertFaces, positions, highConfidenceEdges,
+                        vertFaces, mesh, highConfidenceEdges,
                         dihedralEdges, principalEdges, crestEdges);
                 if (reroute == null) {
                     finalPath = c.vertices;
@@ -223,7 +222,7 @@ public final class BoundarySnap {
 
     private static List<Integer> rerouteCurve(Curve c, int[] faceLabels,
                                                 int[][] ring, int[][] vertFaces,
-                                                PackedPoints positions,
+                                                MeshTopology mesh,
                                                 Set<Long> highConfidenceEdges,
                                                 Set<Long> dihedralEdges,
                                                 Set<Long> principalEdges,
@@ -258,7 +257,10 @@ public final class BoundarySnap {
         Dijkstra walk = new Dijkstra();
         walk.start(nv);
         walk.relax(s, 0f, -1);
+        Vector3f current = new Vector3f();
+        Vector3f next = new Vector3f();
         for (int u = walk.settle(); u >= 0 && u != t; u = walk.settle()) {
+            mesh.vertexPosition(u, current);
             float here = (float) walk.distance(u);
             for (int n : ring[u]) {
                 if (!inBand[n]) continue;
@@ -271,7 +273,7 @@ public final class BoundarySnap {
                 else if (isHigh) mult = COST_HIGH;
                 else if (isAny) mult = COST_FEATURE;
                 else mult = COST_NONFEATURE;
-                walk.relax(n, here + mult * positions.at(n).distance(positions.at(u)), u);
+                walk.relax(n, here + mult * mesh.vertexPosition(n, next).distance(current), u);
             }
         }
         if (!walk.isReached(t)) return null;

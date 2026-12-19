@@ -99,7 +99,7 @@ public class AssignBezierHandlesNode implements MeshNode {
         PackedPoints hStart = new PackedPoints(maxEdgeId + 1);
         PackedPoints hEnd = new PackedPoints(maxEdgeId + 1);
 
-        Vector3f meshCenter = mesh.packedPositions(null).centroid();
+        Vector3f meshCenter = mesh.vertexCentroid();
         Vector3f outDir = new Vector3f();
 
         for (int i = 0; i < mesh.edgeCount(); i++) {

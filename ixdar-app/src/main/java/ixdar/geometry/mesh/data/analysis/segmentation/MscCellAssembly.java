@@ -60,7 +60,6 @@ public final class MscCellAssembly {
         int[] faceIdx = mesh.triangulate(TriangulationRule.FAN, null);
         int faceCount = faceIdx.length / 3;
         int nv = mesh.vertexIdBound();
-        PackedPoints positions = SemanticPatchDecomposer.positionsById(mesh);
 
         int[][] ring = TriangleSoup.oneRings(faceIdx, nv);
         int[] vertexLabel = new int[nv];
@@ -81,6 +80,8 @@ public final class MscCellAssembly {
             return all;
         }
 
+        Vector3f at = new Vector3f();
+        Vector3f peak = new Vector3f();
         for (int activeVertex = 0; activeVertex < mesh.vertexCount(); activeVertex++) {
             int v = mesh.vertexIdAt(activeVertex);
             if (vertexLabel[v] >= 0) continue;
@@ -89,11 +90,11 @@ public final class MscCellAssembly {
             if (reached >= 0) {
                 label = maxIndex.get(reached);
             } else {
-                Vector3f at = positions.at(v);
+                mesh.vertexPosition(v, at);
                 float nearest = Float.MAX_VALUE;
                 label = 0;
                 for (int i = 0; i < maxVerts.size(); i++) {
-                    float d = positions.at(maxVerts.get(i)).distanceSquared(at);
+                    float d = mesh.vertexPosition(maxVerts.get(i), peak).distanceSquared(at);
                     if (d < nearest) { nearest = d; label = i; }
                 }
             }

@@ -114,8 +114,8 @@ public final class PatchDecomposerCLI {
         MeshTopology mesh = MeshLoader.load(path);
         Map<String, int[]> tags = switch (method) {
             case "components" -> MeshSegmenter.segmentComponents(mesh);
-            case "curvature" -> MeshSegmenter.segmentCurvature(mesh, nClusters);
-            case "spatial" -> MeshSegmenter.segmentSpatial(mesh, nClusters);
+            case "curvature" -> MeshSegmenter.segmentClusters(mesh, nClusters, true);
+            case "spatial" -> MeshSegmenter.segmentClusters(mesh, nClusters, false);
             default -> throw new IllegalArgumentException("Unknown method: " + method);
         };
         JsonObject res = new JsonObject();
@@ -233,7 +233,7 @@ public final class PatchDecomposerCLI {
         }
         res.add("dihedral_percentiles_rad", pct);
         float[] defectByVertexId = new float[mesh.vertexIdBound()];
-        PackedPoints positionByVertexId = SemanticPatchDecomposer.positionsById(mesh);
+        PackedPoints positionByVertexId = ed.positions();
         for (int activeVertex = 0; activeVertex < mesh.vertexCount(); activeVertex++) {
             defectByVertexId[mesh.vertexIdAt(activeVertex)] = (float) (2 * Math.PI);
         }

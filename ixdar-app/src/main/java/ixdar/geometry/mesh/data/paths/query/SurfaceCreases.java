@@ -3,7 +3,6 @@ package ixdar.geometry.mesh.data.paths.query;
 import java.util.stream.IntStream;
 
 import ixdar.geometry.mesh.data.analysis.curvature.PrincipalDirectionField;
-import ixdar.geometry.mesh.data.analysis.segmentation.SemanticPatchDecomposer;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
@@ -70,7 +69,7 @@ public final class SurfaceCreases {
      */
     public SurfaceCreases(MeshTopology mesh, float[] valleySignal, float[] alongSignal,
             double saturationFloor) {
-        this(mesh, valleySignal, alongSignal, saturationFloor, SemanticPatchDecomposer.positionsById(mesh));
+        this(mesh, valleySignal, alongSignal, saturationFloor, mesh.copyPositionsById());
     }
 
     private SurfaceCreases(MeshTopology mesh, float[] valleySignal, float[] alongSignal,
@@ -217,7 +216,7 @@ public final class SurfaceCreases {
     public static SurfaceCreases of(MeshTopology mesh) {
         long start = System.nanoTime();
         int[] triangles = mesh.triangulate(TriangulationRule.FAN, null);
-        PackedPoints positions = SemanticPatchDecomposer.positionsById(mesh);
+        PackedPoints positions = mesh.copyPositionsById();
         int[][] neighbours = mesh instanceof HalfEdgeMesh packed && packed.hasPackedTriangles()
                 ? null : TriangleSoup.oneRings(triangles, mesh.vertexIdBound());
         PrincipalDirectionField curvature = PrincipalDirectionField.compute(mesh, positions,

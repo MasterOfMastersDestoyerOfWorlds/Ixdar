@@ -103,7 +103,7 @@ public class AttachToSurfaceNode implements MeshNode {
         int vertCount = mesh.vertexCount();
         int faceCount = mesh.faceCount();
 
-        Vector3f centroid = mesh.packedPositions(null).centroid();
+        Vector3f centroid = mesh.vertexCentroid();
         Vector3f tmp = new Vector3f();
 
         Vector3f dir = new Vector3f(

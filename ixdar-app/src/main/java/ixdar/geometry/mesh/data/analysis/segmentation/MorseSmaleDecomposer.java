@@ -75,7 +75,7 @@ public final class MorseSmaleDecomposer {
                 borrowed.principalFeatureEdges(),
                 borrowed.crestEdges());
 
-        PackedPoints positions = SemanticPatchDecomposer.positionsById(mesh);
+        PackedPoints positions = mesh.copyPositionsById();
         float meshExtent = mesh.boundsDiagonal();
 
         int[] compacted = compactLabels(snappedLabels);
@@ -107,7 +107,7 @@ public final class MorseSmaleDecomposer {
                                                float meshExtent) {
         int[] faceIdx = mesh.triangulate(TriangulationRule.FAN, null);
         int faceCount = faceIdx.length / 3;
-        PackedPoints positions = SemanticPatchDecomposer.positionsById(mesh);
+        PackedPoints positions = mesh.copyPositionsById();
         int nv = mesh.vertexIdBound();
         float threshold = T_COONS_ERROR_FRAC * meshExtent;
 
@@ -250,7 +250,7 @@ public final class MorseSmaleDecomposer {
         int[] faceIdx = mesh.triangulate(TriangulationRule.FAN, null);
         int faceCount = faceIdx.length / 3;
         int nv = mesh.vertexIdBound();
-        PackedPoints positions = SemanticPatchDecomposer.positionsById(mesh);
+        PackedPoints positions = mesh.copyPositionsById();
         int maxLabel = 0;
         for (int l : labels) if (l + 1 > maxLabel) maxLabel = l + 1;
         List<List<Integer>> facesByLabel = new ArrayList<>();
