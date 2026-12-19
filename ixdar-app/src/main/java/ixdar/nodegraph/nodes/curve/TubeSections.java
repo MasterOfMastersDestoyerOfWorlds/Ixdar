@@ -17,7 +17,8 @@ record TubeSections(PackedPoints ring, Vector3f center) {
         return new IllegalArgumentException("Expected one loop per section. Split branches, remove holes and check the tube ends.");
     }
 
-    public static TubeContours contours(MeshTopology mesh, PackedPoints points, int[] faces, int samples, String mode) {
+    public static TubeContours contours(MeshTopology mesh, PackedPoints points, int[] faces, int samples, String mode,
+            int[][] polygons, boolean uniform) {
         boolean geodesic = mode.equals(TubeToCurvesNode.GEODESIC);
         boolean inspect = geodesic || mode.equals(TubeToCurvesNode.RAW) || mode.equals(TubeToCurvesNode.CLOSED);
         TubeContours contours = new TubeContours(faces, !inspect || geodesic);
@@ -33,7 +34,7 @@ record TubeSections(PackedPoints ring, Vector3f center) {
             field = new double[mesh.vertexCount()];
             Arrays.setAll(field, i -> distances[mesh.vertexIdAt(i)]);
         } else {
-            field = new TubeField(points, faces).solve();
+            field = new TubeField(points, faces, polygons).solve();
         }
         var range = Arrays.stream(field).summaryStatistics();
         double span = range.getMax() - range.getMin();
@@ -71,7 +72,7 @@ record TubeSections(PackedPoints ring, Vector3f center) {
                 continue;
             }
             double t = inspect || ends.isEmpty() ? (section + 0.5) / samples : section / (samples - ends.size() * 0.5);
-            double level = geodesic ? t : (1 - Math.cos(Math.PI * t)) / 2;
+            double level = geodesic || uniform ? t : (1 - Math.cos(Math.PI * t)) / 2;
             if (!inspect && (level <= start || level >= finish)) {
                 if (level <= start) {
                     contours.first = section;

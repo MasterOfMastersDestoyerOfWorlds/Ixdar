@@ -34,6 +34,8 @@ public final class TubeToCurvesNode implements MeshNode {
     public static final InputPort SECTIONS = new InputPort("sections", PortType.INT, 64, 3f, 1024f);
     public static final InputPort SEED = new InputPort("seed", PortType.INT, 0);
     public static final InputPort REVERSE = new InputPort("reverse", PortType.BOOLEAN, false);
+    public static final InputPort POLYGONAL = new InputPort("polygonal", PortType.BOOLEAN, false);
+    public static final InputPort UNIFORM = new InputPort("uniform_isovalues", PortType.BOOLEAN, false);
     public static final String RAW = "RAW";
     public static final String CLOSED = "CLOSED";
     public static final String GEODESIC = "GEODESIC";
@@ -61,6 +63,8 @@ public final class TubeToCurvesNode implements MeshNode {
     private TubeSurface surface;
     private float[] positions;
     private int[] triangles;
+    private int[][] polygonBuffers;
+    private boolean uniformLevels;
     private TubeSections[] rings;
 
     @Override
@@ -75,6 +79,8 @@ public final class TubeToCurvesNode implements MeshNode {
                 Map.entry(COUNT.name, "Independent strands or equally spaced perimeter lines in OUTER."),
                 Map.entry(SECTIONS.name, "Longitudinal samples including both ends."),
                 Map.entry(SEED.name, "Repeatable sampling and strand variation."),
+                Map.entry(POLYGONAL.name, "Compute the field on original faces using de Goes polygon operators and four low modes. Off uses fan cotangents."),
+                Map.entry(UNIFORM.name, "Space contours evenly in the field. Off compensates for the cosine profile near the ends."),
                 Map.entry(REVERSE.name, "Reverse the order of each strand after styling."),
                 Map.entry(VIEW.name, "STRANDS, RAW spectral isolines, CLOSED intact contours, GEODESIC edge distances from the first rim, RINGS repaired sections, OUTER corresponding perimeter paths."),
                 Map.entry(DENSITY.name, "Raise uniform disk radii to this power. Zero gives the surface, one uniform area on a disk, higher values favor the core."),
@@ -95,7 +101,7 @@ public final class TubeToCurvesNode implements MeshNode {
     @Override
     public List<InputPort> inputs() {
         return List.of(GEOMETRY, COUNT, SECTIONS, SEED, REVERSE, VIEW, DENSITY, RADIUS_MAP, SMOOTH, SURFACE, CLUMPS, TAPER,
-                STRAYS, STRAY_WEIGHT, LIFT, RIPPLE, PER_ISLAND);
+                STRAYS, STRAY_WEIGHT, LIFT, RIPPLE, PER_ISLAND, POLYGONAL, UNIFORM);
     }
 
     @Override
@@ -153,14 +159,18 @@ public final class TubeToCurvesNode implements MeshNode {
         for (int i = 0; i < faces.length; i++) {
             faces[i] = dense[faces[i]];
         }
+        boolean uniform = FieldBroadcast.boolAt(ctx.getInputValue(UNIFORM.name), 0, false);
+        boolean polygonal = FieldBroadcast.boolAt(ctx.getInputValue(POLYGONAL.name), 0, false);
+        int[][] polygons = polygonal ? mesh.faceCornerBuffers(dense) : null;
         if (view.equals(RAW) || view.equals(CLOSED) || view.equals(GEODESIC)) {
-            return TubeSections.contours(mesh, points, faces, samples, view).geometry();
+            return TubeSections.contours(mesh, points, faces, samples, view, polygons, uniform).geometry();
         }
         int passes = Math.clamp(integer(ctx, SMOOTH), 0, 16);
         Object field = ctx.getInputValue(SURFACE.name);
         if (rings == null || passes != smoothing || rings.length != samples || !Arrays.equals(faces, triangles)
-                || !Arrays.equals(points.array(), positions)) {
-            TubeSections[] traced = TubeSections.aligned(TubeSections.contours(mesh, points, faces, samples, view), samples);
+                || !Arrays.equals(points.array(), positions) || uniform != uniformLevels
+                || !Arrays.deepEquals(polygonBuffers, polygons)) {
+            TubeSections[] traced = TubeSections.aligned(TubeSections.contours(mesh, points, faces, samples, view, polygons, uniform), samples);
             surface = passes > 0 ? new TubeSurface(points, faces) : null;
             for (int pass = 0; pass < passes; pass++) {
                 traced = surface.project(traced, null, null);
@@ -169,6 +179,8 @@ public final class TubeToCurvesNode implements MeshNode {
             smoothing = passes;
             positions = points.toArray();
             triangles = faces;
+            polygonBuffers = polygons;
+            uniformLevels = uniform;
         }
         if (view.equals(RINGS)) {
             boolean[] closed = new boolean[samples];

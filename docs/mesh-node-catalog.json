@@ -6909,6 +6909,18 @@
           "portType": "BOOLEAN",
           "description": "Process every disconnected tube independently. Count and clumps apply to each tube in vertex order.",
           "defaultValue": false
+        },
+        {
+          "name": "polygonal",
+          "portType": "BOOLEAN",
+          "description": "Compute the field on original faces using de Goes polygon operators and four low modes. Off uses fan cotangents.",
+          "defaultValue": false
+        },
+        {
+          "name": "uniform_isovalues",
+          "portType": "BOOLEAN",
+          "description": "Space contours evenly in the field. Off compensates for the cosine profile near the ends.",
+          "defaultValue": false
         }
       ],
       "outputs": [
