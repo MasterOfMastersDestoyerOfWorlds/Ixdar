@@ -1,8 +1,13 @@
 package ixdar.geometry.mesh.data.representation;
 
+import java.util.Arrays;
 import java.util.Objects;
+import java.util.stream.IntStream;
 
 import org.joml.Vector3f;
+
+import ixdar.geometry.mesh.data.paths.query.TriangleBvh;
+import ixdar.platform.Platforms;
 
 
 /**
@@ -28,6 +33,8 @@ public final class ArrayMesh implements MeshTopology {
     private volatile CornerTopology topology;
 
     private volatile int[] incidentEdges;
+
+    private TriangleBvh projectionTree;
 
     private float radiusCached;
     private PackedPoints boundsCached;
@@ -659,5 +666,62 @@ public final class ArrayMesh implements MeshTopology {
             }
             return incidentEdges;
         }
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void copyTriangleConnectivity(int[] tail, int[] next, int[] face, int[] first) {
+        if (!hasDenseTriangleFaces()) {
+            throw new IllegalStateException("Expected dense triangles");
+        }
+        CornerTopology built = topology();
+        Platforms.get().parallel(IntStream.range(0, faceCount())).forEach(id -> {
+            int previous = NONE;
+            for (int side = 0; side < 3; side++) {
+                int corner = 3 * id + side;
+                int edge = built.halfEdgeEdge[corner];
+                int half = (edge << 1) | (built.edgeHalfEdge[edge] == corner ? 0 : 1);
+                tail[half] = faceIndices[corner];
+                face[half] = id;
+                if (built.halfEdgeTwin[corner] == NONE) {
+                    tail[half ^ 1] = faceIndices[halfEdgeNext(corner)];
+                    face[half ^ 1] = NONE;
+                    next[half ^ 1] = NONE;
+                }
+                if (side == 0) {
+                    first[id] = half;
+                } else {
+                    next[previous] = half;
+                }
+                previous = half;
+            }
+            next[previous] = first[id];
+        });
+    }
+
+    /**
+     * Reuse the triangle index while the caller-owned positions and corners match its snapshot.
+     *
+     * @return ray target with a face ID for every triangle
+     */
+    @Override
+    public synchronized TriangleBvh projectionTree() {
+        if (vertsPerFace != 3) {
+            return TriangleBvh.over(this, new int[triangleCount()]);
+        }
+        if (projectionTree != null && projectionTree.positions.size() == positions.size()
+                && Arrays.equals(projectionTree.triangleCorners, faceIndices)) {
+            boolean same = true;
+            for (int point = 0; same && point < positions.size(); point++) {
+                for (int axis = 0; axis < PackedPoints.XYZ; axis++) {
+                    same &= projectionTree.positions.get(point, axis) == positions.get(point, axis);
+                }
+            }
+            if (same) {
+                return projectionTree;
+            }
+        }
+        projectionTree = TriangleBvh.over(this, new int[triangleCount()]);
+        return projectionTree;
     }
 }

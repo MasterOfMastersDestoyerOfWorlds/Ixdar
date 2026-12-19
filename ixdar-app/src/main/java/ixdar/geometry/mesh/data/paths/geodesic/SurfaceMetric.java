@@ -7,7 +7,6 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 import ixdar.geometry.mesh.data.paths.query.NearestVertex;
-import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.platform.Platforms;
@@ -127,18 +126,20 @@ public final class SurfaceMetric {
     }
 
     private void buildConnectivity(MeshTopology mesh) {
-        if (mesh instanceof HalfEdgeMesh packed && packed.vertexCount() > 0 && packed.hasPackedTriangles()) {
-            int halves = packed.halfEdgeCount();
-            sourceVertexId = IntStream.range(0, packed.vertexCount()).toArray();
+        if (mesh.vertexCount() > 0 && mesh.hasDenseTriangleFaces()
+                && mesh.vertexCount() == mesh.vertexIdBound() && mesh.edgeCount() == mesh.edgeIdBound()) {
+            int halves = 2 * mesh.edgeCount();
+            sourceVertexId = IntStream.range(0, mesh.vertexCount()).toArray();
             vertexIndexByVertexId = sourceVertexId.clone();
-            sourceEdgeId = IntStream.range(0, packed.edgeCount()).toArray();
-            sourceFaceId = IntStream.range(0, packed.faceCount()).toArray();
-            edgeLength = new double[packed.edgeCount()];
+            sourceEdgeId = IntStream.range(0, mesh.edgeCount()).toArray();
+            sourceFaceId = IntStream.range(0, mesh.faceCount()).toArray();
+            edgeLength = new double[mesh.edgeCount()];
             signpostAngle = new double[halves];
-            halfEdgeTail = Arrays.copyOf(packed.halfEdgeVertex, halves);
-            halfEdgeNext = Arrays.copyOf(packed.halfEdgeNext, halves);
-            halfEdgeFace = Arrays.copyOf(packed.halfEdgeFace, halves);
-            faceHalfEdge = Arrays.copyOf(packed.faceHalfEdge, packed.faceCount());
+            halfEdgeTail = new int[halves];
+            halfEdgeNext = new int[halves];
+            halfEdgeFace = new int[halves];
+            faceHalfEdge = new int[mesh.faceCount()];
+            mesh.copyTriangleConnectivity(halfEdgeTail, halfEdgeNext, halfEdgeFace, faceHalfEdge);
             return;
         }
         int maxVertexId = 0;

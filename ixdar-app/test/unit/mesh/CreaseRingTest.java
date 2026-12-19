@@ -3,6 +3,8 @@ package unit.mesh;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -15,6 +17,9 @@ import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.data.bundle.EdgeMarks;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.ops.MeshProjection;
+import ixdar.geometry.mesh.data.representation.ArrayMesh;
+import ixdar.geometry.mesh.data.rings.RingRegions;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.TriangulationRule;
@@ -91,6 +96,98 @@ class CreaseRingTest {
     private static final MeshTopology NOTCHED = tube(NOTCH_DEPTH);
 
     @Test
+    void indexedAnalysisMatchesAnOpenTubeAndClosedTetrahedron() {
+        PackedPoints tetrahedron = new PackedPoints(4);
+        tetrahedron.set(1, 1f, 0f, 0f);
+        tetrahedron.set(2, 0f, 1f, 0f);
+        tetrahedron.set(3, 0f, 0f, 1f);
+        int[] shell = { 0, 1, 2, 2, 1, 3, 0, 2, 3, 1, 0, 3 };
+        for (MeshTopology mesh : List.of(NOTCHED, HalfEdgeMeshOps.bulkAllocate(tetrahedron, shell, XYZ))) {
+            ArrayMesh array = ArrayMesh.fromDecoded(mesh.packedPositions(null), null,
+                    mesh.triangulate(TriangulationRule.FAN, null), XYZ);
+            assertArrayEquals(metricArrays(SurfaceMetric.of(mesh)), metricArrays(SurfaceMetric.of(array)));
+            SurfaceCreases original = SurfaceCreases.of(mesh);
+            SurfaceCreases indexed = SurfaceCreases.of(array);
+            assertArrayEquals(new Object[] {original.valleyCurvature, original.alongCurvature,
+                    original.valleyStrength, original.edgeCost}, new Object[] {indexed.valleyCurvature,
+                            indexed.alongCurvature, indexed.valleyStrength, indexed.edgeCost});
+            boolean[] wall = new boolean[mesh.edgeCount()];
+            for (int side = 0; side < XYZ; side++) {
+                wall[mesh.faceEdgeAt(0, side)] = true;
+            }
+            String[] labels = { "edge" };
+            boolean[][] marks = { wall };
+            RingRegions expected = new RingRegions(mesh, labels, marks).build();
+            RingRegions actual = new RingRegions(array, labels, marks).build();
+            for (int change = 0; change < 3; change++) {
+                expected.measureFlatness(original);
+                actual.measureFlatness(indexed);
+                assertArrayEquals(expected.regionByActiveFace, actual.regionByActiveFace);
+                assertArrayEquals(expected.regionArea, actual.regionArea);
+                assertArrayEquals(expected.regionCreaseShare, actual.regionCreaseShare);
+                assertArrayEquals(expected.regionLabelPoint, actual.regionLabelPoint);
+                if (change == 0) {
+                    actual.update(new String[0], new boolean[0][]);
+                    expected.update(new String[0], new boolean[0][]);
+                } else if (change == 1) {
+                    actual.update(labels, marks);
+                    expected.update(labels, marks);
+                }
+            }
+        }
+    }
+
+    @Test
+    void triangleCopyKeepsSeparateSidesAtAnEdgeSharedByThreeFaces() {
+        int[] ids = {0, 1, 2, 1, 0, 3, 0, 1, 4};
+        MeshTopology mesh = new ArrayMesh(new PackedPoints(5), null, ids, XYZ);
+        int[] tails = new int[2 * mesh.edgeCount()];
+        int[] next = new int[tails.length];
+        int[] faces = new int[tails.length];
+        int[] first = new int[mesh.faceCount()];
+        mesh.copyTriangleConnectivity(tails, next, faces, first);
+        for (int face = 0; face < first.length; face++) {
+            int half = first[face];
+            for (int side = 0; side < XYZ; side++) {
+                assertEquals(ids[XYZ * face + side], tails[half]);
+                assertEquals(face, faces[half]);
+                assertEquals(tails[next[half]], tails[half ^ 1]);
+                half = next[half];
+            }
+            assertEquals(first[face], half);
+        }
+        assertEquals(MeshTopology.NONE, faces[first[2] ^ 1]);
+        assertEquals(MeshTopology.NONE, next[first[2] ^ 1]);
+        tails[first[0]] = 4;
+        assertEquals(0, mesh.faceVertexAt(0, 0));
+    }
+
+    @Test
+    void indexedProjectionReusesTheTreeUntilItsTargetChanges() {
+        PackedPoints positions = new PackedPoints(XYZ);
+        positions.set(1, 1f, 0f, 0f);
+        positions.set(2, 0f, 1f, 0f);
+        int[] triangle = { 0, 1, 2 };
+        ArrayMesh target = ArrayMesh.fromDecoded(positions, null, triangle, XYZ);
+        PackedPoints origins = PackedPoints.view(new float[] {0.25f, 0.25f, 1f}, 0, XYZ);
+        PackedPoints directions = PackedPoints.view(new float[] {0f, 0f, -1f}, 0, XYZ);
+        MeshProjection expected = MeshProjection.along(origins, directions,
+                HalfEdgeMeshOps.bulkAllocate(positions, triangle, XYZ));
+        var tree = target.projectionTree();
+        MeshProjection actual = MeshProjection.along(origins, directions, target);
+        assertArrayEquals(expected.hitFace, actual.hitFace);
+        assertArrayEquals(expected.offset, actual.offset);
+        assertSame(tree, target.projectionTree());
+        positions.set(0, 0f, 0f, 1f);
+        assertEquals(0.5f, MeshProjection.along(origins, directions, target).offset[0]);
+        assertNotSame(tree, target.projectionTree());
+        var moved = target.projectionTree();
+        triangle[1] = 2;
+        triangle[2] = 1;
+        assertNotSame(moved, target.projectionTree());
+    }
+
+    @Test
     void packedSurfaceMatchesTheGeneralRouteOnAnOpenTube() {
         int[] faces = NOTCHED.triangulate(TriangulationRule.FAN, null);
         HalfEdgeMesh packed = HalfEdgeMeshOps.bulkAllocate(NOTCHED.packedPositions(null), faces, XYZ);
@@ -105,14 +202,7 @@ class CreaseRingTest {
         assertFalse(edited.hasPackedTriangles());
         SurfaceMetric fast = SurfaceMetric.of(packed);
         SurfaceMetric general = SurfaceMetric.of(edited);
-        assertArrayEquals(new int[][] {general.halfEdgeTail, general.halfEdgeNext, general.halfEdgeFace,
-                general.faceHalfEdge, general.vertexReferenceHalfEdge},
-                new int[][] {fast.halfEdgeTail, fast.halfEdgeNext, fast.halfEdgeFace,
-                        fast.faceHalfEdge, fast.vertexReferenceHalfEdge}, "intrinsic connectivity");
-        assertArrayEquals(general.vertexIsBoundary, fast.vertexIsBoundary);
-        assertArrayEquals(general.edgeLength, fast.edgeLength);
-        assertArrayEquals(general.signpostAngle, fast.signpostAngle);
-        assertArrayEquals(general.vertexAngleSum, fast.vertexAngleSum);
+        assertArrayEquals(metricArrays(general), metricArrays(fast));
         SurfaceCreases expected = SurfaceCreases.of(edited);
         SurfaceCreases actual = SurfaceCreases.of(packed);
         assertArrayEquals(new float[][] {expected.valleyCurvature, expected.alongCurvature, expected.valleyStrength},
@@ -121,6 +211,19 @@ class CreaseRingTest {
         packed.removeFace(0);
         assertFalse(packed.hasPackedTriangles());
         assertArrayEquals(general.halfEdgeFace, fast.halfEdgeFace);
+    }
+
+    /**
+     * Group source mappings, triangle connectivity and geometry for deep comparison.
+     *
+     * @param metric surface measurement
+     * @return all public measurement arrays in declaration order
+     */
+    private static Object[] metricArrays(SurfaceMetric metric) {
+        return new Object[] {metric.sourceVertexId, metric.vertexIndexByVertexId, metric.sourceEdgeId,
+                metric.sourceFaceId, metric.halfEdgeTail, metric.halfEdgeNext, metric.halfEdgeFace,
+                metric.faceHalfEdge, metric.edgeLength, metric.signpostAngle, metric.vertexAngleSum,
+                metric.vertexReferenceHalfEdge, metric.vertexIsBoundary};
     }
 
     @Test

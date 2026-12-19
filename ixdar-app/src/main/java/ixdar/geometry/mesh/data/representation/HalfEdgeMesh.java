@@ -4,10 +4,12 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
 import java.util.function.ToIntFunction;
+import java.util.stream.IntStream;
 
 import org.joml.Vector3f;
 
 import ixdar.geometry.mesh.data.paths.query.TriangleBvh;
+import ixdar.platform.Platforms;
 
 
 /**
@@ -335,6 +337,7 @@ public class HalfEdgeMesh implements MeshTopology {
      *
      * @return the mesh-owned tree and source face map, both read-only to callers
      */
+    @Override
     public synchronized TriangleBvh projectionTree() {
         if (projectionVersion != geometryVersion) {
             projectionTree = TriangleBvh.over(this, new int[triangleCount()]);
@@ -771,8 +774,35 @@ public class HalfEdgeMesh implements MeshTopology {
 
     /** {@inheritDoc} */
     @Override
+    public int[] copyEdgeNeighbours(int[] starts) {
+        if (!hasPackedTriangles()) {
+            return MeshTopology.super.copyEdgeNeighbours(starts);
+        }
+        System.arraycopy(vertexOutgoingHalfEdges.packedStart, 0, starts, 0, vertexCount() + 1);
+        int[] outgoing = vertexOutgoingHalfEdges.packedValues;
+        int[] neighbours = new int[outgoing.length];
+        Platforms.get().parallel(IntStream.range(0, outgoing.length)).forEach(slot ->
+                neighbours[slot] = halfEdgeVertex[outgoing[slot] ^ 1]);
+        return neighbours;
+    }
+
+    /** {@inheritDoc} */
+    @Override
     public boolean hasDenseTriangleFaces() {
         return hasPackedTriangles();
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public void copyTriangleConnectivity(int[] tail, int[] next, int[] face, int[] first) {
+        if (!hasPackedTriangles()) {
+            throw new IllegalStateException("Expected dense triangles");
+        }
+        int halves = halfEdgeCount();
+        System.arraycopy(halfEdgeVertex, 0, tail, 0, halves);
+        System.arraycopy(halfEdgeNext, 0, next, 0, halves);
+        System.arraycopy(halfEdgeFace, 0, face, 0, halves);
+        System.arraycopy(faceHalfEdge, 0, first, 0, faceCount());
     }
 
     /** {@inheritDoc} */

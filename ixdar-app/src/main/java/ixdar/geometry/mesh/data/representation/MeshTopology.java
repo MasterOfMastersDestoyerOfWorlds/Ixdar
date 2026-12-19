@@ -7,6 +7,7 @@ import org.joml.Matrix3f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
+import ixdar.geometry.mesh.data.paths.query.TriangleBvh;
 import ixdar.platform.Platforms;
 
 /**
@@ -33,6 +34,49 @@ public interface MeshTopology {
      * @return true when dense triangle traversal is available
      */
     boolean hasDenseTriangleFaces();
+
+    /**
+     * Copy dense triangle connectivity into independent writable buffers. Each edge e owns
+     * slots 2e and 2e+1, the first starting at its representative half-edge's tail.
+     * A missing side has NONE for its face and successor. Requires dense triangle faces
+     * and dense vertex and edge IDs.
+     *
+     * @param tail vertex IDs by directed edge
+     * @param next successors by directed edge
+     * @param face incident faces by directed edge
+     * @param first first directed edge per face
+     */
+    void copyTriangleConnectivity(int[] tail, int[] next, int[] face, int[] first);
+
+    /**
+     * Access the spatial index for the current geometry.
+     *
+     * @return read-only triangle index and source face mapping
+     */
+    TriangleBvh projectionTree();
+
+    /**
+     * Gather adjacent vertex IDs in active vertex order using original edges, so polygon
+     * diagonals are excluded. Removed IDs have no row.
+     *
+     * @param starts receives one offset per live vertex and the final entry count
+     * @return owned neighbour IDs, grouped by vertex
+     */
+    default int[] copyEdgeNeighbours(int[] starts) {
+        starts[0] = 0;
+        for (int row = 0; row < vertexCount(); row++) {
+            starts[row + 1] = starts[row] + vertexEdgeCount(vertexIdAt(row));
+        }
+        int[] neighbours = new int[starts[vertexCount()]];
+        Platforms.get().parallel(IntStream.range(0, vertexCount())).forEach(row -> {
+            int vertex = vertexIdAt(row);
+            int first = starts[row];
+            for (int slot = first; slot < starts[row + 1]; slot++) {
+                neighbours[slot] = edgeOtherVertex(vertexEdgeAt(vertex, slot - first), vertex);
+            }
+        });
+        return neighbours;
+    }
 
     /**
      * Read fan triangles without requesting a mutable copy. Positions are indexed by

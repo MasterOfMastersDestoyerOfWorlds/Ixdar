@@ -3,7 +3,6 @@ package ixdar.geometry.mesh.data.paths.query;
 import java.util.stream.IntStream;
 
 import ixdar.geometry.mesh.data.analysis.curvature.PrincipalDirectionField;
-import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.representation.TriangleGeometry;
@@ -80,32 +79,8 @@ public final class SurfaceCreases {
         int vertexIdBound = valleySignal.length;
         int vertexCount = mesh.vertexCount();
         int[] vertexIds = IntStream.range(0, vertexCount).map(mesh::vertexIdAt).toArray();
-        int[] spokeStart;
-        int[] spokeVertex;
-        if (mesh instanceof HalfEdgeMesh packed && packed.hasPackedTriangles()) {
-            spokeStart = packed.vertexOutgoingHalfEdges.packedStart;
-            int[] outgoing = packed.vertexOutgoingHalfEdges.packedValues;
-            spokeVertex = new int[outgoing.length];
-            Platforms.get().parallel(IntStream.range(0, outgoing.length)).forEach(spoke ->
-                    spokeVertex[spoke] = packed.halfEdgeVertex[outgoing[spoke] ^ 1]);
-        } else {
-            spokeStart = new int[vertexCount + 1];
-            int spokes = 0;
-            int row = 0;
-            for (int vertexId : vertexIds) {
-                spokes += mesh.vertexEdgeCount(vertexId);
-                spokeStart[++row] = spokes;
-            }
-            spokeVertex = new int[spokes];
-            int next = 0;
-            for (int vertexId : vertexIds) {
-                int degree = mesh.vertexEdgeCount(vertexId);
-                for (int index = 0; index < degree; index++) {
-                    int edge = mesh.vertexEdgeAt(vertexId, index);
-                    spokeVertex[next++] = mesh.edgeOtherVertex(edge, vertexId);
-                }
-            }
-        }
+        int[] spokeStart = new int[vertexCount + 1];
+        int[] spokeVertex = mesh.copyEdgeNeighbours(spokeStart);
         double[][] fields = diffuse(valleySignal, alongSignal, vertexIds, spokeStart, spokeVertex);
         double[] smoothed = fields[0];
         if (alongSignal == null) {
