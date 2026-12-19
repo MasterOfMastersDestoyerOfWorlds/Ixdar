@@ -11,7 +11,7 @@ import ixdar.geometry.mesh.data.analysis.curvature.PrincipalDirectionField;
 import ixdar.geometry.mesh.data.analysis.segmentation.SemanticPatchDecomposer.EdgeDihedrals;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.EdgeKey;
-import ixdar.geometry.mesh.data.representation.TriangleSoup;
+import ixdar.geometry.mesh.data.representation.VertexAdjacency;
 
 /**
  * Morse-Smale complex over a mesh's triangle fan: critical vertices of a Morse scalar, filtered by
@@ -42,7 +42,7 @@ public final class MorseSmaleComplex {
      */
     public static Result compute(MeshTopology mesh, float[] scalarIn, float[] gaussKIn,
                                  EdgeDihedrals ed, float prominenceFrac) {
-        return compute(mesh, scalarIn, gaussKIn, ed, prominenceFrac, /*useB1Classifier=*/true);
+        return compute(mesh, scalarIn, gaussKIn, ed, prominenceFrac, true);
     }
 
     /**
@@ -62,11 +62,11 @@ public final class MorseSmaleComplex {
     public static Result compute(MeshTopology mesh, float[] scalarIn, float[] gaussKIn,
                                  EdgeDihedrals ed, float prominenceFrac,
                                  boolean useB1Classifier) {
+        VertexAdjacency ring = ed.rings();
         int nv = mesh.vertexIdBound();
-        int[][] ring = TriangleSoup.oneRings(ed.triangles(), nv);
 
-        float[] scalar = smoothScalar(scalarIn, ring, SCALAR_SMOOTH_ITERATIONS);
-        float[] gaussK = smoothScalar(gaussKIn, ring, GAUSS_SMOOTH_ITERATIONS);
+        float[] scalar = ring.smoothScalar(scalarIn, SCALAR_SMOOTH_ITERATIONS);
+        float[] gaussK = ring.smoothScalar(gaussKIn, GAUSS_SMOOTH_ITERATIONS);
 
         if (useB1Classifier) {
             int[][] orderedRing = buildOrderedOneRing(mesh, ed, nv);
@@ -94,11 +94,11 @@ public final class MorseSmaleComplex {
 
         CriticalType[] label = new CriticalType[nv];
         for (int v = 0; v < nv; v++) {
-            int[] nbs = ring[v];
-            if (nbs == null || nbs.length < 3) continue;
+            if (ring.end(v) - ring.start(v) < 3) continue;
             int higher = 0;
             int lower = 0;
-            for (int u : nbs) {
+            for (int uSlot = ring.start(v); uSlot < ring.end(v); uSlot++) {
+                int u = ring.vertexAt(uSlot);
                 if (scalar[u] > scalar[v]) higher++;
                 else if (scalar[u] < scalar[v]) lower++;
             }
@@ -137,62 +137,30 @@ public final class MorseSmaleComplex {
         for (int m : minima) isMin[m] = true;
 
         for (int saddle : saddles) {
-            int[] nbs = ring[saddle];
-            int[] ascSeeds = topTwoOnSide(nbs, scalar, saddle, /*ascending=*/true);
-            int[] descSeeds = topTwoOnSide(nbs, scalar, saddle, /*ascending=*/false);
-            for (int seed : ascSeeds) {
-                if (seed < 0) continue;
-                Arc arc = traceArc(saddle, seed, scalar, ring, isMax, isMin,
-                        /*ascending=*/true);
-                if (arc != null) arcs.add(arc);
-            }
-            for (int seed : descSeeds) {
-                if (seed < 0) continue;
-                Arc arc = traceArc(saddle, seed, scalar, ring, isMax, isMin,
-                        /*ascending=*/false);
-                if (arc != null) arcs.add(arc);
+            for (int side = 0; side < 2; side++) {
+                boolean ascending = side == 0;
+                int best = -1;
+                int second = -1;
+                for (int slot = ring.start(saddle); slot < ring.end(saddle); slot++) {
+                    int u = ring.vertexAt(slot);
+                    if (!(ascending ? scalar[u] > scalar[saddle] : scalar[u] < scalar[saddle])) continue;
+                    if (best < 0 || (ascending ? scalar[u] > scalar[best] : scalar[u] < scalar[best])) {
+                        second = best;
+                        best = u;
+                    } else if (second < 0 || (ascending ? scalar[u] > scalar[second] : scalar[u] < scalar[second])) {
+                        second = u;
+                    }
+                }
+                for (int arm = 0; arm < 2; arm++) {
+                    int seed = arm == 0 ? best : second;
+                    if (seed < 0) continue;
+                    Arc arc = traceArc(saddle, seed, scalar, ring, isMax, isMin, ascending);
+                    if (arc != null) arcs.add(arc);
+                }
             }
         }
 
         return new Result(critical, arcs, scalar);
-    }
-
-    /**
-     * Picks two seed neighbours of {@code saddle} intended to lie on opposite arms: the
-     * highest (or lowest) neighbour, then the next best one whose edge vector is not parallel to
-     * the first.
-     *
-     * @param ring 1-ring neighbours of {@code saddle}
-     * @param scalar per-vertex Morse scalar
-     * @param saddle saddle vertex id
-     * @param ascending true to pick higher-side seeds, false for lower-side seeds
-     * @return two-element array of seed ids; either slot may be -1 if no candidate exists
-     */
-    private static int[] topTwoOnSide(int[] ring, float[] scalar, int saddle,
-                                      boolean ascending) {
-        int best = -1;
-        float bestVal = ascending ? Float.NEGATIVE_INFINITY : Float.POSITIVE_INFINITY;
-        for (int u : ring) {
-            boolean side = ascending ? (scalar[u] > scalar[saddle]) : (scalar[u] < scalar[saddle]);
-            if (!side) continue;
-            if (ascending ? scalar[u] > bestVal : scalar[u] < bestVal) {
-                bestVal = scalar[u];
-                best = u;
-            }
-        }
-        if (best < 0) return new int[]{-1, -1};
-        int second = -1;
-        float secondVal = ascending ? Float.NEGATIVE_INFINITY : Float.POSITIVE_INFINITY;
-        for (int u : ring) {
-            if (u == best) continue;
-            boolean side = ascending ? (scalar[u] > scalar[saddle]) : (scalar[u] < scalar[saddle]);
-            if (!side) continue;
-            if (ascending ? scalar[u] > secondVal : scalar[u] < secondVal) {
-                secondVal = scalar[u];
-                second = u;
-            }
-        }
-        return new int[]{best, second};
     }
 
     /**
@@ -209,7 +177,7 @@ public final class MorseSmaleComplex {
      * @param ascending true to climb toward a max, false to descend toward a min
      * @return the completed arc, or {@code null} if the walk stalls or runs out of steps
      */
-    private static Arc traceArc(int saddle, int seed, float[] scalar, int[][] ring,
+    private static Arc traceArc(int saddle, int seed, float[] scalar, VertexAdjacency ring,
                                 boolean[] isMax, boolean[] isMin, boolean ascending) {
         List<Integer> path = new ArrayList<>();
         path.add(saddle);
@@ -224,7 +192,8 @@ public final class MorseSmaleComplex {
             }
             int next = -1;
             float bestVal = ascending ? Float.NEGATIVE_INFINITY : Float.POSITIVE_INFINITY;
-            for (int u : ring[cur]) {
+            for (int uSlot = ring.start(cur); uSlot < ring.end(cur); uSlot++) {
+                int u = ring.vertexAt(uSlot);
                 if (path.contains(u)) continue;  // cheap cycle break
                 float v = scalar[u];
                 boolean better = ascending ? (v > scalar[cur] && v > bestVal)
@@ -259,14 +228,15 @@ public final class MorseSmaleComplex {
      * @return new label array with weaker same-type labels cleared
      */
     private static CriticalType[] suppressWithin2Ring(CriticalType[] label, float[] score,
-                                                       int[][] ring, CriticalType type,
+                                                       VertexAdjacency ring, CriticalType type,
                                                        boolean wantHigher) {
         int nv = label.length;
         CriticalType[] out = label.clone();
         for (int v = 0; v < nv; v++) {
             if (out[v] != type) continue;
             boolean suppressed = false;
-            for (int u : ring[v]) {
+            for (int uSlot = ring.start(v); uSlot < ring.end(v); uSlot++) {
+                int u = ring.vertexAt(uSlot);
                 if (u == v) continue;
                 if (out[u] == type) {
                     if (wantHigher ? score[u] > score[v] : score[u] < score[v]) {
@@ -274,7 +244,8 @@ public final class MorseSmaleComplex {
                         break;
                     }
                 }
-                for (int w : ring[u]) {
+                for (int wSlot = ring.start(u); wSlot < ring.end(u); wSlot++) {
+                    int w = ring.vertexAt(wSlot);
                     if (w == v) continue;
                     if (out[w] == type) {
                         if (wantHigher ? score[w] > score[v] : score[w] < score[v]) {
@@ -288,40 +259,6 @@ public final class MorseSmaleComplex {
             if (suppressed) out[v] = null;
         }
         return out;
-    }
-
-    /**
-     * Iterated 1-ring Laplacian smoothing of a per-vertex scalar field.
-     * Each iteration replaces {@code scalar[v]} with the simple mean of
-     * {@code v} and its 1-ring neighbours. Used as a noise filter before
-     * critical-point classification — real anatomical extrema survive,
-     * triangulation-noise bumps merge into the surrounding field.
-     *
-     * @param scalar input per-vertex scalar
-     * @param ring 1-ring adjacency
-     * @param iterations number of smoothing passes
-     * @return smoothed scalar (new array)
-     */
-    private static float[] smoothScalar(float[] scalar, int[][] ring, int iterations) {
-        int nv = scalar.length;
-        float[] cur = scalar.clone();
-        float[] next = new float[nv];
-        for (int it = 0; it < iterations; it++) {
-            for (int v = 0; v < nv; v++) {
-                int[] nbs = ring[v];
-                float sum = cur[v];
-                int count = 1;
-                for (int u : nbs) {
-                    sum += cur[u];
-                    count++;
-                }
-                next[v] = sum / count;
-            }
-            float[] tmp = cur;
-            cur = next;
-            next = tmp;
-        }
-        return cur;
     }
 
     /**
@@ -339,7 +276,7 @@ public final class MorseSmaleComplex {
      * @return critical points, integral arcs, and the smoothed scalar field
      */
     private static Result computeB1(MeshTopology mesh, float[] scalar,
-                                    int[][] ring, int[][] orderedRing,
+                                    VertexAdjacency ring, int[][] orderedRing,
                                     float prominenceFrac) {
         int nv = mesh.vertexIdBound();
         int liveCount = mesh.vertexCount();
@@ -390,11 +327,26 @@ public final class MorseSmaleComplex {
         float persistThresh = prominenceFrac * span * 0.5f;  // half of prominence-equivalent
         for (int v = 0; v < nv; v++) {
             if (label[v] != CriticalType.SADDLE) continue;
-            int reachedMax = walkToExtremum(v, scalar, ring, isMax, true);
-            int reachedMin = walkToExtremum(v, scalar, ring, isMin, false);
-            float persUp = reachedMax >= 0 ? Math.abs(scalar[reachedMax] - scalar[v]) : 0f;
-            float persDn = reachedMin >= 0 ? Math.abs(scalar[v] - scalar[reachedMin]) : 0f;
-            if (persUp < persistThresh && persDn < persistThresh) {
+            float persistence = 0f;
+            for (int side = 0; side < 2; side++) {
+                boolean ascending = side == 0;
+                boolean[] extrema = ascending ? isMax : isMin;
+                int cur = v;
+                for (int step = 0; step < MAX_TRACE_STEPS; step++) {
+                    if (extrema[cur] && cur != v) {
+                        persistence = Math.max(persistence, Math.abs(scalar[cur] - scalar[v]));
+                        break;
+                    }
+                    int next = cur;
+                    for (int slot = ring.start(cur); slot < ring.end(cur); slot++) {
+                        int u = ring.vertexAt(slot);
+                        if (ascending ? scalar[u] > scalar[next] : scalar[u] < scalar[next]) next = u;
+                    }
+                    if (next == cur) break;
+                    cur = next;
+                }
+            }
+            if (persistence < persistThresh) {
                 label[v] = null;  // saddle has no significant persistence pair
             }
         }
@@ -514,41 +466,6 @@ public final class MorseSmaleComplex {
         }
         if (bestInRun >= 0 && slot < seeds.length) seeds[slot++] = bestInRun;
         return seeds;
-    }
-
-    /**
-     * Steepest-ascent (or descent) walk to the nearest critical point
-     * of the matching extremum type, used by the persistence heuristic
-     * during B1. Same pattern as {@link #traceArc} but returns just
-     * the terminal vertex.
-     *
-     * @param from starting vertex (typically a saddle)
-     * @param scalar per-vertex Morse scalar
-     * @param ring 1-ring adjacency
-     * @param isExtremum bitmap of acceptable terminal vertices
-     * @param ascending true for steepest ascent, false for descent
-     * @return terminal extremum vertex id, or -1 if the walk stalls or runs out of steps
-     */
-    private static int walkToExtremum(int from, float[] scalar, int[][] ring,
-                                       boolean[] isExtremum, boolean ascending) {
-        int cur = from;
-        Set<Integer> visited = new HashSet<>();
-        visited.add(cur);
-        for (int step = 0; step < MAX_TRACE_STEPS; step++) {
-            if (isExtremum[cur] && cur != from) return cur;
-            int next = -1;
-            float bestVal = ascending ? Float.NEGATIVE_INFINITY : Float.POSITIVE_INFINITY;
-            for (int u : ring[cur]) {
-                if (visited.contains(u)) continue;
-                boolean better = ascending ? scalar[u] > bestVal && scalar[u] > scalar[cur]
-                                           : scalar[u] < bestVal && scalar[u] < scalar[cur];
-                if (better) { bestVal = scalar[u]; next = u; }
-            }
-            if (next < 0) return -1;
-            visited.add(next);
-            cur = next;
-        }
-        return -1;
     }
 
     /**

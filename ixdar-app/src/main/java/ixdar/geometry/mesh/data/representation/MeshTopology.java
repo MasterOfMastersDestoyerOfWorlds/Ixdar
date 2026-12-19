@@ -44,6 +44,16 @@ public interface MeshTopology {
     TriangleView readTriangles(int[] faceOfTriangle);
 
     /**
+     * Gather unique neighbours along original mesh edges, excluding fan diagonals.
+     * On dense triangles the fan already describes those same edges.
+     *
+     * @return packed rows indexed by vertex ID
+     */
+    default VertexAdjacency vertexAdjacency() {
+        return hasDenseTriangleFaces() ? readTriangles(null).vertexAdjacency() : new VertexAdjacency(this);
+    }
+
+    /**
      * Live vertex count for this mesh.
      *
      * @return number of live vertices in the mesh

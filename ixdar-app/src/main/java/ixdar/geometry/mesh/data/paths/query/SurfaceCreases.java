@@ -7,7 +7,8 @@ import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.representation.TriangleGeometry;
-import ixdar.geometry.mesh.data.representation.TriangleSoup;
+import ixdar.geometry.mesh.data.representation.TriangleView;
+import ixdar.geometry.mesh.data.representation.VertexAdjacency;
 import ixdar.geometry.mesh.data.representation.TriangulationRule;
 import ixdar.numeric.graph.Dijkstra;
 import ixdar.numeric.graph.ShortestPathForest;
@@ -217,8 +218,8 @@ public final class SurfaceCreases {
         long start = System.nanoTime();
         int[] triangles = mesh.triangulate(TriangulationRule.FAN, null);
         PackedPoints positions = mesh.copyPositionsById();
-        int[][] neighbours = mesh instanceof HalfEdgeMesh packed && packed.hasPackedTriangles()
-                ? null : TriangleSoup.oneRings(triangles, mesh.vertexIdBound());
+        VertexAdjacency neighbours = mesh.hasDenseTriangleFaces()
+                ? null : new TriangleView(positions, triangles).vertexAdjacency();
         PrincipalDirectionField curvature = PrincipalDirectionField.compute(mesh, positions,
                 triangles, TriangleGeometry.normals(positions, triangles), neighbours);
         boolean outward = mesh.signedVolume(triangles) >= 0.0;

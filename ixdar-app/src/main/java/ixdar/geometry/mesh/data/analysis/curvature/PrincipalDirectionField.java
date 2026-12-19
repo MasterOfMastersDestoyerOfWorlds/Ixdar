@@ -9,7 +9,7 @@ import ixdar.geometry.mesh.data.analysis.segmentation.SemanticPatchDecomposer;
 import ixdar.geometry.mesh.data.analysis.segmentation.SemanticPatchDecomposer.EdgeDihedrals;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
-import ixdar.geometry.mesh.data.representation.TriangleSoup;
+import ixdar.geometry.mesh.data.representation.VertexAdjacency;
 import ixdar.platform.Platforms;
 
 /**
@@ -104,7 +104,7 @@ public final class PrincipalDirectionField {
      */
     public static PrincipalDirectionField compute(MeshTopology mesh, EdgeDihedrals ed) {
         return compute(mesh, ed.positions(), ed.triangles(), ed.faceNormals(),
-                TriangleSoup.oneRings(ed.triangles(), mesh.vertexIdBound()));
+                ed.rings());
     }
 
     /**
@@ -120,7 +120,7 @@ public final class PrincipalDirectionField {
      * @return populated principal-direction field for every vertex of {@code mesh}
      */
     public static PrincipalDirectionField compute(MeshTopology mesh, PackedPoints points,
-            int[] triangles, PackedPoints faceN, int[][] ring) {
+            int[] triangles, PackedPoints faceN, VertexAdjacency ring) {
         int vertexIdBound = mesh.vertexIdBound();
 
         PackedPoints vertexNormals = SemanticPatchDecomposer.vertexNormals(triangles, faceN, vertexIdBound);
@@ -139,7 +139,7 @@ public final class PrincipalDirectionField {
                     activeVertex < Math.min(vertexCount, (task + 1) * VERTICES_PER_TASK);
                     activeVertex++) {
                 int vertexId = mesh.vertexIdAt(activeVertex);
-                int[] neighbours;
+                int start = 0;
                 int count;
                 if (ring == null) {
                     int faces = mesh.vertexFaceCount(vertexId);
@@ -154,11 +154,10 @@ public final class PrincipalDirectionField {
                         offered[2 * index] = a == vertexId ? triangles[first + 1] : a;
                         offered[2 * index + 1] = c == vertexId ? triangles[first + 1] : c;
                     }
-                    count = TriangleSoup.orderedNeighbours(offered, 0, 2 * faces, ordered);
-                    neighbours = ordered;
+                    count = VertexAdjacency.orderedNeighbours(offered, 0, 2 * faces, ordered);
                 } else {
-                    neighbours = ring[vertexId];
-                    count = neighbours == null ? 0 : neighbours.length;
+                    start = ring.start(vertexId);
+                    count = ring.end(vertexId) - start;
                 }
                 if (count < 2) continue;
 
@@ -172,7 +171,7 @@ public final class PrincipalDirectionField {
                 float m00 = 0, m01 = 0, m11 = 0;
                 float wTotal = 0;
                 for (int index = 0; index < count; index++) {
-                    int neighbourId = neighbours[index];
+                    int neighbourId = ring == null ? ordered[index] : ring.vertexAt(start + index);
                     Vector3f edge = points.at(neighbourId).sub(position);
                     float elen = edge.length();
                     if (elen < MIN_WEIGHT_EPSILON) continue;

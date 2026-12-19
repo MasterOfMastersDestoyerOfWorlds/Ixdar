@@ -779,9 +779,9 @@ public class HalfEdgeMesh implements MeshTopology {
     @Override
     public TriangleView readTriangles(int[] faceOfTriangle) {
         if (!hasPackedTriangles()) {
-            return new TriangleView(vertexPositions, MeshTopology.super.triangulate(TriangulationRule.FAN, faceOfTriangle));
+            return new TriangleView(vertexPositions.slice(0, vertexIdBound()), MeshTopology.super.triangulate(TriangulationRule.FAN, faceOfTriangle));
         }
-        return new TriangleView(vertexPositions, faceVertices.packedValues, faceOfTriangle);
+        return new TriangleView(vertexPositions.slice(0, vertexIdBound()), faceVertices.packedValues, faceOfTriangle);
     }
 
     /** {@inheritDoc} */

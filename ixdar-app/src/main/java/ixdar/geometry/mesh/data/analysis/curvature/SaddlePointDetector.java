@@ -13,7 +13,7 @@ import ixdar.geometry.mesh.data.analysis.segmentation.SemanticPatchDecomposer;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.EdgeKey;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
-import ixdar.geometry.mesh.data.representation.TriangleSoup;
+import ixdar.geometry.mesh.data.representation.VertexAdjacency;
 
 /**
  * Saddle-point separator detection: at vertices where one principal curvature is strongly
@@ -44,9 +44,9 @@ public final class SaddlePointDetector {
      * @return separator edges (as packed long keys of vertex ids) plus the saddle seed vertex ids
      */
     public static SaddleSeparators detect(MeshTopology mesh, EdgeDihedrals ed, PrincipalDirectionField pdf) {
+        VertexAdjacency ring = ed.rings();
         int vertexIdBound = mesh.vertexIdBound();
         PackedPoints positions = ed.positions();
-        int[][] ring = TriangleSoup.oneRings(ed.triangles(), vertexIdBound);
 
         float kMaxT = percentile(mesh, pdf, /*max=*/true, KMAX_PERCENTILE);
         float kMinT = percentile(mesh, pdf, /*max=*/false, KMIN_PERCENTILE);
@@ -67,7 +67,8 @@ public final class SaddlePointDetector {
             int vertexId = mesh.vertexIdAt(activeVertex);
             if (!candidate[vertexId]) continue;
             boolean peak = true;
-            for (int neighbourId : ring[vertexId]) {
+            for (int neighbourIdSlot = ring.start(vertexId); neighbourIdSlot < ring.end(vertexId); neighbourIdSlot++) {
+                int neighbourId = ring.vertexAt(neighbourIdSlot);
                 if (candidate[neighbourId] && strength[neighbourId] > strength[vertexId]) {
                     peak = false;
                     break;
@@ -96,7 +97,7 @@ public final class SaddlePointDetector {
      * the cut follows the actual mesh geometry across the valley.
      */
     private static void walk(int seed, Vector3f initialDir, int sign, int maxSteps,
-                             int[][] ring, PackedPoints positions, Set<Long> out) {
+                             VertexAdjacency ring, PackedPoints positions, Set<Long> out) {
         int v = seed;
         Vector3f dir = new Vector3f(initialDir).mul(sign);
         for (int step = 0; step < maxSteps; step++) {
@@ -104,7 +105,8 @@ public final class SaddlePointDetector {
             float bestDot = MIN_DOT;
             Vector3f bestEdge = null;
             Vector3f origin = positions.at(v);
-            for (int u : ring[v]) {
+            for (int uSlot = ring.start(v); uSlot < ring.end(v); uSlot++) {
+                int u = ring.vertexAt(uSlot);
                 Vector3f edge = positions.at(u).sub(origin);
                 float elen = edge.length();
                 if (elen < EPSILON) continue;

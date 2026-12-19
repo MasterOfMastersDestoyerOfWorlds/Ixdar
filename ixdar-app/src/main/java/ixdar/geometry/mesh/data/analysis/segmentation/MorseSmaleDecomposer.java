@@ -13,7 +13,8 @@ import java.util.Set;
 import ixdar.geometry.mesh.data.patches.CoonsReconstructionError;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
-import ixdar.geometry.mesh.data.representation.TriangleSoup;
+import ixdar.geometry.mesh.data.representation.TriangleView;
+import ixdar.geometry.mesh.data.representation.VertexAdjacency;
 import ixdar.geometry.mesh.data.representation.TriangulationRule;
 import ixdar.geometry.mesh.data.representation.EdgeKey;
 
@@ -67,15 +68,18 @@ public final class MorseSmaleDecomposer {
             if (sources >= 2) highConf.add(key);
         }
 
+        int[] fan = mesh.triangulate(TriangulationRule.FAN, null);
+        PackedPoints positions = mesh.copyPositionsById();
+        TriangleView view = new TriangleView(positions, fan);
+        VertexAdjacency ring = view.vertexAdjacency();
         int[] faceLabels = MscCellAssembly.ascendingManifold(
-                mesh, msc.smoothedScalar(), msc, highConf);
+                mesh, msc.smoothedScalar(), msc, highConf, view, ring);
 
         int[] snappedLabels = BoundarySnap.snap(mesh, faceLabels, highConf,
                 borrowed.dihedralFeatureEdges(),
                 borrowed.principalFeatureEdges(),
-                borrowed.crestEdges());
+                borrowed.crestEdges(), fan, ring);
 
-        PackedPoints positions = mesh.copyPositionsById();
         float meshExtent = mesh.boundsDiagonal();
 
         int[] compacted = compactLabels(snappedLabels);
@@ -83,7 +87,7 @@ public final class MorseSmaleDecomposer {
                 mesh, compacted, positions);
 
         Set<Long> patchBoundary = computePatchBoundaryEdges(
-                mesh.triangulate(TriangulationRule.FAN, null), compacted);
+                fan, compacted);
 
         float[] coonsError = borrowed.coonsError();
 
@@ -214,7 +218,7 @@ public final class MorseSmaleDecomposer {
      */
     private static int[][] buildFaceAdjacency(int[] faceIdx, Set<Long> highConf) {
         int faceCount = faceIdx.length / 3;
-        Map<Long, int[]> edgeFaces = TriangleSoup.edgeFaces(faceIdx);
+        Map<Long, int[]> edgeFaces = TriangleView.edgeFaces(faceIdx);
         int[][] adj = new int[faceCount][3];
         for (int f = 0; f < faceCount; f++) {
             for (int e = 0; e < 3; e++) {
@@ -231,7 +235,7 @@ public final class MorseSmaleDecomposer {
     }
 
     private static Set<Long> computePatchBoundaryEdges(int[] faceIdx, int[] labels) {
-        Map<Long, int[]> edgeFaces = TriangleSoup.edgeFaces(faceIdx);
+        Map<Long, int[]> edgeFaces = TriangleView.edgeFaces(faceIdx);
         Set<Long> boundary = new HashSet<>();
         for (Map.Entry<Long, int[]> e : edgeFaces.entrySet()) {
             int[] faces = e.getValue();

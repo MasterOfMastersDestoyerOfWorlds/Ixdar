@@ -12,7 +12,8 @@ import org.joml.Vector3f;
 
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
-import ixdar.geometry.mesh.data.representation.TriangleSoup;
+import ixdar.geometry.mesh.data.representation.TriangleView;
+import ixdar.geometry.mesh.data.representation.VertexAdjacency;
 import ixdar.geometry.mesh.data.representation.TriangulationRule;
 import ixdar.geometry.mesh.data.representation.EdgeKey;
 import ixdar.graphics.render.color.Color;
@@ -40,7 +41,8 @@ public final class MscCellAssembly {
      */
     public static int[] ascendingManifold(MeshTopology mesh, float[] scalar,
                                           MorseSmaleComplex.Result msc) {
-        return ascendingManifold(mesh, scalar, msc, Collections.emptySet());
+        TriangleView fan = mesh.readTriangles(null);
+        return ascendingManifold(mesh, scalar, msc, Collections.emptySet(), fan, fan.vertexAdjacency());
     }
 
     /**
@@ -51,17 +53,17 @@ public final class MscCellAssembly {
      * @param mesh input mesh
      * @param scalar smoothed Morse scalar that produced {@code msc} (must match)
      * @param msc Morse-Smale critical-point set
+     * @param faceIdx fan triangles in active face order
+     * @param ring packed neighbours of those triangles
      * @param highConfidenceEdges packed (lo,hi) edge keys the walker should avoid crossing when possible
      * @return per-face labels indexed in {@code [0, faceCount)}
      */
     public static int[] ascendingManifold(MeshTopology mesh, float[] scalar,
                                           MorseSmaleComplex.Result msc,
-                                          Set<Long> highConfidenceEdges) {
-        int[] faceIdx = mesh.triangulate(TriangulationRule.FAN, null);
-        int faceCount = faceIdx.length / 3;
+                                          Set<Long> highConfidenceEdges, TriangleView faceIdx, VertexAdjacency ring) {
+        int faceCount = faceIdx.cornerCount() / 3;
         int nv = mesh.vertexIdBound();
 
-        int[][] ring = TriangleSoup.oneRings(faceIdx, nv);
         int[] vertexLabel = new int[nv];
         Arrays.fill(vertexLabel, -1);
 
@@ -85,7 +87,30 @@ public final class MscCellAssembly {
         for (int activeVertex = 0; activeVertex < mesh.vertexCount(); activeVertex++) {
             int v = mesh.vertexIdAt(activeVertex);
             if (vertexLabel[v] >= 0) continue;
-            int reached = walkUphill(v, scalar, ring, isMax, highConfidenceEdges);
+            int reached = -1;
+            int cur = v;
+            for (int step = 0; step < MAX_WALK_STEPS; step++) {
+                if (isMax[cur]) {
+                    reached = cur;
+                    break;
+                }
+                int bestNonCross = -1;
+                float bestNonCrossVal = scalar[cur];
+                int bestCross = -1;
+                float bestCrossVal = scalar[cur];
+                for (int uSlot = ring.start(cur); uSlot < ring.end(cur); uSlot++) {
+                    int u = ring.vertexAt(uSlot);
+                    if (scalar[u] <= scalar[cur]) continue;
+                    if (highConfidenceEdges.contains(EdgeKey.undirected(u, cur))) {
+                        if (scalar[u] > bestCrossVal) { bestCrossVal = scalar[u]; bestCross = u; }
+                    } else {
+                        if (scalar[u] > bestNonCrossVal) { bestNonCrossVal = scalar[u]; bestNonCross = u; }
+                    }
+                }
+                int next = bestNonCross >= 0 ? bestNonCross : bestCross;
+                if (next < 0) break;
+                cur = next;
+            }
             int label;
             if (reached >= 0) {
                 label = maxIndex.get(reached);
@@ -103,10 +128,21 @@ public final class MscCellAssembly {
 
         int[] faceLabels = new int[faceCount];
         for (int f = 0; f < faceCount; f++) {
-            int a = vertexLabel[faceIdx[f * 3]];
-            int b = vertexLabel[faceIdx[f * 3 + 1]];
-            int c = vertexLabel[faceIdx[f * 3 + 2]];
-            faceLabels[f] = majority(a, b, c, scalar, faceIdx, f);
+            int va = faceIdx.vertexId(f * 3);
+            int vb = faceIdx.vertexId(f * 3 + 1);
+            int vc = faceIdx.vertexId(f * 3 + 2);
+            int a = vertexLabel[va];
+            int b = vertexLabel[vb];
+            int c = vertexLabel[vc];
+            if (a == b || a == c) {
+                faceLabels[f] = a;
+            } else if (b == c) {
+                faceLabels[f] = b;
+            } else if (scalar[va] >= scalar[vb] && scalar[va] >= scalar[vc]) {
+                faceLabels[f] = a;
+            } else {
+                faceLabels[f] = scalar[vb] >= scalar[va] && scalar[vb] >= scalar[vc] ? b : c;
+            }
         }
         return faceLabels;
     }
@@ -166,58 +202,5 @@ public final class MscCellAssembly {
                     centroid, /*meanCurvature=*/0f, color));
         }
         return new PatchDecomposition(mesh.vertexCount(), patches);
-    }
-
-
-    private static int walkUphill(int from, float[] scalar, int[][] ring, boolean[] isMax,
-                                   Set<Long> highConfidenceEdges) {
-        int cur = from;
-        for (int step = 0; step < MAX_WALK_STEPS; step++) {
-            if (isMax[cur]) return cur;
-            int bestNonCross = -1;
-            float bestNonCrossVal = scalar[cur];
-            int bestCross = -1;
-            float bestCrossVal = scalar[cur];
-            for (int u : ring[cur]) {
-                if (scalar[u] <= scalar[cur]) continue;
-                long key = EdgeKey.undirected(u, cur);
-                boolean crossing = highConfidenceEdges.contains(key);
-                if (crossing) {
-                    if (scalar[u] > bestCrossVal) { bestCrossVal = scalar[u]; bestCross = u; }
-                } else {
-                    if (scalar[u] > bestNonCrossVal) { bestNonCrossVal = scalar[u]; bestNonCross = u; }
-                }
-            }
-            int next = bestNonCross >= 0 ? bestNonCross : bestCross;
-            if (next < 0) return -1;
-            cur = next;
-        }
-        return -1;
-    }
-
-    /**
-     * Majority vote across three vertex labels with a tie-break toward
-     * the vertex with highest scalar value (closest to its target max,
-     * so the most authoritative).
-     *
-     * @param a label from corner 0
-     * @param b label from corner 1
-     * @param c label from corner 2
-     * @param scalar per-vertex Morse scalar
-     * @param faceIdx packed triangle face indices
-     * @param faceId face whose corners are being voted on
-     * @return chosen label
-     */
-    private static int majority(int a, int b, int c, float[] scalar, int[] faceIdx, int faceId) {
-        if (a == b && b == c) return a;
-        if (a == b) return a;
-        if (a == c) return a;
-        if (b == c) return b;
-        int va = faceIdx[faceId * 3];
-        int vb = faceIdx[faceId * 3 + 1];
-        int vc = faceIdx[faceId * 3 + 2];
-        if (scalar[va] >= scalar[vb] && scalar[va] >= scalar[vc]) return a;
-        if (scalar[vb] >= scalar[va] && scalar[vb] >= scalar[vc]) return b;
-        return c;
     }
 }

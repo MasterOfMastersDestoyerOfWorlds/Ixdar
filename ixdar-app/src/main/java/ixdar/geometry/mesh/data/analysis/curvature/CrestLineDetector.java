@@ -12,7 +12,7 @@ import ixdar.geometry.mesh.data.analysis.segmentation.SemanticPatchDecomposer.Ed
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.EdgeKey;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
-import ixdar.geometry.mesh.data.representation.TriangleSoup;
+import ixdar.geometry.mesh.data.representation.VertexAdjacency;
 
 /**
  * Crest-line detection from a {@link PrincipalDirectionField}: marks vertices where a principal
@@ -45,10 +45,9 @@ public final class CrestLineDetector {
      * @return ridge/valley polylines of vertex ids and the union edge set marking them
      */
     public static CrestLines detect(MeshTopology mesh, EdgeDihedrals ed, PrincipalDirectionField pdf) {
+        VertexAdjacency ring = ed.rings();
         int vertexIdBound = mesh.vertexIdBound();
         PackedPoints positions = ed.positions();
-
-        int[][] ring = TriangleSoup.oneRings(ed.triangles(), vertexIdBound);
 
         float ridgeT = thresholdFromMedian(mesh, pdf, /*ridge=*/true) * T_RIDGE_SCALE;
         float valleyT = thresholdFromMedian(mesh, pdf, /*ridge=*/false) * T_VALLEY_SCALE;
@@ -67,26 +66,60 @@ public final class CrestLineDetector {
             }
         }
 
-        boolean[] isRidgePoint = new boolean[vertexIdBound];
-        boolean[] isValleyPoint = new boolean[vertexIdBound];
-        for (int activeVertex = 0; activeVertex < mesh.vertexCount(); activeVertex++) {
-            int vertexId = mesh.vertexIdAt(activeVertex);
-            if (isRidgeCandidate[vertexId]) {
-                if (isLocalExtremum(vertexId, ring[vertexId], positions, pdf, pdf.dirMax(vertexId),
-                        /*forRidge=*/true)) {
-                    isRidgePoint[vertexId] = true;
+        List<int[]> ridgeLines = new ArrayList<>();
+        List<int[]> valleyLines = new ArrayList<>();
+        Vector3f displacement = new Vector3f();
+        for (int pass = 0; pass < 2; pass++) {
+            boolean forRidge = pass == 0;
+            boolean[] candidates = forRidge ? isRidgeCandidate : isValleyCandidate;
+            boolean[] isPoint = new boolean[vertexIdBound];
+            for (int active = 0; active < mesh.vertexCount(); active++) {
+                int v = mesh.vertexIdAt(active);
+                if (!candidates[v]) continue;
+                Vector3f dir = forRidge ? pdf.dirMax(v) : pdf.dirMin(v);
+                float myVal = forRidge ? Math.abs(pdf.kappaMax(v)) : -pdf.kappaMin(v);
+                int posBest = -1, negBest = -1;
+                float posBestDot = 0, negBestDot = 0;
+                Vector3f origin = positions.at(v);
+                int end = ring.end(v);
+                for (int slot = ring.start(v); slot < end; slot++) {
+                    positions.get(ring.vertexAt(slot), displacement).sub(origin);
+                    float length = displacement.length();
+                    if (length >= EPSILON) {
+                        float dot = displacement.dot(dir) / length;
+                        if (dot > posBestDot) {
+                            posBestDot = dot;
+                            posBest = ring.vertexAt(slot);
+                        } else if (dot < negBestDot) {
+                            negBestDot = dot;
+                            negBest = ring.vertexAt(slot);
+                        }
+                    }
                 }
+                if (posBest < 0 || negBest < 0) continue;
+                float posVal = forRidge ? Math.abs(pdf.kappaMax(posBest)) : -pdf.kappaMin(posBest);
+                float negVal = forRidge ? Math.abs(pdf.kappaMax(negBest)) : -pdf.kappaMin(negBest);
+                isPoint[v] = myVal >= posVal && myVal >= negVal;
             }
-            if (isValleyCandidate[vertexId]) {
-                if (isLocalExtremum(vertexId, ring[vertexId], positions, pdf, pdf.dirMin(vertexId),
-                        /*forRidge=*/false)) {
-                    isValleyPoint[vertexId] = true;
+            boolean[] visited = new boolean[isPoint.length];
+            List<int[]> out = forRidge ? ridgeLines : valleyLines;
+            for (int activeVertex = 0; activeVertex < mesh.vertexCount(); activeVertex++) {
+                int seed = mesh.vertexIdAt(activeVertex);
+                if (!isPoint[seed] || visited[seed]) continue;
+                List<Integer> forward = traceOneDirection(seed, +1, isPoint, ring, pdf, positions, visited, forRidge);
+                List<Integer> backward = traceOneDirection(seed, -1, isPoint, ring, pdf, positions, visited, forRidge);
+                List<Integer> full = new ArrayList<>(backward.size() + forward.size());
+                for (int i = backward.size() - 1; i >= 0; i--) full.add(backward.get(i));
+                full.add(seed);
+                full.addAll(forward);
+                visited[seed] = true;
+                if (full.size() >= 2) {
+                    int[] arr = new int[full.size()];
+                    for (int i = 0; i < full.size(); i++) arr[i] = full.get(i);
+                    out.add(arr);
                 }
             }
         }
-
-        List<int[]> ridgeLines = tracePolylines(mesh, isRidgePoint, ring, pdf, positions, /*forRidge=*/true);
-        List<int[]> valleyLines = tracePolylines(mesh, isValleyPoint, ring, pdf, positions, /*forRidge=*/false);
 
         Set<Long> crestEdges = new HashSet<>();
         collectEdges(ridgeLines, crestEdges);
@@ -107,65 +140,8 @@ public final class CrestLineDetector {
         return samples[nv / 2];
     }
 
-    /**
-     * True when v's |kappa| is ≥ |kappa| of both 1-ring neighbours most parallel and
-     * antiparallel to {@code dir}. The caller must pass the across-the-ridge eigenvector
-     * (dirMax for ridges, dirMin for valleys); along-ridge curvature is near constant and
-     * would admit every vertex on the trace.
-     */
-    private static boolean isLocalExtremum(int v, int[] ring, PackedPoints positions,
-                                           PrincipalDirectionField pdf, Vector3f dir,
-                                           boolean forRidge) {
-        float myVal = forRidge ? Math.abs(pdf.kappaMax(v)) : -pdf.kappaMin(v);
-        int posBest = -1, negBest = -1;
-        float posBestDot = 0, negBestDot = 0;
-        Vector3f origin = positions.at(v);
-        for (int u : ring) {
-            Vector3f edge = positions.at(u).sub(origin);
-            float elen = edge.length();
-            if (elen < EPSILON) continue;
-            float dot = edge.dot(dir) / elen;
-            if (dot > posBestDot) { posBestDot = dot; posBest = u; }
-            if (dot < negBestDot) { negBestDot = dot; negBest = u; }
-        }
-        if (posBest < 0 || negBest < 0) return false;
-        float posVal = forRidge ? Math.abs(pdf.kappaMax(posBest)) : -pdf.kappaMin(posBest);
-        float negVal = forRidge ? Math.abs(pdf.kappaMax(negBest)) : -pdf.kappaMin(negBest);
-        return myVal >= posVal && myVal >= negVal;
-    }
-
-    /**
-     * Walk ridge/valley points into polylines by following the eigenvector
-     * field. At each step, step to the 1-ring neighbour most aligned with
-     * the current direction that is also a ridge/valley point. Terminate
-     * when no aligned ridge-neighbour exists or we revisit a vertex.
-     */
-    private static List<int[]> tracePolylines(MeshTopology mesh, boolean[] isPoint, int[][] ring,
-                                              PrincipalDirectionField pdf,
-                                              PackedPoints positions, boolean forRidge) {
-        boolean[] visited = new boolean[isPoint.length];
-        List<int[]> out = new ArrayList<>();
-        for (int activeVertex = 0; activeVertex < mesh.vertexCount(); activeVertex++) {
-            int seed = mesh.vertexIdAt(activeVertex);
-            if (!isPoint[seed] || visited[seed]) continue;
-            List<Integer> forward = traceOneDirection(seed, +1, isPoint, ring, pdf, positions, visited, forRidge);
-            List<Integer> backward = traceOneDirection(seed, -1, isPoint, ring, pdf, positions, visited, forRidge);
-            List<Integer> full = new ArrayList<>(backward.size() + forward.size());
-            for (int i = backward.size() - 1; i >= 0; i--) full.add(backward.get(i));
-            full.add(seed);
-            full.addAll(forward);
-            visited[seed] = true;
-            if (full.size() >= 2) {
-                int[] arr = new int[full.size()];
-                for (int i = 0; i < full.size(); i++) arr[i] = full.get(i);
-                out.add(arr);
-            }
-        }
-        return out;
-    }
-
     private static List<Integer> traceOneDirection(int seed, int sign, boolean[] isPoint,
-                                                   int[][] ring, PrincipalDirectionField pdf,
+                                                   VertexAdjacency ring, PrincipalDirectionField pdf,
                                                    PackedPoints positions, boolean[] visited,
                                                    boolean forRidge) {
         List<Integer> out = new ArrayList<>();
@@ -186,7 +162,8 @@ public final class CrestLineDetector {
             float bestDot = MIN_FORWARD_PROGRESS;  // require some forward progress
             Vector3f bestStep = null;
             Vector3f origin = positions.at(v);
-            for (int u : ring[v]) {
+            for (int uSlot = ring.start(v); uSlot < ring.end(v); uSlot++) {
+                int u = ring.vertexAt(uSlot);
                 if (!isPoint[u]) continue;
                 if (visited[u]) continue;
                 Vector3f edge = positions.at(u).sub(origin);

@@ -11,8 +11,8 @@ import java.util.Map;
 import java.util.Set;
 
 import ixdar.geometry.mesh.data.representation.MeshTopology;
-import ixdar.geometry.mesh.data.representation.TriangleSoup;
-import ixdar.geometry.mesh.data.representation.TriangulationRule;
+import ixdar.geometry.mesh.data.representation.TriangleView;
+import ixdar.geometry.mesh.data.representation.VertexAdjacency;
 import ixdar.geometry.mesh.data.representation.EdgeKey;
 import org.joml.Vector3f;
 import ixdar.numeric.graph.Dijkstra;
@@ -44,6 +44,8 @@ public final class BoundarySnap {
      * relabeled per-face labels (see class Javadoc for the three-stage pipeline).
      *
      * @param mesh triangle mesh whose face indices and positions are used
+     * @param faceIdx fan triangles in active face order
+     * @param ring packed neighbours of the fan triangles
      * @param faceLabels per-face cell label assigned by the prior MSC pass
      * @param highConfidenceEdges canonical (lo,hi) edge keys with strongest crease evidence
      * @param dihedralEdges edges flagged by dihedral-angle thresholding
@@ -56,12 +58,10 @@ public final class BoundarySnap {
                               Set<Long> highConfidenceEdges,
                               Set<Long> dihedralEdges,
                               Set<Long> principalEdges,
-                              Set<Long> crestEdges) {
-        int[] faceIdx = mesh.triangulate(TriangulationRule.FAN, null);
+                              Set<Long> crestEdges, int[] faceIdx, VertexAdjacency ring) {
         int nv = mesh.vertexIdBound();
 
-        int[][] ring = TriangleSoup.oneRings(faceIdx, nv);
-        Map<Long, int[]> edgeFaces = TriangleSoup.edgeFaces(faceIdx);
+        Map<Long, int[]> edgeFaces = TriangleView.edgeFaces(faceIdx);
         int[][] vertFaces = buildVertexFaces(faceIdx, nv);
 
         int[][] vertLabels = collectVertexLabels(vertFaces, faceLabels);
@@ -114,9 +114,64 @@ public final class BoundarySnap {
                 finalPath = c.vertices;
                 skippedClosed++;
             } else {
-                List<Integer> reroute = rerouteCurve(c, faceLabels, ring,
-                        vertFaces, mesh, highConfidenceEdges,
-                        dihedralEdges, principalEdges, crestEdges);
+                int s = c.vertices.get(0);
+                int t = c.vertices.get(c.vertices.size() - 1);
+
+
+
+                boolean[] inBand = new boolean[nv];
+                ArrayDeque<int[]> q = new ArrayDeque<>();
+                for (int v : c.vertices) {
+                    if (!inBand[v]) { inBand[v] = true; q.add(new int[]{v, 0}); }
+                }
+                int bandSize = 0;
+                for (boolean b : inBand) if (b) bandSize++;
+
+                int labelA = c.labelA, labelB = c.labelB;
+                while (!q.isEmpty()) {
+                    int[] head = q.poll();
+                    int u = head[0]; int dist = head[1];
+                    if (dist >= BAND_HOPS) continue;
+                    for (int nSlot = ring.start(u); nSlot < ring.end(u); nSlot++) {
+                        int n = ring.vertexAt(nSlot);
+                        if (inBand[n]) continue;
+                        if (!allFacesInPair(n, vertFaces, faceLabels, labelA, labelB)) continue;
+                        inBand[n] = true; bandSize++;
+                        q.add(new int[]{n, dist + 1});
+                    }
+                }
+                List<Integer> reroute = null;
+                if (s != t && bandSize >= MIN_BAND_VERTS) {
+                    Dijkstra walk = new Dijkstra();
+                    Vector3f current = new Vector3f();
+                    Vector3f next = new Vector3f();
+                    walk.start(nv);
+                    walk.relax(s, 0f, -1);
+                    for (int u = walk.settle(); u >= 0 && u != t; u = walk.settle()) {
+                        float here = (float) walk.distance(u);
+                        mesh.vertexPosition(u, current);
+                        for (int nSlot = ring.start(u); nSlot < ring.end(u); nSlot++) {
+                            int n = ring.vertexAt(nSlot);
+                            if (!inBand[n]) continue;
+                            long ek = EdgeKey.undirected(u, n);
+                            boolean isCrest = crestEdges.contains(ek);
+                            boolean isHigh = highConfidenceEdges.contains(ek);
+                            boolean isAny = isCrest || isHigh || dihedralEdges.contains(ek) || principalEdges.contains(ek);
+                            float mult;
+                            if (isCrest && isHigh) mult = COST_HIGH_CREST;
+                            else if (isHigh) mult = COST_HIGH;
+                            else if (isAny) mult = COST_FEATURE;
+                            else mult = COST_NONFEATURE;
+                            walk.relax(n, here + mult * mesh.vertexPosition(n, next).distance(current), u);
+                        }
+                    }
+                    if (walk.isReached(t)) {
+                        reroute = new ArrayList<>();
+                        int cur = t;
+                        while (cur != -1) { reroute.add(cur); cur = walk.via(cur); }
+                        Collections.reverse(reroute);
+                    }
+                }
                 if (reroute == null) {
                     finalPath = c.vertices;
                     skippedBand++;
@@ -219,71 +274,6 @@ public final class BoundarySnap {
         return c;
     }
 
-
-    private static List<Integer> rerouteCurve(Curve c, int[] faceLabels,
-                                                int[][] ring, int[][] vertFaces,
-                                                MeshTopology mesh,
-                                                Set<Long> highConfidenceEdges,
-                                                Set<Long> dihedralEdges,
-                                                Set<Long> principalEdges,
-                                                Set<Long> crestEdges) {
-        int s = c.vertices.get(0);
-        int t = c.vertices.get(c.vertices.size() - 1);
-        if (s == t) return null;
-
-        int nv = ring.length;
-        boolean[] inBand = new boolean[nv];
-        ArrayDeque<int[]> q = new ArrayDeque<>();
-        for (int v : c.vertices) {
-            if (!inBand[v]) { inBand[v] = true; q.add(new int[]{v, 0}); }
-        }
-        int bandSize = 0;
-        for (boolean b : inBand) if (b) bandSize++;
-
-        int labelA = c.labelA, labelB = c.labelB;
-        while (!q.isEmpty()) {
-            int[] head = q.poll();
-            int u = head[0]; int dist = head[1];
-            if (dist >= BAND_HOPS) continue;
-            for (int n : ring[u]) {
-                if (inBand[n]) continue;
-                if (!allFacesInPair(n, vertFaces, faceLabels, labelA, labelB)) continue;
-                inBand[n] = true; bandSize++;
-                q.add(new int[]{n, dist + 1});
-            }
-        }
-        if (bandSize < MIN_BAND_VERTS) return null;
-
-        Dijkstra walk = new Dijkstra();
-        walk.start(nv);
-        walk.relax(s, 0f, -1);
-        Vector3f current = new Vector3f();
-        Vector3f next = new Vector3f();
-        for (int u = walk.settle(); u >= 0 && u != t; u = walk.settle()) {
-            mesh.vertexPosition(u, current);
-            float here = (float) walk.distance(u);
-            for (int n : ring[u]) {
-                if (!inBand[n]) continue;
-                long ek = EdgeKey.undirected(u, n);
-                boolean isCrest = crestEdges.contains(ek);
-                boolean isHigh = highConfidenceEdges.contains(ek);
-                boolean isAny = isCrest || isHigh || dihedralEdges.contains(ek) || principalEdges.contains(ek);
-                float mult;
-                if (isCrest && isHigh) mult = COST_HIGH_CREST;
-                else if (isHigh) mult = COST_HIGH;
-                else if (isAny) mult = COST_FEATURE;
-                else mult = COST_NONFEATURE;
-                walk.relax(n, here + mult * mesh.vertexPosition(n, next).distance(current), u);
-            }
-        }
-        if (!walk.isReached(t)) return null;
-
-        List<Integer> path = new ArrayList<>();
-        int cur = t;
-        while (cur != -1) { path.add(cur); cur = walk.via(cur); }
-        Collections.reverse(path);
-        return path;
-    }
 
     private static boolean allFacesInPair(int v, int[][] vertFaces, int[] faceLabels,
                                             int labelA, int labelB) {

@@ -29,7 +29,8 @@ import ixdar.geometry.mesh.data.patches.CoonsReconstructionError;
 import ixdar.geometry.mesh.data.representation.EdgeKey;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.TriangleGeometry;
-import ixdar.geometry.mesh.data.representation.TriangleSoup;
+import ixdar.geometry.mesh.data.representation.TriangleView;
+import ixdar.geometry.mesh.data.representation.VertexAdjacency;
 import ixdar.geometry.mesh.data.representation.TriangulationRule;
 import ixdar.graphics.render.color.Color;
 import ixdar.graphics.render.color.Palette;
@@ -513,14 +514,15 @@ public final class SemanticPatchDecomposer {
         int[] faceIdx = mesh.triangulate(TriangulationRule.FAN, triangleFaces);
         PackedPoints positions = mesh.copyPositionsById();
         PackedPoints normals = TriangleGeometry.normals(positions, faceIdx);
-        Map<Long, int[]> edgeFaces = TriangleSoup.edgeFaces(faceIdx);
+        Map<Long, int[]> edgeFaces = TriangleView.edgeFaces(faceIdx);
         Map<Long, Float> dihedrals = new HashMap<>();
         for (Map.Entry<Long, int[]> e : edgeFaces.entrySet()) {
             int[] pair = e.getValue();
             if (pair[1] == -1) continue;
             dihedrals.put(e.getKey(), normals.at(pair[0]).angle(normals.at(pair[1])));
         }
-        return new EdgeDihedrals(edgeFaces, dihedrals, normals, positions, faceIdx, triangleFaces);
+        return new EdgeDihedrals(edgeFaces, dihedrals, normals, positions, faceIdx, triangleFaces,
+                new TriangleView(positions, faceIdx).vertexAdjacency());
     }
 
     /**
@@ -1240,7 +1242,8 @@ public final class SemanticPatchDecomposer {
             PackedPoints faceNormals,
             PackedPoints positions,
             int[] triangles,
-            int[] triangleFaces) {
+            int[] triangleFaces,
+            VertexAdjacency rings) {
 
         /**
          * Each vertex's normal: the unit sum of its incident triangles' normals, triangle by

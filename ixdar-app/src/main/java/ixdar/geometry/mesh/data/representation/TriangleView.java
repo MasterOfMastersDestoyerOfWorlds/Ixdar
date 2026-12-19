@@ -1,5 +1,8 @@
 package ixdar.geometry.mesh.data.representation;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import org.joml.Vector3f;
 
 /**
@@ -11,7 +14,14 @@ public final class TriangleView {
     private final PackedPoints positions;
     private final int[] corners;
 
-    TriangleView(PackedPoints positions, int[] corners) {
+    private VertexAdjacency adjacency;
+
+    /**
+     * Borrow existing geometry for the lifetime of a calculation.
+     * @param positions coordinates by original ID, sized to the vertex ID bound
+     * @param corners fan triangle vertex IDs in winding order
+     */
+    public TriangleView(PackedPoints positions, int[] corners) {
         this.positions = positions;
         this.corners = corners;
     }
@@ -23,6 +33,41 @@ public final class TriangleView {
                 faceOfTriangle[face] = face;
             }
         }
+    }
+
+    /**
+     * Each edge's first two incident triangles, keyed by {@link EdgeKey#undirected}.
+     *
+     * @param triangles packed vertex indices, three per triangle
+     * @return triangle indices per edge key, the second -1 on a boundary
+     */
+    public static Map<Long, int[]> edgeFaces(int[] triangles) {
+        Map<Long, int[]> edgeFaces = new HashMap<>();
+        for (int corner = 0; corner < triangles.length; corner++) {
+            int triangle = corner / 3;
+            int next = triangle * 3 + (corner + 1) % 3;
+            long key = EdgeKey.undirected(triangles[corner], triangles[next]);
+            int[] pair = edgeFaces.get(key);
+            if (pair == null) {
+                edgeFaces.put(key, new int[] { triangle, -1 });
+            } else if (pair[1] == -1) {
+                pair[1] = triangle;
+            }
+        }
+        return edgeFaces;
+    }
+
+    /**
+     * Gather unique neighbours in the order used by curvature sums. Fan diagonals
+     * participate. Repeated requests on this view share the same packed rows.
+     *
+     * @return adjacency indexed by vertex ID
+     */
+    public synchronized VertexAdjacency vertexAdjacency() {
+        if (adjacency == null) {
+            adjacency = new VertexAdjacency(corners, positions.size());
+        }
+        return adjacency;
     }
 
     /**
