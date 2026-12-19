@@ -3915,7 +3915,7 @@
         {
           "name": "mesh_a",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "First operand (typically the base mesh).",
+          "description": "First operand. For BATCH_UNION supply joined independent closed solids here.",
           "defaultValue": null
         },
         {
@@ -3927,12 +3927,13 @@
         {
           "name": "operation",
           "portType": "STRING",
-          "description": "CSG op: UNION (A ∪ B), DIFFERENCE (A − B), INTERSECT (A ∩ B).",
+          "description": "UNION (A ∪ B), DIFFERENCE (A − B), INTERSECT (A ∩ B), or BATCH_UNION (all shells of A, omit B). Each output vertex inherits labels from incident source faces whose vertices all carry the label.",
           "defaultValue": "DIFFERENCE",
           "canonicalModes": [
             "UNION",
             "DIFFERENCE",
-            "INTERSECT"
+            "INTERSECT",
+            "BATCH_UNION"
           ],
           "aliases": {},
           "defaultMode": "DIFFERENCE"
@@ -3945,7 +3946,7 @@
           "description": "Result as a geometry bundle whose mesh carries per-face provenance layers (source_operand, source_face, _boolean_face_origin), plus interpolated UVs and a material per face when the operands carried textures."
         }
       ],
-      "description": "Exact CSG boolean (union, difference, or intersect) of two meshes, splitting faces at the intersection curve and recording where each output face came from."
+      "description": "Combine many closed solids into a single batch union preserving labels, or compute an exact CSG boolean (union, difference, or intersect) of two meshes, splitting faces at the intersection curve and recording where each output face came from."
     },
     {
       "id": "mesh_disk",

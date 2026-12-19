@@ -22,7 +22,7 @@ public interface MeshBooleanBackend {
      * Boolean two triangulated solids, keeping each output triangle's provenance.
      *
      * @param operandA first solid, already triangulated with per-triangle source faces
-     * @param operandB second solid, already triangulated with per-triangle source faces
+     * @param operandB second triangulated solid, or null to union the independent closed shells of A
      * @param operation which of union, difference or intersection to compute
      * @return the resulting mesh and the operand each of its faces came from
      */

@@ -18,6 +18,7 @@ public final class MeshBooleanResult {
     public static final int ORIGIN_NEW = -1;
 
     public static final String FACE_ORIGIN_LAYER = "_boolean_face_origin";
+    public static final String SOURCE_SHELL = "_boolean_source_shell";
 
     /** The boolean's output, all triangles, carrying its provenance layers. */
     public final HalfEdgeMesh mesh;

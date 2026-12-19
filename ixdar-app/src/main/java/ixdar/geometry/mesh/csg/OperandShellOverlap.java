@@ -29,6 +29,9 @@ public final class OperandShellOverlap {
     /** Shell of each operand vertex, shells numbered from 0 by their first vertex. */
     public int[] shellOfVertex;
 
+    /** Separate even touching and nested shells when each represents an independent solid. */
+    public boolean separateMeetingBoxes;
+
     /** Crossing group of each shell, groups numbered from 0; filled by {@link #group}. */
     public int[] groupOfShell;
 
@@ -149,6 +152,9 @@ public final class OperandShellOverlap {
                     meetingPairs[pairCount++] = other / BOX_VALUES;
                 }
             }
+        }
+        if (separateMeetingBoxes) {
+            return Arrays.copyOf(meetingPairs, pairCount);
         }
         int[] neighbourStart = Buckets.starts(meetingPairs, pairCount, shells);
         int[] pairEntries = Buckets.items(meetingPairs, pairCount, neighbourStart);

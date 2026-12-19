@@ -12,6 +12,7 @@ import java.util.stream.IntStream;
 import com.cadoodlecad.manifold.ManifoldBindings;
 
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
+import ixdar.numeric.graph.UnionFind;
 
 /**
  * {@link MeshBooleanBackend} backed by the Manifold CSG kernel, whose exact predicates guarantee a
@@ -51,11 +52,15 @@ public final class ManifoldMeshBooleanBackend implements MeshBooleanBackend {
             case INTERSECTION -> ManifoldBindings.OPTYPE_INTERSECTION;
         };
 
-        int channels = operandA.cornerU != null || operandB.cornerU != null
+        boolean batch = operandB == null && operation == BooleanOperation.UNION;
+        int channels = operandA.cornerU != null || !batch && operandB.cornerU != null
                 ? BooleanVertexProperties.POSITION_AND_UV_CHANNELS
                 : THREE;
 
-        QuadTriangulation[] operands = {operandA, operandB};
+        QuadTriangulation[] operands = batch ? new QuadTriangulation[] {operandA}
+                : new QuadTriangulation[] {operandA, operandB};
+        OperandShellOverlap first = new OperandShellOverlap(operandA);
+        first.separateMeetingBoxes = batch;
         ManifoldMeshExport[][] originals = new ManifoldMeshExport[operands.length][];
         int[][] originalIds = new int[operands.length][];
         ManifoldMeshExport solved;
@@ -65,8 +70,8 @@ public final class ManifoldMeshBooleanBackend implements MeshBooleanBackend {
             try {
                 for (int operand = 0; operand < operands.length; operand++) {
                     BooleanVertexProperties properties = new BooleanVertexProperties(operands[operand], channels).build();
-                    long[][] layers = new OperandShellOverlap(operands[operand])
-                            .layeredCorners(properties.triangleCorners);
+                    OperandShellOverlap overlap = operand == 0 ? first : new OperandShellOverlap(operands[operand]);
+                    long[][] layers = overlap.layeredCorners(properties.triangleCorners);
                     MemorySegment[] stamped = new MemorySegment[layers.length];
                     originals[operand] = new ManifoldMeshExport[layers.length];
                     originalIds[operand] = new int[layers.length];
@@ -92,7 +97,7 @@ public final class ManifoldMeshBooleanBackend implements MeshBooleanBackend {
                         owned.add(solids[operand]);
                     }
                 }
-                MemorySegment result = BINDINGS.booleanOp(solids[0], solids[1], operationType);
+                MemorySegment result = batch ? solids[0] : BINDINGS.booleanOp(solids[0], solids[1], operationType);
                 try {
                     ManifoldBindings.ManifoldError status = BINDINGS.status(result);
                     if (status != ManifoldBindings.ManifoldError.NO_ERROR) {
@@ -101,7 +106,9 @@ public final class ManifoldMeshBooleanBackend implements MeshBooleanBackend {
                     }
                     solved = PROVENANCE.export(result);
                 } finally {
-                    BINDINGS.delete(result);
+                    if (!batch) {
+                        BINDINGS.delete(result);
+                    }
                 }
             } finally {
                 for (MemorySegment solid : owned) {
@@ -119,10 +126,7 @@ public final class ManifoldMeshBooleanBackend implements MeshBooleanBackend {
         cleanup.flip(collapsed);
         int vertexCount = solved.vertexCount();
         int stride = solved.propertiesPerVertex;
-        int[] weldTarget = new int[vertexCount];
-        for (int vertex = 0; vertex < vertexCount; vertex++) {
-            weldTarget[vertex] = vertex;
-        }
+        int[] weldTarget = UnionFind.singletons(vertexCount);
         if (channels > THREE) {
             for (int merge = 0; merge < solved.mergeFromVertex.length; merge++) {
                 weldTarget[(int) solved.mergeFromVertex[merge]] = (int) solved.mergeToVertex[merge];
@@ -131,19 +135,12 @@ public final class ManifoldMeshBooleanBackend implements MeshBooleanBackend {
         HalfEdgeMesh mesh = new HalfEdgeMesh();
         int[] meshVertex = new int[vertexCount];
         Arrays.fill(meshVertex, -1);
-        for (int vertex = 0; vertex < vertexCount; vertex++) {
-            int root = vertex;
-            while (weldTarget[root] != root) {
-                root = weldTarget[root];
-            }
-            weldTarget[vertex] = root;
-        }
         int triangleCount = solved.triangleCount();
         int[] keptTriangles = IntStream.range(0, triangleCount).filter(triangle -> !collapsed[triangle]).toArray();
         for (int triangle : keptTriangles) {
             int[] face = new int[THREE];
             for (int corner = 0; corner < THREE; corner++) {
-                int root = weldTarget[(int) solved.triangleCorners[triangle * THREE + corner]];
+                int root = UnionFind.find(weldTarget, (int) solved.triangleCorners[triangle * THREE + corner]);
                 if (meshVertex[root] < 0) {
                     meshVertex[root] = mesh.addVertex((float) solved.vertexProperties[root * stride],
                             (float) solved.vertexProperties[root * stride + 1],
@@ -158,11 +155,12 @@ public final class ManifoldMeshBooleanBackend implements MeshBooleanBackend {
         double[] cornerU = null;
         double[] cornerV = null;
         if (channels > THREE && stride >= channels) {
-            cornerU = new double[triangleCount * THREE];
-            cornerV = new double[triangleCount * THREE];
-            for (int triangle = 0; triangle < triangleCount; triangle++) {
+            cornerU = new double[keptTriangles.length * THREE];
+            cornerV = new double[keptTriangles.length * THREE];
+            for (int kept = 0; kept < keptTriangles.length; kept++) {
+                int triangle = keptTriangles[kept];
                 for (int corner = 0; corner < THREE; corner++) {
-                    int index = triangle * THREE + corner;
+                    int index = kept * THREE + corner;
                     cornerU[index] = solved.cornerCoordinate(triangle, corner, THREE);
                     cornerV[index] = solved.cornerCoordinate(triangle, corner, THREE + 1);
                 }
@@ -170,24 +168,23 @@ public final class ManifoldMeshBooleanBackend implements MeshBooleanBackend {
         }
 
         BooleanFaceProvenance provenance = new BooleanFaceProvenance(operandA, originals[0],
-                originalIds[0], operandB, originals[1], originalIds[1], solved).build();
+                originalIds[0], operandB, batch ? new ManifoldMeshExport[0] : originals[1],
+                batch ? new int[0] : originalIds[1], solved).build();
         if (cornerU != null) {
-            clearUntexturedCorners(cornerU, cornerV, provenance,
-                    new QuadTriangulation[] {operandA, operandB});
+            clearUntexturedCorners(cornerU, cornerV, provenance, operands, keptTriangles);
         }
         mesh.recordSources(null, null, Arrays.stream(keptTriangles).map(t -> provenance.faceSourceQuad[t]).toArray());
         mesh.recordOperands(null, Arrays.stream(keptTriangles).map(t -> provenance.faceSourceOperand[t]).toArray());
         mesh.writeFaceLayer(MeshBooleanResult.FACE_ORIGIN_LAYER,
                 Arrays.stream(keptTriangles).map(t -> provenance.faceOrigin[t]).toArray());
-        if (cornerU != null) {
-            double[] keptU = new double[keptTriangles.length * THREE];
-            double[] keptV = new double[keptTriangles.length * THREE];
-            for (int kept = 0; kept < keptTriangles.length; kept++) {
-                System.arraycopy(cornerU, keptTriangles[kept] * THREE, keptU, kept * THREE, THREE);
-                System.arraycopy(cornerV, keptTriangles[kept] * THREE, keptV, kept * THREE, THREE);
+        if (batch) {
+            int[] shellByFace = new int[operandA.mesh.faceIdBound()];
+            for (int triangle = 0; triangle < operandA.triangleSourceFace.length; triangle++) {
+                shellByFace[operandA.triangleSourceFace[triangle]] = first.shellOfVertex[operandA.triangles[triangle * THREE]];
             }
-            cornerU = keptU;
-            cornerV = keptV;
+            mesh.writeFaceLayer(MeshBooleanResult.SOURCE_SHELL, Arrays.stream(keptTriangles)
+                    .map(index -> provenance.faceSourceQuad[index])
+                    .map(face -> face < 0 ? -1 : shellByFace[face]).toArray());
         }
         return new MeshBooleanResult(mesh, cornerU, cornerV);
     }
@@ -217,11 +214,12 @@ public final class ManifoldMeshBooleanBackend implements MeshBooleanBackend {
      * @param cornerU interpolated {@code u} per output corner, cleared in place
      * @param cornerV interpolated {@code v} per output corner, cleared in place
      * @param provenance source operand and source face of every output face
+     * @param keptTriangles kernel triangle per surviving face
      * @param operands the operands, indexed by {@link MeshBooleanResult#ORIGIN_A} and
      *     {@link MeshBooleanResult#ORIGIN_B}
      */
     private static void clearUntexturedCorners(double[] cornerU, double[] cornerV,
-            BooleanFaceProvenance provenance, QuadTriangulation[] operands) {
+            BooleanFaceProvenance provenance, QuadTriangulation[] operands, int[] keptTriangles) {
         boolean[][] untexturedFace = new boolean[operands.length][];
         for (int operand = 0; operand < operands.length; operand++) {
             QuadTriangulation source = operands[operand];
@@ -240,9 +238,9 @@ public final class ManifoldMeshBooleanBackend implements MeshBooleanBackend {
                 }
             }
         }
-        for (int face = 0; face < provenance.faceSourceOperand.length; face++) {
-            int operand = provenance.faceSourceOperand[face];
-            int sourceFace = provenance.faceSourceQuad[face];
+        for (int face = 0; face < keptTriangles.length; face++) {
+            int operand = provenance.faceSourceOperand[keptTriangles[face]];
+            int sourceFace = provenance.faceSourceQuad[keptTriangles[face]];
             if (operand < 0 || sourceFace < 0) {
                 continue;
             }
