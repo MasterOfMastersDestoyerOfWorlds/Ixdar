@@ -68,6 +68,24 @@ public final class GltfModel {
     /** Texture index of each material's emissive map, or {@link #NO_TEXTURE}. */
     public int[] emissiveTexture = new int[0];
 
+    /**
+     * Per material, whether a set_material node assigned it ({@link LabelExport#MATERIAL_MARK} in
+     * its extras) rather than a label's colour standing in for one.
+     */
+    public boolean[] materialAssigned = new boolean[0];
+
+    /** {@code KHR_materials_anisotropy} strength per material, 0 where absent. */
+    public float[] anisotropy = new float[0];
+
+    /** {@code KHR_materials_diffuse_transmission} factor per material, 0 where absent. */
+    public float[] subsurface = new float[0];
+
+    /** {@code KHR_materials_transmission} factor per material, 0 where absent. */
+    public float[] transmission = new float[0];
+
+    /** {@code KHR_materials_ior} per material, 1.5 where absent. */
+    public float[] ior = new float[0];
+
     /** Image index each texture samples, or {@code -1} where the texture names no source. */
     public int[] textureImage = new int[0];
 

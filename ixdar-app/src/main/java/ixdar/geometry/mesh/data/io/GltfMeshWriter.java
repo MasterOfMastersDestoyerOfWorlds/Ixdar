@@ -85,9 +85,12 @@ public final class GltfMeshWriter {
             labelWords += labels.sparseVertices[label] == null ? vertexCount
                     : SPARSE_WORDS_PER_MEMBER * labels.sparseVertices[label].length;
         }
+        List<String> materials = labels == null ? List.of() : labels.materialsJson();
+        int imageBytes = labels == null ? 0 : labels.imageBytes();
         int binaryWords = 2 * vectorFloats + labelWords + geometry.triangleIndices.length
                 + (hasUv ? vertexCount * MeshExport.UV_COMPONENTS : 0)
-                + (geometry.weldKey == null ? 0 : vertexCount);
+                + (geometry.weldKey == null ? 0 : vertexCount)
+                + imageBytes / GltfMeshParser.BYTES_PER_WORD;
         ByteBuffer buffer = ByteBuffer.allocate(binaryWords * GltfMeshParser.BYTES_PER_WORD)
                 .order(ByteOrder.LITTLE_ENDIAN);
         FloatBuffer floats = buffer.asFloatBuffer();
@@ -118,6 +121,9 @@ public final class GltfMeshWriter {
             for (int index : indices) {
                 buffer.putInt(index);
             }
+        }
+        if (labels != null) {
+            labels.putImages(buffer);
         }
         byte[] binary = buffer.array();
 
@@ -155,7 +161,6 @@ public final class GltfMeshWriter {
                             members.length)));
         }
         List<String> primitives = new ArrayList<>();
-        List<String> materials = new ArrayList<>();
         String attributeObject = object(attributes.toArray(new String[0]));
         for (int slot = 0; slot < primitiveIndices.length; slot++) {
             int indexAccessor = layout.addAccessor(primitiveIndices[slot].length,
@@ -168,7 +173,6 @@ public final class GltfMeshWriter {
                     "mode", number(GltfMeshParser.MODE_TRIANGLES)));
             if (labels != null) {
                 members.addAll(List.of("material", number(slot)));
-                materials.add(labels.materialJson(slot));
             }
             primitives.add(object(members.toArray(new String[0])));
         }
@@ -177,7 +181,8 @@ public final class GltfMeshWriter {
         if (labels != null) {
             meshMembers.addAll(List.of("extras", labels.extrasJson()));
         }
-        String document = object(
+        List<String> imageMembers = labels == null ? List.of() : labels.imageMembers(layout);
+        List<String> documentMembers = new ArrayList<>(List.of(
                 "accessors", array(layout.accessors),
                 "asset", object("generator", text(ASSET_GENERATOR), "version", text(ASSET_VERSION)),
                 GltfMeshParser.BUFFER_VIEW + "s", array(layout.views),
@@ -186,7 +191,9 @@ public final class GltfMeshWriter {
                 "meshes", array(List.of(object(meshMembers.toArray(new String[0])))),
                 GltfMeshParser.NODES, array(List.of(object(GltfMeshParser.MESH, number(0)))),
                 "scene", number(0),
-                "scenes", array(List.of(object(GltfMeshParser.NODES, array(List.of(number(0)))))));
+                "scenes", array(List.of(object(GltfMeshParser.NODES, array(List.of(number(0))))))));
+        documentMembers.addAll(imageMembers);
+        String document = object(documentMembers.toArray(new String[0]));
         byte[] json = document.getBytes(StandardCharsets.UTF_8);
 
         int jsonPadding = (GLB_CHUNK_ALIGNMENT_BYTES - json.length % GLB_CHUNK_ALIGNMENT_BYTES)

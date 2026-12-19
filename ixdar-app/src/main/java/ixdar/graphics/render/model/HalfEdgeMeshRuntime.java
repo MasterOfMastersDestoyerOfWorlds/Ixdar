@@ -50,6 +50,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
     public static final float EMISSIVE_STRENGTH = 0.08f;
     public static final float RIM_STRENGTH = 0.16f;
     public static final float CHANNEL_NORMALIZE = 255f;
+    public static final double DISPLAY_GAMMA = 2.2;
     public static final int VEC3_SIZE = 3;
     public static final int VERTEX_STRIDE = 8;
     public static final int UV_OFFSET = 6;
@@ -211,8 +212,8 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
 
     /**
      * Upload a whole bundle: the mesh as {@link #upload(MeshTopology)} does, plus a second set of
-     * buffers for the textured draw and the base-color texture, when the bundle carries both. An
-     * absent slot leaves a textured look in its solid-colour fallback.
+     * buffers for the textured draw and the base-color texture, when the bundle carries both. The
+     * surface look shows each material's base colour on its own faces.
      *
      * @param bundle source bundle, or {@code null} to clear
      */
@@ -245,6 +246,24 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
             materialTextures[index] = texture;
         }
         uploadTexturedGeometry(bundle);
+        if (materials.length > 0) {
+            int[] groupOfFace = MaterialSet.materialOfActiveFace(bundle);
+            Vector4f[] colourOfGroup = new Vector4f[materials.length + 1];
+            String[] nameOfGroup = new String[materials.length + 1];
+            for (int group = 0; group < materials.length; group++) {
+                float[] linear = materials[group].baseColorFactor;
+                colourOfGroup[group] = new Vector4f((float) Math.pow(linear[0], 1 / DISPLAY_GAMMA),
+                        (float) Math.pow(linear[1], 1 / DISPLAY_GAMMA),
+                        (float) Math.pow(linear[2], 1 / DISPLAY_GAMMA), linear[VEC3_SIZE]);
+                nameOfGroup[group] = materials[group].name == null ? "" : materials[group].name;
+            }
+            colourOfGroup[materials.length] = new Vector4f(solidColor);
+            nameOfGroup[materials.length] = "";
+            for (int face = 0; face < groupOfFace.length; face++) {
+                groupOfFace[face] = groupOfFace[face] < 0 ? materials.length : groupOfFace[face];
+            }
+            setFaceGroups(bundle.mesh(), groupOfFace, colourOfGroup, nameOfGroup);
+        }
     }
 
     /**

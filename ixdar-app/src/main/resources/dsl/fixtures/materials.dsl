@@ -1,0 +1,46 @@
+# Every material in lib/materials.dsl (DSL-174), one labelled sphere each, in a row along X: steel,
+# brass, wood, skin, hair, stone, glass, water, grass. The spheres are tagged and joined first and
+# each material then picks its sphere by label, as a scene's parts are shaded after assembly. The row
+# is also written to ${IXDAR_DATA_ROOT}/ixdar-exports/materials.glb.
+from lib.materials import *
+
+ball = uv_sphere(radius=0.1, segments=32, rings=16)
+s1 = transform_geometry(geometry=ball.mesh, translation=<-1.0, 0.0, 0.0>)
+s2 = transform_geometry(geometry=ball.mesh, translation=<-0.75, 0.0, 0.0>)
+s3 = transform_geometry(geometry=ball.mesh, translation=<-0.5, 0.0, 0.0>)
+s4 = transform_geometry(geometry=ball.mesh, translation=<-0.25, 0.0, 0.0>)
+s5 = transform_geometry(geometry=ball.mesh, translation=<0.0, 0.0, 0.0>)
+s6 = transform_geometry(geometry=ball.mesh, translation=<0.25, 0.0, 0.0>)
+s7 = transform_geometry(geometry=ball.mesh, translation=<0.5, 0.0, 0.0>)
+s8 = transform_geometry(geometry=ball.mesh, translation=<0.75, 0.0, 0.0>)
+s9 = transform_geometry(geometry=ball.mesh, translation=<1.0, 0.0, 0.0>)
+t1 = tag_geometry(geometry=s1.geometry, tags="armour")
+t2 = tag_geometry(geometry=s2.geometry, tags="buckle")
+t3 = tag_geometry(geometry=s3.geometry, tags="shaft")
+t4 = tag_geometry(geometry=s4.geometry, tags="face")
+t5 = tag_geometry(geometry=s5.geometry, tags="beard")
+t6 = tag_geometry(geometry=s6.geometry, tags="wall")
+t7 = tag_geometry(geometry=s7.geometry, tags="pane")
+t8 = tag_geometry(geometry=s8.geometry, tags="river")
+t9 = tag_geometry(geometry=s9.geometry, tags="hill")
+j1 = join_geometry(a=t1.geometry, b=t2.geometry)
+j2 = join_geometry(a=j1.geometry, b=t3.geometry)
+j3 = join_geometry(a=j2.geometry, b=t4.geometry)
+j4 = join_geometry(a=j3.geometry, b=t5.geometry)
+j5 = join_geometry(a=j4.geometry, b=t6.geometry)
+j6 = join_geometry(a=j5.geometry, b=t7.geometry)
+j7 = join_geometry(a=j6.geometry, b=t8.geometry)
+row = join_geometry(a=j7.geometry, b=t9.geometry)
+m1 = steel_blackened(geometry=row.geometry, label="armour")
+m2 = brass(geometry=m1.geometry, label="buckle")
+m3 = wood(geometry=m2.geometry, label="shaft")
+m4 = skin(geometry=m3.geometry, label="face")
+m5 = hair(geometry=m4.geometry, label="beard")
+m6 = stone(geometry=m5.geometry, label="wall")
+m7 = glass(geometry=m6.geometry, label="pane")
+m8 = water(geometry=m7.geometry, label="river")
+materials = grass(geometry=m8.geometry, label="hill")
+# The same row as a GLB, every material a glTF PBR material with its maps: open it in Blender with a plain import.
+# checker_material, which shares set_material's pixel writer and box UVs, on a sphere of its own.
+checker = checker_material(geometry=ball.mesh, tile_size=0.05)
+exported = export_mesh(geometry=materials.geometry, path="${IXDAR_DATA_ROOT}/ixdar-exports/materials.glb", format="glb")

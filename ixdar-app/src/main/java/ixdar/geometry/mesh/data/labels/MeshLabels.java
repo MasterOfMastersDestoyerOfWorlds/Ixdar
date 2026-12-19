@@ -14,6 +14,7 @@ import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.rings.RingRegions;
 import ixdar.graphics.render.color.Color;
+import ixdar.graphics.render.color.Palettes;
 import ixdar.graphics.render.color.RegionColouring;
 
 /**
@@ -55,6 +56,9 @@ public final class MeshLabels {
      */
     public final RegionColouring colouring = new RegionColouring();
 
+    /** Label per active face as {@link #resolvedIn} left it, {@link #UNLABELLED} where none. */
+    public int[] faceLabels = new int[0];
+
     /** An empty label set. */
     public MeshLabels() {
     }
@@ -93,6 +97,24 @@ public final class MeshLabels {
     public static RingRegions regionsOf(GeometryBundle bundle) {
         return bundle.slots().get(RingRegions.SLOT) instanceof RingRegions held
                 && held.mesh == bundle.mesh() ? held : RingRegions.ofBundle(bundle, "");
+    }
+
+    /**
+     * A bundle's labels resolved onto its faces, on a copy so the bundle's own labels stay as
+     * they were, coloured from the dark palette's categories.
+     *
+     * @param bundle bundle carrying labels
+     * @return the resolved copy, its {@link #faceLabels} filled; empty when the bundle has none
+     */
+    public static MeshLabels resolvedIn(GeometryBundle bundle) {
+        MeshLabels resolved = new MeshLabels(inBundle(bundle));
+        if (resolved.names.isEmpty()) {
+            return resolved;
+        }
+        RingRegions regions = regionsOf(bundle);
+        resolved.resolve(regions, Palettes.DARK.categories);
+        resolved.faceLabels = resolved.labelByActiveFace(regions);
+        return resolved;
     }
 
     /**

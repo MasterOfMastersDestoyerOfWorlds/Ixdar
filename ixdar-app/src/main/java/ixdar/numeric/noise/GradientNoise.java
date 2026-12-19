@@ -52,6 +52,20 @@ public final class GradientNoise {
      * @return the value, in [-1, 1]
      */
     public float value(float x, float y, float z) {
+        return periodic(x, y, z, TABLE_SIZE);
+    }
+
+    /**
+     * The noise at a point, repeating every {@code period} lattice cells along each axis, so an
+     * image sampled over exactly one period tiles without a seam.
+     *
+     * @param x x coordinate
+     * @param y y coordinate
+     * @param z z coordinate
+     * @param period cells after which the noise repeats, 1 to {@link #TABLE_SIZE}
+     * @return the value, in [-1, 1]
+     */
+    public float periodic(float x, float y, float z, int period) {
         int cellX = (int) Math.floor(x);
         int cellY = (int) Math.floor(y);
         int cellZ = (int) Math.floor(z);
@@ -61,12 +75,12 @@ public final class GradientNoise {
         float fadeX = fade(fractionX);
         float fadeY = fade(fractionY);
         float fadeZ = fade(fractionZ);
-        int x0 = cellX & TABLE_MASK;
-        int y0 = cellY & TABLE_MASK;
-        int z0 = cellZ & TABLE_MASK;
-        int x1 = (x0 + 1) & TABLE_MASK;
-        int y1 = (y0 + 1) & TABLE_MASK;
-        int z1 = (z0 + 1) & TABLE_MASK;
+        int x0 = Math.floorMod(cellX, period);
+        int y0 = Math.floorMod(cellY, period);
+        int z0 = Math.floorMod(cellZ, period);
+        int x1 = (x0 + 1) % period;
+        int y1 = (y0 + 1) % period;
+        int z1 = (z0 + 1) % period;
         float lowFace = lerp(fadeY,
                 lerp(fadeX, corner(x0, y0, z0, fractionX, fractionY, fractionZ),
                         corner(x1, y0, z0, fractionX - 1, fractionY, fractionZ)),
@@ -78,6 +92,39 @@ public final class GradientNoise {
                 lerp(fadeX, corner(x0, y1, z1, fractionX, fractionY - 1, fractionZ - 1),
                         corner(x1, y1, z1, fractionX - 1, fractionY - 1, fractionZ - 1)));
         return Math.max(-1f, Math.min(1f, lerp(fadeZ, lowFace, highFace)));
+    }
+
+    /**
+     * A square image of fractal noise that tiles: {@code octaves} layers of {@link #periodic}
+     * noise, each twice the frequency and half the amplitude of the last, the first spanning
+     * {@code cells} lattice cells across the image.
+     *
+     * @param size image width and height in pixels
+     * @param cells lattice cells across the image in the first layer; each later layer doubles it
+     * @param octaves layers summed, at least one
+     * @return {@code size * size} heights, row by row, in [-1, 1]
+     */
+    public float[] tileableHeights(int size, int cells, int octaves) {
+        float[] heights = new float[size * size];
+        float total = 0f;
+        float amplitude = 1f;
+        int period = cells;
+        for (int octave = 0; octave < octaves; octave++) {
+            float step = (float) period / size;
+            for (int row = 0; row < size; row++) {
+                for (int column = 0; column < size; column++) {
+                    heights[row * size + column] += amplitude
+                            * periodic(column * step, row * step, octave + 0.5f, period);
+                }
+            }
+            total += amplitude;
+            amplitude *= 0.5f;
+            period *= 2;
+        }
+        for (int pixel = 0; pixel < heights.length; pixel++) {
+            heights[pixel] /= total;
+        }
+        return heights;
     }
 
     private float corner(int cellX, int cellY, int cellZ, float offsetX, float offsetY, float offsetZ) {

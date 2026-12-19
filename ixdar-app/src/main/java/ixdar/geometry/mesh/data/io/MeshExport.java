@@ -8,6 +8,8 @@ import ixdar.geometry.mesh.data.bundle.CornerUvField;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.bundle.CornerUvSplit;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.bundle.MaterialData;
+import ixdar.geometry.mesh.data.bundle.MaterialSet;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.TriangleGeometry;
 import ixdar.geometry.mesh.data.representation.TriangulationRule;
@@ -77,6 +79,16 @@ public final class MeshExport {
 
     /** Dense mesh face each exported triangle was fanned from. */
     public int[] triangleFace = new int[0];
+
+    /** The materials the bundle's faces draw from, in the order {@link #materialOfFace} counts. */
+    public MaterialData[] materials = new MaterialData[0];
+
+    /**
+     * Per dense mesh face, its index into {@link #materials}, or {@link MaterialSet#NO_MATERIAL}.
+     * A material with images and a {@link MaterialData#projectionSize} gives a mesh with no UVs
+     * box-projected ones, each face on its dominant plane at that size.
+     */
+    public int[] materialOfFace = new int[0];
 
     /** The bundle's labels resolved onto this export, or {@code null} when it carries none. */
     public LabelExport labels;
@@ -171,6 +183,23 @@ public final class MeshExport {
             }
         }
 
+        materials = MaterialSet.materialsOf(bundle);
+        materialOfFace = MaterialSet.materialOfActiveFace(bundle);
+        int[] axisOfTriangle = new int[triangleCount()];
+        float[] sizeOfTriangle = new float[triangleCount()];
+        boolean projected = false;
+        for (int triangle = 0; uv == null && triangle < triangleCount(); triangle++) {
+            int material = materialOfFace[triangleFace[triangle]];
+            sizeOfTriangle[triangle] = material >= 0 && materials[material].hasImages()
+                    ? materials[material].projectionSize : 0f;
+            projected |= sizeOfTriangle[triangle] > 0f;
+            axisOfTriangle[triangle] = mesh.faceDominantAxis(mesh.faceIdAt(triangleFace[triangle]));
+        }
+        CornerUvField box = projected ? CornerUvField.boxProjection(positions, triangleIndices,
+                axisOfTriangle, sizeOfTriangle) : null;
+        cornerU = box == null ? cornerU : box.cornerU;
+        cornerV = box == null ? cornerV : box.cornerV;
+
         boolean anyNormal = false;
         for (int vertex = 0; vertex < count && !anyNormal; vertex++) {
             anyNormal = normals.get(vertex, 0) != 0 || normals.get(vertex, 1) != 0 || normals.get(vertex, 2) != 0;
@@ -247,10 +276,37 @@ public final class MeshExport {
         if (resolveLabels) {
             labels = new LabelExport(bundle);
             labels.build(this);
-            if (!labels.hasLabels()) {
+            if (labels.primitiveIndices.length == 0) {
                 labels = null;
             }
         }
+    }
+
+    /**
+     * The exported triangles bucketed by a group per mesh face, each bucket in triangle order, as
+     * a file needs one index list per primitive.
+     *
+     * @param groupOfFace group of each dense mesh face, in {@code [0, groups)}
+     * @param groups how many groups there are
+     * @return per group, the triangle corners of its faces; empty for a group with none
+     */
+    public int[][] trianglesByGroup(int[] groupOfFace, int groups) {
+        int[] cornersOfGroup = new int[groups];
+        for (int triangle = 0; triangle < triangleCount(); triangle++) {
+            cornersOfGroup[groupOfFace[triangleFace[triangle]]] += CORNERS_PER_TRIANGLE;
+        }
+        int[][] indicesOfGroup = new int[groups][];
+        for (int group = 0; group < groups; group++) {
+            indicesOfGroup[group] = new int[cornersOfGroup[group]];
+        }
+        int[] filled = new int[groups];
+        for (int triangle = 0; triangle < triangleCount(); triangle++) {
+            int group = groupOfFace[triangleFace[triangle]];
+            System.arraycopy(triangleIndices, triangle * CORNERS_PER_TRIANGLE,
+                    indicesOfGroup[group], filled[group], CORNERS_PER_TRIANGLE);
+            filled[group] += CORNERS_PER_TRIANGLE;
+        }
+        return indicesOfGroup;
     }
 
     /**

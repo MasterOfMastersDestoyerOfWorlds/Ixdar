@@ -71,7 +71,7 @@ public final class GltfLayout {
                             number(sparseMembers * GltfMeshParser.BYTES_PER_WORD)))));
         }
         accessors.add(object(members.toArray(new String[0])));
-        List<String> view = new ArrayList<>(List.of("buffer", number(0),
+        List<String> view = new ArrayList<>(List.of(GltfMeshParser.BUFFER, number(0),
                 BYTE_LENGTH, number(byteLength),
                 GltfMeshParser.BYTE_OFFSET, number(byteOffset)));
         if (target != NO_TARGET) {
@@ -80,5 +80,30 @@ public final class GltfLayout {
         views.add(object(view.toArray(new String[0])));
         byteOffset += byteLength;
         return index;
+    }
+
+    /**
+     * Add a buffer view no accessor reads, as an embedded image's; add these after every
+     * accessor, so accessor {@code n} still reads view {@code n}. The view starts four-byte aligned.
+     *
+     * @param byteLength bytes the view's content takes, before the padding that aligns the next
+     * @return the view's index
+     */
+    public int addRawView(int byteLength) {
+        views.add(object(GltfMeshParser.BUFFER, number(0), BYTE_LENGTH, number(byteLength),
+                GltfMeshParser.BYTE_OFFSET, number(byteOffset)));
+        byteOffset += paddedLength(byteLength);
+        return views.size() - 1;
+    }
+
+    /**
+     * A length rounded up to whole four-byte words, as glTF aligns buffer views.
+     *
+     * @param byteLength bytes of content
+     * @return the length with its padding
+     */
+    public static int paddedLength(int byteLength) {
+        return (byteLength + GltfMeshParser.BYTES_PER_WORD - 1) / GltfMeshParser.BYTES_PER_WORD
+                * GltfMeshParser.BYTES_PER_WORD;
     }
 }

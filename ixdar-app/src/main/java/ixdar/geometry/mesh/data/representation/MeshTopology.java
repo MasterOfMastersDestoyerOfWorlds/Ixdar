@@ -462,6 +462,26 @@ public interface MeshTopology {
     }
 
     /**
+     * The faces a per-vertex mask covers, as a tag or a point selection does: a face is covered
+     * when every one of its corners is in the mask.
+     *
+     * @param pointMask one flag per active vertex, in {@link #vertexIdAt} order
+     * @return one flag per active face, in {@link #faceIdAt} order
+     */
+    default boolean[] facesCoveredBy(boolean[] pointMask) {
+        int[] activeVertexById = activeIndexById();
+        boolean[] covered = new boolean[faceCount()];
+        for (int activeFace = 0; activeFace < covered.length; activeFace++) {
+            int faceId = faceIdAt(activeFace);
+            covered[activeFace] = true;
+            for (int corner = 0; corner < faceVertexCount(faceId) && covered[activeFace]; corner++) {
+                covered[activeFace] = pointMask[activeVertexById[faceVertexAt(faceId, corner)]];
+            }
+        }
+        return covered;
+    }
+
+    /**
      * Each live vertex's neighbours across its edges, in {@link #vertexEdgeAt} order.
      *
      * @return neighbours by dense vertex index, as dense indices

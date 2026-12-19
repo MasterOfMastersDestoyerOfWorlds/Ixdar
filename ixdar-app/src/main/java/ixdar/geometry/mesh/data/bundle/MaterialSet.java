@@ -1,5 +1,6 @@
 package ixdar.geometry.mesh.data.bundle;
 
+import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.nodegraph.field.IntField;
 
 /**
@@ -74,6 +75,28 @@ public final class MaterialSet {
         }
         MaterialData single = MaterialData.of(bundle);
         return single == null ? new MaterialData[0] : new MaterialData[] {single};
+    }
+
+    /**
+     * Each face's material, by dense face: the per-face index when the bundle carries one, else
+     * the single material for every face, else {@link #NO_MATERIAL}.
+     *
+     * @param bundle bundle with a mesh
+     * @return index into {@link #materialsOf} per active face, {@link #NO_MATERIAL} where none
+     */
+    public static int[] materialOfActiveFace(GeometryBundle bundle) {
+        MeshTopology mesh = bundle.mesh();
+        int[] materialOfFace = new int[mesh.faceCount()];
+        IntField byFaceId = faceMaterialOf(bundle);
+        int materialCount = materialsOf(bundle).length;
+        for (int activeFace = 0; activeFace < materialOfFace.length; activeFace++) {
+            int faceId = mesh.faceIdAt(activeFace);
+            int material = byFaceId == null ? materialCount == 1 ? 0 : NO_MATERIAL
+                    : faceId < byFaceId.length() ? byFaceId.get(faceId) : NO_MATERIAL;
+            materialOfFace[activeFace] = material >= 0 && material < materialCount ? material
+                    : NO_MATERIAL;
+        }
+        return materialOfFace;
     }
 
     /**

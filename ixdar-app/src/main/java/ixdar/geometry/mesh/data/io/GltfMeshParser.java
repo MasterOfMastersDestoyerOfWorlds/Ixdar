@@ -18,6 +18,7 @@ import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.bundle.MaterialData;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.bundle.CornerUvField;
@@ -1011,8 +1012,23 @@ public final class GltfMeshParser {
         model.normalTexture = new int[count];
         model.occlusionTexture = new int[count];
         model.emissiveTexture = new int[count];
+        model.materialAssigned = new boolean[count];
+        model.anisotropy = new float[count];
+        model.subsurface = new float[count];
+        model.transmission = new float[count];
+        model.ior = new float[count];
         for (int slot = 0; slot < count; slot++) {
             JsonValue material = declared.item(slot);
+            JsonValue extensions = material.get("extensions");
+            model.materialAssigned[slot] = material.get("extras").getBoolean(LabelExport.MATERIAL_MARK, false);
+            model.anisotropy[slot] = (float) extensions.get(LabelExport.ANISOTROPY)
+                    .getDouble("anisotropyStrength", 0.0);
+            model.subsurface[slot] = (float) extensions.get(LabelExport.DIFFUSE_TRANSMISSION)
+                    .getDouble("diffuseTransmissionFactor", 0.0);
+            model.transmission[slot] = (float) extensions.get(LabelExport.TRANSMISSION)
+                    .getDouble("transmissionFactor", 0.0);
+            model.ior[slot] = (float) extensions.get(LabelExport.IOR)
+                    .getDouble("ior", MaterialData.DEFAULT_IOR);
             JsonValue pbr = material.get("pbrMetallicRoughness");
             JsonValue baseColorFactor = pbr.get("baseColorFactor");
             for (int channel = 0; channel < GltfModel.COLOR_COMPONENTS; channel++) {

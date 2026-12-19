@@ -1,17 +1,23 @@
 package ixdar.geometry.mesh.data.io;
 
+import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 import org.joml.Vector4f;
 
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.bundle.MaterialData;
+import ixdar.geometry.mesh.data.bundle.MaterialSet;
 import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
-import ixdar.geometry.mesh.data.rings.RingRegions;
+import ixdar.graphics.image.PixelImage;
+import ixdar.graphics.image.PngWriter;
 import ixdar.graphics.render.color.Palette;
 import ixdar.graphics.render.color.Palettes;
 import ixdar.nodegraph.nodes.data.TagGeometryNode;
@@ -29,6 +35,28 @@ public final class LabelExport {
     public static final int NO_LABEL = -1;
 
     public static final int RGB_COMPONENTS = 3;
+
+    public static final String MATERIAL_MARK = "ixdar_material";
+
+    public static final int SAMPLER_REPEAT = 10497;
+
+    public static final String PNG_MIME_TYPE = "image/png";
+
+    public static final String PBR = "pbrMetallicRoughness";
+
+    public static final String BASE_COLOR_FACTOR = "baseColorFactor";
+
+    public static final String METALLIC_FACTOR = "metallicFactor";
+
+    public static final String ROUGHNESS_FACTOR = "roughnessFactor";
+
+    public static final String ANISOTROPY = "KHR_materials_anisotropy";
+
+    public static final String DIFFUSE_TRANSMISSION = "KHR_materials_diffuse_transmission";
+
+    public static final String TRANSMISSION = "KHR_materials_transmission";
+
+    public static final String IOR = "KHR_materials_ior";
 
     private static final double DISPLAY_GAMMA = 2.2;
 
@@ -50,8 +78,29 @@ public final class LabelExport {
     /** Per primitive, the index into {@link #names} of its label, or {@link #NO_LABEL}. */
     public int[] primitiveLabel = new int[0];
 
+    /**
+     * Per primitive, the index into {@link #materials} of the material its faces were given, or
+     * {@link MaterialSet#NO_MATERIAL} for a primitive grouped by label.
+     */
+    public int[] primitiveMaterial = new int[0];
+
     /** Per primitive, its linear RGB base colour, {@link #RGB_COMPONENTS} floats. */
     public float[][] primitiveColour = new float[0][];
+
+    /** The materials the export's faces were given, as {@link MeshExport#materials}. */
+    public MaterialData[] materials = new MaterialData[0];
+
+    /**
+     * PNG files the written materials sample, in the order {@link #materialJson} first used them;
+     * texture {@code n} samples image {@code n}.
+     */
+    public final List<byte[]> images = new ArrayList<>();
+
+    /** The glTF extensions the written materials use, sorted. */
+    public final TreeSet<String> extensionsUsed = new TreeSet<>();
+
+    /** Whether the export carries UVs, without which no material image is referenced. */
+    public boolean texturesWritten;
 
     /** Tags whose mask did not match the vertex count, as an upstream vertex-changing node leaves. */
     public final List<String> skippedTags = new ArrayList<>();
@@ -71,18 +120,8 @@ public final class LabelExport {
     }
 
     /**
-     * Whether any label reached the export.
-     *
-     * @return true when {@link #names} is not empty
-     */
-    public boolean hasLabels() {
-        return names.length > 0;
-    }
-
-    /**
-     * Resolve every label onto a built export: sorted names, vertex membership, and the triangles
-     * grouped by the most specific label covering their face (the one covering the fewest faces,
-     * the first by name on a tie). Leaves everything empty when the bundle carries no label.
+     * Resolve every label onto a built export: sorted names, vertex membership, and triangles
+     * grouped by their face's material, else by the most specific label (fewest faces, then name).
      *
      * @param export a built export that keeps {@link MeshExport#denseOfVertexId},
      *               {@link MeshExport#sourceVertex} and {@link MeshExport#triangleFace}
@@ -98,12 +137,9 @@ public final class LabelExport {
         TreeMap<String, boolean[]> vertexMaskByName = new TreeMap<>();
         TreeMap<String, Integer> colourByName = new TreeMap<>();
 
-        MeshLabels labels = MeshLabels.inBundle(bundle);
-        if (!labels.names.isEmpty()) {
-            RingRegions regions = MeshLabels.regionsOf(bundle);
-            MeshLabels resolved = new MeshLabels(labels);
-            resolved.resolve(regions, Palettes.DARK.categories);
-            int[] labelOfFace = resolved.labelByActiveFace(regions);
+        MeshLabels resolved = MeshLabels.resolvedIn(bundle);
+        if (!resolved.names.isEmpty()) {
+            int[] labelOfFace = resolved.faceLabels;
             for (int label = 0; label < resolved.names.size(); label++) {
                 boolean[] faces = new boolean[faceCount];
                 boolean[] vertices = new boolean[vertexCount];
@@ -132,16 +168,7 @@ public final class LabelExport {
                 skippedTags.add(tag.getKey());
                 continue;
             }
-            boolean[] faces = new boolean[faceCount];
-            for (int activeFace = 0; activeFace < faceCount; activeFace++) {
-                int faceId = mesh.faceIdAt(activeFace);
-                boolean covered = true;
-                for (int corner = 0; corner < mesh.faceVertexCount(faceId) && covered; corner++) {
-                    covered = vertices[export.denseOfVertexId[mesh.faceVertexAt(faceId, corner)]];
-                }
-                faces[activeFace] = covered;
-            }
-            faceMaskByName.merge(tag.getKey(), faces, LabelExport::union);
+            faceMaskByName.merge(tag.getKey(), mesh.facesCoveredBy(vertices), LabelExport::union);
             vertexMaskByName.merge(tag.getKey(), vertices, LabelExport::union);
             if (!colourByName.containsKey(tag.getKey())) {
                 colourByName.put(tag.getKey(), nextEntry++);
@@ -160,7 +187,9 @@ public final class LabelExport {
             }
         }
         names = faceMaskByName.keySet().toArray(new String[0]);
-        if (names.length == 0) {
+        materials = export.materials;
+        texturesWritten = export.vertexUv != null;
+        if (names.length == 0 && materials.length == 0) {
             return;
         }
         boolean[][] faceMasks = faceMaskByName.values().toArray(new boolean[0][]);
@@ -170,16 +199,19 @@ public final class LabelExport {
                 facesOfLabel[label] += covered ? 1 : 0;
             }
         }
-        int unlabelledGroup = names.length;
+        int firstLabelGroup = materials.length;
+        int unlabelledGroup = firstLabelGroup + names.length;
         int[] groupOfFace = new int[faceCount];
         Arrays.fill(groupOfFace, unlabelledGroup);
         for (int activeFace = 0; activeFace < faceCount; activeFace++) {
-            for (int label = 0; label < names.length; label++) {
+            int material = export.materialOfFace[activeFace];
+            for (int label = 0; material < 0 && label < names.length; label++) {
                 if (faceMasks[label][activeFace] && (groupOfFace[activeFace] == unlabelledGroup
-                        || facesOfLabel[label] < facesOfLabel[groupOfFace[activeFace]])) {
-                    groupOfFace[activeFace] = label;
+                        || facesOfLabel[label] < facesOfLabel[groupOfFace[activeFace] - firstLabelGroup])) {
+                    groupOfFace[activeFace] = firstLabelGroup + label;
                 }
             }
+            groupOfFace[activeFace] = material >= 0 ? material : groupOfFace[activeFace];
         }
 
         memberOfVertex = new boolean[names.length][export.vertexCount()];
@@ -199,59 +231,189 @@ public final class LabelExport {
             }
         }
 
-        int groups = names.length + 1;
-        int[] cornersOfGroup = new int[groups];
-        for (int triangle = 0; triangle < export.triangleCount(); triangle++) {
-            cornersOfGroup[groupOfFace[export.triangleFace[triangle]]]
-                    += MeshExport.CORNERS_PER_TRIANGLE;
-        }
-        int[][] indicesOfGroup = new int[groups][];
-        for (int group = 0; group < groups; group++) {
-            indicesOfGroup[group] = new int[cornersOfGroup[group]];
-        }
-        int[] filled = new int[groups];
-        for (int triangle = 0; triangle < export.triangleCount(); triangle++) {
-            int group = groupOfFace[export.triangleFace[triangle]];
-            System.arraycopy(export.triangleIndices, triangle * MeshExport.CORNERS_PER_TRIANGLE,
-                    indicesOfGroup[group], filled[group], MeshExport.CORNERS_PER_TRIANGLE);
-            filled[group] += MeshExport.CORNERS_PER_TRIANGLE;
-        }
+        int[][] indicesOfGroup = export.trianglesByGroup(groupOfFace, unlabelledGroup + 1);
         int primitives = (int) Arrays.stream(indicesOfGroup).filter(indices -> indices.length > 0)
                 .count();
         primitiveIndices = new int[primitives][];
         primitiveLabel = new int[primitives];
+        primitiveMaterial = new int[primitives];
         primitiveColour = new float[primitives][];
         int primitive = 0;
-        for (int group = 0; group < groups; group++) {
+        for (int group = 0; group <= unlabelledGroup; group++) {
             if (indicesOfGroup[group].length == 0) {
                 continue;
             }
+            int label = group - firstLabelGroup;
             primitiveIndices[primitive] = indicesOfGroup[group];
-            primitiveLabel[primitive] = group == names.length ? NO_LABEL : group;
-            Vector4f colour = group == names.length ? Palettes.DARK.mutedText.toVector4f()
-                    : Palette.shadedEntry(Palettes.DARK.categories, colourByName.get(names[group]))
+            primitiveMaterial[primitive] = group < firstLabelGroup ? group : MaterialSet.NO_MATERIAL;
+            primitiveLabel[primitive] = label >= 0 && label < names.length ? label : NO_LABEL;
+            Vector4f colour = label < 0 ? new Vector4f(materials[group].baseColorFactor)
+                    : label == names.length ? Palettes.DARK.mutedText.toVector4f()
+                    : Palette.shadedEntry(Palettes.DARK.categories, colourByName.get(names[label]))
                             .toVector4f();
-            primitiveColour[primitive] = new float[] { linear(colour.x), linear(colour.y),
-                    linear(colour.z) };
+            primitiveColour[primitive] = label < 0 ? new float[] { colour.x, colour.y, colour.z }
+                    : new float[] { linear(colour.x), linear(colour.y), linear(colour.z) };
             primitive++;
         }
     }
 
     /**
-     * The glTF material of one primitive: a plain metallic-roughness colour named after its label.
+     * The glTF material of each primitive: the PBR material its faces were given, with its images,
+     * KHR extensions and {@link #MATERIAL_MARK} in its extras, else a plain colour named after its
+     * label. Fills {@link #images} and {@link #extensionsUsed} as it goes.
      *
-     * @param primitive index into {@link #primitiveIndices}
-     * @return the material's JSON
+     * @return one material's JSON per primitive, in primitive order
+     * @throws IOException if an image cannot be encoded
      */
-    public String materialJson(int primitive) {
-        int label = primitiveLabel[primitive];
-        float[] colour = primitiveColour[primitive];
-        return GltfJson.object(
-                "name", GltfJson.text(label == NO_LABEL ? UNLABELLED_MATERIAL_NAME : names[label]),
-                "pbrMetallicRoughness", GltfJson.object(
-                        "baseColorFactor", GltfJson.floats(colour[0], colour[1], colour[2], 1f),
-                        "metallicFactor", GltfJson.decimal(0f),
-                        "roughnessFactor", GltfJson.decimal(1f)));
+    public List<String> materialsJson() throws IOException {
+        List<String> written = new ArrayList<>();
+        for (int primitive = 0; primitive < primitiveIndices.length; primitive++) {
+            int label = primitiveLabel[primitive];
+            float[] colour = primitiveColour[primitive];
+            if (primitiveMaterial[primitive] == MaterialSet.NO_MATERIAL) {
+                written.add(GltfJson.object(GltfMeshParser.NAME,
+                        GltfJson.text(label == NO_LABEL ? UNLABELLED_MATERIAL_NAME : names[label]),
+                        PBR, GltfJson.object(
+                                BASE_COLOR_FACTOR, GltfJson.floats(colour[0], colour[1], colour[2], 1f),
+                                METALLIC_FACTOR, GltfJson.decimal(0f),
+                                ROUGHNESS_FACTOR, GltfJson.decimal(1f))));
+                continue;
+            }
+            MaterialData material = materials[primitiveMaterial[primitive]];
+            List<String> pbr = new ArrayList<>(List.of(
+                    BASE_COLOR_FACTOR, GltfJson.floats(material.baseColorFactor),
+                    METALLIC_FACTOR, GltfJson.decimal(material.metallicFactor),
+                    ROUGHNESS_FACTOR, GltfJson.decimal(material.roughnessFactor)));
+            List<String> members = new ArrayList<>(List.of(GltfMeshParser.NAME,
+                    GltfJson.text(material.name == null ? MATERIAL_MARK : material.name),
+                    "extras", GltfJson.object(MATERIAL_MARK, "true")));
+            if (texturesWritten && material.baseColorRgba != null) {
+                pbr.addAll(List.of("baseColorTexture", textureJson(material.baseColorRgba,
+                        material.baseColorWidth, material.baseColorHeight)));
+            }
+            if (texturesWritten && material.metallicRoughnessRgba != null) {
+                pbr.addAll(List.of("metallicRoughnessTexture", textureJson(
+                        material.metallicRoughnessRgba, material.metallicRoughnessWidth,
+                        material.metallicRoughnessHeight)));
+            }
+            if (texturesWritten && material.normalRgba != null) {
+                members.addAll(List.of("normalTexture", textureJson(material.normalRgba,
+                        material.normalWidth, material.normalHeight)));
+            }
+            List<String> extensions = new ArrayList<>();
+            if (material.anisotropy > 0f) {
+                extensions.addAll(List.of(ANISOTROPY, GltfJson.object("anisotropyStrength",
+                        GltfJson.decimal(material.anisotropy))));
+            }
+            if (material.subsurface > 0f) {
+                extensions.addAll(List.of(DIFFUSE_TRANSMISSION, GltfJson.object(
+                        "diffuseTransmissionFactor", GltfJson.decimal(material.subsurface),
+                        "diffuseTransmissionColorFactor", GltfJson.floats(material.baseColorFactor[0],
+                                material.baseColorFactor[1], material.baseColorFactor[2]))));
+            }
+            if (material.transmission > 0f) {
+                extensions.addAll(List.of(TRANSMISSION, GltfJson.object("transmissionFactor",
+                        GltfJson.decimal(material.transmission))));
+            }
+            if (material.transmission > 0f || material.ior != MaterialData.DEFAULT_IOR) {
+                extensions.addAll(List.of(IOR, GltfJson.object("ior", GltfJson.decimal(material.ior))));
+            }
+            for (int member = 0; member < extensions.size(); member += 2) {
+                extensionsUsed.add(extensions.get(member));
+            }
+            if (!extensions.isEmpty()) {
+                members.addAll(List.of("extensions",
+                        GltfJson.object(extensions.toArray(new String[0]))));
+            }
+            members.addAll(List.of(PBR, GltfJson.object(pbr.toArray(new String[0]))));
+            written.add(GltfJson.object(members.toArray(new String[0])));
+        }
+        return written;
+    }
+
+    /**
+     * The bytes {@link #putImages} writes: every image padded to whole words.
+     *
+     * @return the byte count
+     */
+    public int imageBytes() {
+        int bytes = 0;
+        for (byte[] png : images) {
+            bytes += GltfLayout.paddedLength(png.length);
+        }
+        return bytes;
+    }
+
+    /**
+     * Write every image into a binary buffer, each padded to whole words, as
+     * {@link #imageMembers} lays their views out.
+     *
+     * @param buffer the binary chunk, positioned after everything before the images
+     */
+    public void putImages(ByteBuffer buffer) {
+        for (byte[] png : images) {
+            buffer.put(png);
+            buffer.position(buffer.position() + GltfLayout.paddedLength(png.length) - png.length);
+        }
+    }
+
+    /**
+     * The document members the written materials need: images, textures and a repeating sampler
+     * when any image was written, and extensionsUsed when any extension was.
+     *
+     * @param layout the document's layout, every accessor already added; gains one view per image
+     * @return alternating member name and rendered value
+     */
+    public List<String> imageMembers(GltfLayout layout) {
+        List<String> members = new ArrayList<>();
+        List<String> imageJson = new ArrayList<>();
+        List<String> textureJson = new ArrayList<>();
+        for (int image = 0; image < images.size(); image++) {
+            imageJson.add(GltfJson.object(GltfMeshParser.BUFFER_VIEW,
+                    GltfJson.number(layout.addRawView(images.get(image).length)),
+                    "mimeType", GltfJson.text(PNG_MIME_TYPE)));
+            textureJson.add(GltfJson.object("sampler", GltfJson.number(0),
+                    "source", GltfJson.number(image)));
+        }
+        if (!images.isEmpty()) {
+            members.addAll(List.of("images", GltfJson.array(imageJson),
+                    "textures", GltfJson.array(textureJson),
+                    "samplers", GltfJson.array(List.of(GltfJson.object(
+                            "wrapS", GltfJson.number(SAMPLER_REPEAT),
+                            "wrapT", GltfJson.number(SAMPLER_REPEAT))))));
+        }
+        List<String> used = new ArrayList<>();
+        for (String extension : extensionsUsed) {
+            used.add(GltfJson.text(extension));
+        }
+        if (!used.isEmpty()) {
+            members.addAll(List.of("extensionsUsed", GltfJson.array(used)));
+        }
+        return members;
+    }
+
+    /**
+     * A texture reference to a material image, encoding it as the next PNG in {@link #images}.
+     *
+     * @param rgba RGBA8 pixels, rows bottom-up as {@link MaterialData} stores them
+     * @param width width in pixels
+     * @param height height in pixels
+     * @return the reference's JSON, its index the image's
+     * @throws IOException if the PNG cannot be encoded
+     */
+    private String textureJson(byte[] rgba, int width, int height) throws IOException {
+        PixelImage image = new PixelImage(width, height);
+        for (int row = 0; row < height; row++) {
+            for (int column = 0; column < width; column++) {
+                int at = (row * width + column) * MaterialData.RGBA_BYTES;
+                image.set(column, height - 1 - row, PixelImage.OPAQUE
+                        | (rgba[at] & MaterialData.CHANNEL_MAX) << PixelImage.RED_SHIFT
+                        | (rgba[at + 1] & MaterialData.CHANNEL_MAX) << PixelImage.CHANNEL_BITS
+                        | rgba[at + 2] & MaterialData.CHANNEL_MAX);
+            }
+        }
+        images.add(PngWriter.toBytes(image));
+        return GltfJson.object(GltfMeshParser.INDEX, GltfJson.number(images.size() - 1));
     }
 
     /**

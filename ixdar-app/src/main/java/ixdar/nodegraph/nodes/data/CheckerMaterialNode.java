@@ -89,24 +89,17 @@ public class CheckerMaterialNode implements MeshNode {
         HalfEdgeMesh mesh = HalfEdgeMeshOps.buildFromIndexedMesh(triangulated.positions,
                 triangulated.triangles);
 
-        int cornerCount = triangulated.triangles.length;
-        double[] cornerU = new double[cornerCount];
-        double[] cornerV = new double[cornerCount];
-        for (int triangle = 0; triangle < cornerCount / CornerUvField.CORNERS_PER_FACE;
-                triangle++) {
-            int first = triangle * CornerUvField.CORNERS_PER_FACE;
-            int axis = mesh.faceDominantAxis(triangle);
-            int axisU = (axis + 1) % CornerUvField.CORNERS_PER_FACE;
-            int axisV = (axis + 2) % CornerUvField.CORNERS_PER_FACE;
-            for (int corner = 0; corner < CornerUvField.CORNERS_PER_FACE; corner++) {
-                int vertex = triangulated.triangles[first + corner];
-                cornerU[first + corner] = triangulated.positions.get(vertex, axisU) / tileSize;
-                cornerV[first + corner] = triangulated.positions.get(vertex, axisV) / tileSize;
-            }
+        int triangleCount = triangulated.triangles.length / CornerUvField.CORNERS_PER_FACE;
+        int[] axisOfTriangle = new int[triangleCount];
+        float[] sizeOfTriangle = new float[triangleCount];
+        for (int triangle = 0; triangle < triangleCount; triangle++) {
+            axisOfTriangle[triangle] = mesh.faceDominantAxis(triangle);
+            sizeOfTriangle[triangle] = tileSize;
         }
 
         ctx.setOutput(GEOMETRY.name, GeometryBundle.ofMesh(mesh)
-                .withSlot(CornerUvField.SLOT, new CornerUvField(cornerU, cornerV))
+                .withSlot(CornerUvField.SLOT, CornerUvField.boxProjection(triangulated.positions,
+                        triangulated.triangles, axisOfTriangle, sizeOfTriangle))
                 .withSlot(MaterialData.SLOT, checkerMaterial(color)));
     }
 
@@ -124,24 +117,11 @@ public class CheckerMaterialNode implements MeshNode {
             for (int column = 0; column < TEXTURE_SIZE; column++) {
                 boolean light = (row < half) == (column < half);
                 float scale = light ? 1f : DARK_SQUARE_SCALE;
-                int pixel = (row * TEXTURE_SIZE + column) * RGBA_BYTES;
-                pixels[pixel] = channel(color.x() * scale);
-                pixels[pixel + 1] = channel(color.y() * scale);
-                pixels[pixel + 2] = channel(color.z() * scale);
-                pixels[pixel + 3] = (byte) CHANNEL_MAX;
+                MaterialData.putPixel(pixels, row * TEXTURE_SIZE + column, color.x() * scale,
+                        color.y() * scale, color.z() * scale);
             }
         }
         return new MaterialData(pixels, TEXTURE_SIZE, TEXTURE_SIZE, null, 0, 0,
                 new float[] {1f, 1f, 1f, 1f}, 0f, 1f);
-    }
-
-    /**
-     * One colour component as an RGBA8 byte.
-     *
-     * @param value component in {@code [0, 1]}, clamped
-     * @return the byte to store
-     */
-    private static byte channel(float value) {
-        return (byte) Math.round(Math.max(0f, Math.min(1f, value)) * CHANNEL_MAX);
     }
 }

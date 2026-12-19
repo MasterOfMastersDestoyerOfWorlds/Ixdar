@@ -1,9 +1,14 @@
 package ixdar.geometry.mesh.data.io;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.MaterialData;
+import ixdar.geometry.mesh.data.bundle.MaterialSet;
+import ixdar.nodegraph.field.IntField;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.DecodedImage;
 
@@ -22,62 +27,67 @@ public final class GltfMaterialReader {
      *
      * @param path filesystem path of a {@code .glb} or {@code .gltf} file
      * @throws IOException if the file cannot be read or holds no triangles
-     * @return the parser's bundle, carrying {@link MaterialData#SLOT} when the file has a material
-     *     whose images decoded
+     * @return the parser's bundle: with {@link MaterialSet#SLOT} and a per-face index when the
+     *     file has materials set_material assigned, else {@link MaterialData#SLOT} when it has a
+     *     material whose images decoded
      */
     public static GeometryBundle loadBundle(String path) throws IOException {
         GltfModel model = GltfMeshParser.read(path);
-        MaterialData material = read(model, path);
-        return material == null ? model.bundle : model.bundle.withSlot(MaterialData.SLOT, material);
-    }
-
-    /**
-     * Build the bundle's material from the first material that declares a base-colour texture,
-     * falling back to material 0. Null when the file declares no materials, or when neither of the
-     * chosen material's images decoded.
-     *
-     * @param model parsed model, read with images
-     * @param source file name, for log messages
-     * @return the material, or null when there is nothing worth carrying
-     */
-    public static MaterialData read(GltfModel model, String source) {
-        int count = model.materialCount();
-        if (count == 0) {
-            return null;
-        }
         int chosen = 0;
-        int textured = 0;
-        for (int material = 0; material < count; material++) {
-            if (model.baseColorTexture[material] != GltfModel.NO_TEXTURE) {
-                if (textured == 0) {
-                    chosen = material;
-                }
-                textured++;
+        for (int index = model.materialCount() - 1; index >= 0; index--) {
+            chosen = model.baseColorTexture[index] != GltfModel.NO_TEXTURE ? index : chosen;
+        }
+        List<MaterialData> assigned = new ArrayList<>();
+        int[] setIndexOfMaterial = new int[model.materialCount()];
+        MaterialData single = null;
+        for (int index = 0; index < model.materialCount(); index++) {
+            setIndexOfMaterial[index] = model.materialAssigned[index] ? assigned.size()
+                    : MaterialSet.NO_MATERIAL;
+            if (!model.materialAssigned[index] && index != chosen) {
+                continue;
+            }
+            DecodedImage baseColor = decode(model, model.baseColorTexture[index], path);
+            DecodedImage roughness = decode(model, model.metallicRoughnessTexture[index], path);
+            DecodedImage normal = decode(model, model.normalTexture[index], path);
+            float[] factor = Arrays.copyOfRange(model.baseColorFactor,
+                    index * GltfModel.COLOR_COMPONENTS, (index + 1) * GltfModel.COLOR_COMPONENTS);
+            MaterialData material = new MaterialData(
+                    baseColor == null ? null : baseColor.rgba,
+                    baseColor == null ? 0 : baseColor.width, baseColor == null ? 0 : baseColor.height,
+                    roughness == null ? null : roughness.rgba,
+                    roughness == null ? 0 : roughness.width, roughness == null ? 0 : roughness.height,
+                    factor, (float) model.metallicFactor[index], (float) model.roughnessFactor[index]);
+            material.name = model.materialName[index];
+            material.normalRgba = normal == null ? null : normal.rgba;
+            material.normalWidth = normal == null ? 0 : normal.width;
+            material.normalHeight = normal == null ? 0 : normal.height;
+            material.anisotropy = model.anisotropy[index];
+            material.subsurface = model.subsurface[index];
+            material.transmission = model.transmission[index];
+            material.ior = model.ior[index];
+            if (model.materialAssigned[index]) {
+                assigned.add(material);
+            }
+            if (index == chosen && (baseColor != null || roughness != null)) {
+                single = material;
             }
         }
-        if (textured > 1) {
-            Platforms.log("[gltf] " + source + " has " + textured
-                    + " textured materials; carrying the first");
+        int[] faceMaterial = new int[model.bundle.mesh().faceIdBound()];
+        int triangles = 0;
+        for (int primitive = 0; primitive < model.primitiveCount(); primitive++) {
+            int file = model.primitiveMaterial[primitive];
+            int start = model.primitiveFaceStart[primitive];
+            Arrays.fill(faceMaterial, Math.min(start, faceMaterial.length),
+                    Math.min(start + model.primitiveFaceCount[primitive], faceMaterial.length),
+                    file < 0 ? MaterialSet.NO_MATERIAL : setIndexOfMaterial[file]);
+            triangles += model.primitiveFaceCount[primitive];
         }
-        DecodedImage baseColor = decode(model, model.baseColorTexture[chosen], source);
-        DecodedImage metallicRoughness =
-                decode(model, model.metallicRoughnessTexture[chosen], source);
-        if (baseColor == null && metallicRoughness == null) {
-            return null;
+        if (!assigned.isEmpty() && triangles == faceMaterial.length) {
+            return model.bundle.withSlot(MaterialSet.SLOT,
+                    new MaterialSet(assigned.toArray(new MaterialData[0])))
+                    .withSlot(MaterialSet.FACE_MATERIAL_SLOT, new IntField(faceMaterial));
         }
-        float[] factor = new float[MaterialData.FACTOR_COMPONENTS];
-        System.arraycopy(model.baseColorFactor, chosen * GltfModel.COLOR_COMPONENTS, factor, 0,
-                MaterialData.FACTOR_COMPONENTS);
-        return new MaterialData(
-                baseColor == null ? null : baseColor.rgba,
-                baseColor == null ? 0 : baseColor.width,
-                baseColor == null ? 0 : baseColor.height,
-                metallicRoughness == null ? null : metallicRoughness.rgba,
-                metallicRoughness == null ? 0 : metallicRoughness.width,
-                metallicRoughness == null ? 0 : metallicRoughness.height,
-                factor,
-                (float) model.metallicFactor[chosen],
-                (float) model.roughnessFactor[chosen]);
+        return single == null ? model.bundle : model.bundle.withSlot(MaterialData.SLOT, single);
     }
 
     /**

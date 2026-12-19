@@ -1,5 +1,6 @@
 package ixdar.geometry.mesh.data.bundle;
 
+import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.field.UvField;
 
 /**
@@ -48,6 +49,33 @@ public final class CornerUvField implements UvField {
             return null;
         }
         return bundle.slots().get(SLOT) instanceof CornerUvField field ? field : null;
+    }
+
+    /**
+     * World-space box UVs: each triangle projected onto the plane its dominant normal axis is
+     * perpendicular to, at a world size per UV unit, so a tiling image keeps one scale everywhere
+     * and runs unbroken across any cut.
+     *
+     * @param positions triangle corner positions, indexed by {@code triangleCorners}
+     * @param triangleCorners three position indices per triangle
+     * @param axisOfTriangle each triangle's dominant normal axis, 0, 1 or 2
+     * @param sizeOfTriangle world size one UV unit covers on each triangle; 0 or less leaves the
+     *     triangle at one UV unit per world unit
+     * @return the per-corner UVs, one triangle per face
+     */
+    public static CornerUvField boxProjection(PackedPoints positions, int[] triangleCorners,
+            int[] axisOfTriangle, float[] sizeOfTriangle) {
+        double[] cornerU = new double[triangleCorners.length];
+        double[] cornerV = new double[triangleCorners.length];
+        for (int corner = 0; corner < triangleCorners.length; corner++) {
+            int triangle = corner / CORNERS_PER_FACE;
+            int axis = axisOfTriangle[triangle];
+            int vertex = triangleCorners[corner];
+            float size = sizeOfTriangle[triangle] > 0f ? sizeOfTriangle[triangle] : 1f;
+            cornerU[corner] = positions.get(vertex, (axis + 1) % CORNERS_PER_FACE) / size;
+            cornerV[corner] = positions.get(vertex, (axis + 2) % CORNERS_PER_FACE) / size;
+        }
+        return new CornerUvField(cornerU, cornerV);
     }
 
     /**
