@@ -598,6 +598,12 @@
           "portType": "BOOLEAN",
           "description": "Per-face BOOLEAN. An edge qualifies only when at least one of its two faces is true.",
           "defaultValue": true
+        },
+        {
+          "name": "boolean_seam",
+          "portType": "BOOLEAN",
+          "description": "Restrict to edges between different source operands directly after mesh_boolean. Use angle\u003d0 for the whole join. Width is a local setback, zero keeps the exact boolean.",
+          "defaultValue": false
         }
       ],
       "outputs": [
@@ -607,7 +613,7 @@
           "description": "Input/output. Closed or open polygon meshes of any face size; per-vertex and per-face slots follow their source vertex and face."
         }
       ],
-      "description": "Bevels the sharp edges of a mesh: each qualifying edge becomes a strip of quads (a flat chamfer, or a round of several segments) with a cap polygon where strips meet; edges between nearly flat faces are left alone."
+      "description": "Bevels the sharp edges of a mesh: each qualifying edge becomes a strip of quads (a flat chamfer, or a round of several segments) with a cap polygon where strips meet. For a smooth union of overlapping closed meshes, use boolean_seam after mesh_boolean to round only their intersection with adjustable width."
     },
     {
       "id": "bi_rail_loft",

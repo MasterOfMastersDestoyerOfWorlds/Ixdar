@@ -35,6 +35,9 @@ public final class MeshBevel {
     /** Number of edges the last call bevelled. */
     public int bevelledEdges;
 
+    /** Optional operand per active face. Only edges between different operands may be rounded. */
+    public int[] faceOperand;
+
     private final Map<Long, int[]> curveInterior = new HashMap<>();
 
     private int faceTotal;
@@ -64,7 +67,8 @@ public final class MeshBevel {
             twin[corner] = crowded[corner] ? MeshTopology.NONE : twin[corner];
         }
         boolean[] selected = new boolean[corners];
-        BevelFans fans = new BevelFans(in, inCorners, topology, twin, selected, faceSelected, (float) Math.cos(Math.toRadians(angleDegrees)));
+        BevelFans fans = new BevelFans(in, inCorners, topology, twin, selected, faceSelected, faceOperand,
+                (float) Math.cos(Math.toRadians(angleDegrees)));
         bevelledEdges = 0;
         for (int corner = 0; corner < corners; corner++) {
             if (selected[corner] && corner < twin[corner]) {

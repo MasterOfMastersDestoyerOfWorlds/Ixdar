@@ -1,0 +1,5 @@
+slab = cube(size=2.0)
+leaf = uv_sphere(radius=1.0, segments=16, rings=8)
+raised = transform_geometry(geometry=leaf.mesh, translation=<0.0, 0.0, 0.95>, scale=<0.8, 0.35, 0.3>)
+fused = mesh_boolean(mesh_a=slab.mesh, mesh_b=raised.geometry, operation=UNION)
+rounded = bevel(geometry=fused.geometry, width=0.04, segments=4, angle=0, boolean_seam=true)

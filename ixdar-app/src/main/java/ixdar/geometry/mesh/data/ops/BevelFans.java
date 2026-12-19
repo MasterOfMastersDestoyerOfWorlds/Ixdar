@@ -42,10 +42,11 @@ public final class BevelFans {
      * @param twin per corner, its twin, or a negative value on a boundary or non-manifold edge
      * @param selected output, per corner, whether the edge it starts is bevelled (filled in, one entry per corner)
      * @param faceSelected per face, whether its edges may be bevelled
+     * @param faceOperand optional source labels restricting bevels to their boundaries
      * @param cosThreshold two faces whose normals have a dot product at most this bevel their shared edge
      */
     public BevelFans(PackedPoints in, int[] vertexOfCorner, CornerTopology topology, int[] twin, boolean[] selected,
-            boolean[] faceSelected, float cosThreshold) {
+            boolean[] faceSelected, int[] faceOperand, float cosThreshold) {
         int corners = vertexOfCorner.length;
         Vector3f[] faceNormals = new Vector3f[faceSelected.length];
         for (int face = 0; face < faceNormals.length; face++) {
@@ -64,7 +65,8 @@ public final class BevelFans {
             int faceA = topology.face(corner);
             int faceB = topology.face(other);
             selected[corner] = faceNormals[faceA].dot(faceNormals[faceB]) <= cosThreshold
-                    && (faceSelected[faceA] || faceSelected[faceB]);
+                    && (faceSelected[faceA] || faceSelected[faceB])
+                    && (faceOperand == null || faceOperand[faceA] != faceOperand[faceB]);
             if (!selected[corner]) {
                 UnionFind.union(parent, corner, topology.next(other));
             }

@@ -48,11 +48,13 @@ public class BevelNode implements MeshNode {
 
     public static final InputPort SELECTION = new InputPort("selection", PortType.BOOLEAN, true);
 
+    public static final InputPort BOOLEAN_SEAM = new InputPort("boolean_seam", PortType.BOOLEAN, false);
+
     public static final OutputPort GEOMETRY_OUT = new OutputPort(GEOMETRY.name, PortType.GEOMETRY_BUNDLE);
 
     @Override
     public List<InputPort> inputs() {
-        return List.of(GEOMETRY, WIDTH, SEGMENTS, ANGLE, SELECTION);
+        return List.of(GEOMETRY, WIDTH, SEGMENTS, ANGLE, SELECTION, BOOLEAN_SEAM);
     }
 
     @Override
@@ -63,7 +65,8 @@ public class BevelNode implements MeshNode {
     @Override
     public String description() {
         return "Bevels the sharp edges of a mesh: each qualifying edge becomes a strip of quads (a flat chamfer, or a round of several"
-                + " segments) with a cap polygon where strips meet; edges between nearly flat faces are left alone.";
+                + " segments) with a cap polygon where strips meet. For a smooth union of overlapping closed meshes, use"
+                + " boolean_seam after mesh_boolean to round only their intersection with adjustable width.";
     }
 
     @Override
@@ -73,7 +76,9 @@ public class BevelNode implements MeshNode {
                 WIDTH.name, "How far the faces on each side pull back from a bevelled edge, in mesh units. Clamped near a vertex to just under half the shortest edge there and half the width of each face it pulls across, so no face folds over.",
                 SEGMENTS.name, "Quads across each bevel, 1 to 16. 1 is a flat chamfer; more round it along a quadratic curve through the original edge.",
                 ANGLE.name, "Degrees. An edge is bevelled when its two faces turn away from each other by at least this much; 0 bevels every edge, 90 only right angles and sharper.",
-                SELECTION.name, "Per-face BOOLEAN. An edge qualifies only when at least one of its two faces is true."
+                SELECTION.name, "Per-face BOOLEAN. An edge qualifies only when at least one of its two faces is true.",
+                BOOLEAN_SEAM.name, "Restrict to edges between different source operands directly after mesh_boolean."
+                        + " Use angle=0 for the whole join. Width is a local setback, zero keeps the exact boolean."
         );
     }
 
@@ -86,6 +91,10 @@ public class BevelNode implements MeshNode {
             return;
         }
         float width = FieldBroadcast.floatScalarOrDefault(FieldBroadcast.getInputOrDefault(ctx, WIDTH.name, WIDTH.defaultValue), DEFAULT_WIDTH);
+        if (width <= 0f) {
+            ctx.setOutput(GEOMETRY.name, base);
+            return;
+        }
         int segments = Math.max(1, FieldBroadcast.intScalarOrDefault(FieldBroadcast.getInputOrDefault(ctx, SEGMENTS.name, SEGMENTS.defaultValue), DEFAULT_SEGMENTS));
         float angle = FieldBroadcast.floatScalarOrDefault(FieldBroadcast.getInputOrDefault(ctx, ANGLE.name, ANGLE.defaultValue), DEFAULT_ANGLE);
         Object selection = FieldBroadcast.getInputOrDefault(ctx, SELECTION.name, SELECTION.defaultValue);
@@ -98,7 +107,21 @@ public class BevelNode implements MeshNode {
             selected[face] = FieldBroadcast.boolAt(selection, face, true);
         }
         MeshBevel bevel = new MeshBevel();
+        if (FieldBroadcast.boolAt(FieldBroadcast.getInputOrDefault(ctx, BOOLEAN_SEAM.name, BOOLEAN_SEAM.defaultValue), 0, false)) {
+            if (!(in instanceof HalfEdgeMesh mesh) || mesh.faceLayer(HalfEdgeMesh.SOURCE_OPERAND) < 0) {
+                throw new IllegalArgumentException("boolean_seam needs face provenance from mesh_boolean");
+            }
+            int[] operands = mesh.faceLayers[mesh.faceLayer(HalfEdgeMesh.SOURCE_OPERAND)];
+            bevel.faceOperand = new int[faceCount];
+            for (int face = 0; face < faceCount; face++) {
+                bevel.faceOperand[face] = operands[in.faceIdAt(face)];
+            }
+        }
         bevel.bevel(positions, buffers[0], buffers[1], selected, width, segments, angle);
+        if (bevel.bevelledEdges == 0) {
+            ctx.setOutput(GEOMETRY.name, base);
+            return;
+        }
         HalfEdgeMesh out = HalfEdgeMeshOps.bulkAllocateMixed(bevel.positions, bevel.faceSizes, bevel.faceCorners);
         out.computeNormals();
         int[] vertexIds = new int[bevel.sourceVertex.length];
