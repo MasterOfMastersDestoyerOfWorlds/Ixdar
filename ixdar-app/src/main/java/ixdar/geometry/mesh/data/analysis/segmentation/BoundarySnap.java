@@ -10,8 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import ixdar.geometry.mesh.data.representation.MeshTopology;
-import ixdar.geometry.mesh.data.representation.TriangleView;
+import ixdar.geometry.mesh.data.analysis.segmentation.SemanticPatchDecomposer.EdgeDihedrals;
 import ixdar.geometry.mesh.data.representation.VertexAdjacency;
 import ixdar.geometry.mesh.data.representation.EdgeKey;
 import org.joml.Vector3f;
@@ -43,9 +42,7 @@ public final class BoundarySnap {
      * Snaps cell-pair boundaries onto detected feature edges and returns the
      * relabeled per-face labels (see class Javadoc for the three-stage pipeline).
      *
-     * @param mesh triangle mesh whose face indices and positions are used
-     * @param faceIdx fan triangles in active face order
-     * @param ring packed neighbours of the fan triangles
+     * @param ed shared fan triangles, edge incidence, positions and neighbours
      * @param faceLabels per-face cell label assigned by the prior MSC pass
      * @param highConfidenceEdges canonical (lo,hi) edge keys with strongest crease evidence
      * @param dihedralEdges edges flagged by dihedral-angle thresholding
@@ -53,15 +50,16 @@ public final class BoundarySnap {
      * @param crestEdges edges on a detected crest line (highest priority)
      * @return relabeled face labels (length equals face count)
      */
-    public static int[] snap(MeshTopology mesh,
+    public static int[] snap(EdgeDihedrals ed,
                               int[] faceLabels,
                               Set<Long> highConfidenceEdges,
                               Set<Long> dihedralEdges,
                               Set<Long> principalEdges,
-                              Set<Long> crestEdges, int[] faceIdx, VertexAdjacency ring) {
-        int nv = mesh.vertexIdBound();
-
-        Map<Long, int[]> edgeFaces = TriangleView.edgeFaces(faceIdx);
+                              Set<Long> crestEdges) {
+        int nv = ed.positions().size();
+        int[] faceIdx = ed.triangles();
+        VertexAdjacency ring = ed.rings();
+        Map<Long, int[]> edgeFaces = ed.edgeFaces();
         int[][] vertFaces = buildVertexFaces(faceIdx, nv);
 
         int[][] vertLabels = collectVertexLabels(vertFaces, faceLabels);
@@ -149,7 +147,7 @@ public final class BoundarySnap {
                     walk.relax(s, 0f, -1);
                     for (int u = walk.settle(); u >= 0 && u != t; u = walk.settle()) {
                         float here = (float) walk.distance(u);
-                        mesh.vertexPosition(u, current);
+                        ed.positions().get(u, current);
                         for (int nSlot = ring.start(u); nSlot < ring.end(u); nSlot++) {
                             int n = ring.vertexAt(nSlot);
                             if (!inBand[n]) continue;
@@ -162,7 +160,7 @@ public final class BoundarySnap {
                             else if (isHigh) mult = COST_HIGH;
                             else if (isAny) mult = COST_FEATURE;
                             else mult = COST_NONFEATURE;
-                            walk.relax(n, here + mult * mesh.vertexPosition(n, next).distance(current), u);
+                            walk.relax(n, here + mult * ed.positions().get(n, next).distance(current), u);
                         }
                     }
                     if (walk.isReached(t)) {

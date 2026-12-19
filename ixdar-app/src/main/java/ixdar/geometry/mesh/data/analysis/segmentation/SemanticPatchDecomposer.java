@@ -32,11 +32,9 @@ import ixdar.geometry.mesh.data.representation.TriangleGeometry;
 import ixdar.geometry.mesh.data.representation.TriangleView;
 import ixdar.geometry.mesh.data.representation.VertexAdjacency;
 import ixdar.geometry.mesh.data.representation.TriangulationRule;
-import ixdar.graphics.render.color.Color;
-import ixdar.graphics.render.color.Palette;
+import ixdar.geometry.mesh.quadlayout.extraction.ExtractedQuadMesh;
 import ixdar.graphics.render.color.Palettes;
 import ixdar.numeric.cluster.EMeans;
-import ixdar.numeric.graph.UnionFind;
 
 
 /**
@@ -53,7 +51,6 @@ import ixdar.numeric.graph.UnionFind;
 public final class SemanticPatchDecomposer {
     public static final float PRINCIPAL_CURVATURE_PERCENTILE = 0.95f;
     public static final float DIHEDRAL_FEATURE_PERCENTILE = 0.85f;
-    public static final int CONCAVITY_OWNED_MARKER = -2;
     public static final float MORSE_SMALE_PERSISTENCE_THRESHOLD = 0.10f;
     public static final float MIN_JOINT_RADIUS = 1e-4f;
     public static final double SPLIT_VERT_BATCH_SIZE = 2500.0;
@@ -69,7 +66,6 @@ public final class SemanticPatchDecomposer {
 
     private static final float T_FLAT = 0.45f;              // stddev of mean dihedral per vertex;
     private static final float T_CORNER_RAD = 1.22f;        // 70°, boundary direction change
-    private static final int IDEAL_SIDES = 4;               // Coons target
     private static final int MAX_SIDES_BEFORE_SPLIT = 8;
     private static final float T_ISO_RATIO = 0.03f;         // 4π·area / perimeter² below = elongated
     private static final int MAX_K_PER_SPLIT = 4;           // cap split branching so one
@@ -105,7 +101,6 @@ public final class SemanticPatchDecomposer {
      * @return decomposition plus diagnostic intermediates
      */
     public static DecompositionDiagnostics decomposeWithDiagnostics(MeshTopology mesh, int resolution) {
-        int nv = mesh.vertexIdBound();
         if (mesh.vertexCount() == 0) {
             PatchDecomposition empty = new PatchDecomposition(0, List.of());
             return new DecompositionDiagnostics(empty, new int[0],
@@ -115,12 +110,25 @@ public final class SemanticPatchDecomposer {
                     new float[0], 0f, null);
         }
 
-        EdgeDihedrals ed = computeEdgeDihedrals(mesh);
+        return decomposeWithDiagnostics(mesh, resolution, computeEdgeDihedrals(mesh));
+    }
+
+    /**
+     * Run segmentation on a nonempty mesh with geometry prepared for this evaluation.
+     *
+     * @param mesh source mesh
+     * @param resolution TEASAR voxel resolution
+     * @param ed triangle geometry for this mesh
+     * @return patches and diagnostic intermediates
+     */
+    public static DecompositionDiagnostics decomposeWithDiagnostics(MeshTopology mesh, int resolution, EdgeDihedrals ed) {
+        int nv = mesh.vertexIdBound();
         int[] faceIdx = ed.triangles();
         int faceCount = faceIdx.length / 3;
         PackedPoints positions = ed.positions();
 
-        SkeletonResult skel = MeshSkeletonExtractor.extract(mesh, resolution);
+        SkeletonResult skel = MeshSkeletonExtractor.extract(mesh, resolution,
+                MeshSkeletonExtractor.DEFAULT_BRANCH_BUDGET, new TriangleView(positions, faceIdx));
         int[] vertexBranchId = assignByNearestBranch(mesh, skel);
 
         PackedPoints box = positions.bounds(IntStream.range(0, mesh.vertexCount()).map(mesh::vertexIdAt).toArray());
@@ -181,10 +189,6 @@ public final class SemanticPatchDecomposer {
             faceBranches[f] = faceBranch(f, faceIdx, vertexBranchId);
         }
 
-        int[] facePatchId = new int[faceCount];
-        Arrays.fill(facePatchId, -1);
-        int nextPatchId = 0;
-
         float[] angleDefect = new float[nv];
         Arrays.fill(angleDefect, (float) (2 * Math.PI));
         for (int f = 0; f < faceCount; f++) {
@@ -199,92 +203,9 @@ public final class SemanticPatchDecomposer {
                 angleDefect, mesh, faceIdx, faceCount, nv, adj);
         int[] concavityFaceCC = expandConcavityToFaces(
                 concavityVertexCC, faceIdx, faceCount, adj, CONCAVITY_RING_EXPAND);
-        Map<Integer, Integer> ccToPatch = new HashMap<>();
-        for (int f = 0; f < faceCount; f++) {
-            int cc = concavityFaceCC[f];
-            if (cc < 0) continue;
-            Integer pid = ccToPatch.get(cc);
-            if (pid == null) {
-                pid = nextPatchId++;
-                ccToPatch.put(cc, pid);
-            }
-            facePatchId[f] = pid;
-        }
-
-        int[] compId = new int[faceCount];
-        Arrays.fill(compId, -1);
-        for (int f = 0; f < faceCount; f++) {
-            if (facePatchId[f] != -1) compId[f] = CONCAVITY_OWNED_MARKER;  // concavity-owned
-        }
-        int[] queue = new int[faceCount];
-        for (int start = 0; start < faceCount; start++) {
-            if (compId[start] != -1) continue;
-            int startBranch = faceBranches[start];
-            int head = 0, tail = 0;
-            queue[tail++] = start;
-            int pid = nextPatchId++;
-            compId[start] = pid;
-            facePatchId[start] = pid;
-            while (head < tail) {
-                int f = queue[head++];
-                for (int nb : adjCut[f]) {
-                    if (nb < 0) continue;
-                    if (compId[nb] != -1) continue;
-                    if (faceBranches[nb] != startBranch) continue;
-                    compId[nb] = pid;
-                    facePatchId[nb] = pid;
-                    queue[tail++] = nb;
-                }
-            }
-        }
-
-        int[] patchFaceCount = new int[nextPatchId];
-        for (int f = 0; f < faceCount; f++) patchFaceCount[facePatchId[f]]++;
-
-        int[] remap = UnionFind.singletons(nextPatchId);
-
-        for (int pass = 0; pass < 2; pass++) {
-            int[][] walkAdj = pass == 0 ? adjCut : adjCrestOnly;
-            for (int pid = 0; pid < nextPatchId; pid++) {
-                if (UnionFind.find(remap, pid) != pid) continue;  // already merged
-                if (patchFaceCount[pid] >= MIN_PATCH_FACES) continue;
-                Map<Integer, Integer> votes = new HashMap<>();
-                for (int f = 0; f < faceCount; f++) {
-                    if (facePatchId[f] != pid) continue;
-                    for (int nb : walkAdj[f]) {
-                        if (nb < 0) continue;
-                        int nbPid = UnionFind.find(remap, facePatchId[nb]);
-                        if (nbPid == pid) continue;
-                        votes.merge(nbPid, 1, Integer::sum);
-                    }
-                }
-                int best = -1, bestVotes = 0;
-                for (Map.Entry<Integer, Integer> e : votes.entrySet()) {
-                    if (e.getValue() > bestVotes) {
-                        bestVotes = e.getValue();
-                        best = e.getKey();
-                    }
-                }
-                if (best != -1) {
-                    UnionFind.union(remap, best, pid);
-                    patchFaceCount[UnionFind.find(remap, pid)] += patchFaceCount[pid];
-                    patchFaceCount[pid] = 0;
-                }
-            }
-        }
-
-        int[] finalId = new int[nextPatchId];
-        Arrays.fill(finalId, -1);
-        int compacted = 0;
-        for (int pid = 0; pid < nextPatchId; pid++) {
-            int root = UnionFind.find(remap, pid);
-            if (finalId[root] == -1) finalId[root] = compacted++;
-            finalId[pid] = finalId[root];
-        }
-
-        int[] compactedFacePatch = new int[faceCount];
-        for (int f = 0; f < faceCount; f++) compactedFacePatch[f] = finalId[facePatchId[f]];
-
+        int[] compactedFacePatch = PatchDecomposition.growRegions(concavityFaceCC, faceBranches,
+                adjCut, adjCrestOnly, MIN_PATCH_FACES);
+        int compacted = Arrays.stream(compactedFacePatch).max().orElse(-1) + 1;
         float[] vertexCurvature = vertexCurvatureFrom(ed, nv);
 
         final int MAX_SPLIT_PASSES = 6;
@@ -310,67 +231,13 @@ public final class SemanticPatchDecomposer {
             facesByPatch.get(splitPatchId[f]).add(f);
         }
 
-        List<Patch> out = new ArrayList<>();
-        for (int pid = 0; pid < newCompacted; pid++) {
-            List<Integer> faceList = facesByPatch.get(pid);
-            if (faceList.isEmpty()) continue;
-
-            boolean[] seenVert = new boolean[nv];
-            int[] faces = patchFaceIds(faceList, ed.triangleFaces(), splitPatchId);
-            float curvSum = 0f;
-            int curvSamples = 0;
-            int vertCount = 0;
-            int branchSample = -1;
-            for (int i = 0; i < faceList.size(); i++) {
-                int f = faceList.get(i);
-                if (branchSample == -1) branchSample = faceBranches[f];
-                for (int k = 0; k < 3; k++) {
-                    int v = faceIdx[f * 3 + k];
-                    if (!seenVert[v]) {
-                        seenVert[v] = true;
-                        curvSum += vertexCurvature[v];
-                        curvSamples++;
-                        vertCount++;
-                    }
-                }
-            }
-            if (vertCount == 0) continue;
-            int[] verts = new int[vertCount];
-            int vi = 0;
-            for (int v = 0; v < nv; v++) {
-                if (seenVert[v]) verts[vi++] = v;
-            }
-            Vector3f centroid = positions.gather(verts).centroid();
-            Color color = Palette.entry(Palettes.DARK.patch, colorIdx[pid]);
-            out.add(new Patch(
-                    pid,
-                    verts,
-                    faces,
-                    branchSample,
-                    centroid,
-                    curvSamples > 0 ? curvSum / curvSamples : 0f,
-                    color));
-        }
-
-        PatchDecomposition decomposition = new PatchDecomposition(mesh.vertexCount(), out);
-
-        Set<Long> patchBoundaryEdges = new HashSet<>();
-        for (Map.Entry<Long, int[]> e : ed.edgeFaces().entrySet()) {
-            int[] faces = e.getValue();
-            if (faces[0] < 0 || faces[1] < 0) continue;
-            int p0 = splitPatchId[faces[0]];
-            int p1 = splitPatchId[faces[1]];
-            if (p0 != p1) patchBoundaryEdges.add(e.getKey());
-        }
+        PatchDecomposition decomposition = PatchDecomposition.assemble(mesh.vertexCount(), ed, splitPatchId,
+                facesByPatch, faceBranches, vertexCurvature, colorIdx);
+        Set<Long> patchBoundaryEdges = PatchDecomposition.boundaryEdges(ed, splitPatchId);
 
         float[] coonsError = new float[nv];
-        List<List<Integer>> finalFacesByPatch = new ArrayList<>();
-        for (int i = 0; i < newCompacted; i++) finalFacesByPatch.add(new ArrayList<>());
-        for (int f = 0; f < faceCount; f++) {
-            finalFacesByPatch.get(splitPatchId[f]).add(f);
-        }
         for (int pid = 0; pid < newCompacted; pid++) {
-            List<Integer> patchFaces = finalFacesByPatch.get(pid);
+            List<Integer> patchFaces = facesByPatch.get(pid);
             if (patchFaces.isEmpty()) continue;
             CoonsReconstructionError.PatchError perr = CoonsReconstructionError.compute(
                     patchFaces, pid, splitPatchId, faceIdx, adj, positions, nv, COONS_UV_SAMPLES);
@@ -982,7 +849,7 @@ public final class SemanticPatchDecomposer {
             }
 
             int kBySides = sides > MAX_SIDES_BEFORE_SPLIT
-                    ? (int) Math.ceil(sides / (double) IDEAL_SIDES)
+                    ? (int) Math.ceil(sides / (double) ExtractedQuadMesh.QUAD_CORNERS)
                     : 2;
             int kBySize  = vertCount > HARD_MAX_PATCH_VERTS
                     ? (int) Math.ceil(vertCount / SPLIT_VERT_BATCH_SIZE)
@@ -1133,7 +1000,7 @@ public final class SemanticPatchDecomposer {
             }
         }
         if (perimeter <= 0) return 1f;
-        double ratio = IDEAL_SIDES * Math.PI * area / (perimeter * perimeter);
+        double ratio = 4.0 * Math.PI * area / (perimeter * perimeter);
         return (float) Math.max(0, Math.min(1, ratio));
     }
 

@@ -5,7 +5,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
+import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.numeric.graph.Dijkstra;
 import ixdar.numeric.graph.ShortestPathForest;
 
@@ -33,35 +33,19 @@ public final class UniqueShortestPath {
      * @return vertices in travel order, both endpoints included; a single
      *         vertex when the endpoints coincide
      */
-    public static List<Integer> find(HalfEdgeMesh mesh, int fromVertex, int toVertex) {
+    public static List<Integer> find(MeshTopology mesh, int fromVertex, int toVertex) {
         if (fromVertex == toVertex) {
             List<Integer> trivial = new ArrayList<>(1);
             trivial.add(fromVertex);
             return trivial;
         }
-        ShortestPathForest forest = Dijkstra.forest(mesh, new int[] { fromVertex }, Dijkstra.edgeLengths(mesh));
+        double[] edgeLengths = Dijkstra.edgeLengths(mesh);
+        ShortestPathForest forest = Dijkstra.forest(mesh, new int[] { fromVertex }, edgeLengths);
         double[] distance = forest.distance;
         if (distance[toVertex] == Double.POSITIVE_INFINITY) {
             throw new IllegalStateException("no path between vertices " + fromVertex
                     + " and " + toVertex);
         }
-        return uniquePath(mesh, fromVertex, toVertex, distance);
-    }
-
-    /**
-     * Counts shortest paths over the tight-edge DAG of a finished distance field
-     * and reconstructs the path when it is unique.
-     *
-     * @param mesh       mesh carrying the edge lengths
-     * @param fromVertex source of the distance field
-     * @param toVertex   target vertex
-     * @param distance   Dijkstra distances from the source
-     * @throws IllegalStateException when more than one tight path reaches the
-     *                               target
-     * @return the unique shortest vertex path in travel order
-     */
-    private static List<Integer> uniquePath(HalfEdgeMesh mesh, int fromVertex,
-            int toVertex, double[] distance) {
         double tolerance = RELATIVE_EPSILON * distance[toVertex];
         List<Integer> order = new ArrayList<>();
         for (int index = 0; index < mesh.vertexCount(); index++) {
@@ -85,7 +69,7 @@ public final class UniqueShortestPath {
                 if (distance[vertex] >= distance[other]) {
                     continue;
                 }
-                if (distance[vertex] + mesh.edgeLength(edgeId)
+                if (distance[vertex] + edgeLengths[edgeId]
                         <= distance[other] + tolerance) {
                     pathCount[other] = Math.min(2, pathCount[other] + pathCount[vertex]);
                     predecessor[other] = vertex;

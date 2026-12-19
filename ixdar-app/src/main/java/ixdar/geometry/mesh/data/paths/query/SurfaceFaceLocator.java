@@ -1,7 +1,5 @@
 package ixdar.geometry.mesh.data.paths.query;
 
-import java.util.stream.IntStream;
-
 import org.joml.Vector3f;
 
 import ixdar.geometry.mesh.data.representation.MeshTopology;
@@ -38,22 +36,15 @@ public final class SurfaceFaceLocator {
     public SurfaceFaceLocator(MeshTopology mesh) {
         this.mesh = mesh;
         int triangleCount = mesh.triangleCount();
-        int[] vertexIds = IntStream.range(0, mesh.vertexCount()).map(mesh::vertexIdAt).toArray();
-        PackedPoints points = new PackedPoints(IntStream.of(vertexIds).max().orElse(0) + 1);
-        Vector3f position = new Vector3f();
-        for (int vertexId : vertexIds) {
-            points.set(vertexId, mesh.vertexPosition(vertexId, position));
-        }
-        PackedPoints box = points.bounds(vertexIds);
         int[] faceOfTriangle = new int[triangleCount];
         int[] corners = mesh.triangulate(TriangulationRule.FAN, faceOfTriangle);
-        triangles.positions = points;
+        triangles.positions = mesh.copyPositionsById();
         triangles.triangleCorners = corners;
         triangles.triangleGroup = faceOfTriangle;
         triangles.triangleCount = triangleCount;
         triangles.build();
         nodeStack = new int[Math.max(1, triangles.nodeCount)];
-        onSurfaceDistance = triangleCount == 0 ? 0f : box.at(1).distance(box.at(0))
+        onSurfaceDistance = triangleCount == 0 ? 0f : mesh.boundsDiagonal()
                 * ON_FACE_DISTANCE_PER_BOUNDING_DIAGONAL;
     }
 

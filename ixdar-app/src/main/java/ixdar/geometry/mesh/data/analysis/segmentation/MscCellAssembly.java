@@ -11,14 +11,10 @@ import java.util.Set;
 import org.joml.Vector3f;
 
 import ixdar.geometry.mesh.data.representation.MeshTopology;
-import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.representation.TriangleView;
 import ixdar.geometry.mesh.data.representation.VertexAdjacency;
-import ixdar.geometry.mesh.data.representation.TriangulationRule;
+import ixdar.geometry.mesh.data.analysis.segmentation.SemanticPatchDecomposer.EdgeDihedrals;
 import ixdar.geometry.mesh.data.representation.EdgeKey;
-import ixdar.graphics.render.color.Color;
-import ixdar.graphics.render.color.Palette;
-import ixdar.graphics.render.color.Palettes;
 
 /**
  * Ascending-manifold segmentation from a Morse-Smale critical-point set: each face is labelled by
@@ -115,11 +111,11 @@ public final class MscCellAssembly {
             if (reached >= 0) {
                 label = maxIndex.get(reached);
             } else {
-                mesh.vertexPosition(v, at);
+                faceIdx.position(v, at);
                 float nearest = Float.MAX_VALUE;
                 label = 0;
                 for (int i = 0; i < maxVerts.size(); i++) {
-                    float d = mesh.vertexPosition(maxVerts.get(i), peak).distanceSquared(at);
+                    float d = faceIdx.position(maxVerts.get(i), peak).distanceSquared(at);
                     if (d < nearest) { nearest = d; label = i; }
                 }
             }
@@ -154,16 +150,13 @@ public final class MscCellAssembly {
      *
      * @param mesh input mesh
      * @param faceLabels ascending-manifold labels, one per fan triangle
-     * @param positions positions by vertex id
+     * @param ed shared positions, fan triangles and their original face ids
      * @return decomposition with one {@link Patch} per non-empty label
      */
     public static PatchDecomposition toPatchDecomposition(MeshTopology mesh,
                                                            int[] faceLabels,
-                                                           PackedPoints positions) {
-        int[] triangleFaces = new int[mesh.triangleCount()];
-        int[] faceIdx = mesh.triangulate(TriangulationRule.FAN, triangleFaces);
-        int faceCount = faceIdx.length / 3;
-        int nv = mesh.vertexIdBound();
+                                                           EdgeDihedrals ed) {
+        int faceCount = ed.triangleFaces().length;
         int maxLabel = 0;
         for (int l : faceLabels) if (l + 1 > maxLabel) maxLabel = l + 1;
         List<List<Integer>> facesByLabel = new ArrayList<>();
@@ -172,35 +165,6 @@ public final class MscCellAssembly {
             int l = faceLabels[f];
             if (l >= 0) facesByLabel.get(l).add(f);
         }
-        List<Patch> patches = new ArrayList<>();
-        int patchId = 0;
-        for (int label = 0; label < maxLabel; label++) {
-            List<Integer> faceList = facesByLabel.get(label);
-            if (faceList.isEmpty()) continue;
-            boolean[] seen = new boolean[nv];
-            int[] faces = SemanticPatchDecomposer.patchFaceIds(faceList, triangleFaces, faceLabels);
-            Vector3f centroid = new Vector3f();
-            int vertCount = 0;
-            for (int i = 0; i < faceList.size(); i++) {
-                int f = faceList.get(i);
-                for (int k = 0; k < 3; k++) {
-                    int v = faceIdx[f * 3 + k];
-                    if (!seen[v]) {
-                        seen[v] = true;
-                        centroid.add(positions.at(v));
-                        vertCount++;
-                    }
-                }
-            }
-            if (vertCount == 0) continue;
-            int[] verts = new int[vertCount];
-            int idx = 0;
-            for (int v = 0; v < nv; v++) if (seen[v]) verts[idx++] = v;
-            centroid.set(centroid.x / vertCount, centroid.y / vertCount, centroid.z / vertCount);
-            Color color = Palette.shadedEntry(Palettes.DARK.patch, patchId);
-            patches.add(new Patch(patchId++, verts, faces, /*branch=*/-1,
-                    centroid, /*meanCurvature=*/0f, color));
-        }
-        return new PatchDecomposition(mesh.vertexCount(), patches);
+        return PatchDecomposition.assemble(mesh.vertexCount(), ed, faceLabels, facesByLabel, null, null, null);
     }
 }

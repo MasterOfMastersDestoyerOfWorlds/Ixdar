@@ -3,14 +3,20 @@ package unit.mesh;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 
+import ixdar.geometry.mesh.data.analysis.segmentation.MscCellAssembly;
+import ixdar.geometry.mesh.data.analysis.segmentation.PatchDecomposition;
+import ixdar.geometry.mesh.data.analysis.segmentation.SemanticPatchDecomposer;
+import ixdar.geometry.mesh.data.paths.geodesic.UniqueShortestPath;
 import ixdar.geometry.mesh.data.representation.ArrayMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
@@ -21,6 +27,31 @@ import ixdar.geometry.mesh.data.representation.TriangleView;
 
 /** The neighbour sequence determines floating point sums and tie breaks on surface walks. */
 class VertexAdjacencyTest {
+    @Test
+    void originalEdgesAndPatchOwnershipAgreeAcrossRepresentations() {
+        PackedPoints points = new PackedPoints(5);
+        points.set(0, 0, 0, 0);
+        points.set(1, 1, 0, 0);
+        points.set(2, 1, 1, 0);
+        points.set(3, 0, 1, 0);
+        points.set(4, 0, 2, 0);
+        int[] corners = {0, 1, 2, 3, 3, 2, 4};
+        int[] sizes = {4, 3};
+        for (MeshTopology mesh : List.of(new ArrayMesh(points, null, corners, sizes),
+                HalfEdgeMeshOps.bulkAllocateMixed(points, sizes, corners))) {
+            assertEquals(List.of(0, 3, 4), UniqueShortestPath.find(mesh, 0, 4));
+            assertThrows(IllegalStateException.class, () -> UniqueShortestPath.find(mesh, 0, 2));
+            var prepared = SemanticPatchDecomposer.computeEdgeDihedrals(mesh);
+            assertArrayEquals(new int[] {0, 0, 1}, prepared.triangleFaces());
+            int[] labels = {0, 1, 1};
+            assertEquals(1, PatchDecomposition.boundaryEdges(prepared, labels).size());
+            var patches = MscCellAssembly.toPatchDecomposition(mesh, labels, prepared).patches();
+            assertArrayEquals(new int[] {0}, patches.get(0).faceIndices());
+            assertArrayEquals(new int[] {1}, patches.get(1).faceIndices());
+            assertArrayEquals(new int[] {0, 2, 3, 4}, patches.get(1).vertexIndices());
+        }
+    }
+
     @Test
     void fanDiagonalsBelongOnlyToTriangleAdjacency() {
         ArrayMesh mesh = new ArrayMesh(new PackedPoints(5), null,

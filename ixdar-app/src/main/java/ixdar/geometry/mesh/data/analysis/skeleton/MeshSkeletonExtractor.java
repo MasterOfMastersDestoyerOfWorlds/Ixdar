@@ -105,6 +105,20 @@ public final class MeshSkeletonExtractor {
      * @return skeleton result with branches, branch points, and root position in world space
      */
     public static SkeletonResult extract(MeshTopology mesh, int resolution, int branchBudget) {
+        return extract(mesh, resolution, branchBudget, mesh.readTriangles(null));
+    }
+
+    /**
+     * Run TEASAR with the triangle data already prepared for this mesh.
+     *
+     * @param mesh surface supplying the bounds
+     * @param resolution voxel resolution along the longest axis
+     * @param branchBudget maximum extraction rounds
+     * @param triangles fan triangles of this mesh
+     * @return skeleton branches and sampled paths
+     */
+    public static SkeletonResult extract(MeshTopology mesh, int resolution, int branchBudget,
+            TriangleView triangles) {
         Vector3f bmin = mesh.boundsMin(new Vector3f());
         Vector3f bmax = mesh.boundsMax(new Vector3f());
         float extX = bmax.x - bmin.x, extY = bmax.y - bmin.y, extZ = bmax.z - bmin.z;
@@ -119,7 +133,7 @@ public final class MeshSkeletonExtractor {
         int rz = (int) Math.ceil((extZ + 2 * pad) / vs) + 1;
 
         MeshSkeletonExtractor ext = new MeshSkeletonExtractor(rx, ry, rz, vs, ox, oy, oz);
-        ext.voxelizeScanline(mesh);
+        ext.voxelizeScanline(triangles);
         ext.markSurface();
         ext.computeDFB();
         List<List<int[]>> rawPaths = ext.teasarExtract(branchBudget);
@@ -127,12 +141,11 @@ public final class MeshSkeletonExtractor {
     }
 
 
-    private void voxelizeScanline(MeshTopology mesh) {
+    private void voxelizeScanline(TriangleView triangles) {
 
         @SuppressWarnings("unchecked")
         ArrayList<Float>[] crossings = new ArrayList[ry * rz];
 
-        TriangleView triangles = mesh.readTriangles(null);
         Vector3f a = new Vector3f();
         Vector3f b = new Vector3f();
         Vector3f c = new Vector3f();
