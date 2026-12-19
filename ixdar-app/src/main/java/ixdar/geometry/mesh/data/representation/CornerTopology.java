@@ -20,14 +20,6 @@ public final class CornerTopology {
 
     public final int edgeCount;
 
-    public final int[] vertexFaceOffsets;
-
-    public final int[] vertexFaces;
-
-    public final int[] vertexEdgeOffsets;
-
-    public final int[] vertexEdges;
-
     public final int[] vertexOutgoingOffsets;
 
     public final int[] vertexOutgoingHalfEdges;
@@ -65,7 +57,8 @@ public final class CornerTopology {
             int end = faceIndices[next(halfEdgeId)];
             for (int slot = vertexOutgoingOffsets[end]; slot < vertexOutgoingOffsets[end + 1]; slot++) {
                 int candidate = vertexOutgoingHalfEdges[slot];
-                if (faceIndices[next(candidate)] == start) {
+                if (candidate != halfEdgeId && halfEdgeTwin[candidate] == MeshTopology.NONE
+                        && faceIndices[next(candidate)] == start) {
                     halfEdgeTwin[halfEdgeId] = candidate;
                     halfEdgeTwin[candidate] = halfEdgeId;
                     break;
@@ -83,7 +76,6 @@ public final class CornerTopology {
         edgeCount = edges;
         halfEdgeEdge = new int[halfEdgeCount];
         edgeHalfEdge = new int[edgeCount];
-        int[] edgeEnds = new int[2 * edgeCount];
         int edgeId = 0;
         for (int halfEdgeId = 0; halfEdgeId < halfEdgeCount; halfEdgeId++) {
             int twin = halfEdgeTwin[halfEdgeId];
@@ -93,22 +85,8 @@ public final class CornerTopology {
                 if (twin != MeshTopology.NONE) {
                     halfEdgeEdge[twin] = edgeId;
                 }
-                edgeEnds[2 * edgeId] = faceIndices[halfEdgeId];
-                edgeEnds[2 * edgeId + 1] = faceIndices[next(halfEdgeId)];
                 edgeId++;
             }
-        }
-
-        vertexFaceOffsets = vertexOutgoingOffsets;
-        vertexFaces = new int[halfEdgeCount];
-        for (int slot = 0; slot < halfEdgeCount; slot++) {
-            vertexFaces[slot] = face(vertexOutgoingHalfEdges[slot]);
-        }
-
-        vertexEdgeOffsets = Buckets.starts(edgeEnds, edgeEnds.length, vertexCount);
-        vertexEdges = Buckets.items(edgeEnds, edgeEnds.length, vertexEdgeOffsets);
-        for (int slot = 0; slot < vertexEdges.length; slot++) {
-            vertexEdges[slot] >>= 1;
         }
     }
 

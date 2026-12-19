@@ -1,14 +1,15 @@
 package ixdar.geometry.mesh.data.representation;
 
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.Objects;
 
 import org.joml.Vector3f;
 
 
 /**
- * The indexed form of a mesh {@link HalfEdgeMesh} cannot hold: a raw scan with non-manifold or
- * degenerate edges, or repaired output with unoriented edges. Only the loaders and mesh repair
- * build one. Edge connectivity is derived from the face buffer on the first topology query.
+ * Indexed faces of uniform arity, including raw scans with non-manifold or degenerate edges.
+ * Face vertices and corner arithmetic need only the index buffer. Edge IDs, twins, outgoing
+ * corners and incident faces share one topology. Incident edge and vertex-pair queries also
+ * build a packed vertex-to-edge index.
  */
 public final class ArrayMesh implements MeshTopology {
     /** Vertex positions by vertex id; ids are dense. */
@@ -22,7 +23,9 @@ public final class ArrayMesh implements MeshTopology {
     private final PackedPoints normals;
     private final PackedPoints faceNormals;
 
-    private final AtomicReference<CornerTopology> topology = new AtomicReference<>();
+    private volatile CornerTopology topology;
+
+    private volatile int[] incidentEdges;
 
     private float radiusCached;
     private PackedPoints boundsCached;
@@ -49,6 +52,41 @@ public final class ArrayMesh implements MeshTopology {
         this.faceNormals = new PackedPoints(faceIndices.length / vertsPerFace);
         this.faceIndices = faceIndices;
         this.vertsPerFace = vertsPerFace;
+    }
+
+    /**
+     * Load decoded fixed-width faces directly, without constructing editable topology.
+     * The mesh keeps the position and index buffers. Connectivity stays lazy.
+     *
+     * @param positions decoded points
+     * @param normals optional vertex normals in vertex order
+     * @param faceIndices ordered vertex indices
+     * @param vertsPerFace corners per face
+     * @return the indexed mesh with face and vertex normals
+     * @throws IllegalArgumentException for malformed faces or invalid indices
+     */
+    public static ArrayMesh fromDecoded(PackedPoints positions, PackedPoints normals, int[] faceIndices,
+            int vertsPerFace) {
+        if (vertsPerFace < 3) {
+            throw new IllegalArgumentException("Expected at least three corners per face");
+        }
+        for (int vertex : faceIndices) {
+            if (vertex < 0 || vertex >= positions.size()) {
+                throw new IllegalArgumentException("Invalid vertex index " + vertex);
+            }
+        }
+        ArrayMesh mesh = new ArrayMesh(positions, null, faceIndices, vertsPerFace);
+        if (vertsPerFace == 3 && normals != null && normals.size() == positions.size()) {
+            mesh.faceNormals.copyFrom(TriangleGeometry.normals(positions, faceIndices, new Vector3f(0f, 1f, 0f)));
+            mesh.normals.copyFrom(normals);
+        } else {
+            mesh.computeNormals();
+            if (normals != null) {
+                int given = Math.min(normals.size(), positions.size());
+                mesh.normals.slice(0, given).copyFrom(normals.slice(0, given));
+            }
+        }
+        return mesh;
     }
 
     /**
@@ -218,39 +256,51 @@ public final class ArrayMesh implements MeshTopology {
     /** {@inheritDoc}. */
     @Override
     public int vertexEdgeCount(int vertexId) {
-        int[] offsets = topology().vertexEdgeOffsets;
+        Objects.checkIndex(vertexId, vertexCount());
+        int[] offsets = incidentEdges();
         return offsets[vertexId + 1] - offsets[vertexId];
     }
 
     /** {@inheritDoc}. */
     @Override
     public int vertexEdgeAt(int vertexId, int adjacencyIndex) {
-        CornerTopology built = topology();
-        int base = built.vertexEdgeOffsets[vertexId];
-        int n = built.vertexEdgeOffsets[vertexId + 1] - base;
+        Objects.checkIndex(vertexId, vertexCount());
+        int[] edges = incidentEdges();
+        int base = edges[vertexId];
+        int n = edges[vertexId + 1] - base;
         if (adjacencyIndex < 0 || adjacencyIndex >= n) {
             throw new IndexOutOfBoundsException();
         }
-        return built.vertexEdges[base + adjacencyIndex];
+        return edges[base + adjacencyIndex];
+    }
+
+    /** {@inheritDoc}. */
+    @Override
+    public int edgeBetween(int vertexA, int vertexB) {
+        Objects.checkIndex(vertexA, vertexCount());
+        int[] edges = incidentEdges();
+        CornerTopology built = topology();
+        for (int slot = edges[vertexA]; slot < edges[vertexA + 1]; slot++) {
+            int edge = edges[slot];
+            int corner = built.edgeHalfEdge[edge];
+            int other = faceIndices[corner] == vertexA ? faceIndices[halfEdgeNext(corner)] : faceIndices[corner];
+            if (other == vertexB) {
+                return edge;
+            }
+        }
+        return NONE;
     }
 
     /** {@inheritDoc}. */
     @Override
     public int vertexFaceCount(int vertexId) {
-        int[] offsets = topology().vertexFaceOffsets;
-        return offsets[vertexId + 1] - offsets[vertexId];
+        return vertexOutgoingHalfEdgeCount(vertexId);
     }
 
     /** {@inheritDoc}. */
     @Override
     public int vertexFaceAt(int vertexId, int adjacencyIndex) {
-        CornerTopology built = topology();
-        int base = built.vertexFaceOffsets[vertexId];
-        int n = built.vertexFaceOffsets[vertexId + 1] - base;
-        if (adjacencyIndex < 0 || adjacencyIndex >= n) {
-            throw new IndexOutOfBoundsException();
-        }
-        return built.vertexFaces[base + adjacencyIndex];
+        return vertexOutgoingHalfEdgeAt(vertexId, adjacencyIndex) / vertsPerFace;
     }
 
     /** {@inheritDoc}. */
@@ -465,18 +515,56 @@ public final class ArrayMesh implements MeshTopology {
     }
 
     /**
-     * The twin, edge and adjacency arrays, built on the first call. Racing first calls both build;
-     * one result wins.
+     * Publish one complete set of twin, edge and outgoing corner arrays per mesh.
      *
      * @return the built topology of this mesh's face buffer
      */
     private CornerTopology topology() {
-        CornerTopology built = topology.get();
+        CornerTopology built = topology;
         if (built != null) {
             return built;
         }
-        CornerTopology candidate = CornerTopology.uniform(faceIndices, vertsPerFace, vertexCount());
-        CornerTopology winner = topology.compareAndExchange(null, candidate);
-        return winner != null ? winner : candidate;
+        synchronized (this) {
+            if (topology == null) {
+                topology = CornerTopology.uniform(faceIndices, vertsPerFace, vertexCount());
+            }
+            return topology;
+        }
+    }
+
+    /**
+     * Count endpoints into a prefix table, then fill from the back in descending edge order.
+     * Each cursor finishes at the first entry of its vertex, preserving ascending edge IDs.
+     *
+     * @return offsets followed by incident edge IDs in the same array
+     */
+    private int[] incidentEdges() {
+        int[] ready = incidentEdges;
+        if (ready != null) {
+            return ready;
+        }
+        synchronized (this) {
+            if (incidentEdges == null) {
+                int[] corners = topology().edgeHalfEdge;
+                int start = vertexCount() + 1;
+                int[] entries = new int[start + 2 * corners.length];
+                for (int corner : corners) {
+                    entries[faceIndices[corner]]++;
+                    entries[faceIndices[halfEdgeNext(corner)]]++;
+                }
+                int end = start;
+                for (int vertex = 0; vertex < start; vertex++) {
+                    end += entries[vertex];
+                    entries[vertex] = end;
+                }
+                for (int edge = corners.length - 1; edge >= 0; edge--) {
+                    int corner = corners[edge];
+                    entries[--entries[faceIndices[corner]]] = edge;
+                    entries[--entries[faceIndices[halfEdgeNext(corner)]]] = edge;
+                }
+                incidentEdges = entries;
+            }
+            return incidentEdges;
+        }
     }
 }

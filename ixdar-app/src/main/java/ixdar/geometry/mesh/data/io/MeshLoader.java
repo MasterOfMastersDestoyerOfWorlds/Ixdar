@@ -96,13 +96,10 @@ public final class MeshLoader {
             }
             return mesh;
         } catch (InvalidMeshTopologyException noHalfEdgeForm) {
-            ArrayMesh mesh = new ArrayMesh(positions, normals, faceIndices, vertsPerFace);
-            if (normals == null) {
-                mesh.computeNormals();
-            }
-            return mesh;
+            return ArrayMesh.fromDecoded(positions, normals, faceIndices, vertsPerFace);
         }
     }
+
 
     /**
      * Load a mesh file together with the attributes the format carries: glTF texture coordinates

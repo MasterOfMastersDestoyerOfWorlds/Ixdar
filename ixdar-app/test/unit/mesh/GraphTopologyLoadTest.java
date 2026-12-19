@@ -4,12 +4,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.ArrayList;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.data.representation.ArrayMesh;
@@ -26,6 +32,8 @@ class GraphTopologyLoadTest {
     private static final String GEOMETRY_PORT = "geometry";
 
     private static final int SHARED_STRIP_EDGES = 7;
+
+    private static final int READERS = 8;
 
     @Test
     void coonsCubeLoads() throws Exception {
@@ -61,6 +69,76 @@ class GraphTopologyLoadTest {
         assertNotNull(builtTopology(strip), "the first edge query builds");
     }
 
+    @Test
+    void incidentEdgesAreSeparateFromIncidentFaces() throws Exception {
+        ArrayMesh strip = twoQuadStrip();
+        Field edges = ArrayMesh.class.getDeclaredField("incidentEdges");
+        edges.setAccessible(true);
+        assertEquals(2, strip.vertexFaceCount(1));
+        assertEquals(0, strip.vertexFaceAt(1, 0));
+        assertEquals(1, strip.vertexFaceAt(1, 1));
+        assertNull(edges.get(strip));
+        assertEquals(strip.faceEdgeAt(0, 1), strip.edgeBetween(1, 4));
+        assertEquals(strip.edgeBetween(1, 4), strip.edgeBetween(4, 1));
+        assertEquals(MeshTopology.NONE, strip.edgeBetween(0, 2));
+        assertNotNull(edges.get(strip));
+        assertThrows(IndexOutOfBoundsException.class, () -> strip.vertexEdgeCount(strip.vertexCount()));
+        assertThrows(IndexOutOfBoundsException.class, () -> strip.vertexEdgeAt(strip.vertexCount(), 0));
+        assertThrows(IndexOutOfBoundsException.class, () -> strip.edgeBetween(strip.vertexCount(), 0));
+        for (int vertex = 0; vertex < strip.vertexCount(); vertex++) {
+            int prior = MeshTopology.NONE;
+            for (int i = 0; i < strip.vertexEdgeCount(vertex); i++) {
+                int edge = strip.vertexEdgeAt(vertex, i);
+                assertTrue(edge > prior);
+                assertEquals(edge, strip.edgeBetween(vertex, strip.edgeOtherVertex(edge, vertex)));
+                prior = edge;
+            }
+        }
+    }
+
+    @Test
+    void concurrentReadersSeeCompleteTables() throws Exception {
+        ArrayMesh strip = twoQuadStrip();
+        CyclicBarrier start = new CyclicBarrier(READERS);
+        try (var pool = Executors.newFixedThreadPool(READERS)) {
+            var queries = new ArrayList<Future<Object>>();
+            for (int i = 0; i < READERS; i++) {
+                queries.add(pool.submit(() -> {
+                    start.await();
+                    assertEquals(1, strip.edgeBetween(1, 4));
+                    assertEquals(3, strip.vertexEdgeCount(1));
+                    return builtTopology(strip);
+                }));
+            }
+            for (Future<Object> query : queries) {
+                Object built = query.get();
+                assertSame(builtTopology(strip), built);
+            }
+        }
+    }
+
+    @Test
+    void decodedFacesKeepIndicesAndPartialNormals() throws Exception {
+        PackedPoints points = twoQuadStrip().positions;
+        int[] corners = { 0, 1, 3 };
+        PackedPoints normals = new PackedPoints(1);
+        normals.set(0, 1, 0, 0);
+        ArrayMesh mesh = ArrayMesh.fromDecoded(points, normals, corners, 3);
+        assertSame(corners, mesh.faceIndices);
+        assertSame(points, mesh.positions);
+        assertEquals(new Vector3f(1, 0, 0), mesh.vertexNormal(0, new Vector3f()));
+        assertEquals(new Vector3f(0, 0, 1), mesh.vertexNormal(1, new Vector3f()));
+        assertNull(builtTopology(mesh));
+        assertThrows(IllegalArgumentException.class,
+                () -> ArrayMesh.fromDecoded(points, null, new int[] {0, 1, -1}, 3));
+        assertThrows(IllegalArgumentException.class,
+                () -> ArrayMesh.fromDecoded(points, null, corners, 0));
+        ArrayMesh crowded = ArrayMesh.fromDecoded(points, null, new int[] {0, 1, 2, 1, 0, 3, 0, 1, 4}, 3);
+        assertEquals(3, crowded.halfEdgeTwin(0));
+        assertEquals(0, crowded.halfEdgeTwin(3));
+        assertEquals(MeshTopology.NONE, crowded.halfEdgeTwin(6));
+    }
+
     private static ArrayMesh twoQuadStrip() {
         PackedPoints positions = new PackedPoints();
         for (int row = 0; row < 2; row++) {
@@ -74,7 +152,7 @@ class GraphTopologyLoadTest {
     private static Object builtTopology(ArrayMesh mesh) throws ReflectiveOperationException {
         Field holder = ArrayMesh.class.getDeclaredField("topology");
         holder.setAccessible(true);
-        return ((AtomicReference<?>) holder.get(mesh)).get();
+        return holder.get(mesh);
     }
 
     private static MeshTopology execute(String dslPath) throws Exception {
