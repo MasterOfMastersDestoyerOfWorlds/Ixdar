@@ -3,6 +3,8 @@ package unit.mesh;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
@@ -15,7 +17,15 @@ import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.data.bundle.CornerUvField;
 import ixdar.geometry.mesh.data.bundle.EdgeMarks;
+import ixdar.geometry.mesh.data.bundle.ElementSources;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.bundle.MaterialData;
+import ixdar.geometry.mesh.data.bundle.MaterialSet;
+import ixdar.geometry.mesh.data.bundle.SlotCarry;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
+import ixdar.geometry.mesh.data.representation.ArrayMesh;
+import ixdar.nodegraph.field.FloatField;
+import ixdar.nodegraph.nodes.modifier.SetBoneWeightNode;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
@@ -67,6 +77,80 @@ class SlotCarryTest {
         marked[strip.edgeBetween(0, 1)] = true;
         return EdgeMarks.with(GeometryBundle.ofMesh(strip).withSlot(TagGeometryNode.TAGS_SLOT,
                 Map.of(TAG, tagged)), CREASE, marked);
+    }
+
+    @Test
+    void packedJoinUsesRangesAcrossAnEmptyOperandAndReversedFace() {
+        HalfEdgeMesh left = HalfEdgeMeshOps.bulkAllocate(triangle(0f), new int[] {0, 1, 2}, TRIANGLE_CORNERS);
+        ArrayMesh right = new ArrayMesh(triangle(1f), null, new int[] {0, 1, 2}, TRIANGLE_CORNERS);
+        String weight = SetBoneWeightNode.BONE_WEIGHT_PREFIX + TAG;
+        MaterialData material = new MaterialData(null, 0, 0, null, 0, 0, new float[] {1, 1, 1, 1}, 0, 1);
+        MeshLabels labels = new MeshLabels();
+        labels.add(TAG, new Vector3f());
+        GeometryBundle first = markedStrip(left, 1).withSlot(MaterialData.SLOT, material)
+                .withSlot(MeshLabels.SLOT, labels);
+        MeshLabels rightLabels = new MeshLabels();
+        rightLabels.add(OTHER_TAG, new Vector3f(1f, 0f, 0f));
+        GeometryBundle last = GeometryBundle.ofMesh(right).withSlot(weight, new float[] {1, 0, 0})
+                .withSlot(MeshLabels.SLOT, rightLabels)
+                .withSlot(OTHER_TAG, new FloatField(new float[] {0, 1, 0}))
+                .withSlot(CornerUvField.SLOT, new CornerUvField(new double[] {0, 1, 2}, new double[3]));
+        ArrayMesh both = new ArrayMesh(new PackedPoints(6), null, new int[] {0, 1, 2, 5, 4, 3},
+                TRIANGLE_CORNERS);
+        List<GeometryBundle> parts = List.of(first, GeometryBundle.ofMesh(new HalfEdgeMesh()), last);
+        SlotCarry transfer = SlotCarry.carryVertices(parts, GeometryBundle.ofMesh(both), true);
+        assertNull(transfer.sources.sourceVertex);
+        assertNull(transfer.sources.sourceFace);
+        assertArrayEquals(new int[] {0, 3, 3}, transfer.sources.vertexStarts);
+        assertArrayEquals(new int[] {0, 1, 1}, transfer.sources.faceStarts);
+        GeometryBundle joined = transfer.carryEdgesAndFaces();
+        assertTrue(TagGeometryNode.getTags(joined).get(TAG)[1]);
+        assertTrue(EdgeMarks.bools(joined, CREASE)[both.edgeBetween(0, 1)]);
+        assertArrayEquals(new float[] {0, 0, 0, 1, 0, 0}, (float[]) joined.slots().get(weight));
+        assertEquals(1f, ((FloatField) joined.slots().get(OTHER_TAG)).get(4));
+        assertEquals(2d, CornerUvField.of(joined).u(1, 0));
+        assertEquals(0d, CornerUvField.of(joined).u(1, 2));
+        assertEquals(0, MaterialSet.faceMaterialOf(joined).get(0));
+        assertEquals(MaterialSet.NO_MATERIAL, MaterialSet.faceMaterialOf(joined).get(1));
+        assertEquals(List.of(TAG, OTHER_TAG), MeshLabels.inBundle(joined).names);
+        assertEquals(List.of(TAG), labels.names);
+        ElementSources mapped = new ElementSources(parts, both, new int[] {0, 1, 2, 0, 1, 2},
+                null, new int[] {0, 0, 0, 2, 2, 2}, new int[] {0, 0}, new int[] {0, 2});
+        GeometryBundle explicit = SlotCarry.carryVertices(mapped, GeometryBundle.ofMesh(both))
+                .carryEdgesAndFaces();
+        assertArrayEquals(EdgeMarks.bools(joined, CREASE), EdgeMarks.bools(explicit, CREASE));
+        assertEquals(MeshLabels.inBundle(joined).names, MeshLabels.inBundle(explicit).names);
+        assertArrayEquals((float[]) joined.slots().get(weight), (float[]) explicit.slots().get(weight));
+        assertEquals(CornerUvField.of(joined).u(1, 0), CornerUvField.of(explicit).u(1, 0));
+        assertEquals(MaterialSet.faceMaterialOf(joined).get(0), MaterialSet.faceMaterialOf(explicit).get(0));
+        assertThrows(IllegalArgumentException.class, () -> SlotCarry.carryVertices(parts, first, true));
+    }
+
+    @Test
+    void sparseInputAndMintedVertexUseDistinctIdSpaces() {
+        HalfEdgeMesh input = new HalfEdgeMesh();
+        input.addVertex(0f, 0f, 0f);
+        input.addVertex(1f, 0f, 0f);
+        input.addVertex(0f, 1f, 0f);
+        input.addVertex(0f, 0f, 1f);
+        input.removeVertex(1);
+        GeometryBundle part = GeometryBundle.ofMesh(input).withSlot(OTHER_TAG,
+                new FloatField(new float[] {1, 2, 3}));
+        ArrayMesh packed = new ArrayMesh(triangle(1f), null, new int[0], TRIANGLE_CORNERS);
+        GeometryBundle output = GeometryBundle.ofMesh(packed);
+        SlotCarry compact = SlotCarry.carryVertices(List.of(part), output, true);
+        for (int vertex = 0; vertex < input.vertexCount(); vertex++) {
+            assertEquals(input.vertexIdAt(vertex), compact.sources.vertexSource(vertex));
+        }
+        FloatField dense = (FloatField) compact.carryEdgesAndFaces().slots().get(OTHER_TAG);
+        assertEquals(2f, dense.get(1));
+        ElementSources reordered = new ElementSources(List.of(part), packed,
+                new int[] {input.vertexIdAt(2), MeshTopology.NONE, input.vertexIdAt(0)}, null, null, null, null);
+        FloatField moved = (FloatField) SlotCarry.carryVertices(reordered, output)
+                .carryEdgesAndFaces().slots().get(OTHER_TAG);
+        assertEquals(3f, moved.get(0));
+        assertEquals(0f, moved.get(1));
+        assertEquals(1f, moved.get(2));
     }
 
     @Test

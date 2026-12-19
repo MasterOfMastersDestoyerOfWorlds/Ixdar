@@ -9,9 +9,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.IntUnaryOperator;
 
-import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.field.FloatField;
@@ -21,8 +20,8 @@ import ixdar.nodegraph.nodes.modifier.SetBoneWeightNode;
 import ixdar.nodegraph.nodes.patch.AssignBezierHandlesNode;
 
 /**
- * Carries a bundle's slots onto the mesh an op built from it, through the provenance layers the op
- * recorded on that {@link HalfEdgeMesh}. Slots that are not per-element are copied whole.
+ * Transfers bundle slots by recorded element IDs or disjoint input ranges. Slots without an
+ * element domain pass through unchanged.
  */
 public final class SlotCarry {
 
@@ -32,20 +31,7 @@ public final class SlotCarry {
     /** The mesh the op built. */
     public final MeshTopology mesh;
 
-    /** Input vertex id per output vertex id, or null when the op recorded none. */
-    public int[] sourceVertex;
-
-    /** Input edge a minted output vertex lies on, per output vertex id, or null. */
-    public int[] sourceEdgeOfVertex;
-
-    /** Input index per output vertex id. */
-    public int[] vertexOperand;
-
-    /** Input face id per output face id, or null when the op recorded none. */
-    public int[] sourceFace;
-
-    /** Input index per output face id. */
-    public int[] faceOperand;
+    public final ElementSources sources;
 
     /** Input edge id per output edge id, {@link MeshTopology#NONE} when it has none. */
     public int[] edgeSource;
@@ -72,44 +58,17 @@ public final class SlotCarry {
     private boolean perFaceMaterials;
 
     /**
-     * Reads the output's provenance layers. An edge's source joins its ends' sources; a corner's
-     * is the source face's corner at its vertex's source, else the same corner (a weld).
+     * Resolve oriented edges and corners from the recorded sources.
      *
-     * @param inputs     the op's inputs
-     * @param mesh       the output mesh
-     * @param traceEdges whether to trace edge provenance, which only edge-domain slots read
-     * @param directJoin disjoint inputs with no UV or oriented handle slots
+     * @param sources mappings for vertices and faces
+     * @param traceEdges whether any slot consumes edges
+     * @param directJoin disjoint inputs without UVs or handles
      */
-    private SlotCarry(List<GeometryBundle> inputs, MeshTopology mesh, boolean traceEdges, boolean directJoin) {
-        this.inputs = inputs;
-        this.mesh = mesh;
-        if (!(mesh instanceof HalfEdgeMesh layered)) {
-            return;
-        }
-        int sourceVertexLayer = layered.vertexLayer(HalfEdgeMesh.SOURCE_VERTEX);
-        int sourceEdgeLayer = layered.vertexLayer(HalfEdgeMesh.SOURCE_EDGE);
-        int vertexOperandLayer = layered.vertexLayer(HalfEdgeMesh.SOURCE_OPERAND);
-        int sourceFaceLayer = layered.faceLayer(HalfEdgeMesh.SOURCE_FACE);
-        int faceOperandLayer = layered.faceLayer(HalfEdgeMesh.SOURCE_OPERAND);
-        sourceVertex = sourceVertexLayer == MeshTopology.NONE ? null : layered.vertexLayers[sourceVertexLayer];
-        sourceEdgeOfVertex = sourceEdgeLayer == MeshTopology.NONE ? null
-                : layered.vertexLayers[sourceEdgeLayer];
-        vertexOperand = vertexOperandLayer == MeshTopology.NONE
-                ? new int[layered.vertexIdBound()] : layered.vertexLayers[vertexOperandLayer];
-        sourceFace = sourceFaceLayer == MeshTopology.NONE ? null : layered.faceLayers[sourceFaceLayer];
-        faceOperand = faceOperandLayer == MeshTopology.NONE
-                ? new int[layered.faceIdBound()] : layered.faceLayers[faceOperandLayer];
-        if (directJoin && sourceVertex == null) {
-            sourceVertex = new int[mesh.vertexCount()];
-            sourceFace = new int[mesh.faceCount()];
-            int vertex = 0;
-            int face = 0;
-            for (int operand = 0; operand < inputs.size(); operand++) {
-                MeshTopology part = inputs.get(operand).mesh();
-                vertex = appendDomain(sourceVertex, vertexOperand, vertex, operand, part.vertexCount(), part::vertexIdAt);
-                face = appendDomain(sourceFace, faceOperand, face, operand, part.faceCount(), part::faceIdAt);
-            }
-        } else if (sourceVertex == null) {
+    private SlotCarry(ElementSources sources, boolean traceEdges, boolean directJoin) {
+        this.sources = sources;
+        inputs = sources.inputs;
+        mesh = sources.mesh;
+        if (sources.sourceVertex == null && sources.vertexStarts == null) {
             return;
         }
         edgeSource = new int[traceEdges ? mesh.edgeIdBound() : 0];
@@ -121,7 +80,7 @@ public final class SlotCarry {
         for (int operand = 0; directJoin && traceEdges && operand < inputs.size(); operand++) {
             marked[operand] = inputs.get(operand).slots().containsKey(EdgeMarks.SLOT);
         }
-        if (sourceFace != null && !directJoin) {
+        if ((sources.sourceFace != null || sources.faceStarts != null) && !directJoin) {
             cornerStart = new int[mesh.faceCount() + 1];
             for (int activeFace = 0; activeFace < mesh.faceCount(); activeFace++) {
                 cornerStart[activeFace + 1] =
@@ -132,22 +91,22 @@ public final class SlotCarry {
         }
         for (int activeFace = 0; cornerSource != null && activeFace < mesh.faceCount(); activeFace++) {
             int faceId = mesh.faceIdAt(activeFace);
-            int source = sourceFace[faceId];
-            if (source == MeshTopology.NONE) {
+            int source = sources.faceSource(faceId);
+            if (source == MeshTopology.NONE || sources.faceInput(faceId) == MeshTopology.NONE) {
                 continue;
             }
-            MeshTopology input = inputs.get(faceOperand[faceId]).mesh();
+            MeshTopology input = inputs.get(sources.faceInput(faceId)).mesh();
             int corners = mesh.faceVertexCount(faceId);
             int sourceCorners = input.faceVertexCount(source);
             for (int corner = 0; corner < corners; corner++) {
                 int vertexId = mesh.faceVertexAt(faceId, corner);
-                if (sourceVertex[vertexId] == MeshTopology.NONE) {
+                if (sources.vertexSource(vertexId) == MeshTopology.NONE) {
                     continue;
                 }
                 int match = -1;
-                if (inputs.get(vertexOperand[vertexId]).mesh() == input) {
+                if (inputs.get(sources.vertexInput(vertexId)).mesh() == input) {
                     for (int sourceCorner = 0; sourceCorner < sourceCorners; sourceCorner++) {
-                        if (input.faceVertexAt(source, sourceCorner) == sourceVertex[vertexId]) {
+                        if (input.faceVertexAt(source, sourceCorner) == sources.vertexSource(vertexId)) {
                             match = sourceCorner;
                         }
                     }
@@ -177,7 +136,7 @@ public final class SlotCarry {
                 boolean alongFace = mesh.halfEdgeVertex(mesh.edgeHalfEdge(edgeId)) == fromVertex;
                 int sourceTail = input.halfEdgeVertex(input.edgeHalfEdge(sourceEdge));
                 edgeSource[edgeId] = sourceEdge;
-                edgeOperand[edgeId] = faceOperand[faceId];
+                edgeOperand[edgeId] = sources.faceInput(faceId);
                 edgeDirected[edgeId] = true;
                 edgeReversed[edgeId] = sourceTail != (alongFace ? sourceFrom : sourceTo);
             }
@@ -190,15 +149,18 @@ public final class SlotCarry {
             }
             int halfEdge = mesh.edgeHalfEdge(edgeId);
             int tail = mesh.halfEdgeVertex(halfEdge);
-            if (directJoin && !marked[vertexOperand[tail]]) {
+            if (directJoin && !marked[sources.vertexInput(tail)]) {
                 continue;
             }
             int head = mesh.halfEdgeEndVertex(halfEdge);
-            int tailSource = sourceVertex[tail];
-            int headSource = sourceVertex[head];
-            int operand = vertexOperand[tail];
+            int tailSource = sources.vertexSource(tail);
+            int headSource = sources.vertexSource(head);
+            int operand = sources.vertexInput(tail);
+            if (operand == MeshTopology.NONE || sources.vertexInput(head) == MeshTopology.NONE) {
+                continue;
+            }
             MeshTopology input = inputs.get(operand).mesh();
-            if (inputs.get(vertexOperand[head]).mesh() != input) {
+            if (inputs.get(sources.vertexInput(head)).mesh() != input) {
                 continue;
             }
             edgeOperand[edgeId] = operand;
@@ -213,11 +175,11 @@ public final class SlotCarry {
                 }
                 continue;
             }
-            if (sourceEdgeOfVertex == null) {
+            if (sources.sourceEdgeOfVertex == null) {
                 continue;
             }
-            int tailEdge = sourceEdgeOfVertex[tail];
-            int headEdge = sourceEdgeOfVertex[head];
+            int tailEdge = sources.sourceEdgeOfVertex[tail];
+            int headEdge = sources.sourceEdgeOfVertex[head];
             if (tailSource == MeshTopology.NONE && headSource == MeshTopology.NONE) {
                 edgeSource[edgeId] = tailEdge == headEdge ? tailEdge : MeshTopology.NONE;
                 continue;
@@ -231,14 +193,6 @@ public final class SlotCarry {
         }
     }
 
-    private static int appendDomain(int[] sources, int[] operands, int start, int operand,
-            int count, IntUnaryOperator idAt) {
-        Arrays.fill(operands, start, start + count, operand);
-        for (int i = 0; i < count; i++) {
-            sources[start + i] = idAt.applyAsInt(i);
-        }
-        return start + count;
-    }
 
     /**
      * Gives an op's output every slot its inputs carried, re-indexed through the output mesh's
@@ -261,9 +215,25 @@ public final class SlotCarry {
      * @param disjoint true only for a concatenation without welding
      * @return transfer ready for {@link #carryEdgesAndFaces()}
      */
-    @SuppressWarnings("unchecked")
     public static SlotCarry carryVertices(List<GeometryBundle> inputs, GeometryBundle output, boolean disjoint) {
-        MeshTopology mesh = output.mesh();
+        return carryVertices(new ElementSources(inputs, output.mesh(), disjoint), output);
+    }
+
+    /**
+     * Begin slot transfer using explicit or inferred sources.
+     *
+     * @param sources output element mappings
+     * @param output bundle with slots already set by the operation
+     * @return transfer with vertex slots populated
+     * @throws IllegalArgumentException if the mappings belong to another output mesh
+     */
+    @SuppressWarnings("unchecked")
+    public static SlotCarry carryVertices(ElementSources sources, GeometryBundle output) {
+        MeshTopology mesh = sources.mesh;
+        List<GeometryBundle> inputs = sources.inputs;
+        if (output.mesh() != mesh) {
+            throw new IllegalArgumentException("The provenance belongs to another output mesh");
+        }
         Map<String, Object> slots = new HashMap<>(output.slots());
 
         Set<MaterialData> singleMaterials = new LinkedHashSet<>();
@@ -290,7 +260,13 @@ public final class SlotCarry {
             for (Map.Entry<String, Object> slot : input.slots().entrySet()) {
                 String name = slot.getKey();
                 Object value = slot.getValue();
-                if (name.equals(TagGeometryNode.TAGS_SLOT) && value instanceof Map<?, ?> tags) {
+                if (name.equals(MeshLabels.SLOT) && inputs.size() > 1
+                        && value instanceof MeshLabels labels && !output.slots().containsKey(name)) {
+                    MeshLabels joined = (MeshLabels) slots.computeIfAbsent(name, key -> new MeshLabels());
+                    for (int i = 0; i < labels.names.size(); i++) {
+                        joined.add(labels.names.get(i), labels.pointsByLabel.get(i).copy());
+                    }
+                } else if (name.equals(TagGeometryNode.TAGS_SLOT) && value instanceof Map<?, ?> tags) {
                     tagNames.addAll((Set<String>) tags.keySet());
                 } else if (name.equals(EdgeMarks.SLOT) && value instanceof Map<?, ?> marks) {
                     markLabels.addAll((Set<String>) marks.keySet());
@@ -313,9 +289,9 @@ public final class SlotCarry {
             }
         }
 
-        SlotCarry trace = new SlotCarry(inputs, mesh, !markLabels.isEmpty() || anyHandles,
-                disjoint && !anyUv && !anyHandles);
-        if (trace.sourceVertex != null) {
+        SlotCarry trace = new SlotCarry(sources, !markLabels.isEmpty() || anyHandles,
+                sources.vertexStarts != null && !anyUv && !anyHandles);
+        if (sources.sourceVertex != null || sources.vertexStarts != null) {
             int vertexBound = mesh.vertexIdBound();
             if (!tagNames.isEmpty() && !slots.containsKey(TagGeometryNode.TAGS_SLOT)) {
                 List<String> tagList = List.copyOf(tagNames);
@@ -330,7 +306,10 @@ public final class SlotCarry {
                 for (int activeFace = -1; activeFace < (trace.cornerSource == null ? 0 : mesh.faceCount());
                         activeFace++) {
                     int faceId = activeFace < 0 ? MeshTopology.NONE : mesh.faceIdAt(activeFace);
-                    MeshTopology input = activeFace < 0 ? null : inputs.get(trace.faceOperand[faceId]).mesh();
+                    if (activeFace >= 0 && sources.faceInput(faceId) == MeshTopology.NONE) {
+                        continue;
+                    }
+                    MeshTopology input = activeFace < 0 ? null : inputs.get(sources.faceInput(faceId)).mesh();
                     int count = activeFace < 0 ? mesh.vertexCount() : mesh.faceVertexCount(faceId);
                     for (int element = 0; element < count; element++) {
                         int vertexId;
@@ -338,14 +317,14 @@ public final class SlotCarry {
                         int source;
                         if (activeFace < 0) {
                             vertexId = mesh.vertexIdAt(element);
-                            operand = trace.vertexOperand[vertexId];
-                            source = trace.sourceVertex[vertexId];
+                            operand = sources.vertexInput(vertexId);
+                            source = sources.vertexSource(vertexId);
                         } else {
                             int sourceCorner = trace.cornerSource[trace.cornerStart[activeFace] + element];
                             vertexId = mesh.faceVertexAt(faceId, element);
-                            operand = trace.faceOperand[faceId];
+                            operand = sources.faceInput(faceId);
                             source = sourceCorner < 0 ? MeshTopology.NONE
-                                    : input.faceVertexAt(trace.sourceFace[faceId], sourceCorner);
+                                    : input.faceVertexAt(sources.faceSource(faceId), sourceCorner);
                         }
                         for (int tag = 0; source != MeshTopology.NONE && tag < tagList.size(); tag++) {
                             boolean[] flags = flagsOfOperand[operand][tag];
@@ -363,8 +342,8 @@ public final class SlotCarry {
                 float[] target = new float[vertexBound];
                 for (int activeVertex = 0; activeVertex < mesh.vertexCount(); activeVertex++) {
                     int vertexId = mesh.vertexIdAt(activeVertex);
-                    int source = trace.sourceVertex[vertexId];
-                    if (source != MeshTopology.NONE && inputs.get(trace.vertexOperand[vertexId])
+                    int source = sources.vertexSource(vertexId);
+                    if (source != MeshTopology.NONE && inputs.get(sources.vertexInput(vertexId))
                             .slots().get(name) instanceof float[] values && source < values.length) {
                         target[vertexId] = values[source];
                     }
@@ -372,23 +351,14 @@ public final class SlotCarry {
                 slots.putIfAbsent(name, target);
             }
             for (String name : fieldNames) {
-                List<int[]> activeVertexOfId = new ArrayList<>();
-                for (GeometryBundle input : inputs) {
-                    int[] activeOfId = new int[input.mesh().vertexIdBound()];
-                    for (int activeVertex = 0; activeVertex < input.mesh().vertexCount();
-                            activeVertex++) {
-                        activeOfId[input.mesh().vertexIdAt(activeVertex)] = activeVertex;
-                    }
-                    activeVertexOfId.add(activeOfId);
-                }
                 float[] target = new float[mesh.vertexCount()];
                 for (int activeVertex = 0; activeVertex < mesh.vertexCount(); activeVertex++) {
                     int vertexId = mesh.vertexIdAt(activeVertex);
-                    int operand = trace.vertexOperand[vertexId];
-                    int source = trace.sourceVertex[vertexId];
+                    int operand = sources.vertexInput(vertexId);
+                    int source = sources.vertexSource(vertexId);
                     if (source != MeshTopology.NONE
                             && inputs.get(operand).slots().get(name) instanceof FloatField field) {
-                        int sourceIndex = activeVertexOfId.get(operand)[source];
+                        int sourceIndex = sources.activeVertex(operand, vertexId, source);
                         target[activeVertex] = sourceIndex < field.length() ? field.get(sourceIndex)
                                 : 0f;
                     }
@@ -396,8 +366,8 @@ public final class SlotCarry {
                 slots.putIfAbsent(name, new FloatField(target));
             }
         }
-        trace.slots = slots;
         trace.markLabels = markLabels;
+        trace.slots = slots;
         trace.anyHandles = anyHandles;
         trace.anyUv = anyUv;
         trace.perFaceMaterials = perFaceMaterials;
@@ -410,8 +380,8 @@ public final class SlotCarry {
      * @return output with all inherited slots
      */
     public GeometryBundle carryEdgesAndFaces() {
-        if (sourceVertex != null) {
-            int edgeBound = mesh.edgeIdBound();
+        if (sources.sourceVertex != null || sources.vertexStarts != null) {
+            int edgeBound = edgeSource.length;
             if (!markLabels.isEmpty() && !slots.containsKey(EdgeMarks.SLOT)) {
                 Map<String, Object> carried = new LinkedHashMap<>();
                 for (String label : markLabels) {
@@ -468,7 +438,7 @@ public final class SlotCarry {
             }
         }
 
-        if (sourceFace == null) {
+        if (sources.sourceFace == null && sources.faceStarts == null) {
             return new GeometryBundle(mesh, slots);
         }
         boolean uvFits = anyUv && cornerSource != null && !slots.containsKey(CornerUvField.SLOT)
@@ -478,8 +448,9 @@ public final class SlotCarry {
         double[] cornerV = uvFits ? new double[cornerSource.length] : null;
         for (int activeFace = 0; uvFits && activeFace < mesh.faceCount(); activeFace++) {
             int faceId = mesh.faceIdAt(activeFace);
-            uvFits = sourceFace[faceId] != MeshTopology.NONE;
-            GeometryBundle input = uvFits ? inputs.get(faceOperand[faceId]) : null;
+            uvFits = sources.faceSource(faceId) != MeshTopology.NONE
+                    && sources.faceInput(faceId) != MeshTopology.NONE;
+            GeometryBundle input = uvFits ? inputs.get(sources.faceInput(faceId)) : null;
             CornerUvField uv = CornerUvField.of(input);
             if (uv == null || uv.faceCount() != input.mesh().faceCount()) {
                 continue;
@@ -491,8 +462,8 @@ public final class SlotCarry {
                     break;
                 }
                 int target = faceId * CornerUvField.CORNERS_PER_FACE + corner;
-                cornerU[target] = uv.u(sourceFace[faceId], sourceCorner);
-                cornerV[target] = uv.v(sourceFace[faceId], sourceCorner);
+                cornerU[target] = uv.u(sources.faceSource(faceId), sourceCorner);
+                cornerV[target] = uv.v(sources.faceSource(faceId), sourceCorner);
             }
         }
         if (uvFits) {
@@ -505,11 +476,11 @@ public final class SlotCarry {
             Arrays.fill(faceMaterial, MaterialSet.NO_MATERIAL);
             for (int activeFace = 0; activeFace < mesh.faceCount(); activeFace++) {
                 int faceId = mesh.faceIdAt(activeFace);
-                int source = sourceFace[faceId];
-                if (faceOperand[faceId] == MeshTopology.NONE) {
+                int source = sources.faceSource(faceId);
+                if (sources.faceInput(faceId) == MeshTopology.NONE) {
                     continue;
                 }
-                GeometryBundle input = inputs.get(faceOperand[faceId]);
+                GeometryBundle input = inputs.get(sources.faceInput(faceId));
                 MaterialSet set = MaterialSet.of(input);
                 IntField sourceIndex = MaterialSet.faceMaterialOf(input);
                 MaterialData material = MaterialData.of(input);
