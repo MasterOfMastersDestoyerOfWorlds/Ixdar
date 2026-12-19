@@ -31,7 +31,7 @@ public class SkeletonNode implements MeshNode {
 
     public static final String BRANCH_LENGTH = "length";
 
-    public static final InputPort GEOMETRY = InputPort.manifoldGeometry("geometry");
+    public static final InputPort GEOMETRY = InputPort.manifoldSurface("geometry");
     public static final InputPort RESOLUTION = new InputPort("resolution", PortType.INT,
             MeshSkeletonExtractor.DEFAULT_RESOLUTION, 16f, MAXIMUM_RESOLUTION);
     public static final InputPort BRANCH_BUDGET = new InputPort("branch_budget", PortType.INT,

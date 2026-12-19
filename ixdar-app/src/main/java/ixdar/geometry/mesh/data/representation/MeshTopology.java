@@ -103,6 +103,82 @@ public interface MeshTopology {
     int edgeIdAt(int activeIndex);
 
     /**
+     * Inverse of {@link #edgeIdAt}. Storage with sparse or reordered edge IDs overrides this.
+     *
+     * @param edgeId stable edge ID
+     * @return active edge index or {@link #NONE} for an absent edge
+     */
+    default int activeEdgeIndexOf(int edgeId) {
+        return edgeId >= 0 && edgeId < edgeCount() ? edgeId : NONE;
+    }
+
+    /**
+     * Check an indexed surface for oriented edges and a single open or closed fan per used
+     * vertex. A missing twin ends an open fan.
+     *
+     * @return whether all face corners participate in consistent vertex fans
+     */
+    default boolean hasManifoldFans() {
+        int[] seen = new int[vertexIdBound()];
+        for (int face = 0; face < faceCount(); face++) {
+            int id = faceIdAt(face);
+            int corners = faceVertexCount(id);
+            if (corners < 3) {
+                return false;
+            }
+            for (int i = 0; i < corners; i++) {
+                int vertex = faceVertexAt(id, i);
+                if (seen[vertex] == face + 1) {
+                    return false;
+                }
+                seen[vertex] = face + 1;
+            }
+        }
+        for (int index = 0; index < vertexCount(); index++) {
+            int vertex = vertexIdAt(index);
+            int degree = 0;
+            int start = NONE;
+            int first = NONE;
+            for (int i = 0; i < vertexOutgoingHalfEdgeCount(vertex); i++) {
+                int corner = vertexOutgoingHalfEdgeAt(vertex, i);
+                if (halfEdgeFace(corner) == NONE) {
+                    continue;
+                }
+                first = corner;
+                degree++;
+                int end = halfEdgeEndVertex(corner);
+                if (seen[end] == ~vertex) {
+                    return false;
+                }
+                seen[end] = ~vertex;
+                int previousTwin = halfEdgeTwin(halfEdgePrev(corner));
+                if (previousTwin == NONE || halfEdgeFace(previousTwin) == NONE) {
+                    if (start != NONE) {
+                        return false;
+                    }
+                    start = corner;
+                }
+            }
+            boolean open = start != NONE;
+            if (!open) {
+                start = first;
+            }
+            int current = start;
+            for (int step = 0; step < degree; step++) {
+                int twin = halfEdgeTwin(current);
+                current = twin == NONE || halfEdgeFace(twin) == NONE ? NONE : halfEdgeNext(twin);
+                if ((current == NONE || current == start) && step + 1 < degree) {
+                    return false;
+                }
+            }
+            if (current != (open ? NONE : start)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Face id at the given dense index in {@code [0, faceCount())}.
      *
      * @param activeIndex packed index over live faces

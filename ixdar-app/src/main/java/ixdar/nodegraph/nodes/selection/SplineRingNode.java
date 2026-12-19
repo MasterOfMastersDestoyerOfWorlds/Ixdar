@@ -20,7 +20,6 @@ import ixdar.geometry.mesh.data.paths.geodesic.SurfaceMetric;
 import ixdar.geometry.mesh.data.paths.spline.SurfaceSpline;
 import ixdar.geometry.mesh.data.paths.spline.SurfaceSplineTracer;
 import ixdar.geometry.mesh.data.paths.spline.SurfaceWaypoints;
-import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.nodegraph.field.BoolField;
 import ixdar.nodegraph.api.InputPort;
 import ixdar.nodegraph.api.MeshNode;
@@ -38,7 +37,7 @@ public class SplineRingNode implements MeshNode {
 
     public static final String DEFAULT_MARK_LABEL = "spline_ring";
 
-    public static final InputPort GEOMETRY = InputPort.manifoldGeometry("geometry");
+    public static final InputPort GEOMETRY = InputPort.manifoldSurface("geometry");
     public static final InputPort POINTS = new InputPort("points", PortType.STRING, "");
     public static final InputPort NORMAL = new InputPort("normal", PortType.STRING, "");
     public static final InputPort LABEL = new InputPort("label", PortType.STRING,
@@ -124,13 +123,12 @@ public class SplineRingNode implements MeshNode {
         if (bundle == null) {
             bundle = GeometryBundle.empty();
         }
-        MeshTopology mesh = bundle.mesh();
-        if (mesh == null || mesh.faceCount() == 0) {
+        MeshTopology surface = bundle.mesh();
+        if (surface == null || surface.faceCount() == 0) {
             ctx.setOutput(GEOMETRY.name, bundle);
             ctx.setOutput(SELECTION.name, false);
             return;
         }
-        HalfEdgeMesh surface = (HalfEdgeMesh) mesh;
         String label = ctx.getInput(LABEL.name, String.class);
         if (label == null || label.isBlank()) {
             label = DEFAULT_MARK_LABEL;

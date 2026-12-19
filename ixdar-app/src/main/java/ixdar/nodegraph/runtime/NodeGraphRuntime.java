@@ -52,8 +52,10 @@ public class NodeGraphRuntime {
 
     public static final String DEFAULT_PORT = "default";
 
-    public static final String NEEDS_MANIFOLD_MESH = " needs a manifold mesh, but this one has no"
-            + " half-edge form (non-manifold, degenerate or unoriented edges); run repair_mesh on it first";
+    public static final String NEEDS_MANIFOLD_MESH = " needs a manifold mesh with consistently oriented"
+            + " edges and one fan per vertex. Run repair_mesh on it first";
+
+    public static final String NEEDS_HALF_EDGE_MESH = " requires HalfEdgeMesh storage for this operation";
 
     public static final Map<String, Supplier<? extends MeshNode>> REGISTERED_NODES;
 
@@ -161,6 +163,8 @@ public class NodeGraphRuntime {
 
     /** When the outermost running entry point started, in {@link System#nanoTime} units. */
     private long evaluationStartedNanos;
+
+    private MeshTopology validatedIndexedSurface;
 
     /**
      * Whether a group call evaluates its whole body when called, as a source-order run does; a
@@ -797,6 +801,7 @@ public class NodeGraphRuntime {
     private void endEvaluation() {
         if (--activeEvaluations == 0) {
             root.workspaces = null;
+            validatedIndexedSurface = null;
             root.elapsedNanos += System.nanoTime() - evaluationStartedNanos;
             heapSampler.stop();
             revision++;
@@ -809,7 +814,7 @@ public class NodeGraphRuntime {
      *
      * @param record the record, whose scope has been entered
      * @throws InvalidMeshTopologyException naming the node, before it runs, when a port that
-     *         {@link InputPort#needsManifoldMesh} holds a mesh with no half-edge form
+     *         requires manifold connectivity holds an unsupported surface
      * @throws Exception if the node fails
      * @return the record
      */
@@ -862,7 +867,14 @@ public class NodeGraphRuntime {
                 for (InputPort port : record.node.inputs()) {
                     if (port.needsManifoldMesh && record.getInputValue(port.name) instanceof GeometryBundle bundle
                             && bundle.mesh() != null && !(bundle.mesh() instanceof HalfEdgeMesh)) {
-                        throw new InvalidMeshTopologyException(record.type + NEEDS_MANIFOLD_MESH);
+                        MeshTopology surface = bundle.mesh();
+                        if (!port.acceptsIndexedManifold) {
+                            throw new InvalidMeshTopologyException(record.type + NEEDS_HALF_EDGE_MESH);
+                        }
+                        if (surface != validatedIndexedSurface && !surface.hasManifoldFans()) {
+                            throw new InvalidMeshTopologyException(record.type + NEEDS_MANIFOLD_MESH);
+                        }
+                        validatedIndexedSurface = surface;
                     }
                 }
                 if (record == beginStepsFor && record.node instanceof SteppableNode steppable) {

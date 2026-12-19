@@ -33,7 +33,7 @@ public class SplineCutNode implements MeshNode {
 
     public static final String NODE_ID = "spline_cut";
 
-    public static final InputPort GEOMETRY = InputPort.manifoldGeometry("geometry");
+    public static final InputPort GEOMETRY = InputPort.manifoldSurface("geometry");
     public static final InputPort POINTS = new InputPort("points", PortType.STRING, "");
     public static final InputPort ENDS = new InputPort("ends", PortType.STRING, "");
     public static final InputPort STRETCH = new InputPort("stretch", PortType.STRING, "");

@@ -8,11 +8,11 @@ public final class InputPort {
     public final Float minValue;
     public final Float maxValue;
 
-    /**
-     * True for a {@link PortType#GEOMETRY_BUNDLE} port whose mesh must be a half-edge mesh; the
-     * runtime refuses any other mesh before the node evaluates, so the node may cast.
-     */
+    /** Requires an oriented manifold surface. */
     public final boolean needsManifoldMesh;
+
+    /** Accepts validated indexed geometry as well as a half-edge mesh. */
+    public final boolean acceptsIndexedManifold;
 
     /**
      * Validates the port declaration: name is non-blank, type is non-null, mode constraints
@@ -29,7 +29,7 @@ public final class InputPort {
      */
     public InputPort(String name, PortType type, Object defaultValue, ModeConstraint modes,
             Float minValue, Float maxValue) {
-        this(name, type, defaultValue, modes, minValue, maxValue, false);
+        this(name, type, defaultValue, modes, minValue, maxValue, false, false);
     }
 
     /**
@@ -77,10 +77,11 @@ public final class InputPort {
      * @param modes             allowed canonical modes / aliases, or null for an unconstrained port
      * @param minValue          advisory lower bound, or null for unbounded
      * @param maxValue          advisory upper bound, or null for unbounded
-     * @param needsManifoldMesh whether the port's mesh must have a half-edge form
+     * @param needsManifoldMesh whether the port requires manifold connectivity
+     * @param acceptsIndexedManifold whether validated indexed surfaces are supported
      */
     private InputPort(String name, PortType type, Object defaultValue, ModeConstraint modes,
-            Float minValue, Float maxValue, boolean needsManifoldMesh) {
+            Float minValue, Float maxValue, boolean needsManifoldMesh, boolean acceptsIndexedManifold) {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Input port name must not be blank");
         }
@@ -104,6 +105,7 @@ public final class InputPort {
         this.minValue = minValue;
         this.maxValue = maxValue;
         this.needsManifoldMesh = needsManifoldMesh;
+        this.acceptsIndexedManifold = acceptsIndexedManifold;
     }
 
     /**
@@ -113,6 +115,16 @@ public final class InputPort {
      * @return a {@link PortType#GEOMETRY_BUNDLE} port with {@link #needsManifoldMesh} set
      */
     public static InputPort manifoldGeometry(String name) {
-        return new InputPort(name, PortType.GEOMETRY_BUNDLE, null, null, null, null, true);
+        return new InputPort(name, PortType.GEOMETRY_BUNDLE, null, null, null, null, true, false);
+    }
+
+    /**
+     * A read-only port requiring manifold connectivity in either representation.
+     *
+     * @param name port name
+     * @return geometry port with manifold validation
+     */
+    public static InputPort manifoldSurface(String name) {
+        return new InputPort(name, PortType.GEOMETRY_BUNDLE, null, null, null, null, true, true);
     }
 }

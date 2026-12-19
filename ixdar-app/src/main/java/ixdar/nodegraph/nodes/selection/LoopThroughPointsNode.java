@@ -29,7 +29,7 @@ public class LoopThroughPointsNode implements MeshNode {
 
     public static final String DEFAULT_MARK_LABEL = "ring";
 
-    public static final InputPort GEOMETRY = InputPort.manifoldGeometry("geometry");
+    public static final InputPort GEOMETRY = InputPort.manifoldSurface("geometry");
     public static final InputPort POINTS = new InputPort("points", PortType.STRING, "");
     public static final InputPort TIGHTEN = new InputPort("tighten", PortType.BOOLEAN, true);
     public static final InputPort CLOSED = new InputPort("closed", PortType.BOOLEAN, true);
