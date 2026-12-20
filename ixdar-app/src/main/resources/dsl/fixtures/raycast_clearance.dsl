@@ -1,0 +1,15 @@
+# A horizontal grid lifted halfway to the surface above it, preserving half the measured gap.
+grid = mesh_grid(u_tiles=24, v_tiles=24, u_total_size=0.6, v_total_size=0.6)
+ball = sphere(size=1.0, resolution=32)
+target = transform_geometry(geometry=ball.mesh, translation=<0.0, 0.85, 0.0>)
+query = raycast(geometry=grid.mesh, target=target.geometry, direction=<0.0, 1.0, 0.0>)
+gap = combine_xyz(x=0.0, y=query.distance * 0.5, z=0.0)
+raised = set_position(geometry=grid.mesh, offset=gap.vector)
+panel = solidify_mesh(geometry=raised.geometry, thickness=0.015)
+# Compare a second panel projected all the way to the same surface using both ray directions.
+measured = join_geometry(a=panel.geometry, b=target.geometry)
+wrapped = shrinkwrap(geometry=grid.mesh, target=target.geometry)
+contact = solidify_mesh(geometry=wrapped.geometry, thickness=0.015)
+other = join_geometry(a=contact.geometry, b=target.geometry)
+aside = transform_geometry(geometry=other.geometry, translation=<1.35, 0.0, 0.0>)
+result = join_geometry(a=measured.geometry, b=aside.geometry)

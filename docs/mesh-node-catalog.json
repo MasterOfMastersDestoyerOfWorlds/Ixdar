@@ -5240,6 +5240,61 @@
       }
     },
     {
+      "id": "raycast",
+      "category": "Field \u0026 Data",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Mesh vertices or curve points used as ray origins.",
+          "defaultValue": null
+        },
+        {
+          "name": "target",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Mesh to intersect in the same coordinate frame.",
+          "defaultValue": null
+        },
+        {
+          "name": "direction",
+          "portType": "VECTOR3",
+          "description": "Fixed or per-point direction. A zero vector misses.",
+          "defaultValue": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 1.0
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "hit",
+          "portType": "BOOLEAN",
+          "description": "True for a forward intersection."
+        },
+        {
+          "name": "position",
+          "portType": "VECTOR3",
+          "description": "Nearest hit position or original point on miss."
+        },
+        {
+          "name": "normal",
+          "portType": "VECTOR3",
+          "description": "Winding normal of the struck face or zero on miss."
+        },
+        {
+          "name": "distance",
+          "portType": "FLOAT",
+          "description": "Distance in geometry units or zero on miss."
+        }
+      ],
+      "description": "Cast a ray per point to measure nearest forward surface hit distance, position and normal without moving the input."
+    },
+    {
       "id": "realize_instances",
       "category": "Modifiers",
       "scopes": [
