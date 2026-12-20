@@ -25,7 +25,6 @@ import ixdar.graphics.render.model.SurfaceLook.Colour;
 import ixdar.graphics.render.model.SurfaceLook.Light;
 import ixdar.graphics.render.text.Font;
 import ixdar.gui.ui.Drawing;
-import ixdar.gui.ui.ErrorToasts;
 import ixdar.gui.ui.text.HyperString;
 import ixdar.nodegraph.nodes.data.SurfaceCreasesNode;
 import ixdar.nodegraph.nodes.data.SurfaceMetricNode;
@@ -107,9 +106,6 @@ public class RingScene extends MeshNodeViewerScene {
 
     /** Id of the look G picks and back. */
     public String lookBeforeRegions = DEFAULT_LOOK;
-
-    /** Why the tools refused the last clicks and keys, shown at the top left until they fade. */
-    public final ErrorToasts errorToasts = new ErrorToasts(this);
 
     /** The ring-labelled masks the graph left, drawn thick and numbered rather than as edges. */
     public Map<String, boolean[]> ringMarksByLabel = new LinkedHashMap<>();
@@ -446,7 +442,7 @@ public class RingScene extends MeshNodeViewerScene {
                         + halfWidth, mouse.normalizedPosY, LABEL_ROW_PIXELS, camera2D);
             }
         }
-        errorToasts.draw(camera2D, 0f);
+        drawRefusals();
     }
 
     /**

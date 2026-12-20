@@ -33,6 +33,7 @@
           <include>**/*.ix</include>
           <include>**/*.vs</include>
           <include>**/*.fs</include>
+          <include>**/*.glsl</include>
           <include>**/*.json</include>
           <include>**/*.png</include>
           <include>**/*.webp</include>
@@ -41,6 +42,7 @@
           <include>**/*.wav</include>
           <include>**/*.dsl</include>
           <include>**/*.help</include>
+          <include>META-INF/services/org.teavm.classlib.ResourceSupplier</include>
         </includes>
       </resource>
       <resource>
@@ -395,6 +397,7 @@
                         <include>**/*.ix</include>
                         <include>**/*.vs</include>
                         <include>**/*.fs</include>
+                        <include>**/*.glsl</include>
                         <include>**/*.json</include>
                         <include>**/*.png</include>
                         <include>**/*.webp</include>

@@ -1,7 +1,10 @@
 package ixdar.nodegraph.nodes.data;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -10,8 +13,12 @@ import ixdar.annotations.meshnode.NodeCategory;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.MaterialData;
 import ixdar.geometry.mesh.data.bundle.MaterialSet;
+import ixdar.geometry.mesh.data.bundle.SurfaceFile;
+import ixdar.geometry.mesh.data.bundle.SurfaceFunction;
+import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
+import ixdar.graphics.render.color.Color;
 import ixdar.nodegraph.api.InputPort;
 import ixdar.nodegraph.api.MeshNode;
 import ixdar.nodegraph.api.ModeConstraint;
@@ -21,6 +28,7 @@ import ixdar.nodegraph.api.PortType;
 import ixdar.nodegraph.field.FieldBroadcast;
 import ixdar.nodegraph.field.IntField;
 import ixdar.nodegraph.field.Vector3Value;
+import ixdar.nodegraph.runtime.GlslImports;
 import ixdar.numeric.noise.GradientNoise;
 
 /**
@@ -69,6 +77,7 @@ public class SetMaterialNode implements MeshNode {
     public static final InputPort IOR =
             new InputPort("ior", PortType.FLOAT, MaterialData.DEFAULT_IOR, 1f, 3f);
     public static final InputPort SEED = new InputPort("seed", PortType.INT, 0, 0f, 1000000f);
+    public static final InputPort GLSL = new InputPort("glsl", PortType.STRING, "");
     public static final OutputPort GEOMETRY_OUT =
             new OutputPort(GEOMETRY.name, PortType.GEOMETRY_BUNDLE);
 
@@ -76,7 +85,7 @@ public class SetMaterialNode implements MeshNode {
     public List<InputPort> inputs() {
         return List.of(GEOMETRY, LABEL, SELECTION, DOMAIN, NAME, BASE_COLOR, METALLIC, ROUGHNESS,
                 FEATURE_SIZE, BUMP, ROUGHNESS_NOISE, COLOR_NOISE, ANISOTROPY, SUBSURFACE,
-                TRANSMISSION, IOR, SEED);
+                TRANSMISSION, IOR, SEED, GLSL);
     }
 
     @Override
@@ -127,7 +136,20 @@ public class SetMaterialNode implements MeshNode {
                 Map.entry(TRANSMISSION.name, "KHR_materials_transmission: 0 opaque, 1 clear as"
                         + " glass or water."),
                 Map.entry(IOR.name, "KHR_materials_ior index of refraction: 1.33 water, 1.5 glass."),
-                Map.entry(SEED.name, "Which noise: the same seed gives the same relief.")
+                Map.entry(SEED.name, "Which noise: the same seed gives the same relief."),
+                Map.entry(GLSL.name, "A GLSL file the mesh viewer draws the material with, such as"
+                        + " lib/glsl/stone.glsl, found like an import: beside the DSL file, in a folder"
+                        + " above, or in Ixdar's bundled dsl/. The GLSL itself also works, as a string."
+                        + " It defines `" + SurfaceFunction.SIGNATURE + "`, which changes s.baseColor,"
+                        + " s.metallic, s.roughness and s.normal from what the number inputs say;"
+                        + " `label == LABEL_rim` is true on faces labelled or tagged rim: label is the"
+                        + " smallest of the names the function mentions that covers the face, else -1."
+                        + " Helpers come from library files it includes, found the same way:"
+                        + " `#include \"lib/glsl/fractal.glsl\"` (fractal, fractalRelief), noise.glsl (noise,"
+                        + " noiseRelief), hammer.glsl (dentRelief, round hammer blows) and raised.glsl (raised,"
+                        + " a relief's slope as a normal); a film can keep its own beside its .dsl."
+                        + " Saving the file or one it includes updates a running viewer."
+                        + " A GLB still holds the number inputs' look, not the GLSL's.")
         );
     }
 
@@ -177,9 +199,9 @@ public class SetMaterialNode implements MeshNode {
         float colorScale = 1f + colorNoise;
         float roughnessFactor = Math.min(1f, roughness * (1f + roughnessNoise));
         boolean textured = bump > 0f || roughnessNoise > 0f || colorNoise > 0f;
+        int seed = FieldBroadcast.intScalarOrDefault(ctx.getInput(SEED.name, Object.class), 0);
         float[] heights = new float[0];
         if (textured) {
-            int seed = FieldBroadcast.intScalarOrDefault(ctx.getInput(SEED.name, Object.class), 0);
             heights = new GradientNoise(seed).tileableHeights(TEXTURE_SIZE, TEXTURE_CELLS,
                     NOISE_OCTAVES);
         }
@@ -191,7 +213,8 @@ public class SetMaterialNode implements MeshNode {
             float shade = (1f + colorNoise * heights[pixel]) / colorScale;
             float rough = roughness * (1f + roughnessNoise * heights[pixel]) / roughnessFactor;
             if (colorPixels != null) {
-                MaterialData.putPixel(colorPixels, pixel, shade, shade, shade);
+                float encoded = Color.srgb(shade);
+                MaterialData.putPixel(colorPixels, pixel, encoded, encoded, encoded);
             }
             if (roughnessPixels != null) {
                 MaterialData.putPixel(roughnessPixels, pixel, 1f, rough, 1f);
@@ -218,6 +241,26 @@ public class SetMaterialNode implements MeshNode {
         material.subsurface = number(ctx, SUBSURFACE);
         material.transmission = number(ctx, TRANSMISSION);
         material.ior = number(ctx, IOR);
+        String glsl = ctx.getInput(GLSL.name, Object.class) instanceof String text ? text.trim() : "";
+        if (!glsl.isEmpty()) {
+            boolean written = glsl.indexOf('{') >= 0;
+            Path path = written ? null : MeshLoader.resolve(ctx, glsl);
+            SurfaceFile file;
+            if (written) {
+                file = new SurfaceFile(material.name + " glsl", null, glsl);
+            } else if (Files.isRegularFile(path)) {
+                file = GlslImports.read(glsl, path, new HashMap<>());
+            } else {
+                file = GlslImports.find(ctx.sourceFolder(), null, glsl, new HashMap<>());
+            }
+            if (file == null) {
+                throw new IllegalArgumentException("set_material '" + material.name + "': no GLSL file '" + glsl
+                        + "' beside the DSL file, in a folder above it, or in Ixdar's bundled dsl/");
+            }
+            material.surface = GlslImports.load(file, ctx.sourceFolder(), seed,
+                    new float[] { color.x(), color.y(), color.z() }, number(ctx, METALLIC), roughness,
+                    new HashMap<>());
+        }
 
         List<MaterialData> materials = new ArrayList<>(List.of(MaterialSet.materialsOf(base)));
         int[] faceMaterial = new int[mesh.faceIdBound()];

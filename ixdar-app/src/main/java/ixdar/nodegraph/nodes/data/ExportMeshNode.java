@@ -72,8 +72,9 @@ public class ExportMeshNode implements MeshNode {
                         + " label (add_label, ring_regions tag, tag_geometry) as a _LABEL_<name>"
                         + " 0/1 vertex attribute, with the label names in the mesh extras. Faces"
                         + " set_material shaded get that glTF PBR material, its noise maps as"
-                        + " embedded PNG textures on box-projected UVs and its KHR extensions;"
-                        + " every other face gets a plain-colour material per label.",
+                        + " embedded PNG textures on box-projected UVs and its KHR extensions."
+                        + " What a material's `glsl` draws is not written: the log names each such"
+                        + " material, and the file holds its number inputs instead. Every other face gets a plain-colour material per label.",
                 PATH.name, "File to write, forward from the DSL file's folder (no '..' or absolute path) or"
                         + " below " + MeshLoader.DATA_ROOT_PLACEHOLDER + ". Missing parent directories are"
                         + " created; an empty path writes nothing.",

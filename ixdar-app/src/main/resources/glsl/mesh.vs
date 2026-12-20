@@ -12,6 +12,8 @@ out vec2 TexCoords;
 out vec3 ViewPosition;
 // As the mesh stores it: a material's box projection is fixed to the model.
 out vec3 ModelPosition;
+// A surface function's normal, in the same space as that position.
+out vec3 ModelNormal;
 out float vScalar;
 
 uniform mat4 model;
@@ -25,5 +27,6 @@ void main() {
     TexCoords = aTexCoords;
     ViewPosition = viewPosition.xyz;
     ModelPosition = aPos;
+    ModelNormal = aNormal;
     vScalar = aScalar;
 }

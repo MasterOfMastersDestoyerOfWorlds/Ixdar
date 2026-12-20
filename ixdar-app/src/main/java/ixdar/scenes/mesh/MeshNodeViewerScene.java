@@ -31,7 +31,9 @@ import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.graphics.render.color.Palette;
 import ixdar.graphics.render.model.HalfEdgeMeshRuntime;
 import ixdar.graphics.render.text.Font;
+import ixdar.graphics.render.shaders.SurfaceShader;
 import ixdar.gui.ui.Drawing;
+import ixdar.gui.ui.ErrorToasts;
 import ixdar.gui.ui.menu.MenuBox;
 import ixdar.gui.ui.text.HyperString;
 import ixdar.models.ModelCatalog;
@@ -81,6 +83,15 @@ public class MeshNodeViewerScene extends ModelScene {
 
     /** The tool drawing weighted strokes on the view into the graph's one stroke_sculpt pass. */
     public final StrokeSculptTool strokeSculptTool = new StrokeSculptTool(this);
+
+    /**
+     * Why the tools refused the last clicks and keys, and why a material's GLSL is not what draws,
+     * shown at the top left until they fade.
+     */
+    public final ErrorToasts errorToasts = new ErrorToasts(this);
+
+    /** The materials each shown GLSL error keeps from drawing as written, by its message. */
+    public final Map<String, String> materialProblems = new HashMap<>();
 
     /** The material under the cursor as the overlay names it, empty over none. */
     public String materialReadout = "";
@@ -818,11 +829,35 @@ public class MeshNodeViewerScene extends ModelScene {
     }
 
     /**
+     * Draw the refusals at the top left, adding each error the materials' GLSL files were saved with
+     * once, as {@code file:line: message}, and dropping it once the file is fixed.
+     */
+    public void drawRefusals() {
+        HalfEdgeMeshRuntime runtime = surfaceRuntime();
+        SurfaceShader[] shaders = runtime == null ? new SurfaceShader[0] : runtime.materials.shaders;
+        Map<String, String> problems = new HashMap<>();
+        for (int index = 0; index < shaders.length; index++) {
+            if (shaders[index] != null && !shaders[index].problem().isEmpty()) {
+                problems.merge(shaders[index].problem(), runtime.materials.materials[index].name,
+                        (others, name) -> others + ", " + name);
+            }
+        }
+        if (!problems.equals(materialProblems)) {
+            materialProblems.forEach((problem, materials) -> errorToasts.drop(materials, problem));
+            problems.forEach((problem, materials) -> errorToasts.show(materials, problem));
+            materialProblems.clear();
+            materialProblems.putAll(problems);
+        }
+        errorToasts.draw(camera2D, 0f);
+    }
+
+    /**
      * Name the material under the cursor beside it, with its metallic and roughness there. The pick
      * runs only when the cursor has moved over a still view, since it tests every face.
      */
     @Override
     public void drawSceneOverlayText() {
+        drawRefusals();
         HalfEdgeMeshRuntime runtime = surfaceRuntime();
         if (runtime == null || !runtime.materials.authored) {
             return;

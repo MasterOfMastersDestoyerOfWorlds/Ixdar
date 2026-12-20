@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.platform.Platforms;
 
 /**
  * Writes a bundle as binary glTF 2.0, the inverse of {@link GltfMeshParser} including its weld.
@@ -43,7 +44,8 @@ public final class GltfMeshWriter {
     }
 
     /**
-     * Write {@code bundle} as a {@code .glb}, creating the parent directories.
+     * Write {@code bundle} as a {@code .glb}, creating the parent directories, and log each material
+     * whose GLSL the file does not carry.
      *
      * @param bundle geometry to write
      * @param file destination path
@@ -59,6 +61,11 @@ public final class GltfMeshWriter {
             Files.createDirectories(parent);
         }
         Files.write(file, bytes);
+        if (geometry.labels != null) {
+            geometry.labels.unbakedFunctions.forEach((material, function) -> Platforms.get().log(
+                    "[export] " + file.getFileName() + ": material '" + material + "' is missing what " + function
+                            + " draws; the file holds its set_material numbers and noise maps instead"));
+        }
         return geometry;
     }
 

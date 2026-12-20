@@ -12,7 +12,8 @@ public final class GlslSource {
     /**
      * Rewrite WebGL2-oriented sources for OpenGL 3.3 core: version line and ES-only precision.
      * Replaces a leading {@code #version 300 es} with {@code #version 330 core} and strips any
-     * {@code precision ...;} declarations. Trailing NULs are stripped.
+     * {@code precision ...;} declarations, leaving their lines blank so a compile error's line number
+     * is the file's. Trailing NULs are stripped.
      *
      * @param source GLSL ES source text (may be null / empty)
      * @return adapted source for desktop core profile, or {@code source} unchanged if null/empty
@@ -37,9 +38,7 @@ public final class GlslSource {
                 } else {
                     out.append(line);
                 }
-            } else if (trimmed.startsWith("precision ") && trimmed.endsWith(";")) {
-                continue;
-            } else {
+            } else if (!(trimmed.startsWith("precision ") && trimmed.endsWith(";"))) {
                 out.append(line);
             }
             if (i < lines.length - 1) {

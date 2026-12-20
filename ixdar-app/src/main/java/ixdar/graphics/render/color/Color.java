@@ -225,6 +225,18 @@ public interface Color {
     }
 
     /**
+     * A linear-light channel as an sRGB image stores it (IEC 61966-2-1), the encoding glTF gives
+     * base-colour images.
+     *
+     * @param linear channel in [0, 1], in linear light
+     * @return the encoded channel, in [0, 1]
+     */
+    public static float srgb(float linear) {
+        return linear <= 0.0031308f ? 12.92f * linear
+                : (float) (1.055 * Math.pow(linear, 1.0 / 2.4) - 0.055);
+    }
+
+    /**
      * A random opaque colour, each channel uniform in [0, 1).
      *
      * @param random source of the three channels

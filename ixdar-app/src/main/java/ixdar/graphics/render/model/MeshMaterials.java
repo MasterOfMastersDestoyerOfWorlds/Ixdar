@@ -1,5 +1,15 @@
 package ixdar.graphics.render.model;
 
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.BitSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
 import org.joml.Vector3f;
 import org.joml.Vector4f;
 
@@ -7,11 +17,15 @@ import ixdar.geometry.mesh.data.bundle.CornerUvField;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.MaterialData;
 import ixdar.geometry.mesh.data.bundle.MaterialSet;
+import ixdar.geometry.mesh.data.bundle.SurfaceFunction;
+import ixdar.geometry.mesh.data.labels.FaceLabels;
 import ixdar.geometry.mesh.data.paths.query.SurfacePicker;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.graphics.render.Texture;
 import ixdar.graphics.render.shaders.ShaderProgram;
+import ixdar.graphics.render.shaders.SurfaceShader;
+import ixdar.graphics.render.shaders.SurfaceSource;
 import ixdar.nodegraph.field.IntField;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.DecodedImage;
@@ -36,6 +50,10 @@ public final class MeshMaterials {
     public static final String[] MAP_FLAGS =
             {"hasBaseColorMap", "hasMetallicRoughnessMap", "hasNormalMap"};
 
+    private static final String METALLIC_FACTOR = "metallicFactor";
+
+    private static final String ROUGHNESS_FACTOR = "roughnessFactor";
+
     /** The materials, in the order a face's material index names them. */
     public final MaterialData[] materials;
 
@@ -54,15 +72,32 @@ public final class MeshMaterials {
      */
     public final boolean authored;
 
-    private final CornerUvField uv;
-    private final IntField materialOfFaceId;
+    /**
+     * Each draw group's material: first every material in order, then {@link MaterialSet#NO_MATERIAL}
+     * for the faces without one, then a GLSL material again for each set of labels its faces carry.
+     */
+    public final List<Integer> materialOfGroup = new ArrayList<>();
+
+    /** The draw group of each active face; empty without a bundle. */
+    public int[] groupOfActiveFace = new int[0];
 
     /**
-     * Upload every map a bundle's materials carry.
+     * The program drawing each material written in GLSL, one for several that compile alike;
+     * {@code null} for a material of numbers.
+     */
+    public final SurfaceShader[] shaders;
+
+    private final CornerUvField uv;
+    private final IntField materialOfFaceId;
+    private final List<BitSet> labelsOfGroup = new ArrayList<>();
+
+    /**
+     * Upload every map a bundle's materials carry and compile the ones written in GLSL.
      *
      * @param bundle bundle to read, or {@code null} for no materials
      * @param uv     the UVs the maps are sampled at, or {@code null} to box-project them as the
      *               file export does
+     * @throws IllegalStateException when the mesh shader cannot be read
      */
     public MeshMaterials(GeometryBundle bundle, CornerUvField uv) {
         this.uv = uv;
@@ -86,17 +121,79 @@ public final class MeshMaterials {
                         new DecodedImage(pixels[unit], widths[unit], heights[unit]));
                 maps[index][unit].initGL();
             }
+            materialOfGroup.add(index);
+            labelsOfGroup.add(new BitSet());
+        }
+        materialOfGroup.add(MaterialSet.NO_MATERIAL);
+        labelsOfGroup.add(new BitSet());
+        shaders = new SurfaceShader[materials.length];
+        if (bundle == null || bundle.mesh() == null) {
+            return;
+        }
+        groupOfActiveFace = MaterialSet.materialOfActiveFace(bundle);
+        boolean written = false;
+        for (MaterialData material : materials) {
+            written |= material.surface != null;
+        }
+        List<String> labels = new ArrayList<>();
+        List<boolean[]> facesOfLabel = new ArrayList<>();
+        if (written) {
+            FaceLabels faceLabels = new FaceLabels(bundle);
+            for (String name : faceLabels.bySize()) {
+                labels.add(name.replaceAll("\\W", "_"));
+                facesOfLabel.add(faceLabels.maskByName.get(name));
+            }
+        }
+        Map<BitSet, Integer> groupOfLabelsAndMaterial = new HashMap<>();
+        for (int face = 0; face < groupOfActiveFace.length; face++) {
+            int material = groupOfActiveFace[face];
+            if (material < 0) {
+                groupOfActiveFace[face] = materials.length;
+            } else if (materials[material].surface != null) {
+                BitSet carried = new BitSet();
+                for (int label = 0; label < facesOfLabel.size(); label++) {
+                    carried.set(label, facesOfLabel.get(label)[face]);
+                }
+                carried.set(labels.size() + material);
+                Integer group = groupOfLabelsAndMaterial.get(carried);
+                if (group == null) {
+                    group = materialOfGroup.size();
+                    groupOfLabelsAndMaterial.put(carried, group);
+                    materialOfGroup.add(material);
+                    labelsOfGroup.add(carried);
+                }
+                groupOfActiveFace[face] = group;
+            }
+        }
+        for (int index = 0; index < materials.length; index++) {
+            MaterialData material = materials[index];
+            if (material.surface == null) {
+                continue;
+            }
+            for (int earlier = 0; earlier < index && shaders[index] == null; earlier++) {
+                if (shaders[earlier] != null && material.surface.compilesLike(materials[earlier].surface)) {
+                    shaders[index] = shaders[earlier];
+                }
+            }
+            if (shaders[index] == null) {
+                try {
+                    shaders[index] = new SurfaceShader(new SurfaceSource(material.surface, labels));
+                } catch (IOException unreadable) {
+                    throw new IllegalStateException("cannot read the mesh shader", unreadable);
+                }
+            }
         }
     }
 
     /**
      * A material's base colour as a display colour, the form the solid-colour uniform takes.
      *
-     * @param index index into {@link #materials}
-     * @return the base-colour factor, gamma-encoded
+     * @param linear linear red, green, blue and, when present, alpha
+     * @return the colour, gamma-encoded and opaque unless given an alpha
      */
-    public Vector4f displayColour(int index) {
-        Vector4f colour = new Vector4f(materials[index].baseColorFactor);
+    public static Vector4f displayColour(float[] linear) {
+        Vector4f colour = new Vector4f(linear[0], linear[1], linear[2],
+                linear.length > PackedPoints.XYZ ? linear[PackedPoints.XYZ] : 1f);
         for (int channel = 0; channel < PackedPoints.XYZ; channel++) {
             colour.setComponent(channel,
                     (float) Math.pow(colour.get(channel), 1 / HalfEdgeMeshRuntime.DISPLAY_GAMMA));
@@ -105,28 +202,63 @@ public final class MeshMaterials {
     }
 
     /**
-     * Set the surface shader up for one material's faces.
+     * The programs a material-reading look draws with, so each gets the frame's uniforms.
      *
-     * @param shader the mesh shader, in use
-     * @param index  index into {@link #materials}; any other value draws a plain matte surface
-     * @param plain  display colour of that plain surface
+     * @param shared the mesh shader, which draws the materials of numbers
+     * @return the mesh shader and every GLSL material's program that has compiled
      */
-    public void bind(ShaderProgram shader, int index, Vector4f plain) {
-        boolean covered = index >= 0 && index < materials.length;
-        shader.setVec4(HalfEdgeMeshRuntime.SOLIDCOLOR, covered ? displayColour(index) : plain);
-        shader.setFloat("metallicFactor", covered ? materials[index].metallicFactor : 0f);
-        shader.setFloat("roughnessFactor",
+    public List<ShaderProgram> programs(ShaderProgram shared) {
+        List<ShaderProgram> programs = new ArrayList<>(List.of(shared));
+        for (SurfaceShader shader : shaders) {
+            if (shader != null && shader.linked && !programs.contains(shader)) {
+                programs.add(shader);
+            }
+        }
+        return programs;
+    }
+
+    /**
+     * Put the program that draws one group in use and set it up for the group's material. A GLSL
+     * material that has never compiled draws its numbers and noise maps.
+     *
+     * @param shared        the mesh shader, which draws the materials of numbers
+     * @param readsMaterial whether the look reads the whole material; one that shows only the
+     *                      base-colour image draws every material with {@code shared}
+     * @param group         index into {@link #materialOfGroup}; a group without a material, or a
+     *                      negative one, draws a plain matte surface
+     * @param plain         display colour of that plain surface
+     * @return the program in use
+     */
+    public ShaderProgram bind(ShaderProgram shared, boolean readsMaterial, int group, Vector4f plain) {
+        int index = group < 0 ? MaterialSet.NO_MATERIAL : materialOfGroup.get(group);
+        boolean covered = index >= 0;
+        if (readsMaterial && covered && shaders[index] != null && shaders[index].linked) {
+            SurfaceShader written = shaders[index];
+            SurfaceFunction function = materials[index].surface;
+            written.use();
+            written.setVec4(HalfEdgeMeshRuntime.SOLIDCOLOR, displayColour(function.baseColor));
+            written.setFloat(METALLIC_FACTOR, function.metallic);
+            written.setFloat(ROUGHNESS_FACTOR, function.roughness);
+            written.setInt("surfaceLabel", written.source.labelOf(labelsOfGroup.get(group)));
+            return written;
+        }
+        shared.use();
+        shared.setVec4(HalfEdgeMeshRuntime.SOLIDCOLOR,
+                covered ? displayColour(materials[index].baseColorFactor) : plain);
+        shared.setFloat(METALLIC_FACTOR, covered ? materials[index].metallicFactor : 0f);
+        shared.setFloat(ROUGHNESS_FACTOR,
                 covered ? materials[index].roughnessFactor : ROUGHNESS_WITHOUT_MATERIAL);
-        shader.setFloat("projectionSize", covered ? repeatSize[index] : 0f);
+        shared.setFloat("projectionSize", covered ? repeatSize[index] : 0f);
         for (int unit = MAP_SAMPLERS.length - 1; unit >= 0; unit--) {
             boolean mapped = covered && maps[index][unit] != null;
-            shader.setBool(MAP_FLAGS[unit], mapped);
+            shared.setBool(MAP_FLAGS[unit], mapped);
             if (mapped) {
-                shader.setTexture(MAP_SAMPLERS[unit], maps[index][unit],
+                shared.setTexture(MAP_SAMPLERS[unit], maps[index][unit],
                         Platforms.gl().TEXTURE0() + unit, unit);
             }
         }
         Platforms.gl().activeTexture(Platforms.gl().TEXTURE0());
+        return shared;
     }
 
     /**
@@ -135,8 +267,9 @@ public final class MeshMaterials {
      *
      * @param mesh   the surface picked
      * @param picker the hit: face, corner weights and point
-     * @return {@code "steel: metallic 1.0, roughness 0.41"}, or empty where no material covers the
-     *         face
+     * @return {@code "steel: metallic 1.0, roughness 0.41"}, {@code "steel: lib/glsl/steel.glsl"}
+     *         for a material drawn by GLSL, whose values only the graphics card knows, or empty
+     *         where no material covers the face
      */
     public String readout(MeshTopology mesh, SurfacePicker picker) {
         int face = picker.faceId;
@@ -146,6 +279,9 @@ public final class MeshMaterials {
             return "";
         }
         MaterialData material = materials[index];
+        if (shaders[index] != null && shaders[index].linked) {
+            return material.name + ": " + material.surface.file.name;
+        }
         float metallic = material.metallicFactor;
         float roughness = material.roughnessFactor;
         if (material.metallicRoughnessRgba != null) {
@@ -177,8 +313,11 @@ public final class MeshMaterials {
                 + ", roughness " + Math.round(roughness * READOUT_STEPS) / READOUT_STEPS;
     }
 
-    /** Release every map's texture. */
+    /** Release every map's texture and every GLSL material's program. */
     public void delete() {
+        Set<SurfaceShader> own = new HashSet<>(Arrays.asList(shaders));
+        own.remove(null);
+        own.forEach(SurfaceShader::delete);
         for (Texture[] materialMaps : maps) {
             for (Texture texture : materialMaps) {
                 if (texture != null) {

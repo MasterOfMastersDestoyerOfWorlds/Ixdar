@@ -77,6 +77,12 @@ public final class MaterialData {
     public float ior = DEFAULT_IOR;
 
     /**
+     * The GLSL the mesh viewer draws this material with, in place of the images and factors, which
+     * a file export still writes; null for a material of numbers.
+     */
+    public SurfaceFunction surface;
+
+    /**
      * Build a material from already-decoded images and factors; arrays are taken as given.
      *
      * @param baseColorRgba base-color RGBA8 pixels, or null when the material has no such texture

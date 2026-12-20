@@ -14,13 +14,13 @@ import org.joml.Vector4f;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.MaterialData;
 import ixdar.geometry.mesh.data.bundle.MaterialSet;
+import ixdar.geometry.mesh.data.labels.FaceLabels;
 import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.graphics.image.PixelImage;
 import ixdar.graphics.image.PngWriter;
 import ixdar.graphics.render.color.Palette;
 import ixdar.graphics.render.color.Palettes;
-import ixdar.nodegraph.nodes.data.TagGeometryNode;
 
 /**
  * A bundle's labels and tags resolved onto an exported mesh: vertex membership per label, and the
@@ -32,11 +32,13 @@ public final class LabelExport {
 
     public static final String ATTRIBUTE_PREFIX = "_LABEL_";
 
-    public static final int NO_LABEL = -1;
+    public static final int NO_LABEL = FaceLabels.NO_LABEL;
 
     public static final int RGB_COMPONENTS = 3;
 
     public static final String MATERIAL_MARK = "ixdar_material";
+
+    public static final String GLSL_MARK = "ixdar_glsl_not_baked";
 
     public static final int SAMPLER_REPEAT = 10497;
 
@@ -99,6 +101,12 @@ public final class LabelExport {
     /** The glTF extensions the written materials use, sorted. */
     public final TreeSet<String> extensionsUsed = new TreeSet<>();
 
+    /**
+     * The written materials the viewer draws with GLSL, name to the function's file: the file has
+     * their number inputs and noise maps only.
+     */
+    public final TreeMap<String, String> unbakedFunctions = new TreeMap<>();
+
     /** Whether the export carries UVs, without which no material image is referenced. */
     public boolean texturesWritten;
 
@@ -133,43 +141,34 @@ public final class LabelExport {
         }
         int faceCount = mesh.faceCount();
         int vertexCount = mesh.vertexCount();
-        TreeMap<String, boolean[]> faceMaskByName = new TreeMap<>();
+        FaceLabels faceLabels = new FaceLabels(bundle);
         TreeMap<String, boolean[]> vertexMaskByName = new TreeMap<>();
         TreeMap<String, Integer> colourByName = new TreeMap<>();
 
-        MeshLabels resolved = MeshLabels.resolvedIn(bundle);
+        MeshLabels resolved = faceLabels.resolved;
         if (!resolved.names.isEmpty()) {
             int[] labelOfFace = resolved.faceLabels;
             for (int label = 0; label < resolved.names.size(); label++) {
-                boolean[] faces = new boolean[faceCount];
                 boolean[] vertices = new boolean[vertexCount];
                 for (int activeFace = 0; activeFace < faceCount; activeFace++) {
                     if (labelOfFace[activeFace] != label) {
                         continue;
                     }
-                    faces[activeFace] = true;
                     int faceId = mesh.faceIdAt(activeFace);
                     for (int corner = 0; corner < mesh.faceVertexCount(faceId); corner++) {
                         vertices[export.denseOfVertexId[mesh.faceVertexAt(faceId, corner)]] = true;
                     }
                 }
                 String name = resolved.names.get(label);
-                faceMaskByName.merge(name, faces, LabelExport::union);
                 vertexMaskByName.merge(name, vertices, LabelExport::union);
                 colourByName.put(name, resolved.colouring.colourByNode[label]);
             }
         }
 
-        Map<String, boolean[]> tags = TagGeometryNode.getTags(bundle);
+        skippedTags.addAll(faceLabels.misfitTags);
         int nextEntry = colourByName.size() + Palettes.DARK.categories.length;
-        for (Map.Entry<String, boolean[]> tag : new TreeMap<>(tags == null ? Map.<String, boolean[]>of() : tags).entrySet()) {
-            boolean[] vertices = tag.getValue();
-            if (vertices.length != vertexCount) {
-                skippedTags.add(tag.getKey());
-                continue;
-            }
-            faceMaskByName.merge(tag.getKey(), mesh.facesCoveredBy(vertices), LabelExport::union);
-            vertexMaskByName.merge(tag.getKey(), vertices, LabelExport::union);
+        for (Map.Entry<String, boolean[]> tag : faceLabels.vertexTags.entrySet()) {
+            vertexMaskByName.merge(tag.getKey(), tag.getValue(), LabelExport::union);
             if (!colourByName.containsKey(tag.getKey())) {
                 colourByName.put(tag.getKey(), nextEntry++);
             }
@@ -182,36 +181,24 @@ public final class LabelExport {
             }
             if (!any) {
                 emptyLabels.add(entry.getKey());
-                faceMaskByName.remove(entry.getKey());
+                faceLabels.maskByName.remove(entry.getKey());
                 vertexMaskByName.remove(entry.getKey());
             }
         }
-        names = faceMaskByName.keySet().toArray(new String[0]);
+        names = faceLabels.names().toArray(new String[0]);
         materials = export.materials;
         texturesWritten = export.vertexUv != null;
         if (names.length == 0 && materials.length == 0) {
             return;
         }
-        boolean[][] faceMasks = faceMaskByName.values().toArray(new boolean[0][]);
-        int[] facesOfLabel = new int[names.length];
-        for (int label = 0; label < names.length; label++) {
-            for (boolean covered : faceMasks[label]) {
-                facesOfLabel[label] += covered ? 1 : 0;
-            }
-        }
         int firstLabelGroup = materials.length;
         int unlabelledGroup = firstLabelGroup + names.length;
-        int[] groupOfFace = new int[faceCount];
-        Arrays.fill(groupOfFace, unlabelledGroup);
+        int[] groupOfFace = faceLabels.mostSpecific();
         for (int activeFace = 0; activeFace < faceCount; activeFace++) {
             int material = export.materialOfFace[activeFace];
-            for (int label = 0; material < 0 && label < names.length; label++) {
-                if (faceMasks[label][activeFace] && (groupOfFace[activeFace] == unlabelledGroup
-                        || facesOfLabel[label] < facesOfLabel[groupOfFace[activeFace] - firstLabelGroup])) {
-                    groupOfFace[activeFace] = firstLabelGroup + label;
-                }
-            }
-            groupOfFace[activeFace] = material >= 0 ? material : groupOfFace[activeFace];
+            int label = groupOfFace[activeFace];
+            groupOfFace[activeFace] = material >= 0 ? material
+                    : label == NO_LABEL ? unlabelledGroup : firstLabelGroup + label;
         }
 
         memberOfVertex = new boolean[names.length][export.vertexCount()];
@@ -284,9 +271,14 @@ public final class LabelExport {
                     BASE_COLOR_FACTOR, GltfJson.floats(material.baseColorFactor),
                     METALLIC_FACTOR, GltfJson.decimal(material.metallicFactor),
                     ROUGHNESS_FACTOR, GltfJson.decimal(material.roughnessFactor)));
+            List<String> extras = new ArrayList<>(List.of(MATERIAL_MARK, "true"));
+            if (material.surface != null) {
+                extras.addAll(List.of(GLSL_MARK, GltfJson.text(material.surface.file.name)));
+                unbakedFunctions.put(material.name, material.surface.file.name);
+            }
             List<String> members = new ArrayList<>(List.of(GltfMeshParser.NAME,
                     GltfJson.text(material.name == null ? MATERIAL_MARK : material.name),
-                    "extras", GltfJson.object(MATERIAL_MARK, "true")));
+                    "extras", GltfJson.object(extras.toArray(new String[0]))));
             if (texturesWritten && material.baseColorRgba != null) {
                 pbr.addAll(List.of("baseColorTexture", textureJson(material.baseColorRgba,
                         material.baseColorWidth, material.baseColorHeight)));

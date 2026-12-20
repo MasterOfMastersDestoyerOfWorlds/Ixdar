@@ -15,6 +15,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 import org.joml.Matrix4f;
 import org.joml.Vector2f;
@@ -60,6 +61,13 @@ public abstract class ShaderProgram {
     public HashMap<String, Integer> uniformLocations;
 
     public int ID = -1;
+
+    /** What the driver said against the sources compiled last; empty when they linked. */
+    public String compileLog = "";
+
+    /** Whether any version of the sources has linked, so {@link #ID} can draw. */
+    public boolean linked;
+
     public IxBuffer verteciesBuff;
     public Map<String, Object> uniformMap = new HashMap<>();
     public int platformId;
@@ -100,6 +108,11 @@ public abstract class ShaderProgram {
 
     private String originalFragmentSourceStr;
 
+    /** The fragment file's own text as last read, before {@link #fragmentJoin}. */
+    private String sharedFragmentSource;
+
+    private final UnaryOperator<String> fragmentJoin;
+
     private final Map<Long, Allocation> idToAllocation = new HashMap<>();
 
     /**
@@ -129,6 +142,29 @@ public abstract class ShaderProgram {
     public ShaderProgram(String vertexShaderLocation, String fragmentShaderLocation, VertexArrayObject vao,
             VertexBufferObject vbo, int strideFloats, boolean useBuffer)
             throws UnsupportedEncodingException, IOException {
+        this(vertexShaderLocation, fragmentShaderLocation, vao, vbo, strideFloats, useBuffer,
+                UnaryOperator.identity());
+    }
+
+    /**
+     * A program whose fragment shader is a shared file with more source joined into it, so several
+     * programs can differ in one part of one shader.
+     *
+     * @param vertexShaderLocation   vertex GLSL resource path
+     * @param fragmentShaderLocation fragment GLSL resource path
+     * @param vao                    vertex array object owned by this program
+     * @param vbo                    vertex buffer object owned by this program
+     * @param strideFloats           number of floats per vertex
+     * @param useBuffer              {@code true} to allocate the streaming staging buffer
+     * @param fragmentJoin           turns the fragment file's text into the text to compile, run
+     *                               again whenever either changes
+     * @throws UnsupportedEncodingException on shader source encoding error
+     * @throws IOException                  on shader source I/O error
+     */
+    public ShaderProgram(String vertexShaderLocation, String fragmentShaderLocation, VertexArrayObject vao,
+            VertexBufferObject vbo, int strideFloats, boolean useBuffer, UnaryOperator<String> fragmentJoin)
+            throws UnsupportedEncodingException, IOException {
+        this.fragmentJoin = fragmentJoin;
         this.fragmentShaderLocation = fragmentShaderLocation;
         this.vertexShaderLocation = vertexShaderLocation;
         this.uniformLocations = new HashMap<>();
@@ -155,7 +191,9 @@ public abstract class ShaderProgram {
         Platforms.get().loadShaderSourceAsync(GLSL, vertexShaderLocation, platformId, vertexShaderSource -> {
             Platforms.get().loadShaderSourceAsync(GLSL, fragmentShaderLocation, platformId, fragmentShaderSource -> {
                 this.vertexShaderSource = normalizeSharedGlslForBackend(new CharSequence[] { vertexShaderSource });
-                this.fragmentShaderSource = normalizeSharedGlslForBackend(new CharSequence[] { fragmentShaderSource });
+                this.sharedFragmentSource = fragmentShaderSource;
+                this.fragmentShaderSource = normalizeSharedGlslForBackend(
+                        new CharSequence[] { fragmentJoin.apply(fragmentShaderSource) });
                 this.originalFragmentSourceStr = fragmentShaderSource;
                 recompileShaders(vertexShaderLocation, fragmentShaderLocation);
                 init();
@@ -348,13 +386,15 @@ public abstract class ShaderProgram {
             gl.getShaderiv(shader, gl.COMPILE_STATUS(), success);
             if (success.get(0) == 0) {
                 String infoLog = gl.getShaderInfoLog(shader);
+                compileLog += infoLog + N;
                 System.out.println(
                         ERROR_SHADER + type.name() + "::COMPILATION_FAILED: " + location + " \n" + infoLog);
             }
         } else {
             gl.getProgramiv(shader, gl.LINK_STATUS(), success);
             if (success.get(0) == 0) {
-                String infoLog = gl.getShaderInfoLog(shader);
+                String infoLog = gl.getProgramInfoLog(shader);
+                compileLog += infoLog + N;
                 System.out.println(ERROR_SHADER + type.name() + "::LINK_FAILED: " + location + N + infoLog);
             }
         }
@@ -407,7 +447,9 @@ public abstract class ShaderProgram {
                 didChange = true;
             }
             if (fragmentModified) {
-                fragmentShaderSource = normalizeSharedGlslForBackend(readFile(fragmentShaderFile));
+                sharedFragmentSource = GlslSource.joinChunks(readFile(fragmentShaderFile));
+                fragmentShaderSource = normalizeSharedGlslForBackend(
+                        new CharSequence[] { fragmentJoin.apply(sharedFragmentSource) });
                 fragmentLastModified = fragmentShaderFile.lastModified();
                 didChange = true;
             }
@@ -459,6 +501,23 @@ public abstract class ShaderProgram {
     }
 
     /**
+     * Join the fragment file with its other part again, after that part changed, and relink; a
+     * failure keeps the program and the source that linked before.
+     *
+     * @return whether the new source linked; {@link #compileLog} says why not
+     */
+    public synchronized boolean reloadJoinedFragment() {
+        CharSequence[] previous = fragmentShaderSource;
+        fragmentShaderSource = normalizeSharedGlslForBackend(
+                new CharSequence[] { fragmentJoin.apply(sharedFragmentSource) });
+        boolean success = reloadProgram();
+        if (!success) {
+            fragmentShaderSource = previous;
+        }
+        return success;
+    }
+
+    /**
      * Reload the program using a custom fragment-shader source string, reverting to
      * the previous source if the new one fails to compile or link (used by the
      * in-app shader editor).
@@ -475,7 +534,7 @@ public abstract class ShaderProgram {
     }
 
     private void recompileShaders(String vertexShaderLocation, String fragmentShaderLocation) {
-
+        compileLog = "";
         vertexShader = gl.createShader(gl.VERTEX_SHADER());
         gl.shaderSource(vertexShader, vertexShaderSource);
         gl.compileShader(vertexShader);
@@ -495,7 +554,7 @@ public abstract class ShaderProgram {
         gl.deleteShader(vertexShader);
         gl.deleteShader(fragmentShader);
         checkCompileErrors(ID, ShaderOperationType.Program, "both", vertexShaderSource);
-
+        linked |= compileLog.isEmpty();
     }
 
     /**

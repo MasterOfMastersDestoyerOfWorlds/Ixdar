@@ -58,13 +58,7 @@ public final class ErrorToasts {
         if (message == null || message.isEmpty()) {
             return;
         }
-        for (int toast = messages.size() - 1; toast >= 0; toast--) {
-            if (messages.get(toast).equals(message) && sources.get(toast).equals(source)) {
-                messages.remove(toast);
-                sources.remove(toast);
-                colors.remove(toast);
-            }
-        }
+        drop(source, message);
         messages.add(0, message);
         sources.add(0, source);
         Color refusal = Scene.activePalette().error;
@@ -74,6 +68,22 @@ public final class ErrorToasts {
         Platforms.get().log(LOG_PREFIX + line);
         if (scene.sceneTerminal != null) {
             scene.sceneTerminal.history.addLine(line, refusal);
+        }
+    }
+
+    /**
+     * Stop showing a refusal, because it no longer holds or is about to be shown afresh.
+     *
+     * @param source  the name it was shown under
+     * @param message the message it was shown with
+     */
+    public void drop(String source, String message) {
+        for (int toast = messages.size() - 1; toast >= 0; toast--) {
+            if (messages.get(toast).equals(message) && sources.get(toast).equals(source)) {
+                messages.remove(toast);
+                sources.remove(toast);
+                colors.remove(toast);
+            }
         }
     }
 

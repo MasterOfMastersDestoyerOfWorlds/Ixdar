@@ -1,10 +1,26 @@
 #version 300 es
 precision highp float;
 
+const float PI = 3.14159265;
+
+// What a material is at one point of the surface. Base colour is linear; the normal is in the
+// model's own space inside a surface function and in view space once it is lit.
+struct Surface {
+    vec3 baseColor;
+    float metallic;
+    float roughness;
+    vec3 normal;
+};
+
+// SurfaceSource replaces the next line with a material's own surface function and the files it
+// includes. They sit above every input so that a function can read none of them.
+// SURFACE_FUNCTION
+
 in vec3 Normal;
 in vec2 TexCoords;
 in vec3 ViewPosition;
 in vec3 ModelPosition;
+in vec3 ModelNormal;
 in float vScalar;
 out vec4 FragColor;
 
@@ -15,6 +31,7 @@ uniform vec3 lightDir;
 uniform vec3 emissiveColor;
 uniform float emissiveStrength;
 uniform float rimStrength;
+uniform mat4 model;
 uniform mat4 view;
 uniform mat4 projection;
 
@@ -42,12 +59,13 @@ uniform sampler2D metallicRoughnessTex;
 uniform sampler2D normalTex;
 // World size of one repeat of the maps, box-projected; 0 samples them at the mesh's own UVs.
 uniform float projectionSize;
+// The label a surface function is told the faces carry, as its LABEL_ constants number them.
+uniform int surfaceLabel;
 
 // The worn Palette's scalar ramp, low to high, at evenly spaced stops.
 const int RAMP_STOPS = 4;
 uniform vec4 rampColors[RAMP_STOPS];
 
-const float PI = 3.14159265;
 const float DISPLAY_GAMMA = 2.2;
 
 // View-space light directions: they follow the camera, so no view is lit from behind.
@@ -189,23 +207,44 @@ vec3 toneMapped(vec3 color) {
     return mix(color, vec3(newPeak), wash);
 }
 
+// The material here, its normal in view space: the number inputs, then whatever the material's
+// surface function or its maps make of them.
+Surface shadedSurface(vec3 viewNormal) {
+    Surface s = Surface(toLinear(solidColor.rgb), metallicFactor, roughnessFactor, viewNormal);
+#ifdef SURFACE_FUNCTION
+    s.normal = normalize(ModelNormal);
+    surface(ModelPosition, s.normal, surfaceLabel, s);
+    s.baseColor = clamp(s.baseColor, 0.0, 1.0);
+    s.metallic = clamp(s.metallic, 0.0, 1.0);
+    s.roughness = clamp(s.roughness, 0.0, 1.0);
+    s.normal = normalize(mat3(view) * transpose(inverse(mat3(model))) * s.normal);
+#else
+    vec2 uv = materialUv();
+    if (hasBaseColorMap) {
+        s.baseColor *= toLinear(texture(albedoTex, uv).rgb);
+    }
+    if (hasMetallicRoughnessMap) {
+        vec2 roughMetal = texture(metallicRoughnessTex, uv).gb;
+        s.roughness *= roughMetal.x;
+        s.metallic *= roughMetal.y;
+    }
+    if (hasNormalMap) {
+        s.normal = mappedNormal(viewNormal, uv);
+    }
+#endif
+    return s;
+}
+
 // The looks that read the whole material: the lit studio, its highlights alone, and each channel.
 vec4 materialColor(vec3 viewNormal) {
-    vec2 uv = materialUv();
-    vec3 baseColor = toLinear(solidColor.rgb);
-    if (hasBaseColorMap) {
-        baseColor *= toLinear(texture(albedoTex, uv).rgb);
-    }
-    vec2 roughMetal = vec2(roughnessFactor, metallicFactor);
-    if (hasMetallicRoughnessMap) {
-        roughMetal *= texture(metallicRoughnessTex, uv).gb;
-    }
-    vec3 surfaceNormal = hasNormalMap ? mappedNormal(viewNormal, uv) : viewNormal;
+    Surface s = shadedSurface(viewNormal);
+    vec3 baseColor = s.baseColor;
+    vec3 surfaceNormal = s.normal;
     if (colourSource == 5) {
-        return vec4(vec3(roughMetal.y), 1.0);
+        return vec4(vec3(s.metallic), 1.0);
     }
     if (colourSource == 6) {
-        return vec4(vec3(roughMetal.x), 1.0);
+        return vec4(vec3(s.roughness), 1.0);
     }
     if (colourSource == 7) {
         return vec4(surfaceNormal * 0.5 + 0.5, 1.0);
@@ -213,8 +252,8 @@ vec4 materialColor(vec3 viewNormal) {
     if (lighting == 5) {
         return vec4(toDisplay(baseColor), solidColor.a);
     }
-    float roughness = max(roughMetal.x, SMOOTHEST);
-    float metallic = roughMetal.y;
+    float roughness = max(s.roughness, SMOOTHEST);
+    float metallic = s.metallic;
     vec3 toEye = projection[3][3] == 1.0 ? vec3(0.0, 0.0, 1.0) : normalize(-ViewPosition);
     vec3 key = headlight ? vec3(0.0, 0.0, 1.0) : normalize(KEY_LIGHT);
     vec3 fill = normalize(FILL_LIGHT);

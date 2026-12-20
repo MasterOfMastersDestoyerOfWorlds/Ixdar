@@ -50,17 +50,37 @@ public final class DslImports {
      */
     public static Path locate(Path folder, String module) {
         String dotted = module.replace('.', '/');
+        Path found = nearest(folder, dotted + EXTENSION, dotted);
+        return found == null ? MeshLoader.resolve(BUNDLED + dotted).toAbsolutePath().normalize()
+                : found.resolveSibling(dotted.substring(dotted.lastIndexOf('/') + 1));
+    }
+
+    /**
+     * A file a DSL file or a module it imports names: in the DSL file's folder or the nearest
+     * folder above it, up to the repository root, else in Ixdar's bundled {@code dsl/} folder.
+     *
+     * @param folder the DSL file's folder, or {@code null} for a graph built from text
+     * @param names  the file's relative path, and others to take in its place in the same folder
+     * @return the first that exists, absolute, or {@code null} when none does
+     */
+    public static Path nearest(Path folder, String... names) {
         for (Path at = folder; at != null; at = at.getParent()) {
-            if (Files.exists(at.resolve(dotted + EXTENSION)) || Files.isDirectory(at.resolve(dotted))) {
-                return at.resolve(dotted).normalize();
+            for (String name : names) {
+                if (Files.exists(at.resolve(name))) {
+                    return at.resolve(name).normalize();
+                }
             }
             if (Files.exists(at.resolve(REPOSITORY_MARKER))) {
                 break;
             }
         }
-        Path bundled = MeshLoader.resolve(BUNDLED + dotted + EXTENSION).toAbsolutePath().normalize();
-        return Files.exists(bundled) ? bundled.resolveSibling(bundled.getFileName().toString().replace(EXTENSION, ""))
-                : MeshLoader.resolve(BUNDLED + dotted).toAbsolutePath().normalize();
+        for (String name : names) {
+            Path bundled = MeshLoader.resolve(BUNDLED + name).toAbsolutePath().normalize();
+            if (Files.exists(bundled)) {
+                return bundled;
+            }
+        }
+        return null;
     }
 
     /**

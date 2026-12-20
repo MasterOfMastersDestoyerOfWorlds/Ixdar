@@ -2,6 +2,7 @@ package ixdar.graphics.render.shaders;
 
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
+import java.util.function.UnaryOperator;
 
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.GL;
@@ -23,6 +24,22 @@ public class MeshShader extends ShaderProgram {
             throws UnsupportedEncodingException, IOException {
         super(vertexShaderLocation, fragmentShaderLocation, new VertexArrayObject(), new VertexBufferObject(),
                 VERTEX_STRIDE_FLOATS, true);
+    }
+
+    /**
+     * A mesh shader that only draws buffers others upload, its fragment file joined with more
+     * source.
+     *
+     * @param vertexShaderLocation vertex GLSL resource path
+     * @param fragmentShaderLocation fragment GLSL resource path
+     * @param fragmentJoin turns the fragment file's text into the text to compile
+     * @throws UnsupportedEncodingException on shader source encoding error
+     * @throws IOException on shader source I/O error
+     */
+    public MeshShader(String vertexShaderLocation, String fragmentShaderLocation,
+            UnaryOperator<String> fragmentJoin) throws UnsupportedEncodingException, IOException {
+        super(vertexShaderLocation, fragmentShaderLocation, new VertexArrayObject(), new VertexBufferObject(),
+                VERTEX_STRIDE_FLOATS, false, fragmentJoin);
     }
 
     /**

@@ -240,21 +240,17 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
             uploadTexturedGeometry(bundle);
         }
         if (materials.authored) {
-            int count = materials.materials.length;
-            int[] groupOfFace = MaterialSet.materialOfActiveFace(bundle);
-            Vector4f[] colourOfGroup = new Vector4f[count + 1];
-            String[] nameOfGroup = new String[count + 1];
+            int count = materials.materialOfGroup.size();
+            Vector4f[] colourOfGroup = new Vector4f[count];
+            String[] nameOfGroup = new String[count];
             for (int group = 0; group < count; group++) {
-                String name = materials.materials[group].name;
-                colourOfGroup[group] = materials.displayColour(group);
-                nameOfGroup[group] = name == null ? "" : name;
+                int index = materials.materialOfGroup.get(group);
+                MaterialData material = index < 0 ? null : materials.materials[index];
+                colourOfGroup[group] = material == null ? new Vector4f(solidColor)
+                        : MeshMaterials.displayColour(material.baseColorFactor);
+                nameOfGroup[group] = material == null || material.name == null ? "" : material.name;
             }
-            colourOfGroup[count] = new Vector4f(solidColor);
-            nameOfGroup[count] = "";
-            for (int face = 0; face < groupOfFace.length; face++) {
-                groupOfFace[face] = groupOfFace[face] < 0 ? count : groupOfFace[face];
-            }
-            setFaceGroups(bundle.mesh(), groupOfFace, colourOfGroup, nameOfGroup);
+            setFaceGroups(bundle.mesh(), materials.groupOfActiveFace, colourOfGroup, nameOfGroup);
             rangesAreMaterials = true;
         }
     }
@@ -270,19 +266,12 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
         CornerUvField uv = CornerUvField.of(bundle);
         int[] triangleCorners = compiledMesh.indices;
         int faceCount = bundle.mesh().faceCount();
-        int rangeCount = materials.materials.length + 1;
-        int noMaterial = rangeCount - 1;
-        IntField faceMaterial = MaterialSet.faceMaterialOf(bundle);
-        if (faceMaterial != null && faceMaterial.length() != faceCount) {
-            faceMaterial = null;
-        }
+        int rangeCount = materials.materialOfGroup.size();
         materialRangeStart = new int[rangeCount];
         materialRangeCount = new int[rangeCount];
-        int[] rangeOf = new int[faceCount];
-        for (int face = 0; face < faceCount; face++) {
-            int material = faceMaterial == null ? 0 : faceMaterial.get(face);
-            rangeOf[face] = material < 0 || material >= noMaterial ? noMaterial : material;
-            materialRangeCount[rangeOf[face]]++;
+        int[] rangeOf = materials.groupOfActiveFace;
+        for (int range : rangeOf) {
+            materialRangeCount[range]++;
         }
         int start = 0;
         for (int range = 0; range < rangeCount; range++) {
@@ -497,49 +486,53 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
 
         updateProjection(camera);
 
-        ShaderProgram active = meshShader;
-        active.use();
         SurfaceLook.Colour colour = look == null ? SurfaceLook.Colour.SURFACE : look.colour;
         if (colour == SurfaceLook.Colour.FIELD && !scalarUploaded
                 || colour == SurfaceLook.Colour.TEXTURE && !hasTexturedDraw()) {
             colour = SurfaceLook.Colour.SURFACE;
         }
-        active.setInt(COLOUR_SOURCE, colour.ordinal());
         SurfaceLook.Light light = look == null ? SurfaceLook.Light.VIEW : look.light;
         boolean materialLight = light.readsMaterial();
         boolean singleMaterial = light != SurfaceLook.Light.STUDIO && !materials.authored && tagRanges.isEmpty();
-        active.setInt(LIGHTING, light.ordinal());
-        active.setVec3("clayColor", CLAY_RED, CLAY_GREEN, CLAY_BLUE);
-        active.setBool("headlight", headlight);
-        active.setFloat("meshRadius", compiledMesh.radius);
-        if (colour == SurfaceLook.Colour.FIELD) {
-            active.setFloat("scalarMin", scalarMin);
-            active.setFloat("scalarMax", scalarMax);
-            Color[] ramp = Scene.activePalette().scalar;
-            for (int stop = 0; stop < ramp.length; stop++) {
-                active.setVec4(RAMP_COLORS + "[" + stop + "]", ramp[stop]);
-            }
-        }
-        active.setMat4(MODEL, modelMatrix);
-        active.setMat4(VIEW, camera.view);
-        active.setMat4(PROJECTION, camera.projection);
-        active.setVec4(SOLIDCOLOR, solidColor);
-
         boolean sampleTexture = colour == SurfaceLook.Colour.TEXTURE;
         camera.view.positiveZ(lightDir).negate();
-        active.setVec3("lightDir", lightDir);
-        active.setBool(USE_TEXTURE_UNIFORM, sampleTexture);
-        active.setVec3("emissiveColor", Scene.activePalette().line.toVector3f());
-        active.setFloat("emissiveStrength", EMISSIVE_STRENGTH);
-        active.setFloat("rimStrength", RIM_STRENGTH);
+        for (ShaderProgram active : materialLight ? materials.programs(meshShader) : List.of(meshShader)) {
+            active.use();
+            active.setInt(COLOUR_SOURCE, colour.ordinal());
+            active.setInt(LIGHTING, light.ordinal());
+            active.setVec3("clayColor", CLAY_RED, CLAY_GREEN, CLAY_BLUE);
+            active.setBool("headlight", headlight);
+            active.setFloat("meshRadius", compiledMesh.radius);
+            if (colour == SurfaceLook.Colour.FIELD) {
+                active.setFloat("scalarMin", scalarMin);
+                active.setFloat("scalarMax", scalarMax);
+                Color[] ramp = Scene.activePalette().scalar;
+                for (int stop = 0; stop < ramp.length; stop++) {
+                    active.setVec4(RAMP_COLORS + "[" + stop + "]", ramp[stop]);
+                }
+            }
+            active.setMat4(MODEL, modelMatrix);
+            active.setMat4(VIEW, camera.view);
+            active.setMat4(PROJECTION, camera.projection);
+            active.setVec4(SOLIDCOLOR, solidColor);
+            active.setVec3("lightDir", lightDir);
+            active.setBool(USE_TEXTURE_UNIFORM, sampleTexture);
+            active.setVec3("emissiveColor", Scene.activePalette().line.toVector3f());
+            active.setFloat("emissiveStrength", EMISSIVE_STRENGTH);
+            active.setFloat("rimStrength", RIM_STRENGTH);
+        }
+        ShaderProgram active = meshShader;
+        active.use();
         if (sampleTexture || materialLight && textured.indexCount > 0 && (rangesAreMaterials || singleMaterial)) {
             Platforms.gl().bindVertexArray(textured.vao);
             for (int range = 0; range < materialRangeCount.length; range++) {
                 if (materialRangeCount[range] == 0) {
                     continue;
                 }
-                active.setBool(USE_TEXTURE_UNIFORM, range < materials.maps.length && materials.maps[range][0] != null);
-                materials.bind(active, range, solidColor);
+                int material = materials.materialOfGroup.get(range);
+                meshShader.use();
+                meshShader.setBool(USE_TEXTURE_UNIFORM, material >= 0 && materials.maps[material][0] != null);
+                materials.bind(meshShader, materialLight, range, solidColor);
                 Platforms.gl().drawElements(
                         Platforms.gl().TRIANGLES(),
                         materialRangeCount[range],
@@ -554,7 +547,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
 
         if (tagRanges.isEmpty()) {
             if (materialLight) {
-                materials.bind(active, singleMaterial ? 0 : MaterialSet.NO_MATERIAL, solidColor);
+                materials.bind(meshShader, true, singleMaterial ? 0 : MaterialSet.NO_MATERIAL, solidColor);
             }
             Platforms.gl().drawElements(
                     Platforms.gl().TRIANGLES(),
@@ -564,7 +557,8 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
         } else {
             for (TagRange range : tagRanges) {
                 if (materialLight) {
-                    materials.bind(active, rangesAreMaterials ? range.group : MaterialSet.NO_MATERIAL, range.color);
+                    active = materials.bind(meshShader, true,
+                            rangesAreMaterials ? range.group : MaterialSet.NO_MATERIAL, range.color);
                 } else {
                     active.setVec4(SOLIDCOLOR, range.color);
                 }
