@@ -50,6 +50,22 @@ class JoinChainTest {
     }
 
     @Test
+    void assembledNormalsKeepAreaWeightsUntilExplicitRecomputation() {
+        PackedPoints points = stripPoints(0);
+        points.set(ROW, 0f, 0f, 2f);
+        int[] corners = {0, 1, 4, 0, ROW, 1};
+        ArrayMesh mesh = ArrayMesh.assembled(points, corners, 3);
+        assertEquals(new Vector3f(0, 2, 1).normalize(), mesh.vertexNormal(0, new Vector3f()));
+        assertEquals(1f, mesh.faceNormalAtActiveIndex(1, new Vector3f()).y);
+        mesh.computeNormals();
+        ArrayMesh explicit = ArrayMesh.assembled(points, corners, 3);
+        explicit.computeNormals();
+        Vector3f expected = new Vector3f(0, 1, 1).normalize();
+        assertEquals(expected, mesh.vertexNormal(0, new Vector3f()));
+        assertEquals(expected, explicit.vertexNormal(0, new Vector3f()));
+    }
+
+    @Test
     void mixedPackedJoinPreservesOrderAcrossRepeatedJoins() {
         int[] face = {0, 1, 4};
         ArrayMesh triangle = new ArrayMesh(stripPoints(0), null, face, 3);

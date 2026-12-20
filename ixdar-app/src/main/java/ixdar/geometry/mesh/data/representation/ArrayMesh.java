@@ -27,8 +27,8 @@ public final class ArrayMesh implements MeshTopology {
     public final int vertsPerFace;
     private final int[] faceStart;
 
-    private final PackedPoints normals;
-    private final PackedPoints faceNormals;
+    private volatile PackedPoints normals;
+    private PackedPoints faceNormals;
 
     private volatile CornerTopology topology;
 
@@ -53,7 +53,7 @@ public final class ArrayMesh implements MeshTopology {
      *                                  multiple of {@code vertsPerFace}
      */
     public ArrayMesh(PackedPoints positions, PackedPoints normals, int[] faceIndices, int vertsPerFace) {
-        this(positions, normals, faceIndices, vertsPerFace, null);
+        this(positions, normals, faceIndices, vertsPerFace, null, false);
     }
 
     /**
@@ -65,11 +65,11 @@ public final class ArrayMesh implements MeshTopology {
      * @param faceSizes widths of successive faces, consumed during construction
      */
     public ArrayMesh(PackedPoints positions, PackedPoints normals, int[] faceIndices, int[] faceSizes) {
-        this(positions, normals, faceIndices, 0, Objects.requireNonNull(faceSizes));
+        this(positions, normals, faceIndices, 0, Objects.requireNonNull(faceSizes), false);
     }
 
     private ArrayMesh(PackedPoints positions, PackedPoints normals, int[] faceIndices, int vertsPerFace,
-            int[] faceSizes) {
+            int[] faceSizes, boolean deferNormals) {
         if (faceSizes == null && (vertsPerFace <= 0 || faceIndices.length % vertsPerFace != 0)) {
             throw new IllegalArgumentException("faceIndices must group by vertsPerFace");
         }
@@ -87,14 +87,16 @@ public final class ArrayMesh implements MeshTopology {
             }
         }
         this.positions = positions;
-        this.normals = normals != null ? normals : new PackedPoints(positions.size());
         this.faceIndices = faceIndices;
         this.vertsPerFace = vertsPerFace;
-        this.faceNormals = new PackedPoints(faceCount());
+        if (!deferNormals) {
+            this.faceNormals = new PackedPoints(faceCount());
+            this.normals = normals != null ? normals : new PackedPoints(positions.size());
+        }
     }
 
     /**
-     * Keep ordered polygon buffers and accumulate the same area normals as an editable join.
+     * Keep ordered polygon buffers and compute area normals on first read.
      *
      * @param positions dense output coordinates
      * @param faceIndices vertex IDs in corner order
@@ -102,13 +104,11 @@ public final class ArrayMesh implements MeshTopology {
      * @return joined geometry with lazy connectivity
      */
     public static ArrayMesh assembled(PackedPoints positions, int[] faceIndices, int[] faceSizes) {
-        ArrayMesh result = new ArrayMesh(positions, null, faceIndices, faceSizes);
-        HalfEdgeMeshOps.computeNormals(result, result.normals, result.faceNormals);
-        return result;
+        return new ArrayMesh(positions, null, faceIndices, 0, Objects.requireNonNull(faceSizes), true);
     }
 
     /**
-     * Keep assembled buffers and compute area-weighted normals in the same order as an editable mesh.
+     * Keep assembled buffers and compute area-weighted normals on first read.
      *
      * @param positions dense output positions
      * @param faceIndices validated output vertex IDs in face order
@@ -116,9 +116,7 @@ public final class ArrayMesh implements MeshTopology {
      * @return packed geometry with lazy connectivity
      */
     public static ArrayMesh assembled(PackedPoints positions, int[] faceIndices, int vertsPerFace) {
-        ArrayMesh result = new ArrayMesh(positions, null, faceIndices, vertsPerFace);
-        HalfEdgeMeshOps.computeNormals(result, result.normals, result.faceNormals);
-        return result;
+        return new ArrayMesh(positions, null, faceIndices, vertsPerFace, null, true);
     }
 
     /**
@@ -161,7 +159,7 @@ public final class ArrayMesh implements MeshTopology {
      * cross product of the first two edges, {@code +y} for a degenerate face; vertex normals are
      * the sum of the incident unit face normals, then normalized.
      */
-    public void computeNormals() {
+    public synchronized void computeNormals() {
         int[] firstTriangles = faceIndices;
         if (vertsPerFace != 3) {
             firstTriangles = new int[3 * faceCount()];
@@ -169,17 +167,21 @@ public final class ArrayMesh implements MeshTopology {
                 firstTriangles[corner] = faceVertexAt(corner / 3, corner % 3);
             }
         }
-        faceNormals.copyFrom(TriangleGeometry.normals(positions, firstTriangles, new Vector3f(0f, 1f, 0f)));
-        PackedPoints summed = new PackedPoints(normals.size());
+        faceNormals = TriangleGeometry.normals(positions, firstTriangles, new Vector3f(0f, 1f, 0f));
+        PackedPoints summed = new PackedPoints(vertexCount());
         Vector3f faceNormal = new Vector3f();
         for (int faceId = 0; faceId < faceCount(); faceId++) {
-            faceNormal(faceId, faceNormal);
+            faceNormals.get(faceId, faceNormal);
             for (int corner = 0; corner < faceVertexCount(faceId); corner++) {
                 summed.add(faceVertexAt(faceId, corner), faceNormal);
             }
         }
         summed.normalizeEach();
-        normals.copyFrom(summed);
+        if (normals == null) {
+            normals = summed;
+        } else {
+            normals.copyFrom(summed);
+        }
     }
 
     /** {@inheritDoc} */
@@ -302,7 +304,7 @@ public final class ArrayMesh implements MeshTopology {
     /** {@inheritDoc}. */
     @Override
     public Vector3f vertexNormal(int vertexId, Vector3f dest) {
-        return dest.set(normals.get(vertexId, 0), normals.get(vertexId, 1), normals.get(vertexId, 2));
+        return normalAt(vertexId, false, dest);
     }
 
     /** {@inheritDoc}. */
@@ -503,7 +505,7 @@ public final class ArrayMesh implements MeshTopology {
      */
     @Override
     public Vector3f faceNormal(int faceId, Vector3f dest) {
-        return dest.set(faceNormals.get(faceId, 0), faceNormals.get(faceId, 1), faceNormals.get(faceId, 2));
+        return normalAt(faceId, true, dest);
     }
 
     /**
@@ -512,7 +514,7 @@ public final class ArrayMesh implements MeshTopology {
      */
     @Override
     public Vector3f faceNormalAtActiveIndex(int activeIndex, Vector3f dest) {
-        return faceNormal(activeIndex, dest);
+        return normalAt(activeIndex, true, dest);
     }
 
     /** {@inheritDoc}. */
@@ -611,6 +613,31 @@ public final class ArrayMesh implements MeshTopology {
             vertexAreasCached = areas;
         }
         return areas.clone();
+    }
+
+    /**
+     * Publish both layers through the vertex buffer after the first normal request.
+     * Intermediate transforms and joins often read only coordinates and corners.
+     *
+     * @param id dense element index
+     * @param face whether to read a face rather than a vertex
+     * @param dest receiver
+     * @return the requested normal in the receiver
+     */
+    private Vector3f normalAt(int id, boolean face, Vector3f dest) {
+        PackedPoints vertices = normals;
+        if (vertices == null) {
+            synchronized (this) {
+                vertices = normals;
+                if (vertices == null) {
+                    vertices = new PackedPoints(vertexCount());
+                    faceNormals = new PackedPoints(faceCount());
+                    HalfEdgeMeshOps.computeNormals(this, vertices, faceNormals);
+                    normals = vertices;
+                }
+            }
+        }
+        return (face ? faceNormals : vertices).get(id, dest);
     }
 
     /**
