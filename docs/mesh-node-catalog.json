@@ -3652,6 +3652,12 @@
           "portType": "STRING",
           "description": "File to load, forward from the DSL file\u0027s folder (source.glb, scans/left.ply); .obj, .ply, .off, .glb and .gltf are supported. A path starting ${IXDAR_DATA_ROOT} names a file below this machine\u0027s data root: the ixdar.data.root property, else the IXDAR_DATA_ROOT variable, else the home directory.",
           "defaultValue": ""
+        },
+        {
+          "name": "triangulate_ply",
+          "portType": "BOOLEAN",
+          "description": "Split PLY polygons into triangle fans as OBJ does, for triangle-only operations such as repair_mesh. Other formats are unaffected.",
+          "defaultValue": false
         }
       ],
       "outputs": [

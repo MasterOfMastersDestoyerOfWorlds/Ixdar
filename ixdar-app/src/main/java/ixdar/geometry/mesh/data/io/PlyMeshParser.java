@@ -8,6 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
+import ixdar.geometry.mesh.data.representation.ArrayMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
@@ -49,6 +50,14 @@ public final class PlyMeshParser {
 
     private static final long INT_MASK = 0xFFFFFFFFL;
 
+    private static final String FLOAT_TYPE = "float";
+
+    private static final String UCHAR_TYPE = "uchar";
+
+    private static final String INT_TYPE = "int";
+
+    private static final int LIST_FIELDS = 5;
+
     private PlyMeshParser() {
     }
 
@@ -62,18 +71,33 @@ public final class PlyMeshParser {
      *     malformed
      */
     public static MeshTopology load(byte[] content) throws IOException {
+        return load(content, false);
+    }
+
+    /**
+     * Read polygons with optional fan triangulation before mesh construction.
+     *
+     * @param content PLY file bytes
+     * @param triangulate split each polygon as OBJ does
+     * @return parsed mesh
+     * @throws IOException on malformed input
+     */
+    public static MeshTopology load(byte[] content, boolean triangulate) throws IOException {
         String format = ASCII;
         List<String> elementNames = new ArrayList<>();
         List<Integer> elementCounts = new ArrayList<>();
         List<List<String[]>> elementProperties = new ArrayList<>();
-        String text = new String(content, StandardCharsets.ISO_8859_1);
-        int headerEnd = text.indexOf(MeshLoader.END_HEADER);
-        int lineStart = headerEnd < 0 ? text.length() : text.indexOf('\n', headerEnd) + 1;
-        if (lineStart == 0) {
-            lineStart = text.length();
-        }
-        for (String line : text.substring(0, Math.max(headerEnd, 0)).split(LINE_BREAK)) {
-            String[] parts = line.trim().split(MeshLoader.S);
+        int lineStart = 0;
+        while (lineStart < content.length) {
+            int end = lineStart;
+            while (end < content.length && content[end++] != '\n') {
+            }
+            String line = new String(content, lineStart, end - lineStart, StandardCharsets.ISO_8859_1).trim();
+            lineStart = end;
+            if (line.equals(MeshLoader.END_HEADER)) {
+                break;
+            }
+            String[] parts = line.split(MeshLoader.S);
             if (parts[0].equals(FORMAT)) {
                 format = parts.length < 2 ? "" : parts[1];
             } else if (parts[0].equals(ELEMENT) && parts.length >= HalfEdgeMesh.TRIANGLE_CORNERS) {
@@ -97,12 +121,46 @@ public final class PlyMeshParser {
             vertexProperties.add(declaration[declaration.length - 1]);
         }
         int vertexCount = elementCounts.get(vertexElement);
+        int last = elementNames.size() - 1;
+        boolean packed = false;
+        if (triangulate && !ascii && elementNames.get(last).equals(FACE_ELEMENT)
+                && elementNames.indexOf(FACE_ELEMENT) == last && elementCounts.get(last) > 0
+                && elementProperties.get(last).size() == 1) {
+            String[] polygon = elementProperties.get(last).get(0);
+            packed = polygon.length == LIST_FIELDS && polygon[1].equals(LIST)
+                    && polygon[2].equals(UCHAR_TYPE) && polygon[3].equals(INT_TYPE);
+        }
+        boolean hasNormals = vertexProperties.contains(VERTEX_FIELDS.get(NORMAL_FIELD));
+        ByteBuffer data = ByteBuffer.wrap(content).order(format.equals(BINARY_LITTLE_ENDIAN)
+                ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN);
+        data.position(lineStart);
+        if (packed && last == 1 && (vertexProperties.equals(VERTEX_FIELDS.subList(0, PackedPoints.XYZ))
+                || vertexProperties.equals(VERTEX_FIELDS))
+                && elementProperties.get(0).stream().allMatch(p -> p[1].equals(FLOAT_TYPE))) {
+            if (vertexCount < 0 || (long) vertexCount * vertexProperties.size() * Float.BYTES > data.remaining()) {
+                throw new IOException("Invalid PLY vertex count");
+            }
+            if (hasNormals) {
+                PackedPoints points = new PackedPoints(vertexCount);
+                PackedPoints directions = new PackedPoints(vertexCount);
+                for (int i = 0; i < vertexCount; i++) {
+                    points.set(i, data.getFloat(), data.getFloat(), data.getFloat());
+                    directions.set(i, data.getFloat(), data.getFloat(), data.getFloat());
+                }
+                return packedFans(data, elementCounts.get(last), points, directions);
+            }
+            float[] xyz = new float[vertexCount * PackedPoints.XYZ];
+            data.asFloatBuffer().get(xyz);
+            data.position(data.position() + xyz.length * Float.BYTES);
+            return packedFans(data, elementCounts.get(last), PackedPoints.view(xyz, 0, PackedPoints.XYZ), null);
+        }
         PackedPoints positions = new PackedPoints(vertexCount);
         PackedPoints normals = new PackedPoints(vertexCount);
         List<int[]> faces = new ArrayList<>();
 
         if (ascii) {
-            String[] lines = text.substring(lineStart).split(LINE_BREAK);
+            String[] lines = new String(content, lineStart, content.length - lineStart, StandardCharsets.ISO_8859_1)
+                    .split(LINE_BREAK);
             int[] columns = new int[VERTEX_FIELDS.size()];
             for (int field = 0; field < columns.length; field++) {
                 columns[field] = vertexProperties.indexOf(VERTEX_FIELDS.get(field));
@@ -129,12 +187,12 @@ public final class PlyMeshParser {
                 faces.add(corners);
             }
         } else {
-            ByteBuffer data = ByteBuffer.wrap(content).order(format.equals(BINARY_LITTLE_ENDIAN)
-                    ? ByteOrder.LITTLE_ENDIAN : ByteOrder.BIG_ENDIAN);
-            data.position(lineStart);
             float[] row = new float[VERTEX_FIELDS.size()];
             try {
                 for (int element = 0; element < elementNames.size(); element++) {
+                    if (packed && element == last) {
+                        return packedFans(data, elementCounts.get(last), positions, hasNormals ? normals : null);
+                    }
                     boolean vertexRows = element == vertexElement;
                     boolean faceRows = elementNames.get(element).equals(FACE_ELEMENT);
                     for (int index = 0; index < elementCounts.get(element); index++) {
@@ -168,8 +226,60 @@ public final class PlyMeshParser {
                 throw new IOException("PLY body ends before the header's counts are satisfied", truncated);
             }
         }
-        boolean hasNormals = vertexProperties.contains(VERTEX_FIELDS.get(NORMAL_FIELD));
+        if (triangulate) {
+            return MeshLoader.triangleFans(positions, hasNormals ? normals : null, faces, null);
+        }
         return OffMeshParser.buildMesh(positions, hasNormals ? normals : null, faces);
+    }
+
+    /**
+     * Decode byte-counted integer polygons in file order without allocating a row per face.
+     * @param data first polygon in file byte order
+     * @param faces declared polygon count
+     * @param positions decoded vertex coordinates
+     * @param normals optional authored normals
+     * @return packed triangles with lazy connectivity
+     * @throws IOException on invalid indices or truncated polygons
+     */
+    private static MeshTopology packedFans(ByteBuffer data, int faces, PackedPoints positions, PackedPoints normals)
+            throws IOException {
+        int firstFace = data.position();
+        long triangles = 0;
+        for (int face = 0; face < faces; face++) {
+            int size = data.hasRemaining() ? data.get() & BYTE_MASK : -1;
+            if (size < 0 || size * Integer.BYTES > data.remaining()) {
+                throw new IOException("Truncated PLY polygon " + face);
+            }
+            triangles += Math.max(0, size - 2);
+            data.position(data.position() + size * Integer.BYTES);
+        }
+        if (triangles == 0) {
+            return new HalfEdgeMesh();
+        }
+        data.position(firstFace);
+        int[] indices = new int[Math.toIntExact(triangles * HalfEdgeMesh.TRIANGLE_CORNERS)];
+        int cursor = 0;
+        for (int face = 0; face < faces; face++) {
+            int size = data.get() & BYTE_MASK;
+            int first = 0;
+            int previous = 0;
+            for (int corner = 0; corner < size; corner++) {
+                int vertex = data.getInt();
+                if (vertex < 0 || vertex >= positions.size()) {
+                    throw new IOException("Invalid PLY vertex index " + vertex);
+                }
+                if (corner == 0) {
+                    first = vertex;
+                } else if (corner >= 2) {
+                    indices[cursor++] = first;
+                    indices[cursor++] = previous;
+                    indices[cursor++] = vertex;
+                }
+                previous = vertex;
+            }
+        }
+        return normals == null ? ArrayMesh.assembled(positions, indices, HalfEdgeMesh.TRIANGLE_CORNERS)
+                : ArrayMesh.fromDecoded(positions, normals, indices, HalfEdgeMesh.TRIANGLE_CORNERS);
     }
 
     /**
@@ -183,12 +293,12 @@ public final class PlyMeshParser {
     private static double readValue(ByteBuffer data, String type) throws IOException {
         return switch (type) {
             case "char", "int8" -> data.get();
-            case "uchar", "uint8" -> data.get() & BYTE_MASK;
+            case UCHAR_TYPE, "uint8" -> data.get() & BYTE_MASK;
             case "short", "int16" -> data.getShort();
             case "ushort", "uint16" -> data.getShort() & SHORT_MASK;
-            case "int", "int32" -> data.getInt();
+            case INT_TYPE, "int32" -> data.getInt();
             case "uint", "uint32" -> data.getInt() & INT_MASK;
-            case "float", "float32" -> data.getFloat();
+            case FLOAT_TYPE, "float32" -> data.getFloat();
             case "double", "float64" -> data.getDouble();
             default -> throw new IOException("Unknown PLY property type: " + type);
         };

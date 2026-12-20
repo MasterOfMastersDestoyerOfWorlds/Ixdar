@@ -9,7 +9,6 @@ import java.util.List;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
-import ixdar.geometry.mesh.data.representation.TriangulationRule;
 
 public final class ObjMeshParser {
     /**
@@ -72,13 +71,6 @@ public final class ObjMeshParser {
             return new HalfEdgeMesh();
         }
 
-        int totalTriIndices = 0;
-        for (int[] face : faces) {
-            if (face.length >= MeshLoader.FLOATS_PER_VERTEX) {
-                totalTriIndices += (face.length - 2) * MeshLoader.FLOATS_PER_VERTEX;
-            }
-        }
-
         normals.resize(positions.size());
         boolean hasVertexNormals = false;
         for (int vertex = 0; vertex < normals.size() && !hasVertexNormals; vertex++) {
@@ -93,24 +85,6 @@ public final class ObjMeshParser {
             hasVertexNormals = false;
         }
 
-        int[] faceIndices = new int[totalTriIndices];
-        int[] fan = new int[0];
-        int fi = 0;
-        for (int[] face : faces) {
-            if (fan.length < MeshLoader.FLOATS_PER_VERTEX * face.length) {
-                fan = new int[MeshLoader.FLOATS_PER_VERTEX * face.length];
-            }
-            int triangles = MeshTopology.triangleCorners(TriangulationRule.FAN, face.length, true,
-                    fan);
-            for (int slot = 0; slot < MeshLoader.FLOATS_PER_VERTEX * triangles; slot++) {
-                faceIndices[fi++] = weldedOf[face[fan[slot]]];
-            }
-        }
-
-        if (faceIndices.length == 0) {
-            return new HalfEdgeMesh();
-        }
-        return MeshLoader.indexedMesh(positions, hasVertexNormals ? normals : null, faceIndices,
-                MeshLoader.FLOATS_PER_VERTEX);
+        return MeshLoader.triangleFans(positions, hasVertexNormals ? normals : null, faces, weldedOf);
     }
 }

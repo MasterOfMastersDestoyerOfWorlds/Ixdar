@@ -50,6 +50,40 @@ class LoadMeshNodeTest {
     private static final String DSL_EXTENSION = ".dsl";
 
     @Test
+    void plyTriangulationMatchesObjOnlyWhenRequested(@TempDir Path folder) throws Exception {
+        Path file = folder.resolve("quad.ply");
+        Files.writeString(file, """
+                ply
+                format ascii 1.0
+                element vertex 4
+                property float x
+                property float y
+                property float z
+                element face 1
+                property list uchar int vertex_indices
+                end_header
+                0 0 0
+                1 0 0
+                1 1 0
+                0 1 0
+                4 0 1 2 3
+                """);
+        Path obj = folder.resolve("quad.obj");
+        Files.writeString(obj, "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n");
+        MeshTopology expected = MeshLoader.load(obj.toString());
+        assertEquals(1, MeshLoader.load(file.toString()).faceCount());
+        String source = "surface = " + LOAD_MESH_CALL + "quad.ply\", triangulate_ply=true)\n";
+        NodeGraphRuntime runtime = NodeGraphRuntime.fromSource(source, folder.resolve("quad.dsl"));
+        MeshTopology actual = runtime.executeGraphToMesh("surface", LoadMeshNode.GEOMETRY.name);
+        assertEquals(expected.faceCount(), actual.faceCount());
+        for (int face = 0; face < expected.faceCount(); face++) {
+            for (int corner = 0; corner < expected.faceVertexCount(face); corner++) {
+                assertEquals(expected.faceVertexAt(face, corner), actual.faceVertexAt(face, corner));
+            }
+        }
+    }
+
+    @Test
     void loadsAnOffFileIntoAGeometryBundle() throws Exception {
         MeshTopology expected = MeshLoader.load(OFF_PATH);
 

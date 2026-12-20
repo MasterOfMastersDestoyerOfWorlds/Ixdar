@@ -17,6 +17,7 @@ import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.representation.InvalidMeshTopologyException;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
+import ixdar.geometry.mesh.data.representation.TriangulationRule;
 import ixdar.nodegraph.api.NodeContext;
 
 /**
@@ -102,6 +103,44 @@ public final class MeshLoader {
 
 
     /**
+     * Split polygons in input order before half-edge allocation so OBJ and PLY share the same diagonals.
+     *
+     * @param positions mesh vertices
+     * @param normals optional vertex normals
+     * @param faces polygon corners in file order
+     * @param weldedOf vertex remapping after welding, or null for source indices
+     * @return triangulated mesh
+     */
+    public static MeshTopology triangleFans(PackedPoints positions, PackedPoints normals, List<int[]> faces,
+            int[] weldedOf) {
+        int indexCount = 0;
+        for (int[] face : faces) {
+            if (face.length >= HalfEdgeMesh.TRIANGLE_CORNERS) {
+                indexCount += (face.length - 2) * HalfEdgeMesh.TRIANGLE_CORNERS;
+            }
+        }
+        int[] faceIndices = new int[indexCount];
+        int[] fan = new int[0];
+        int cursor = 0;
+        for (int[] face : faces) {
+            if (fan.length < HalfEdgeMesh.TRIANGLE_CORNERS * face.length) {
+                fan = new int[HalfEdgeMesh.TRIANGLE_CORNERS * face.length];
+            }
+            int triangles = MeshTopology.triangleCorners(TriangulationRule.FAN, face.length, true,
+                    fan);
+            for (int slot = 0; slot < HalfEdgeMesh.TRIANGLE_CORNERS * triangles; slot++) {
+                int vertex = face[fan[slot]];
+                faceIndices[cursor++] = weldedOf == null ? vertex : weldedOf[vertex];
+            }
+        }
+
+        if (faceIndices.length == 0) {
+            return new HalfEdgeMesh();
+        }
+        return indexedMesh(positions, normals, faceIndices, HalfEdgeMesh.TRIANGLE_CORNERS);
+    }
+
+    /**
      * Load a mesh file together with the attributes the format carries: glTF texture coordinates
      * ride {@link CornerUvField#SLOT} per face corner and the PBR material rides
      * {@link MaterialData#SLOT}; the text formats contribute no slots.
@@ -114,6 +153,19 @@ public final class MeshLoader {
      * @return bundle wrapping the loaded mesh
      */
     public static GeometryBundle loadBundle(String path) throws IOException {
+        return loadBundle(path, false);
+    }
+
+    /**
+     * Load a file with an explicit choice of polygon handling for PLY.
+     *
+     * @param path mesh file
+     * @param triangulatePly split PLY polygons into triangle fans
+     * @return mesh and file attributes
+     * @throws IOException on a file read or parse error
+     * @throws IllegalArgumentException on an empty path or unsupported extension
+     */
+    public static GeometryBundle loadBundle(String path, boolean triangulatePly) throws IOException {
         if (path == null || path.isEmpty()) {
             throw new IllegalArgumentException("File path cannot be empty");
         }
@@ -132,8 +184,8 @@ public final class MeshLoader {
             return GeometryBundle.ofMesh(
                     ObjMeshParser.load(new String(bytes, StandardCharsets.UTF_8)));
         } else if (lower.endsWith(PLY_EXTENSION)) {
-            return GeometryBundle.ofMesh(
-                    PlyMeshParser.load(bytes));
+            return GeometryBundle.ofMesh(triangulatePly ? PlyMeshParser.load(bytes, true)
+                    : PlyMeshParser.load(bytes));
         }
         return GeometryBundle.ofMesh(OffMeshParser.load(bytes));
     }

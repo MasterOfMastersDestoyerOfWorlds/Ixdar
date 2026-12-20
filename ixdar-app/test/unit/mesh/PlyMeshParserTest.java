@@ -1,6 +1,7 @@
 package unit.mesh;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.ByteArrayOutputStream;
@@ -14,6 +15,7 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.data.io.PlyMeshParser;
+import ixdar.geometry.mesh.data.representation.ArrayMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 
 /**
@@ -43,40 +45,69 @@ class PlyMeshParserTest {
 
     @Test
     void asciiWithNormalsKeepsThem() throws IOException {
-        assertSquare(square(PlyMeshParser.ASCII, true), STORED_NORMAL_Z);
+        assertSquare(square(PlyMeshParser.ASCII, true, true), STORED_NORMAL_Z);
     }
 
     @Test
     void asciiWithoutNormalsComputesThem() throws IOException {
-        assertSquare(square(PlyMeshParser.ASCII, false), COMPUTED_NORMAL_Z);
+        assertSquare(square(PlyMeshParser.ASCII, false, true), COMPUTED_NORMAL_Z);
     }
 
     @Test
     void binaryLittleEndianWithNormalsKeepsThem() throws IOException {
-        assertSquare(square(PlyMeshParser.BINARY_LITTLE_ENDIAN, true), STORED_NORMAL_Z);
+        assertSquare(square(PlyMeshParser.BINARY_LITTLE_ENDIAN, true, true), STORED_NORMAL_Z);
     }
 
     @Test
     void binaryLittleEndianWithoutNormalsComputesThem() throws IOException {
-        assertSquare(square(PlyMeshParser.BINARY_LITTLE_ENDIAN, false), COMPUTED_NORMAL_Z);
+        assertSquare(square(PlyMeshParser.BINARY_LITTLE_ENDIAN, false, true), COMPUTED_NORMAL_Z);
     }
 
     @Test
     void binaryBigEndianWithNormalsKeepsThem() throws IOException {
-        assertSquare(square(PlyMeshParser.BINARY_BIG_ENDIAN, true), STORED_NORMAL_Z);
+        assertSquare(square(PlyMeshParser.BINARY_BIG_ENDIAN, true, true), STORED_NORMAL_Z);
     }
 
     @Test
     void binaryBigEndianWithoutNormalsComputesThem() throws IOException {
-        assertSquare(square(PlyMeshParser.BINARY_BIG_ENDIAN, false), COMPUTED_NORMAL_Z);
+        assertSquare(square(PlyMeshParser.BINARY_BIG_ENDIAN, false, true), COMPUTED_NORMAL_Z);
     }
 
     @Test
     void truncatedBinaryBodyIsRejected() {
-        byte[] whole = square(PlyMeshParser.BINARY_LITTLE_ENDIAN, false);
+        byte[] whole = square(PlyMeshParser.BINARY_LITTLE_ENDIAN, false, true);
         byte[] truncated = Arrays.copyOf(whole, whole.length - 2);
 
         assertThrows(IOException.class, () -> PlyMeshParser.load(truncated));
+    }
+
+    @Test
+    void binaryFansPreserveQuadOrderAndNormals() throws IOException {
+        for (String format : new String[] { PlyMeshParser.BINARY_LITTLE_ENDIAN, PlyMeshParser.BINARY_BIG_ENDIAN }) {
+            for (boolean stored : new boolean[] { false, true }) {
+                byte[] bytes = square(format, stored, false);
+                MeshTopology mesh = assertInstanceOf(ArrayMesh.class, PlyMeshParser.load(bytes, true));
+                assertEquals(SQUARE_TRIANGLES, mesh.faceCount());
+                for (int face = 0; face < SQUARE_TRIANGLES; face++) {
+                    for (int corner = 0; corner < SQUARE_FACES[face].length; corner++) {
+                        assertEquals(SQUARE_FACES[face][corner], mesh.faceVertexAt(face, corner));
+                    }
+                }
+                assertEquals(stored ? STORED_NORMAL_Z : COMPUTED_NORMAL_Z,
+                        mesh.vertexNormal(0, new Vector3f()).z, EPSILON);
+                assertEquals(1, PlyMeshParser.load(bytes).faceCount());
+                assertThrows(IOException.class, () -> PlyMeshParser.load(Arrays.copyOf(bytes, bytes.length - 1), true));
+                Arrays.fill(bytes, bytes.length - Integer.BYTES, bytes.length, (byte) -1);
+                assertThrows(IOException.class, () -> PlyMeshParser.load(bytes, true));
+            }
+        }
+    }
+
+    @Test
+    void extraVertexPropertiesKeepBinaryFansAligned() throws IOException {
+        MeshTopology mesh = PlyMeshParser.load(square(PlyMeshParser.BINARY_BIG_ENDIAN, true, true), true);
+        assertEquals(STORED_NORMAL_Z, mesh.vertexNormal(0, new Vector3f()).z, EPSILON);
+        assertEquals(SQUARE_TRIANGLES, mesh.faceCount());
     }
 
     private static void assertSquare(byte[] file, float expectedNormalZ) throws IOException {
@@ -90,14 +121,17 @@ class PlyMeshParserTest {
         }
     }
 
-    private static byte[] square(String format, boolean withNormals) {
+    private static byte[] square(String format, boolean withNormals, boolean coloredTriangles) {
         StringBuilder header = new StringBuilder("ply\nformat " + format + " 1.0\n")
                 .append("comment hand-authored square\nelement vertex " + SQUARE_VERTICES
                         + "\nproperty float x\nproperty float y\nproperty float z\n");
         if (withNormals) {
             header.append("property float nx\nproperty float ny\nproperty float nz\n");
         }
-        header.append("property uchar red\nelement face " + SQUARE_TRIANGLES
+        if (coloredTriangles) {
+            header.append("property uchar red\n");
+        }
+        header.append("element face " + (coloredTriangles ? SQUARE_TRIANGLES : 1)
                 + "\nproperty list uchar int vertex_indices\nend_header\n");
         ByteArrayOutputStream file = new ByteArrayOutputStream();
         file.writeBytes(header.toString().getBytes(StandardCharsets.US_ASCII));
@@ -124,10 +158,16 @@ class PlyMeshParserTest {
             if (withNormals) {
                 body.putFloat(0f).putFloat(0f).putFloat(STORED_NORMAL_Z);
             }
-            body.put((byte) SKIPPED_BYTE);
+            if (coloredTriangles) {
+                body.put((byte) SKIPPED_BYTE);
+            }
         }
-        for (int[] face : SQUARE_FACES) {
-            body.put((byte) face.length).putInt(face[0]).putInt(face[1]).putInt(face[2]);
+        if (coloredTriangles) {
+            for (int[] face : SQUARE_FACES) {
+                body.put((byte) face.length).putInt(face[0]).putInt(face[1]).putInt(face[2]);
+            }
+        } else {
+            body.put((byte) SQUARE_VERTICES).putInt(0).putInt(1).putInt(2).putInt(3);
         }
         file.write(body.array(), 0, body.position());
         return file.toByteArray();

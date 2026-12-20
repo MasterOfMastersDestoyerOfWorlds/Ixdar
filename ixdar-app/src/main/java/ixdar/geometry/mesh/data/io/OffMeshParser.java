@@ -10,7 +10,6 @@ import java.util.List;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
-import ixdar.geometry.mesh.data.representation.TriangulationRule;
 
 /**
  * Reads Geomview OFF meshes, ASCII and binary, into a mesh ({@link MeshLoader#indexedMesh}). The header prefixes
@@ -321,29 +320,6 @@ public final class OffMeshParser {
             return MeshLoader.indexedMesh(positions, normals, faceIndices, 4);
         }
 
-        int totalTriIndices = 0;
-        for (int[] face : faces) {
-            if (face.length >= MeshLoader.FLOATS_PER_VERTEX) {
-                totalTriIndices += (face.length - 2) * MeshLoader.FLOATS_PER_VERTEX;
-            }
-        }
-        int[] triangleIndices = new int[totalTriIndices];
-        int[] fan = new int[0];
-        int cursor = 0;
-        for (int[] face : faces) {
-            if (fan.length < MeshLoader.FLOATS_PER_VERTEX * face.length) {
-                fan = new int[MeshLoader.FLOATS_PER_VERTEX * face.length];
-            }
-            int triangles = MeshTopology.triangleCorners(TriangulationRule.FAN, face.length, true,
-                    fan);
-            for (int slot = 0; slot < MeshLoader.FLOATS_PER_VERTEX * triangles; slot++) {
-                triangleIndices[cursor++] = face[fan[slot]];
-            }
-        }
-
-        if (triangleIndices.length == 0) {
-            return new HalfEdgeMesh();
-        }
-        return MeshLoader.indexedMesh(positions, normals, triangleIndices, MeshLoader.FLOATS_PER_VERTEX);
+        return MeshLoader.triangleFans(positions, normals, faces, null);
     }
 }

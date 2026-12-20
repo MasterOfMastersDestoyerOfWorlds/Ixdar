@@ -26,11 +26,12 @@ import ixdar.platform.LaunchProperties;
 public class LoadMeshNode implements MeshNode {
 
     public static final InputPort PATH = new InputPort("path", PortType.STRING, "");
+    public static final InputPort TRIANGULATE_PLY = new InputPort("triangulate_ply", PortType.BOOLEAN, false);
     public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
 
     @Override
     public List<InputPort> inputs() {
-        return List.of(PATH);
+        return List.of(PATH, TRIANGULATE_PLY);
     }
 
     @Override
@@ -54,6 +55,8 @@ public class LoadMeshNode implements MeshNode {
                         + " this machine's data root: the " + LaunchProperties.DATA_ROOT
                         + " property, else the " + MeshLoader.DATA_ROOT_VARIABLE
                         + " variable, else the home directory.",
+                TRIANGULATE_PLY.name, "Split PLY polygons into triangle fans as OBJ does, for triangle-only"
+                        + " operations such as repair_mesh. Other formats are unaffected.",
                 GEOMETRY.name, "The loaded mesh as a geometry bundle; glTF files weld duplicate "
                         + "positions and add the " + CornerUvField.SLOT
                         + " slot holding TEXCOORD_0 as a per-corner UvField."
@@ -69,7 +72,11 @@ public class LoadMeshNode implements MeshNode {
             return;
         }
         try {
-            ctx.setOutput(GEOMETRY.name, MeshLoader.loadBundle(ctx, path));
+            boolean triangulate = FieldBroadcast.boolAt(FieldBroadcast.getInputOrDefault(ctx,
+                    TRIANGULATE_PLY.name, TRIANGULATE_PLY.defaultValue), 0, false);
+            ctx.setOutput(GEOMETRY.name, triangulate
+                    ? MeshLoader.loadBundle(MeshLoader.resolve(ctx, path).toString(), true)
+                    : MeshLoader.loadBundle(ctx, path));
         } catch (IOException e) {
             throw new UncheckedIOException("load_mesh failed for " + path, e);
         }
