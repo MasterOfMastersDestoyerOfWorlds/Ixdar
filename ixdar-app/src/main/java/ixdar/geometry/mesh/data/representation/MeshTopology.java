@@ -18,6 +18,8 @@ import ixdar.platform.Platforms;
 public interface MeshTopology {
     int NONE = -1;
 
+    long ORDER_FACTOR = 1000003L;
+
     /** The |x| of an axis past which {@link #tangentFrame(Vector3f)} crosses it with y, not x. */
     float FRAME_HELPER_LIMIT = 0.9f;
 
@@ -26,6 +28,22 @@ public interface MeshTopology {
     float PLANAR_FACE_MIN_LENGTH_SQUARED = 1e-20f;
 
     double TETRAHEDRA_PER_PARALLELEPIPED = 6.0;
+
+    /**
+     * Fingerprint ordered face corners independently of positions and sparse IDs.
+     *
+     * @return vertex count, face count and order fingerprint separated by colons
+     */
+    default String topologySignature() {
+        int count = vertexCount();
+        long signature = count;
+        for (int[] buffer : faceCornerBuffers(activeIndexById())) {
+            for (int value : buffer) {
+                signature = ORDER_FACTOR * signature + value;
+            }
+        }
+        return count + ":" + faceCount() + ":" + signature;
+    }
 
     /**
      * Whether each active face is a triangle with its active index as ID.

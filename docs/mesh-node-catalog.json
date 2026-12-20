@@ -315,6 +315,53 @@
       "description": "Rotates weighted vertices around a pivot point for forward-kinematics posing, using bone weights from set_bone_weight. Chain tip-to-root for multi-bone rigs."
     },
     {
+      "id": "apply_shape_delta",
+      "category": "Modifiers",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Mesh with the key\u0027s vertex and face order.",
+          "defaultValue": null
+        },
+        {
+          "name": "delta",
+          "portType": "SHAPE_DELTAS",
+          "description": "Sparse displacement from shape_delta.",
+          "defaultValue": null
+        },
+        {
+          "name": "weight",
+          "portType": "FLOAT",
+          "description": "Zero keeps the input. One adds the full difference. Negative values reverse it.",
+          "defaultValue": 1.0
+        },
+        {
+          "name": "mask",
+          "portType": "FLOAT",
+          "description": "Scalar or per-vertex influence from zero to one.",
+          "defaultValue": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Mesh with the key\u0027s vertex and face order."
+        },
+        {
+          "name": "offset",
+          "portType": "VECTOR3",
+          "description": "Applied displacement in local units."
+        }
+      ],
+      "description": "Apply one key from shape_delta to matching geometry at the requested weight."
+    },
+    {
       "id": "arc_network",
       "category": "Network",
       "scopes": [
@@ -4328,6 +4375,75 @@
       "description": "Mirrors geometry across a symmetry plane (X, Y, or Z axis), reverses face winding on the copy, and welds seam vertices for bilateral symmetry."
     },
     {
+      "id": "mix_shape_deltas",
+      "category": "Modifiers",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Blend named keys from shape_delta or glTF POSITION targets in mesh units. Joint pivots stay separate.",
+          "defaultValue": null
+        },
+        {
+          "name": "targets",
+          "portType": "STRING",
+          "description": "Legacy text override. Topology header then name,index,dx,dy,dz[,mask] rows separated by semicolons or newlines. Group rows by name in ascending dense vertex order. Optional sample mask is in [0,1].",
+          "defaultValue": ""
+        },
+        {
+          "name": "path",
+          "portType": "STRING",
+          "description": "Optional legacy UTF-8 override. Same relative path rules as load_mesh.",
+          "defaultValue": ""
+        },
+        {
+          "name": "weights",
+          "portType": "STRING",
+          "description": "Semicolon-separated name\u003dweight pairs. Omitted names have zero weight. Negative weights are allowed.",
+          "defaultValue": ""
+        },
+        {
+          "name": "strength",
+          "portType": "FLOAT",
+          "description": "Multiply the combined offsets by this animation control.",
+          "defaultValue": 1.0
+        },
+        {
+          "name": "mask",
+          "portType": "FLOAT",
+          "description": "Global or per-vertex region mask in [0,1].",
+          "defaultValue": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Blend named keys from shape_delta or glTF POSITION targets in mesh units. Joint pivots stay separate."
+        },
+        {
+          "name": "offset",
+          "portType": "VECTOR3",
+          "description": "Combined displacement field in active vertex order."
+        },
+        {
+          "name": "topology",
+          "portType": "STRING",
+          "description": "Run with just geometry to obtain the header for the ordered face sizes and vertex indices."
+        },
+        {
+          "name": "names",
+          "portType": "STRING",
+          "description": "Available shape keys in name order, separated by semicolons."
+        }
+      ],
+      "description": "Add named identity, expression and corrective displacements to a common neutral mesh."
+    },
+    {
       "id": "motorcycle_graph",
       "category": "Quad Layout",
       "scopes": [
@@ -6340,6 +6456,47 @@
         }
       ],
       "description": "Reads a picture\u0027s shading inside its subject: thin luminance edges linked into lines, each signed ridge or valley by the light the outline\u0027s rim shows, and dark regions (patches and blobs). Outputs them as curves in the picture plane for reference_strokes."
+    },
+    {
+      "id": "shape_delta",
+      "category": "Modifiers",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "rest",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Reference mesh, optionally carrying earlier keys.",
+          "defaultValue": null
+        },
+        {
+          "name": "target",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Sculpt or procedural deformation in the same coordinate frame.",
+          "defaultValue": null
+        },
+        {
+          "name": "name",
+          "portType": "STRING",
+          "description": "Unique key to use in mix_shape_deltas.",
+          "defaultValue": "shape"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "delta",
+          "portType": "SHAPE_DELTAS",
+          "description": "One sparse shape key for apply_shape_delta."
+        },
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Unmoved rest surface with the new key added to its collection."
+        }
+      ],
+      "description": "Capture the local position difference between two meshes with matching vertex and face order."
     },
     {
       "id": "shrinkwrap",

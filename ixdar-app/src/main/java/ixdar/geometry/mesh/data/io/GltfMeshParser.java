@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -18,6 +19,7 @@ import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.bundle.ShapeDeltas;
 import ixdar.geometry.mesh.data.bundle.MaterialData;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
@@ -81,6 +83,8 @@ public final class GltfMeshParser {
 
     public static final String COUNT = "count";
 
+    public static final String EXTRAS = "extras";
+
     public static final String NAME = "name";
 
     public static final String URI = "uri";
@@ -123,6 +127,8 @@ public final class GltfMeshParser {
      * load.
      */
     public boolean includeImages;
+
+    public final Map<String, float[]> morphs = new HashMap<>();
 
     private final Matrix4f worldTransform = new Matrix4f();
 
@@ -175,6 +181,8 @@ public final class GltfMeshParser {
     private PackedPoints weldedNormals;
 
     private int weldedVertexCount;
+
+    private int[] representative;
 
     private int normalConflicts;
 
@@ -267,6 +275,14 @@ public final class GltfMeshParser {
         model.bundle = cornerUv == null
                 ? GeometryBundle.ofMesh(mesh)
                 : new GeometryBundle(mesh, Map.of(CornerUvField.SLOT, cornerUv));
+        if (!morphs.isEmpty()) {
+            ShapeDeltas keys = new ShapeDeltas(mesh);
+            for (var entry : morphs.entrySet()) {
+                var data = PackedPoints.view(entry.getValue(), 0, FLOATS_PER_VERTEX, totalVertexCount);
+                keys.captureTarget(entry.getKey(), data.gather(representative));
+            }
+            model.bundle = model.bundle.withSlot(ShapeDeltas.SLOT, keys);
+        }
         model.sourceVertexCount = totalVertexCount;
         model.weldedVertexCount = weldedVertexCount;
         model.normalConflicts = normalConflicts;
@@ -315,15 +331,27 @@ public final class GltfMeshParser {
     }
 
     /**
-     * Merge vertices whose positions are bitwise identical, keeping first-occurrence order and the
-     * first vertex's normal, and rewrite the indices onto the survivors. glTF duplicates a position
-     * only to give it another UV, which the corner field now holds instead.
+     * Weld identical rest positions only where every position target and weld key agrees.
+     * Keep the first source normal and preserve per-corner UVs.
      */
     private void weldByPosition() {
         int[] weldedOf = new int[totalVertexCount];
         weldedVertexCount = PackedPoints.view(positions, 0, FLOATS_PER_VERTEX, totalVertexCount)
                 .exactGroups(sourceWeldKey, weldedOf);
-        int[] representative = new int[weldedVertexCount];
+        if (!morphs.isEmpty() && weldedVertexCount < totalVertexCount) {
+            float[] group = new float[totalVertexCount];
+            for (float[] delta : morphs.values()) {
+                for (int i = 0; i < totalVertexCount; i++) {
+                    group[i] = Float.intBitsToFloat(weldedOf[i]);
+                }
+                weldedVertexCount = PackedPoints.view(delta, 0, FLOATS_PER_VERTEX, totalVertexCount)
+                        .exactGroups(group, weldedOf);
+                if (weldedVertexCount == totalVertexCount) {
+                    break;
+                }
+            }
+        }
+        representative = new int[weldedVertexCount];
         Arrays.fill(representative, -1);
         for (int sourceVertex = 0; sourceVertex < totalVertexCount; sourceVertex++) {
             int welded = weldedOf[sourceVertex];
@@ -502,7 +530,67 @@ public final class GltfMeshParser {
         JsonValue mesh = meshes.item(node.getInt(MESH, -1));
         JsonValue primitives = mesh.get(PRIMITIVES);
         for (int slot = 0; slot < primitives.size(); slot++) {
-            copyPrimitive(primitives.item(slot), world);
+            JsonValue primitive = primitives.item(slot);
+            int start = vertexCursor;
+            copyPrimitive(primitive, world);
+            JsonValue targets = primitive.get("targets");
+            if (targets.size() == 0) {
+                continue;
+            }
+            JsonValue names = mesh.get(EXTRAS).get("targetNames");
+            var seen = new HashSet<String>();
+            for (int target = 0; target < targets.size(); target++) {
+                int id = targets.item(target).getInt(POSITION, -1);
+                if (id < 0) {
+                    continue;
+                }
+                String name = names.item(target).asString("target_" + target);
+                if (!seen.add(name)) {
+                    throw new IOException("Duplicate glTF morph name " + name);
+                }
+                JsonValue accessor = accessors.item(id);
+                int count = vertexCursor - start;
+                if (!"VEC3".equals(accessor.getString("type", "")) || accessor.getInt(COUNT, -1) != count
+                        || accessor.getInt(COMPONENT_TYPE, -1) != COMPONENT_FLOAT) {
+                    throw new IOException("Expected float VEC3 per position for morph " + name);
+                }
+                float[] data = morphs.computeIfAbsent(name, key -> new float[positions.length]);
+                int offset = start * FLOATS_PER_VERTEX;
+                readVectors(accessor, data, offset, count);
+                JsonValue sparse = accessor.get("sparse");
+                if (!sparse.isNull()) {
+                    int entries = sparse.getInt(COUNT, -1);
+                    JsonValue indices = sparse.get(INDICES);
+                    JsonValue values = sparse.get("values");
+                    int width = indexComponentBytes(indices.getInt(COMPONENT_TYPE, -1));
+                    ByteBuffer ids = ByteBuffer.wrap(bufferViewBytes(indices.getInt(BUFFER_VIEW, -1)))
+                            .order(ByteOrder.LITTLE_ENDIAN);
+                    ByteBuffer xyz = ByteBuffer.wrap(bufferViewBytes(values.getInt(BUFFER_VIEW, -1)))
+                            .order(ByteOrder.LITTLE_ENDIAN);
+                    int first = indices.getInt(BYTE_OFFSET, 0);
+                    int base = values.getInt(BYTE_OFFSET, 0);
+                    if (entries < 1 || entries > count || first < 0 || base < 0
+                            || entries > (ids.limit() - first) / width
+                            || entries > (xyz.limit() - base) / (FLOATS_PER_VERTEX * BYTES_PER_WORD)) {
+                        throw new IOException("Invalid sparse morph extent for " + name);
+                    }
+                    ids.position(first);
+                    xyz.position(base);
+                    int previous = -1;
+                    for (int row = 0; row < entries; row++) {
+                        int index = width == 1 ? Byte.toUnsignedInt(ids.get())
+                                : width == 2 ? Short.toUnsignedInt(ids.getShort()) : ids.getInt();
+                        if (index <= previous || index >= count) {
+                            throw new IOException("Invalid sparse morph index for " + name);
+                        }
+                        previous = index;
+                        for (int axis = 0; axis < FLOATS_PER_VERTEX; axis++) {
+                            data[offset + index * FLOATS_PER_VERTEX + axis] = xyz.getFloat();
+                        }
+                    }
+                }
+                PackedPoints.view(data, offset, FLOATS_PER_VERTEX, count).transform(new Matrix3f().set(world));
+            }
         }
         JsonValue children = node.get(CHILDREN);
         for (int slot = 0; slot < children.size(); slot++) {
@@ -1020,7 +1108,7 @@ public final class GltfMeshParser {
         for (int slot = 0; slot < count; slot++) {
             JsonValue material = declared.item(slot);
             JsonValue extensions = material.get("extensions");
-            model.materialAssigned[slot] = material.get("extras").getBoolean(LabelExport.MATERIAL_MARK, false);
+            model.materialAssigned[slot] = material.get(EXTRAS).getBoolean(LabelExport.MATERIAL_MARK, false);
             model.anisotropy[slot] = (float) extensions.get(LabelExport.ANISOTROPY)
                     .getDouble("anisotropyStrength", 0.0);
             model.subsurface[slot] = (float) extensions.get(LabelExport.DIFFUSE_TRANSMISSION)
