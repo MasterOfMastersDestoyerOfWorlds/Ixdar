@@ -4211,8 +4211,40 @@
         {
           "name": "source",
           "portType": "STRING",
-          "description": "Extraction mode: ALL_EDGES (every mesh edge as a 2-point segment) or BOUNDARY (ordered polyline around each open boundary).",
+          "description": "ALL_EDGES, BOUNDARY or SECTION. Each plane intersection gives separate closed loops or open paths. A miss returns empty geometry.",
           "defaultValue": "ALL_EDGES"
+        },
+        {
+          "name": "origin",
+          "portType": "VECTOR3",
+          "description": "Point on the first section plane.",
+          "defaultValue": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        {
+          "name": "normal",
+          "portType": "VECTOR3",
+          "description": "Nonzero section plane normal. Its length is ignored.",
+          "defaultValue": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        {
+          "name": "count",
+          "portType": "INT",
+          "description": "Number of parallel section planes.",
+          "defaultValue": 1
+        },
+        {
+          "name": "spacing",
+          "portType": "FLOAT",
+          "description": "Signed distance along the normal between planes. Each spline stores this displacement from the first plane as level.",
+          "defaultValue": 1.0
         }
       ],
       "outputs": [
@@ -4222,7 +4254,7 @@
           "description": "Input: source mesh to extract curves from. Output: extracted curve geometry bundle (polylines)."
         }
       ],
-      "description": "Extracts curve geometry from a mesh, either as individual edge segments (ALL_EDGES) or as an ordered boundary loop (BOUNDARY)."
+      "description": "Slice a mesh into ordered plane cross-sections (SECTION), extract open boundaries (BOUNDARY) or list edge segments (ALL_EDGES)."
     },
     {
       "id": "minimum_spanning_tree",
