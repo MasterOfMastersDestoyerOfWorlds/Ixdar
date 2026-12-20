@@ -10,6 +10,8 @@ layout(location = 3) in float aScalar;
 out vec3 Normal;
 out vec2 TexCoords;
 out vec3 ViewPosition;
+// As the mesh stores it: a material's box projection is fixed to the model.
+out vec3 ModelPosition;
 out float vScalar;
 
 uniform mat4 model;
@@ -22,5 +24,6 @@ void main() {
     Normal = mat3(transpose(inverse(model))) * aNormal;
     TexCoords = aTexCoords;
     ViewPosition = viewPosition.xyz;
+    ModelPosition = aPos;
     vScalar = aScalar;
 }

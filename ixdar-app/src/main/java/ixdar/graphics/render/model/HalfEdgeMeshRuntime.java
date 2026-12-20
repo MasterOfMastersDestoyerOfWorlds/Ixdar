@@ -72,8 +72,6 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
 
     public static final float FAR_PLANE_EXTENT_MUL = 3f;
 
-    public static final String BASE_COLOR_TEXTURE_NAME = "mesh_base_color";
-
     public static final String USE_TEXTURE_UNIFORM = "useTexture";
 
     public static final int COORDINATES_PER_VERTEX = 3;
@@ -136,8 +134,11 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
      */
     public SurfaceLook look;
 
-    /** The clay lights key straight from the camera instead of from its upper left. */
+    /** The key light shines straight from the camera instead of from its upper left. */
     public boolean headlight;
+
+    /** The uploaded bundle's materials, none for a bare mesh. */
+    public MeshMaterials materials = new MeshMaterials(null, null);
 
     private final ShaderProgram meshShader;
     private final Matrix4f modelMatrix = new Matrix4f();
@@ -158,7 +159,8 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
     private boolean xray = true;
     private final Map<String, Vector4f> tagColorOverrides = new HashMap<>();
     private List<TagRange> tagRanges = List.of();
-    private Texture[] materialTextures = new Texture[0];
+    /** Whether {@link #tagRanges} are the bundle's materials rather than a tool's regions or tags. */
+    private boolean rangesAreMaterials;
     private int[] materialRangeStart = new int[0];
     private int[] materialRangeCount = new int[0];
 
@@ -229,40 +231,31 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
         uploadCompiledMesh(Platforms.gl().STATIC_DRAW());
         resetEdgeData(bundle.mesh());
 
-        MaterialData[] materials = MaterialSet.materialsOf(bundle);
-        materialTextures = new Texture[materials.length + 1];
-        for (int index = 0; index < materials.length; index++) {
-            MaterialData material = materials[index];
-            if (!material.hasBaseColorTexture()) {
-                continue;
-            }
-            Texture texture = new Texture(BASE_COLOR_TEXTURE_NAME, new DecodedImage(
-                    material.baseColorRgba, material.baseColorWidth, material.baseColorHeight));
-            texture.initGL();
-            if (!texture.initialized) {
-                Platforms.log("[mesh] base-colour texture upload failed");
-                continue;
-            }
-            materialTextures[index] = texture;
+        CornerUvField uv = CornerUvField.of(bundle);
+        int faceCount = bundle.mesh().faceCount();
+        boolean uvCoversMesh = uv != null && uv.faceCount() == faceCount
+                && compiledMesh.indices.length == faceCount * CornerUvField.CORNERS_PER_FACE;
+        materials = new MeshMaterials(bundle, uvCoversMesh ? uv : null);
+        if (uvCoversMesh) {
+            uploadTexturedGeometry(bundle);
         }
-        uploadTexturedGeometry(bundle);
-        if (materials.length > 0) {
+        if (materials.authored) {
+            int count = materials.materials.length;
             int[] groupOfFace = MaterialSet.materialOfActiveFace(bundle);
-            Vector4f[] colourOfGroup = new Vector4f[materials.length + 1];
-            String[] nameOfGroup = new String[materials.length + 1];
-            for (int group = 0; group < materials.length; group++) {
-                float[] linear = materials[group].baseColorFactor;
-                colourOfGroup[group] = new Vector4f((float) Math.pow(linear[0], 1 / DISPLAY_GAMMA),
-                        (float) Math.pow(linear[1], 1 / DISPLAY_GAMMA),
-                        (float) Math.pow(linear[2], 1 / DISPLAY_GAMMA), linear[VEC3_SIZE]);
-                nameOfGroup[group] = materials[group].name == null ? "" : materials[group].name;
+            Vector4f[] colourOfGroup = new Vector4f[count + 1];
+            String[] nameOfGroup = new String[count + 1];
+            for (int group = 0; group < count; group++) {
+                String name = materials.materials[group].name;
+                colourOfGroup[group] = materials.displayColour(group);
+                nameOfGroup[group] = name == null ? "" : name;
             }
-            colourOfGroup[materials.length] = new Vector4f(solidColor);
-            nameOfGroup[materials.length] = "";
+            colourOfGroup[count] = new Vector4f(solidColor);
+            nameOfGroup[count] = "";
             for (int face = 0; face < groupOfFace.length; face++) {
-                groupOfFace[face] = groupOfFace[face] < 0 ? materials.length : groupOfFace[face];
+                groupOfFace[face] = groupOfFace[face] < 0 ? count : groupOfFace[face];
             }
             setFaceGroups(bundle.mesh(), groupOfFace, colourOfGroup, nameOfGroup);
+            rangesAreMaterials = true;
         }
     }
 
@@ -271,21 +264,13 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
      * material. UVs are per corner, so {@link CornerUvSplit} gives every distinct corner UV its own
      * GPU vertex, uploaded beside the welded buffers the other modes keep drawing from.
      *
-     * @param bundle source bundle, whose mesh must be triangles for per-corner UVs to cover it
+     * @param bundle source bundle, whose UVs must cover its mesh, one triangle per face
      */
     private void uploadTexturedGeometry(GeometryBundle bundle) {
         CornerUvField uv = CornerUvField.of(bundle);
-        if (uv == null) {
-            return;
-        }
-        MeshTopology mesh = bundle.mesh();
         int[] triangleCorners = compiledMesh.indices;
-        if (uv.faceCount() != mesh.faceCount()
-                || triangleCorners.length != mesh.faceCount() * CornerUvField.CORNERS_PER_FACE) {
-            return;
-        }
-        int faceCount = mesh.faceCount();
-        int rangeCount = Math.max(materialTextures.length, 1);
+        int faceCount = bundle.mesh().faceCount();
+        int rangeCount = materials.materials.length + 1;
         int noMaterial = rangeCount - 1;
         IntField faceMaterial = MaterialSet.faceMaterialOf(bundle);
         if (faceMaterial != null && faceMaterial.length() != faceCount) {
@@ -332,14 +317,11 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
         Platforms.gl().bindVertexArray(surface.vao);
     }
 
-    /** Release the base-color textures and the split geometry the textured draw uses. */
+    /** Release the materials' maps and the split geometry the textured draw uses. */
     public void clearTexturedDraw() {
-        for (Texture texture : materialTextures) {
-            if (texture != null) {
-                texture.delete();
-            }
-        }
-        materialTextures = new Texture[0];
+        materials.delete();
+        materials = new MeshMaterials(null, null);
+        rangesAreMaterials = false;
         materialRangeStart = new int[0];
         materialRangeCount = new int[0];
         textured.delete();
@@ -355,8 +337,8 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
         if (textured.indexCount == 0) {
             return false;
         }
-        for (Texture texture : materialTextures) {
-            if (texture != null) {
+        for (Texture[] maps : materials.maps) {
+            if (maps[0] != null) {
                 return true;
             }
         }
@@ -515,7 +497,10 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
             colour = SurfaceLook.Colour.SURFACE;
         }
         active.setInt(COLOUR_SOURCE, colour.ordinal());
-        active.setInt(LIGHTING, (look == null ? SurfaceLook.Light.VIEW : look.light).ordinal());
+        SurfaceLook.Light light = look == null ? SurfaceLook.Light.VIEW : look.light;
+        boolean materialLight = light.readsMaterial();
+        boolean singleMaterial = light != SurfaceLook.Light.STUDIO && !materials.authored && tagRanges.isEmpty();
+        active.setInt(LIGHTING, light.ordinal());
         active.setVec3("clayColor", CLAY_RED, CLAY_GREEN, CLAY_BLUE);
         active.setBool("headlight", headlight);
         active.setFloat("meshRadius", compiledMesh.radius);
@@ -539,17 +524,14 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
         active.setVec3("emissiveColor", Scene.activePalette().line.toVector3f());
         active.setFloat("emissiveStrength", EMISSIVE_STRENGTH);
         active.setFloat("rimStrength", RIM_STRENGTH);
-        if (sampleTexture) {
+        if (sampleTexture || materialLight && textured.indexCount > 0 && (rangesAreMaterials || singleMaterial)) {
             Platforms.gl().bindVertexArray(textured.vao);
             for (int range = 0; range < materialRangeCount.length; range++) {
                 if (materialRangeCount[range] == 0) {
                     continue;
                 }
-                Texture texture = materialTextures[range];
-                active.setBool(USE_TEXTURE_UNIFORM, texture != null);
-                if (texture != null) {
-                    active.setTexture("albedoTex", texture, Platforms.gl().TEXTURE0(), 0);
-                }
+                active.setBool(USE_TEXTURE_UNIFORM, range < materials.maps.length && materials.maps[range][0] != null);
+                materials.bind(active, range, solidColor);
                 Platforms.gl().drawElements(
                         Platforms.gl().TRIANGLES(),
                         materialRangeCount[range],
@@ -563,6 +545,9 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
         Platforms.gl().bindVertexArray(surface.vao);
 
         if (tagRanges.isEmpty()) {
+            if (materialLight) {
+                materials.bind(active, singleMaterial ? 0 : MaterialSet.NO_MATERIAL, solidColor);
+            }
             Platforms.gl().drawElements(
                     Platforms.gl().TRIANGLES(),
                     compiledMesh.indices.length,
@@ -570,7 +555,11 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
                     0);
         } else {
             for (TagRange range : tagRanges) {
-                active.setVec4(SOLIDCOLOR, range.color);
+                if (materialLight) {
+                    materials.bind(active, rangesAreMaterials ? range.group : MaterialSet.NO_MATERIAL, range.color);
+                } else {
+                    active.setVec4(SOLIDCOLOR, range.color);
+                }
                 Vector3f offset = tagOffsets.get(range.tagName);
                 active.setMat4(MODEL, offset == null ? modelMatrix
                         : tagModelMatrix.set(modelMatrix).translate(offset));
@@ -1135,6 +1124,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
      *             for a triangle, the lowest-hash name wins (deterministic).
      */
     public void setTags(Map<String, boolean[]> tags) {
+        rangesAreMaterials = false;
         if (compiledMesh == null || compiledMesh.indices.length == 0) {
             tagRanges = List.of();
             return;
@@ -1197,7 +1187,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
                 newIndices[cursor++] = originalIndices[t * 3 + 2];
             }
             int count = cursor - start;
-            ranges.add(new TagRange(name, resolveColor(name), start, count));
+            ranges.add(new TagRange(name, -1, resolveColor(name), start, count));
         }
         if (!untagged.isEmpty()) {
             int start = cursor;
@@ -1208,7 +1198,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
             }
             int count = cursor - start;
             Vector4f untaggedColor = new Vector4f(solidColor);
-            ranges.add(new TagRange("", untaggedColor, start, count));
+            ranges.add(new TagRange("", -1, untaggedColor, start, count));
         }
         tagRanges = List.copyOf(ranges);
         surface.uploadIndices(newIndices, Platforms.gl().DYNAMIC_DRAW());
@@ -1228,6 +1218,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
      */
     public void setFaceGroups(MeshTopology mesh, int[] groupByActiveFace,
             Vector4f[] colourByGroup, String[] tagByGroup) {
+        rangesAreMaterials = false;
         if (compiledMesh == null || compiledMesh.indices.length == 0) {
             tagRanges = List.of();
             return;
@@ -1270,7 +1261,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
         for (int group = 0; group < groups; group++) {
             int count = groupIndexStart[group + 1] - groupIndexStart[group];
             if (count > 0 || group == groups - 1 && ranges.isEmpty()) {
-                ranges.add(new TagRange(tagByGroup[group], new Vector4f(colourByGroup[group]),
+                ranges.add(new TagRange(tagByGroup[group], group, new Vector4f(colourByGroup[group]),
                         groupIndexStart[group], count));
             }
         }
@@ -1377,9 +1368,10 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
 
     /**
      * A contiguous range inside the current EBO that all belongs to one tag.
-     * The render loop iterates these, setting {@code solidColor} per range.
+     * The render loop iterates these, setting {@code solidColor} per range; {@code group} is the
+     * face group {@link #setFaceGroups} drew it from, -1 for a tag.
      */
-    public record TagRange(String tagName, Vector4f color, int indexStart, int indexCount) {}
+    public record TagRange(String tagName, int group, Vector4f color, int indexStart, int indexCount) {}
 
     /** One overlay line-draw pass: color + contiguous range in the feature-edge EBO. */
     public record FeatureEdgeRange(Vector4f color, int indexStart, int indexCount) {}

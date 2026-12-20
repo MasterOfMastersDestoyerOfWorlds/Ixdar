@@ -86,6 +86,7 @@ public class Pick extends AutomationEndpoint implements AutomationRoute {
         Vector3f vertex = surface.vertexPosition(vertexId);
         result.addProperty("vertexId", vertexId);
         result.addProperty("vertex", SurfaceWaypoints.format(vertex));
+        result.addProperty("material", viewer.surfaceRuntime().materials.readout(surface, picker));
         if (!(viewer instanceof RingScene scene)) {
             return result;
         }
@@ -130,7 +131,8 @@ public class Pick extends AutomationEndpoint implements AutomationRoute {
                 .param(Y, RouteParamType.FLOAT, true, NO_DEFAULT,
                         "Framebuffer y from the top, as in a screenshot.", "384")
                 .responseHint("{ok, hit, point:\"x,y,z\", normal:[x,y,z], faceId, vertexId, "
-                        + "vertex:\"x,y,z\", creaseStrength, vertexCreaseStrength, inCrease, region, "
+                        + "vertex:\"x,y,z\", material:\"steel: metallic 1.0, roughness 0.41\" "
+                        + "(empty without one), creaseStrength, vertexCreaseStrength, inCrease, region, "
                         + "regionBoundedBy, part, error}; the crease strengths (0 to 1) and the "
                         + "region fields are the editing scene's")
                 .build();

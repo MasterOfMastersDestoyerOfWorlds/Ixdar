@@ -262,10 +262,15 @@ public abstract class ModelScene extends Scene {
      * @param looks the scene's looks, empty on entry
      */
     public void setLooks(List<SurfaceLook> looks) {
-        looks.add(new SurfaceLook(DEFAULT_LOOK, "the surface colour under the view light", Colour.SURFACE, Light.VIEW, null));
+        looks.add(new SurfaceLook(DEFAULT_LOOK, "each face's material under the studio light", Colour.SURFACE, Light.STUDIO, null));
         looks.add(new SurfaceLook(TEXTURED_LOOK, "the model's own base-colour texture", Colour.TEXTURE, Light.VIEW, null));
         looks.add(new SurfaceLook("clay", "light grey clay, so shallow relief reads", Colour.CLAY, Light.CLAY, Palettes.PAPER));
         looks.add(new SurfaceLook("curvature", "concave dark, convex light", Colour.CURVATURE, Light.SOFT_CLAY, Palettes.PAPER));
+        looks.add(new SurfaceLook("base-colour", "the material's colour alone, unlit", Colour.SURFACE, Light.UNLIT, null));
+        looks.add(new SurfaceLook("metallic", "white where the material is metal", Colour.METALLIC, Light.UNLIT, null));
+        looks.add(new SurfaceLook("roughness", "black mirror-smooth, white matte", Colour.ROUGHNESS, Light.UNLIT, null));
+        looks.add(new SurfaceLook("normal", "the normal with the material's relief, as a colour", Colour.NORMAL, Light.UNLIT, null));
+        looks.add(new SurfaceLook("highlights", "what the material reflects, without its matte colour", Colour.SURFACE, Light.HIGHLIGHTS, null));
     }
 
     /**

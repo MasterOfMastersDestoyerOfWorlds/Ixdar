@@ -19,7 +19,13 @@ public final class SurfaceLook {
         /** A ramp from cavity to ridge over the curvature the fragment shader measures. */
         CURVATURE,
         /** The look's per-vertex field through the palette's scalar ramp. */
-        FIELD
+        FIELD,
+        /** The material's metallic value, black to white. */
+        METALLIC,
+        /** The material's roughness value, black to white. */
+        ROUGHNESS,
+        /** The view-space normal after the material's normal map, as a colour. */
+        NORMAL
     }
 
     /** How the colour is lit; the ordinal is {@code mesh.fs}'s lighting. */
@@ -29,7 +35,23 @@ public final class SurfaceLook {
         /** A key, fill and sky light that follow the camera. */
         CLAY,
         /** The clay light over a floor, so a ramp's colours stay readable in shadow. */
-        SOFT_CLAY
+        SOFT_CLAY,
+        /** The whole material under a key, a fill and a room it mirrors, all following the camera. */
+        STUDIO,
+        /** What the studio light reflects off the surface, without its matte colour. */
+        HIGHLIGHTS,
+        /** No light: the colour as authored. */
+        UNLIT;
+
+        /**
+         * Whether this light reads a material's metallic, roughness and normal as well as its
+         * colour.
+         *
+         * @return true for the studio light, its highlights and the unlit channels
+         */
+        public boolean readsMaterial() {
+            return ordinal() >= STUDIO.ordinal();
+        }
     }
 
     /** The values of a field look, read when the look is shown on a surface. */

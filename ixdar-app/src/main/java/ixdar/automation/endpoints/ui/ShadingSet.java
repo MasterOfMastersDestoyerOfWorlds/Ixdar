@@ -67,13 +67,14 @@ public class ShadingSet extends AutomationEndpoint implements AutomationRoute {
                 .description("Pick the scene's surface look (any look the scene registered, with an "
                         + "optional headlight) and leave it on; with no arguments, report it.")
                 .optionalPositional(SHADING, RouteParamType.STRING,
-                        "a registered look: every model scene has default, clay (light clay on a "
-                                + "light background) and curvature (concave dark, convex light); the "
-                                + "ring scene adds regions and parts; the reply lists the scene's own. "
+                        "a registered look: every model scene has default (materials under a studio "
+                                + "light), clay (light clay on a light background), curvature (concave "
+                                + "dark, convex light) and a material's base-colour, metallic, "
+                                + "roughness, normal and highlights alone; the ring scene adds regions and parts; the reply lists the scene's own. "
                                 + "Omitted keeps the current one.",
                         "curvature")
                 .param(HEADLIGHT, RouteParamType.BOOL, false, "false",
-                        "Clay and curvature key light from the camera; naming a look without it "
+                        "Default, clay, curvature and highlights key light from the camera; naming a look without it "
                                 + "turns the headlight off.",
                         "true")
                 .responseHint("{ok, shading, shown, looks, headlight, palette}")

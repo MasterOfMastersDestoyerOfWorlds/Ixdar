@@ -619,7 +619,7 @@ Name the surface under a screenshot pixel: point, face, nearest vertex, normal, 
 - **Flags:**
   - `--x` (float, required) — Framebuffer x from the left, as in a screenshot; whole numbers are pixel centres., e.g. `512`
   - `--y` (float, required) — Framebuffer y from the top, as in a screenshot., e.g. `384`
-- **Response:** `{ok, hit, point:"x,y,z", normal:[x,y,z], faceId, vertexId, vertex:"x,y,z", creaseStrength, vertexCreaseStrength, inCrease, region, regionBoundedBy, part, error}; the crease strengths (0 to 1) and the region fields are the editing scene's`
+- **Response:** `{ok, hit, point:"x,y,z", normal:[x,y,z], faceId, vertexId, vertex:"x,y,z", material:"steel: metallic 1.0, roughness 0.41" (empty without one), creaseStrength, vertexCreaseStrength, inCrease, region, regionBoundedBy, part, error}; the crease strengths (0 to 1) and the region fields are the editing scene's`
 - **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/mesh/pick -d '{"x": 512, "y": 384}'`
 
 ### `project`
@@ -816,8 +816,8 @@ Pick the scene's surface look (any look the scene registered, with an optional h
 
 - **Route:** `POST /ui/shading`
 - **Flags:**
-  - `<shading>` (string, default ``) — a registered look: every model scene has default, clay (light clay on a light background) and curvature (concave dark, convex light); the ring scene adds regions and parts; the reply lists the scene's own. Omitted keeps the current one., e.g. `curvature`
-  - `--headlight` (bool, default `false`) — Clay and curvature key light from the camera; naming a look without it turns the headlight off., e.g. `true`
+  - `<shading>` (string, default ``) — a registered look: every model scene has default (materials under a studio light), clay (light clay on a light background), curvature (concave dark, convex light) and a material's base-colour, metallic, roughness, normal and highlights alone; the ring scene adds regions and parts; the reply lists the scene's own. Omitted keeps the current one., e.g. `curvature`
+  - `--headlight` (bool, default `false`) — Default, clay, curvature and highlights key light from the camera; naming a look without it turns the headlight off., e.g. `true`
 - **Response:** `{ok, shading, shown, looks, headlight, palette}`
 - **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/ui/shading -d '{"shading": "curvature", "headlight": true}'`
 

@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 import ixdar.annotations.command.Subsystem;
@@ -29,7 +30,10 @@ import ixdar.nodegraph.runtime.GraphNodeContext;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.graphics.render.color.Palette;
 import ixdar.graphics.render.model.HalfEdgeMeshRuntime;
+import ixdar.graphics.render.text.Font;
+import ixdar.gui.ui.Drawing;
 import ixdar.gui.ui.menu.MenuBox;
+import ixdar.gui.ui.text.HyperString;
 import ixdar.models.ModelCatalog;
 import ixdar.models.ModelChoice;
 import ixdar.platform.Platforms;
@@ -59,6 +63,10 @@ public class MeshNodeViewerScene extends ModelScene {
     public static final int GREEN_SHIFT = 8;
     public static final float PIXEL_CENTRE = 0.5f;
 
+    public static final float READOUT_ROW_PIXELS = 26f;
+
+    public static final float READOUT_CURSOR_GAP_PIXELS = 14f;
+
     private static final String DSL_FOLDER = "dsl";
     private static final String DEFAULT_DSL_RESOURCE = "skull.dsl";
     private static final String DEFAULT_DSL_FINAL_NODE = "";
@@ -73,6 +81,13 @@ public class MeshNodeViewerScene extends ModelScene {
 
     /** The tool drawing weighted strokes on the view into the graph's one stroke_sculpt pass. */
     public final StrokeSculptTool strokeSculptTool = new StrokeSculptTool(this);
+
+    /** The material under the cursor as the overlay names it, empty over none. */
+    public String materialReadout = "";
+
+    private final Matrix4f readoutView = new Matrix4f();
+    private int readoutCursorX = Integer.MIN_VALUE;
+    private int readoutCursorY = Integer.MIN_VALUE;
 
     private final String dslResource;
     private final String dslFinalNode;
@@ -800,6 +815,39 @@ public class MeshNodeViewerScene extends ModelScene {
         return runtime != null && surface != null && surface.faceCount() > 0
                 && runtime.rayThroughPixel(camera, framebufferX, framebufferY, origin, direction)
                 && picker.pickNearestFace(surface, origin, direction);
+    }
+
+    /**
+     * Name the material under the cursor beside it, with its metallic and roughness there. The pick
+     * runs only when the cursor has moved over a still view, since it tests every face.
+     */
+    @Override
+    public void drawSceneOverlayText() {
+        HalfEdgeMeshRuntime runtime = surfaceRuntime();
+        if (runtime == null || !runtime.materials.authored) {
+            return;
+        }
+        boolean still = readoutView.equals(camera.view);
+        if (!still || readoutCursorX != mouse.lastX || readoutCursorY != mouse.lastY) {
+            readoutView.set(camera.view);
+            readoutCursorX = still ? mouse.lastX : Integer.MIN_VALUE;
+            readoutCursorY = mouse.lastY;
+            SurfacePicker picker = new SurfacePicker();
+            float pixelsPerPoint = Platforms.get().getFrameBufferWidth()
+                    / (float) Math.max(1, Platforms.get().getWindowWidth());
+            materialReadout = still && pickRefusal().isEmpty()
+                    && pickPixel(Math.round(mouse.lastX * pixelsPerPoint),
+                            Math.round(mouse.lastY * pixelsPerPoint), picker)
+                            ? runtime.materials.readout(halfEdgeSurface(), picker) : "";
+        }
+        if (!materialReadout.isEmpty()) {
+            Font font = Drawing.getDrawing().font;
+            HyperString text = new HyperString();
+            text.addWord(materialReadout);
+            float width = READOUT_ROW_PIXELS / font.fontHeight * font.getWidth(materialReadout);
+            font.drawHyperString(text, mouse.normalizedPosX + READOUT_CURSOR_GAP_PIXELS + PIXEL_CENTRE * width,
+                    mouse.normalizedPosY, READOUT_ROW_PIXELS, camera2D);
+        }
     }
 
     /**
