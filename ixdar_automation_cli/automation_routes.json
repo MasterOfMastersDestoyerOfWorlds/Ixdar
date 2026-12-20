@@ -650,6 +650,54 @@
       "responseHint": "{valid, nodeCount, errors:[...], warnings:[...], meshProbe:{...}, dslPath?}"
     },
     {
+      "commandName": "mesh-dsl-winding",
+      "path": "/mesh/dsl/winding",
+      "method": "POST",
+      "description": "Run a .dsl file keeping every intermediate and name each node whose output winds more shells inside out, more edges inconsistently, or folds more faces through their own shell, than its inputs, and what each mirroring transform on the given lines hides.",
+      "sourceClass": "ixdar.automation.endpoints.mesh.dsl.Winding",
+      "sourcePath": "ixdar-app/src/main/java/ixdar/automation/endpoints/mesh/dsl/Winding.java",
+      "params": [
+        {
+          "name": "name",
+          "cliName": "name",
+          "type": "string",
+          "required": true,
+          "default": "",
+          "help": "The .dsl file, absolute or relative to the checkout.",
+          "example": "tmp/sword.dsl"
+        },
+        {
+          "name": "node",
+          "cliName": "node",
+          "type": "string",
+          "required": false,
+          "default": "",
+          "help": "Statement whose output is audited; empty for the last.",
+          "example": "out_stone"
+        },
+        {
+          "name": "port",
+          "cliName": "port",
+          "type": "string",
+          "required": false,
+          "default": "geometry",
+          "help": "Output port of that statement.",
+          "example": "geometry"
+        },
+        {
+          "name": "mirror_lines",
+          "cliName": "mirror_lines",
+          "type": "string_list",
+          "required": false,
+          "default": "",
+          "help": "file:line of transform_geometry statements to rerun with a positive scale, the file spelled from the DSL\u0027s folder.",
+          "example": "lib/sword_parts.dsl:38"
+        }
+      ],
+      "responseHint": "{ok, inward_shells, unoriented_edges, folded_faces, origins:[{path, type, location, inward_shells, unoriented_edges, folded_faces, input_inward_shells, input_unoriented_edges, input_folded_faces}], mirrors:[{location, scale, inward_shells_unmirrored}]}",
+      "waitSeconds": 1800
+    },
+    {
       "commandName": "mesh-export",
       "path": "/mesh/export",
       "method": "POST",
@@ -1021,7 +1069,7 @@
           "example": "20"
         }
       ],
-      "responseHint": "{ok, source, vertex_count, edge_count, face_count, face_side_count, triangle_count, euler_characteristic, inward_face_count, boundary_edge_count, non_manifold_edge_count, unoriented_edge_count, isolated_vertex_count, non_manifold_boundary_vertex_count, unwalked_boundary_edge_count, duplicate_position_vertex_count, distinct_position_count, shell_count, boundary_loop_count, shells:[{faces, vertices, edges, boundary_edges, boundary_loops, euler, signed_volume, min_x, min_y, min_z, extent_x, extent_y, extent_z}, ...], orientation_patches:[{faces, inward_faces, bounds}, ...], inward_face_centres:[[x, y, z], ...], text}",
+      "responseHint": "{ok, source, vertex_count, edge_count, face_count, face_side_count, triangle_count, euler_characteristic, inward_face_count, boundary_edge_count, non_manifold_edge_count, unoriented_edge_count, isolated_vertex_count, non_manifold_boundary_vertex_count, unwalked_boundary_edge_count, duplicate_position_vertex_count, distinct_position_count, shell_count, boundary_loop_count, inward_shell_count, folded_face_count, shells:[{faces, vertices, edges, boundary_edges, boundary_loops, euler, signed_volume, inward_faces, unoriented_edges, wound_inward, reversed_normal_faces, shaded_inward, folded_faces, fold_depth, min_x, min_y, min_z, extent_x, extent_y, extent_z}, ...], orientation_patches:[{faces, inward_faces, bounds}, ...], inward_face_centres:[[x, y, z], ...], text}",
       "waitSeconds": 600
     },
     {

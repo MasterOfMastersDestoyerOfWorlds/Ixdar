@@ -112,6 +112,33 @@ public final class MeshTopologyAnalysis {
      */
     public double[] shellSignedVolumes = new double[0];
 
+    /** Faces of each shell that wind inward by ray parity, as {@link #inwardFaceCount} counts them. */
+    public int[] shellInwardFaceCounts = new int[0];
+
+    /** Edges of each shell that two of its sides run the same way along, as {@link #unorientedEdgeCount}. */
+    public int[] shellUnorientedEdgeCounts = new int[0];
+
+    /** Faces of each shell whose stored vertex normals, summed, point against the face's winding. */
+    public int[] shellReversedNormalFaceCounts = new int[0];
+
+    /**
+     * Faces of each shell facing into its volume by ray parity over that shell alone, so other
+     * shells overlapping it do not count; see {@link #foldedFaceCount}.
+     */
+    public int[] shellOwnInwardFaceCounts = new int[0];
+
+    /** Faces of each shell facing out of its volume by ray parity over that shell alone. */
+    public int[] shellOwnOutwardFaceCounts = new int[0];
+
+    /**
+     * Deepest of each shell's {@link #shellOwnInwardFaceCounts} faces: the largest distance from
+     * one to the nearest other face of the shell along its parity line; see {@link #foldDepth}.
+     */
+    public double[] shellOwnInwardDepths = new double[0];
+
+    /** Deepest of each shell's {@link #shellOwnOutwardFaceCounts} faces, as {@link #shellOwnInwardDepths}. */
+    public double[] shellOwnOutwardDepths = new double[0];
+
     /** Lower then upper corner of each shell's bounding box, six floats per shell. */
     public float[] shellBounds = new float[0];
 
@@ -138,6 +165,9 @@ public final class MeshTopologyAnalysis {
 
     /** Lower then upper corner of each patch's bounding box, six floats per patch. */
     public float[] patchBounds = new float[0];
+
+    /** Whether each face's stored vertex normals, summed, point against its winding normal. */
+    private boolean[] normalAgainstWinding = new boolean[0];
 
     /** Dense vertex index of every vertex id, or -1 where the id is not live. */
     private int[] denseVertexOfId = new int[0];
@@ -228,7 +258,9 @@ public final class MeshTopologyAnalysis {
             }
         }
         soup.buildColumns();
-        int[] facing = soup.facing(null);
+        byte[] shellFacing = new byte[triangleCount];
+        double[] shellCrossingGap = new double[triangleCount];
+        int[] facing = soup.facing(null, shellOfFace, shellFacing, shellCrossingGap);
         inwardOfFace = new boolean[faceCount];
         inwardFaceCount = 0;
         int triangle = 0;
@@ -237,6 +269,11 @@ public final class MeshTopologyAnalysis {
             if (corners > 2) {
                 inwardOfFace[activeFace] = facing[triangle] == TriangleBvh.FACING_INTO_VOLUME;
                 inwardFaceCount += inwardOfFace[activeFace] ? 1 : 0;
+                int ownShell = shellFacing[triangle];
+                shellOwnInwardFaceCounts[shellOfFace[activeFace]] += ownShell == TriangleBvh.FACING_INTO_VOLUME ? 1 : 0;
+                shellOwnOutwardFaceCounts[shellOfFace[activeFace]] += ownShell == TriangleBvh.FACING_OUT_OF_VOLUME ? 1 : 0;
+                double[] depths = ownShell == TriangleBvh.FACING_INTO_VOLUME ? shellOwnInwardDepths : shellOwnOutwardDepths;
+                depths[shellOfFace[activeFace]] = Math.max(depths[shellOfFace[activeFace]], shellCrossingGap[triangle]);
                 triangle += corners - 2;
             }
         }
@@ -276,6 +313,7 @@ public final class MeshTopologyAnalysis {
                     (patch + 1) * BOUNDS_FLOATS, Float.NEGATIVE_INFINITY);
         }
         shellSignedVolumes = new double[shellCount];
+        shellInwardFaceCounts = new int[shellCount];
         shellBounds = new float[shellCount * BOUNDS_FLOATS];
         for (int slot = 0; slot < shellBounds.length; slot++) {
             shellBounds[slot] = slot % BOUNDS_FLOATS < BOUNDS_FLOATS / 2 ? Float.POSITIVE_INFINITY
@@ -301,23 +339,19 @@ public final class MeshTopologyAnalysis {
             patchFaceCounts[patch]++;
             patchInwardFaceCounts[patch] += inwardOfFace[activeFace] ? 1 : 0;
             int shell = shellOfFace[activeFace];
+            shellInwardFaceCounts[shell] += inwardOfFace[activeFace] ? 1 : 0;
             int shellBox = shell * BOUNDS_FLOATS;
             int box = patch * BOUNDS_FLOATS;
             for (int side = faceCornerStart[activeFace]; side < faceCornerStart[activeFace + 1];
                     side++) {
-                int vertex = faceCorners[side];
-                patchBounds[box] = Math.min(patchBounds[box], positionX[vertex]);
-                patchBounds[box + 1] = Math.min(patchBounds[box + 1], positionY[vertex]);
-                patchBounds[box + 2] = Math.min(patchBounds[box + 2], positionZ[vertex]);
-                patchBounds[box + 3] = Math.max(patchBounds[box + 3], positionX[vertex]);
-                patchBounds[box + 4] = Math.max(patchBounds[box + 4], positionY[vertex]);
-                patchBounds[box + 5] = Math.max(patchBounds[box + 5], positionZ[vertex]);
                 float[][] axes = { positionX, positionY, positionZ };
-                for (int axis = 0; axis < axes.length; axis++) {
-                    shellBounds[shellBox + axis] = Math.min(shellBounds[shellBox + axis],
-                            axes[axis][vertex]);
-                    shellBounds[shellBox + axes.length + axis] = Math.max(
-                            shellBounds[shellBox + axes.length + axis], axes[axis][vertex]);
+                for (int slot = 0; slot < BOUNDS_FLOATS; slot++) {
+                    float value = axes[slot % axes.length][faceCorners[side]];
+                    boolean upper = slot >= axes.length;
+                    patchBounds[box + slot] = upper ? Math.max(patchBounds[box + slot], value)
+                            : Math.min(patchBounds[box + slot], value);
+                    shellBounds[shellBox + slot] = upper ? Math.max(shellBounds[shellBox + slot], value)
+                            : Math.min(shellBounds[shellBox + slot], value);
                 }
             }
             double originX = shellCentroid[shell * 3];
@@ -388,13 +422,29 @@ public final class MeshTopologyAnalysis {
         }
         faceSideCount = faceCornerStart[faceCount];
         faceCorners = new int[faceSideCount];
+        normalAgainstWinding = new boolean[faceCount];
+        Vector3f stored = new Vector3f();
+        Vector3f sum = new Vector3f();
         for (int activeFace = 0; activeFace < faceCount; activeFace++) {
             int faceId = mesh.faceIdAt(activeFace);
-            int corners = faceCornerStart[activeFace + 1] - faceCornerStart[activeFace];
+            int start = faceCornerStart[activeFace];
+            int corners = faceCornerStart[activeFace + 1] - start;
+            sum.zero();
             for (int corner = 0; corner < corners; corner++) {
-                faceCorners[faceCornerStart[activeFace] + corner] =
-                        denseVertexOfId[mesh.faceVertexAt(faceId, corner)];
+                faceCorners[start + corner] = denseVertexOfId[mesh.faceVertexAt(faceId, corner)];
+                sum.add(mesh.vertexNormal(mesh.faceVertexAt(faceId, corner), stored));
             }
+            double windingX = 0;
+            double windingY = 0;
+            double windingZ = 0;
+            for (int corner = 0; corner < corners; corner++) {
+                int from = faceCorners[start + corner];
+                int to = faceCorners[start + (corner + 1) % corners];
+                windingX += (positionY[from] - positionY[to]) * (positionZ[from] + positionZ[to]);
+                windingY += (positionZ[from] - positionZ[to]) * (positionX[from] + positionX[to]);
+                windingZ += (positionX[from] - positionX[to]) * (positionY[from] + positionY[to]);
+            }
+            normalAgainstWinding[activeFace] = windingX * sum.x + windingY * sum.y + windingZ * sum.z < 0;
         }
     }
 
@@ -585,11 +635,18 @@ public final class MeshTopologyAnalysis {
         shellEdgeCounts = new int[discovered];
         shellBoundaryEdgeCounts = new int[discovered];
         shellBoundaryLoopCounts = new int[discovered];
+        shellUnorientedEdgeCounts = new int[discovered];
+        shellReversedNormalFaceCounts = new int[discovered];
+        shellOwnInwardFaceCounts = new int[discovered];
+        shellOwnOutwardFaceCounts = new int[discovered];
+        shellOwnInwardDepths = new double[discovered];
+        shellOwnOutwardDepths = new double[discovered];
         shellEulerCharacteristics = new int[discovered];
         vertexShellStamp = new int[vertexCount];
         for (int activeFace = 0; activeFace < faceCount; activeFace++) {
             int shell = shellOfFace[activeFace];
             shellFaceCounts[shell]++;
+            shellReversedNormalFaceCounts[shell] += normalAgainstWinding[activeFace] ? 1 : 0;
             int start = faceCornerStart[activeFace];
             int corners = faceCornerStart[activeFace + 1] - start;
             for (int corner = 0; corner < corners; corner++) {
@@ -611,6 +668,8 @@ public final class MeshTopologyAnalysis {
             shellEdgeCounts[shell]++;
             if (edgeFaceUses[edge] == 1) {
                 shellBoundaryEdgeCounts[shell]++;
+            } else if (edgeFaceUses[edge] == 2 && edgeForwardUses[edge] != 1) {
+                shellUnorientedEdgeCounts[shell]++;
             }
         }
         for (int shell = 0; shell < discovered; shell++) {
@@ -777,6 +836,87 @@ public final class MeshTopologyAnalysis {
     }
 
     /**
+     * Whether a shell is turned inside out: closed and consistently wound, with a negative signed
+     * volume and most faces inward by ray parity, so a cavity's shell, facing into its void, is not.
+     *
+     * @param shell index into the {@code shell*} arrays
+     * @return true when the shell's faces point into its own solid
+     */
+    public boolean isWoundInward(int shell) {
+        return shellBoundaryEdgeCounts[shell] == 0 && shellUnorientedEdgeCounts[shell] == 0
+                && shellSignedVolumes[shell] < 0 && 2 * shellInwardFaceCounts[shell] > shellFaceCounts[shell];
+    }
+
+    /**
+     * Whether a shell shades inside out: most of its faces carry stored normals against their
+     * winding, which a renderer lighting by those normals draws as the inside.
+     *
+     * @param shell index into the {@code shell*} arrays
+     * @return true when more than half the shell's faces have reversed normals
+     */
+    public boolean isShadedInward(int shell) {
+        return 2 * shellReversedNormalFaceCounts[shell] > shellFaceCounts[shell];
+    }
+
+    /**
+     * Shells turned inside out, by winding ({@link #isWoundInward}) or by stored normals
+     * ({@link #isShadedInward}), after {@link #analyze}.
+     *
+     * @return how many shells are turned inside out either way
+     */
+    public int inwardShellCount() {
+        int inward = 0;
+        for (int shell = 0; shell < shellFaceCounts.length; shell++) {
+            inward += isWoundInward(shell) || isShadedInward(shell) ? 1 : 0;
+        }
+        return inward;
+    }
+
+    /**
+     * Faces a closed, consistently wound shell folds through itself: those whose parity over the
+     * shell alone disagrees with the sign of its volume, as where a press pushes the surface
+     * through its neighbours. Zero for an open or unoriented shell, whose parity means nothing.
+     *
+     * @param shell index into the {@code shell*} arrays
+     * @return the shell's folded faces
+     */
+    public int foldedFaceCount(int shell) {
+        if (shellBoundaryEdgeCounts[shell] != 0 || shellUnorientedEdgeCounts[shell] != 0
+                || shellSignedVolumes[shell] == 0) {
+            return 0;
+        }
+        return shellSignedVolumes[shell] > 0 ? shellOwnInwardFaceCounts[shell]
+                : shellOwnOutwardFaceCounts[shell];
+    }
+
+    /**
+     * How deep a shell's fold runs: of its folded faces, the largest distance from one to the
+     * nearest other face of the shell along its parity line.
+     *
+     * @param shell index into the {@code shell*} arrays
+     * @return the depth in mesh units, zero when the shell has no folded face
+     */
+    public double foldDepth(int shell) {
+        if (foldedFaceCount(shell) == 0) {
+            return 0;
+        }
+        return shellSignedVolumes[shell] > 0 ? shellOwnInwardDepths[shell] : shellOwnOutwardDepths[shell];
+    }
+
+    /**
+     * Folded faces of every shell, by {@link #foldedFaceCount(int)}, after {@link #analyze}.
+     *
+     * @return the mesh's folded faces
+     */
+    public int foldedFaceCount() {
+        int folded = 0;
+        for (int shell = 0; shell < shellFaceCounts.length; shell++) {
+            folded += foldedFaceCount(shell);
+        }
+        return folded;
+    }
+
+    /**
      * Indices ordered by a key, ascending, ties by index.
      *
      * @param count indices to order
@@ -822,6 +962,9 @@ public final class MeshTopologyAnalysis {
                     .append(" boundaryEdges=").append(shellBoundaryEdgeCounts[shell])
                     .append(" loops=").append(shellBoundaryLoopCounts[shell])
                     .append(" euler=").append(shellEulerCharacteristics[shell])
+                    .append(" inwardFaces=").append(shellInwardFaceCounts[shell])
+                    .append(" unorientedEdges=").append(shellUnorientedEdgeCounts[shell])
+                    .append(" foldedFaces=").append(foldedFaceCount(shell))
                     .append('\n');
         }
         for (int loop = 0; loop < loopEdgeCounts.length; loop++) {

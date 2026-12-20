@@ -1150,13 +1150,102 @@ public final class TriangleBvh {
      *         triangle's own group is never counted, so a polygon's fan triangles should share one
      */
     public int[] facing(boolean[] asked) {
+        return facing(asked, null, null, null);
+    }
+
+    /**
+     * Classify the whole soup and optionally count crossings within each group's shell separately.
+     * Overlapping shells then leave the local classification unchanged.
+     *
+     * @param asked which triangles to classify, or null for all
+     * @param shellOfGroup shell indexed by nonnegative triangle group, or null for global parity only
+     * @param shellFacing receives local parity per asked triangle when shellOfGroup is supplied
+     * @param shellCrossingGap receives the nearest local crossing distance or infinity for no crossing
+     * @return global facing as in {@link #facing(boolean[])}
+     */
+    public int[] facing(boolean[] asked, int[] shellOfGroup, byte[] shellFacing, double[] shellCrossingGap) {
         int[] facing = new int[triangleCount];
         exposedSide = new int[triangleCount];
         crowded = crowdMargin > 0 ? new boolean[triangleCount] : null;
         lineCells = recordLineCells ? new int[triangleCount] : null;
-        Platforms.get().parallel(IntStream.range(0, (triangleCount + FACING_TASK - 1) / FACING_TASK))
-                .forEach(task -> faceRange(asked, facing, task * FACING_TASK,
-                        Math.min(triangleCount, (task + 1) * FACING_TASK)));
+        Platforms.get().parallel(IntStream.range(0, (triangleCount + FACING_TASK - 1) / FACING_TASK)).forEach(task -> {
+            int first = task * FACING_TASK;
+            int end = Math.min(triangleCount, (task + 1) * FACING_TASK);
+            Vector3d centre = new Vector3d();
+            Vector3d normal = new Vector3d();
+            for (int triangle = first; triangle < end; triangle++) {
+                if (triangleGroup != null && triangleGroup[triangle] < 0
+                        || asked != null && !asked[triangle]) {
+                    continue;
+                }
+                int axis = lineThrough(triangle, centre, normal);
+                int across = (axis + 1) % TriangleGeometry.COMPONENTS;
+                int along = (axis + 2) % TriangleGeometry.COMPONENTS;
+                int column = columnOf(centre.get(across), across, axis) * columnsAlongOf[axis]
+                        + columnOf(centre.get(along), along, axis);
+                if (lineCells != null) {
+                    lineCells[triangle] = column * TRIANGLE_CORNERS + axis;
+                }
+                double below = columnLow.get(axis) - 1;
+                int group = triangleGroup == null ? triangle : triangleGroup[triangle];
+                int shell = shellOfGroup == null ? -1 : shellOfGroup[group];
+                int ahead = 0;
+                int line = 0;
+                int capAhead = 0;
+                int capLine = 0;
+                int shellAhead = 0;
+                int shellLine = 0;
+                double shellGap = Double.POSITIVE_INFINITY;
+                for (int member = columnStart[axis][column]; member < columnStart[axis][column + 1];
+                        member++) {
+                    int other = columnMembers[axis][member];
+                    if (!TriangleGeometry.boxCovers(columnBounds, other * BOX_CORNERS, centre, across, along)
+                            || triangleGroup != null && triangleGroup[other] == group) {
+                        continue;
+                    }
+                    int otherA = triangleCorners[other * TRIANGLE_CORNERS];
+                    int otherB = triangleCorners[other * TRIANGLE_CORNERS + 1];
+                    int otherC = triangleCorners[other * TRIANGLE_CORNERS + 2];
+                    int crosses = TriangleGeometry.positiveAxisRaysCross(axis, centre, below, positions, otherA,
+                            otherB, otherC, TriangleGeometry.positiveAxisInverseDeterminant(axis, positions, otherA,
+                                    otherB, otherC));
+                    int crossesAhead = crosses & TriangleGeometry.CROSSES_FROM_ORIGIN;
+                    int crossesLine = (crosses & TriangleGeometry.CROSSES_FROM_BEHIND) == 0 ? 0 : 1;
+                    if (crowded != null && crossesLine == 1 && other < firstExposureOnly
+                            && axialGap(axis, centre, positions, otherA, otherB, otherC) < crowdMargin) {
+                        crowded[triangle] = true;
+                    }
+                    int otherGroup = triangleGroup == null ? other : triangleGroup[other];
+                    if (shellOfGroup != null && otherGroup >= 0 && shellOfGroup[otherGroup] == shell) {
+                        shellAhead += crossesAhead;
+                        shellLine += crossesLine;
+                        shellGap = crossesLine == 0 ? shellGap
+                                : Math.min(shellGap, axialGap(axis, centre, positions, otherA, otherB, otherC));
+                    }
+                    if (other < firstExposureOnly) {
+                        ahead += crossesAhead;
+                        line += crossesLine;
+                    } else {
+                        capAhead += crossesAhead;
+                        capLine += crossesLine;
+                    }
+                }
+                facing[triangle] = line % 2 == 0 ? FACING_UNDECIDED
+                        : (ahead % 2 == 0) == (normal.get(axis) > 0) ? FACING_OUT_OF_VOLUME
+                                : FACING_INTO_VOLUME;
+                if (shellOfGroup != null) {
+                    shellFacing[triangle] = (byte) (shellLine % 2 == 0 ? FACING_UNDECIDED
+                            : (shellAhead % 2 == 0) == (normal.get(axis) > 0) ? FACING_OUT_OF_VOLUME
+                                    : FACING_INTO_VOLUME);
+                    shellCrossingGap[triangle] = shellGap;
+                }
+                int seen = line + capLine;
+                int front = normal.get(axis) > 0 ? ahead + capAhead : seen - ahead - capAhead;
+                exposedSide[triangle] = seen % 2 == 0 || (front == 0) == (seen == front)
+                        ? FACING_UNDECIDED
+                        : front == 0 ? FACING_OUT_OF_VOLUME : FACING_INTO_VOLUME;
+            }
+        });
         return facing;
     }
 
@@ -1178,74 +1267,6 @@ public final class TriangleBvh {
         normal.set(TriangleGeometry.cross(positions, cornerA, cornerB, cornerC));
         centre.set(TriangleGeometry.centre(positions, cornerA, cornerB, cornerC));
         return normal.maxComponent();
-    }
-
-    /**
-     * {@link #facing} over one run of triangles.
-     *
-     * @param asked  which triangles to classify, or null for all
-     * @param facing per triangle, written for the run
-     * @param first  first triangle of the run
-     * @param end    one past its last triangle
-     */
-    private void faceRange(boolean[] asked, int[] facing, int first, int end) {
-        Vector3d centre = new Vector3d();
-        Vector3d normal = new Vector3d();
-        for (int triangle = first; triangle < end; triangle++) {
-            if (triangleGroup != null && triangleGroup[triangle] < 0
-                    || asked != null && !asked[triangle]) {
-                continue;
-            }
-            int axis = lineThrough(triangle, centre, normal);
-            int across = (axis + 1) % TriangleGeometry.COMPONENTS;
-            int along = (axis + 2) % TriangleGeometry.COMPONENTS;
-            int column = columnOf(centre.get(across), across, axis) * columnsAlongOf[axis]
-                    + columnOf(centre.get(along), along, axis);
-            if (lineCells != null) {
-                lineCells[triangle] = column * TRIANGLE_CORNERS + axis;
-            }
-            double below = columnLow.get(axis) - 1;
-            int group = triangleGroup == null ? -1 : triangleGroup[triangle];
-            int ahead = 0;
-            int line = 0;
-            int capAhead = 0;
-            int capLine = 0;
-            for (int member = columnStart[axis][column]; member < columnStart[axis][column + 1];
-                    member++) {
-                int other = columnMembers[axis][member];
-                if (!TriangleGeometry.boxCovers(columnBounds, other * BOX_CORNERS, centre, across, along)
-                        || triangleGroup != null && triangleGroup[other] == group) {
-                    continue;
-                }
-                int otherA = triangleCorners[other * TRIANGLE_CORNERS];
-                int otherB = triangleCorners[other * TRIANGLE_CORNERS + 1];
-                int otherC = triangleCorners[other * TRIANGLE_CORNERS + 2];
-                int crosses = TriangleGeometry.positiveAxisRaysCross(axis, centre, below, positions, otherA,
-                        otherB, otherC, TriangleGeometry.positiveAxisInverseDeterminant(axis, positions, otherA,
-                                otherB, otherC));
-                int crossesAhead = crosses & TriangleGeometry.CROSSES_FROM_ORIGIN;
-                int crossesLine = (crosses & TriangleGeometry.CROSSES_FROM_BEHIND) == 0 ? 0 : 1;
-                if (crowded != null && crossesLine == 1 && other < firstExposureOnly
-                        && axialGap(axis, centre, positions, otherA, otherB, otherC) < crowdMargin) {
-                    crowded[triangle] = true;
-                }
-                if (other < firstExposureOnly) {
-                    ahead += crossesAhead;
-                    line += crossesLine;
-                } else {
-                    capAhead += crossesAhead;
-                    capLine += crossesLine;
-                }
-            }
-            facing[triangle] = line % 2 == 0 ? FACING_UNDECIDED
-                    : (ahead % 2 == 0) == (normal.get(axis) > 0) ? FACING_OUT_OF_VOLUME
-                            : FACING_INTO_VOLUME;
-            int seen = line + capLine;
-            int front = normal.get(axis) > 0 ? ahead + capAhead : seen - ahead - capAhead;
-            exposedSide[triangle] = seen % 2 == 0 || (front == 0) == (seen == front)
-                    ? FACING_UNDECIDED
-                    : front == 0 ? FACING_OUT_OF_VOLUME : FACING_INTO_VOLUME;
-        }
     }
 
     /**

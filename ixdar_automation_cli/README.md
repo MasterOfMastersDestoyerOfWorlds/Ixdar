@@ -38,6 +38,7 @@ uv run ixdar-cli gen-docs --check  # CI/pre-commit drift gate
 | [`mesh-dsl-stages`](#mesh-dsl-stages) | Report how far the graph the active model scene ran last got: each top-level statement's mesh counts and repair report, each quad_layout call's furthest stage, cones, Euler characteristic, genus, quad and patch counts, and every node's time; it answers while a stage is still running. |
 | [`mesh-dsl-timing`](#mesh-dsl-timing) | Report per-node execution times and peak heap of the graph the active model scene ran last, nodes inside groups included. |
 | [`mesh-dsl-validate`](#mesh-dsl-validate) | Validate DSL source text, or the contents of a .dsl file path, against the skill schema. |
+| [`mesh-dsl-winding`](#mesh-dsl-winding) | Run a .dsl file keeping every intermediate and name each node whose output winds more shells inside out, more edges inconsistently, or folds more faces through their own shell, than its inputs, and what each mirroring transform on the given lines hides. |
 | [`mesh-export`](#mesh-export) | Write the active viewer mesh, with normals and per-corner UVs, to a glTF binary or ASCII PLY file. |
 | [`mesh-fingerprint`](#mesh-fingerprint) | Compute the canonical SHA-256 fingerprint of the active viewer mesh. |
 | [`mesh-holes`](#mesh-holes) | List every boundary loop of the mesh with its edge count, perimeter and area estimate, plus the loops repair_mesh filled and the triangles it used. |
@@ -343,6 +344,21 @@ Validate DSL source text, or the contents of a .dsl file path, against the skill
 - **Response:** `{valid, nodeCount, errors:[...], warnings:[...], meshProbe:{...}, dslPath?}`
 - **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/mesh/dsl/validate -d '{"dsl": "ixdar-app/src/main/resources/dsl/skull.dsl", "export": "~/probe.obj"}'`
 
+### `mesh-dsl-winding`
+
+[↑ Contents](#contents) · [link to code](../ixdar-app/src/main/java/ixdar/automation/endpoints/mesh/dsl/Winding.java)
+
+Run a .dsl file keeping every intermediate and name each node whose output winds more shells inside out, more edges inconsistently, or folds more faces through their own shell, than its inputs, and what each mirroring transform on the given lines hides.
+
+- **Route:** `POST /mesh/dsl/winding`
+- **Flags:**
+  - `--name` (string, required) — The .dsl file, absolute or relative to the checkout., e.g. `tmp/sword.dsl`
+  - `--node` (string, default ``) — Statement whose output is audited; empty for the last., e.g. `out_stone`
+  - `--port` (string, default `geometry`) — Output port of that statement., e.g. `geometry`
+  - `--mirror-lines` (string_list, default ``) — file:line of transform_geometry statements to rerun with a positive scale, the file spelled from the DSL's folder., e.g. `lib/sword_parts.dsl:38`
+- **Response:** `{ok, inward_shells, unoriented_edges, folded_faces, origins:[{path, type, location, inward_shells, unoriented_edges, folded_faces, input_inward_shells, input_unoriented_edges, input_folded_faces}], mirrors:[{location, scale, inward_shells_unmirrored}]}`
+- **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/mesh/dsl/winding -d '{"name": "tmp/sword.dsl", "node": "out_stone", "port": "geometry", "mirror_lines": "lib/sword_parts.dsl:38"}'`
+
 ### `mesh-export`
 
 [↑ Contents](#contents) · [link to code](../ixdar-app/src/main/java/ixdar/automation/endpoints/mesh/Export.java)
@@ -498,7 +514,7 @@ Report mesh topology: element counts, shells with their Euler characteristic, bo
   - `--path` (string, default ``) — Mesh file to analyse; empty analyses the active viewer mesh., e.g. `/home/acw/crawfish/IMG_4109.glb`
   - `--duplicate-tolerance` (float, default `1.0E-6`) — Distance below which two vertices count as one position; 0 skips the scan., e.g. `1e-6`
   - `--inward-face-limit` (int, default `0`) — Most inward faces to list by centre in inward_face_centres, so they can be framed and picked., e.g. `20`
-- **Response:** `{ok, source, vertex_count, edge_count, face_count, face_side_count, triangle_count, euler_characteristic, inward_face_count, boundary_edge_count, non_manifold_edge_count, unoriented_edge_count, isolated_vertex_count, non_manifold_boundary_vertex_count, unwalked_boundary_edge_count, duplicate_position_vertex_count, distinct_position_count, shell_count, boundary_loop_count, shells:[{faces, vertices, edges, boundary_edges, boundary_loops, euler, signed_volume, min_x, min_y, min_z, extent_x, extent_y, extent_z}, ...], orientation_patches:[{faces, inward_faces, bounds}, ...], inward_face_centres:[[x, y, z], ...], text}`
+- **Response:** `{ok, source, vertex_count, edge_count, face_count, face_side_count, triangle_count, euler_characteristic, inward_face_count, boundary_edge_count, non_manifold_edge_count, unoriented_edge_count, isolated_vertex_count, non_manifold_boundary_vertex_count, unwalked_boundary_edge_count, duplicate_position_vertex_count, distinct_position_count, shell_count, boundary_loop_count, inward_shell_count, folded_face_count, shells:[{faces, vertices, edges, boundary_edges, boundary_loops, euler, signed_volume, inward_faces, unoriented_edges, wound_inward, reversed_normal_faces, shaded_inward, folded_faces, fold_depth, min_x, min_y, min_z, extent_x, extent_y, extent_z}, ...], orientation_patches:[{faces, inward_faces, bounds}, ...], inward_face_centres:[[x, y, z], ...], text}`
 - **Direct call:** `curl -s -XPOST http://127.0.0.1:47832/mesh/topology -d '{"path": "/home/acw/crawfish/IMG_4109.glb", "duplicate_tolerance": 1e-6, "inward_face_limit": 20}'`
 
 ### `model`

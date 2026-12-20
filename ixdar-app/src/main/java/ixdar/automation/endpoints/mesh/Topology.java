@@ -33,6 +33,8 @@ public class Topology extends AutomationEndpoint implements AutomationRoute {
 
     public static final String INWARD_FACE_LIMIT = "inward_face_limit";
 
+    public static final String INWARD_FACES = "inward_faces";
+
     /**
      * {@code POST /mesh/topology}: counts, edge-connected shells and boundary loops of a mesh
      * file, or of the active viewer mesh when no path is given.
@@ -91,9 +93,10 @@ public class Topology extends AutomationEndpoint implements AutomationRoute {
                         + "non_manifold_edge_count, unoriented_edge_count, isolated_vertex_count, "
                         + "non_manifold_boundary_vertex_count, unwalked_boundary_edge_count, "
                         + "duplicate_position_vertex_count, distinct_position_count, shell_count, "
-                        + "boundary_loop_count, "
+                        + "boundary_loop_count, inward_shell_count, folded_face_count, "
                         + "shells:[{faces, vertices, edges, boundary_edges, boundary_loops, euler, "
-                        + "signed_volume, min_x, min_y, min_z, extent_x, extent_y, extent_z}, ...], "
+                        + "signed_volume, inward_faces, unoriented_edges, wound_inward, "
+                        + "reversed_normal_faces, shaded_inward, folded_faces, fold_depth, min_x, min_y, min_z, extent_x, extent_y, extent_z}, ...], "
                         + "orientation_patches:[{faces, inward_faces, bounds}, ...], inward_face_centres:[[x, y, z], ...], text}")
                 .waitSeconds(WAIT_SECONDS)
                 .build();
@@ -132,6 +135,8 @@ public class Topology extends AutomationEndpoint implements AutomationRoute {
         result.addProperty("distinct_position_count", analysis.distinctPositionCount);
         result.addProperty("shell_count", analysis.shellCount);
         result.addProperty("boundary_loop_count", analysis.boundaryLoopCount);
+        result.addProperty("inward_shell_count", analysis.inwardShellCount());
+        result.addProperty("folded_face_count", analysis.foldedFaceCount());
         JsonArray shells = new JsonArray();
         for (int shell = 0; shell < analysis.shellFaceCounts.length; shell++) {
             JsonObject entry = new JsonObject();
@@ -142,6 +147,13 @@ public class Topology extends AutomationEndpoint implements AutomationRoute {
             entry.addProperty("boundary_loops", analysis.shellBoundaryLoopCounts[shell]);
             entry.addProperty("euler", analysis.shellEulerCharacteristics[shell]);
             entry.addProperty("signed_volume", analysis.shellSignedVolumes[shell]);
+            entry.addProperty(INWARD_FACES,analysis.shellInwardFaceCounts[shell]);
+            entry.addProperty("unoriented_edges", analysis.shellUnorientedEdgeCounts[shell]);
+            entry.addProperty("wound_inward", analysis.isWoundInward(shell));
+            entry.addProperty("reversed_normal_faces", analysis.shellReversedNormalFaceCounts[shell]);
+            entry.addProperty("shaded_inward", analysis.isShadedInward(shell));
+            entry.addProperty("folded_faces", analysis.foldedFaceCount(shell));
+            entry.addProperty("fold_depth", analysis.foldDepth(shell));
             int box = shell * PATCH_BOUNDS_FLOATS;
             entry.addProperty("min_x", analysis.shellBounds[box]);
             entry.addProperty("min_y", analysis.shellBounds[box + 1]);
@@ -156,7 +168,7 @@ public class Topology extends AutomationEndpoint implements AutomationRoute {
         for (int patch = 0; patch < analysis.patchFaceCounts.length; patch++) {
             JsonObject entry = new JsonObject();
             entry.addProperty(FACES, analysis.patchFaceCounts[patch]);
-            entry.addProperty("inward_faces", analysis.patchInwardFaceCounts[patch]);
+            entry.addProperty(INWARD_FACES,analysis.patchInwardFaceCounts[patch]);
             JsonArray bounds = new JsonArray();
             for (int corner = 0; corner < PATCH_BOUNDS_FLOATS; corner++) {
                 bounds.add(analysis.patchBounds[patch * PATCH_BOUNDS_FLOATS + corner]);
