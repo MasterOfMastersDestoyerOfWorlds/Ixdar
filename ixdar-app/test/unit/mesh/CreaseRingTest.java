@@ -96,6 +96,19 @@ class CreaseRingTest {
     private static final MeshTopology NOTCHED = tube(NOTCH_DEPTH);
 
     @Test
+    void disconnectedFansShareAnAngleSumButOnlyTheReferenceFanHasSignposts() {
+        float[] xyz = { 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0, 0, 0, -1, 0 };
+        PackedPoints points = PackedPoints.view(xyz, 0, XYZ);
+        int[] corners = { 0, 1, 2, 0, 3, 4 };
+        SurfaceMetric metric = SurfaceMetric.of(ArrayMesh.fromDecoded(points, null, corners, XYZ));
+        int first = metric.faceHalfEdge[0];
+        int second = metric.faceHalfEdge[1];
+        assertEquals(metric.cornerAngle(first) + metric.cornerAngle(second), metric.vertexAngleSum[0]);
+        assertEquals(0.0, metric.signpostAngle[first]);
+        assertEquals(0.0, metric.signpostAngle[second]);
+    }
+
+    @Test
     void indexedAnalysisMatchesAnOpenTubeAndClosedTetrahedron() {
         PackedPoints tetrahedron = new PackedPoints(4);
         tetrahedron.set(1, 1f, 0f, 0f);
@@ -105,7 +118,30 @@ class CreaseRingTest {
         for (MeshTopology mesh : List.of(NOTCHED, HalfEdgeMeshOps.bulkAllocate(tetrahedron, shell, XYZ))) {
             ArrayMesh array = ArrayMesh.fromDecoded(mesh.packedPositions(null), null,
                     mesh.triangulate(TriangulationRule.FAN, null), XYZ);
-            assertArrayEquals(metricArrays(SurfaceMetric.of(mesh)), metricArrays(SurfaceMetric.of(array)));
+            SurfaceMetric metric = SurfaceMetric.of(array);
+            assertArrayEquals(metricArrays(SurfaceMetric.of(mesh)), metricArrays(metric));
+            double[] sums = new double[metric.vertexAngleSum.length];
+            for (int half = 0; half < metric.halfEdgeTail.length; half++) {
+                if (metric.halfEdgeNext[half] >= 0) {
+                    sums[metric.halfEdgeTail[half]] += metric.cornerAngle(half);
+                }
+            }
+            assertArrayEquals(sums, metric.vertexAngleSum);
+            for (int first : metric.vertexReferenceHalfEdge) {
+                if (first < 0) {
+                    continue;
+                }
+                int current = first;
+                double angle = 0;
+                do {
+                    assertEquals(angle, metric.signpostAngle[current]);
+                    if (metric.halfEdgeNext[current] < 0) {
+                        break;
+                    }
+                    angle += metric.cornerAngle(current);
+                    current = metric.halfEdgeNext[metric.halfEdgeNext[current]] ^ 1;
+                } while (current != first);
+            }
             SurfaceCreases original = SurfaceCreases.of(mesh);
             SurfaceCreases indexed = SurfaceCreases.of(array);
             assertArrayEquals(new Object[] {original.valleyCurvature, original.alongCurvature,

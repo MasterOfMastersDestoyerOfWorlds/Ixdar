@@ -92,7 +92,7 @@ public final class SurfaceCreases {
                 alongCurvature[vertexId] = (float) along[vertexId];
             }
         }
-        double[] positive = new double[vertexCount];
+        double[] positive = fields[2];
         int positiveCount = 0;
         for (int vertexId : vertexIds) {
             double value = smoothed[vertexId];
@@ -135,7 +135,7 @@ public final class SurfaceCreases {
      * @param vertexIds     the active vertex ids, in the order the spokes follow
      * @param spokeStart    each active vertex's first spoke, plus a closing total
      * @param spokeVertex   the vertex at the far end of each spoke
-     * @return the diffused valley and signed curvature fields in vertex id order
+     * @return valley and signed curvature by vertex ID, then the spare diffusion buffer for selection
      */
     private static double[][] diffuse(float[] signal, float[] alongSignal, int[] vertexIds,
             int[] spokeStart, int[] spokeVertex) {
@@ -178,7 +178,7 @@ public final class SurfaceCreases {
             along = signedTarget;
             nextAlong = signed;
         }
-        return new double[][] { smoothed, along };
+        return new double[][] { smoothed, along, next };
     }
 
     /**

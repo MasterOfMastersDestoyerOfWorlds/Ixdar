@@ -305,6 +305,7 @@ public final class SurfaceMetric {
     /**
      * Gives every outgoing half-edge its angular coordinate: corner angles summed
      * counter-clockwise from the vertex's reference half-edge, each corner measured once.
+     * Disconnected fans contribute to the angle sum but have no signpost relative to the reference fan.
      */
     private void layOutSignposts() {
         int vertexCount = sourceVertexId.length;
@@ -329,32 +330,42 @@ public final class SurfaceMetric {
             }
         }
         vertexAngleSum = new double[vertexCount];
-        double[] cornerAngles = new double[halfEdgeTail.length];
         Platforms.get().parallel(IntStream.range(0, halfEdgeTail.length)).forEach(halfEdge -> {
             if (halfEdgeNext[halfEdge] >= 0) {
-                cornerAngles[halfEdge] = cornerAngle(halfEdge);
+                signpostAngle[halfEdge] = cornerAngle(halfEdge);
             }
         });
         for (int halfEdge = 0; halfEdge < halfEdgeTail.length; halfEdge++) {
             if (halfEdgeNext[halfEdge] >= 0) {
-                vertexAngleSum[halfEdgeTail[halfEdge]] += cornerAngles[halfEdge];
+                vertexAngleSum[halfEdgeTail[halfEdge]] += signpostAngle[halfEdge];
             }
         }
-        for (int vertex = 0; vertex < vertexCount; vertex++) {
+        boolean[] visited = new boolean[halfEdgeCount];
+        Platforms.get().parallel(IntStream.range(0, vertexCount)).forEach(vertex -> {
             int first = vertexReferenceHalfEdge[vertex];
             if (first < 0) {
-                continue;
+                return;
             }
             double running = 0.0;
             int current = first;
             do {
+                if (halfEdgeTail[current] != vertex || visited[current]) {
+                    throw new IllegalArgumentException("Invalid intrinsic fan at vertex " + vertex);
+                }
+                visited[current] = true;
+                double angle = signpostAngle[current];
                 signpostAngle[current] = running;
                 if (halfEdgeNext[current] < 0) {
                     break;
                 }
-                running += cornerAngles[current];
+                running += angle;
                 current = halfEdgeNext[halfEdgeNext[current]] ^ 1;
             } while (current != first);
+        });
+        for (int half = 0; half < halfEdgeCount; half++) {
+            if (!visited[half]) {
+                signpostAngle[half] = 0.0;
+            }
         }
     }
 }
