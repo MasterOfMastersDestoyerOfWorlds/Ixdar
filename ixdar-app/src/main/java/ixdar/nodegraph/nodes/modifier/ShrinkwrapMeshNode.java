@@ -20,17 +20,20 @@ import ixdar.nodegraph.api.NodeContext;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
 import ixdar.nodegraph.field.FieldBroadcast;
+import ixdar.nodegraph.field.Vector3Value;
 
 @MeshNodeAnnotation(id = "shrinkwrap", category = NodeCategory.MODIFIERS)
 public class ShrinkwrapMeshNode implements MeshNode {
     public static final InputPort GEOMETRY = new InputPort("geometry", PortType.GEOMETRY_BUNDLE, null);
     public static final InputPort TARGET = new InputPort("target", PortType.GEOMETRY_BUNDLE, null);
     public static final InputPort OFFSET = new InputPort("offset", PortType.FLOAT, 0f, -1f, 1f);
+    public static final InputPort DIRECTION = new InputPort("direction", PortType.VECTOR3,
+            new Vector3Value(0f, 0f, 0f));
     public static final OutputPort GEOMETRY_OUT = new OutputPort(GEOMETRY.name, PortType.GEOMETRY_BUNDLE);
 
     @Override
     public List<InputPort> inputs() {
-        return List.of(GEOMETRY, TARGET, OFFSET);
+        return List.of(GEOMETRY, TARGET, OFFSET, DIRECTION);
     }
 
     @Override
@@ -40,17 +43,21 @@ public class ShrinkwrapMeshNode implements MeshNode {
 
     @Override
     public String description() {
-        return "Moves every vertex along its normal onto the target surface, to the nearer hit forward or"
-                + " backward; vertices whose normal misses the target stay where they are.";
+        return "Moves every vertex along its normal, or along a given direction, onto the target surface, to the"
+                + " nearer hit forward or backward: wraps, projects or presses a sheet or a part onto a body;"
+                + " vertices whose ray misses the target stay where they are.";
     }
 
     @Override
     public Map<String, String> socketDocs() {
         return Map.of(
-                GEOMETRY.name, "Input/output. Each vertex is cast along its vertex normal both ways; topology is kept.",
+                GEOMETRY.name, "Input/output. Each vertex is cast both ways along its ray; topology is kept.",
                 TARGET.name, "The surface projected onto, in the same coordinates as the geometry.",
-                OFFSET.name, "Distance kept from the target along each vertex's normal (-1..1): positive stands"
-                        + " outside it, 0 lands on it."
+                OFFSET.name, "Distance kept from the target along each vertex's ray (-1..1): positive stands"
+                        + " further along the ray, outside the target for an outward ray, 0 lands on it.",
+                DIRECTION.name, "VECTOR3 field: the ray each vertex is cast along, such as away from an axis (a"
+                        + " radial projection) or one fixed axis, so every part of a mesh moves the way its own"
+                        + " point does whatever its normals; <0,0,0> (default) casts along the vertex normal."
         );
     }
 
@@ -66,11 +73,16 @@ public class ShrinkwrapMeshNode implements MeshNode {
         }
         float keep = FieldBroadcast.floatScalarOrDefault(
                 FieldBroadcast.getInputOrDefault(ctx, OFFSET.name, OFFSET.defaultValue), 0f);
+        Object direction = FieldBroadcast.getInputOrDefault(ctx, DIRECTION.name, DIRECTION.defaultValue);
         PackedPoints positions = mesh.packedPositions(null);
         PackedPoints normalXyz = new PackedPoints(mesh.vertexCount());
         Vector3f normal = new Vector3f();
         for (int activeVertex = 0; activeVertex < mesh.vertexCount(); activeVertex++) {
-            normalXyz.set(activeVertex, mesh.vertexNormal(mesh.vertexIdAt(activeVertex), normal).normalize());
+            FieldBroadcast.vec3At(direction, activeVertex, (Vector3Value) DIRECTION.defaultValue, normal);
+            if (normal.lengthSquared() == 0f) {
+                mesh.vertexNormal(mesh.vertexIdAt(activeVertex), normal);
+            }
+            normalXyz.set(activeVertex, normal.normalize());
         }
         MeshProjection hits = MeshProjection.along(positions, normalXyz, target.mesh());
         for (int activeVertex = 0; activeVertex < mesh.vertexCount(); activeVertex++) {

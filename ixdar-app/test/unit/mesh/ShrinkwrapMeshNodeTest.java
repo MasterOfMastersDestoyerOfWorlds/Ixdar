@@ -12,12 +12,20 @@ import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.api.MapNodeContext;
+import ixdar.nodegraph.field.Vector3Value;
 import ixdar.nodegraph.nodes.modifier.MergeByDistanceNode;
 import ixdar.nodegraph.nodes.modifier.ShrinkwrapMeshNode;
 import ixdar.nodegraph.nodes.primitives.QuadSphereMeshNode;
 
-/** Shrinkwrap along normals: a small sphere wrapped onto a larger one lands on its surface. */
+/**
+ * Shrinkwrap: a small sphere wrapped onto a larger one lands on its surface, along its normals or along a given
+ * direction; along a direction every vertex moves only on its own line.
+ */
 class ShrinkwrapMeshNodeTest {
+
+    static final int COARSE = 16;
+
+    static final int FINE = 64;
 
     private static final float INNER_SIZE = 1f;
 
@@ -50,26 +58,46 @@ class ShrinkwrapMeshNodeTest {
     }
 
     @Test
-    void aSphereWrappedOntoALargerOneLiesOnItAtTheKeptDistance() {
-        GeometryBundle wrapped = new MapNodeContext(new ShrinkwrapMeshNode())
-                .with(ShrinkwrapMeshNode.GEOMETRY, sphere(INNER_SIZE))
-                .with(ShrinkwrapMeshNode.TARGET, sphere(OUTER_SIZE))
-                .with(ShrinkwrapMeshNode.OFFSET, KEEP).eval()
-                .output(ShrinkwrapMeshNode.GEOMETRY_OUT, GeometryBundle.class);
-        MeshTopology mesh = wrapped.mesh();
-        Vector3f position = new Vector3f();
+    void aSphereWrappedOntoALargerOneAlongItsNormalsOrAlongOneAxisLiesOnIt() {
+        MeshTopology before = sphere(INNER_SIZE, COARSE).mesh();
+        Vector3Value[] directions = {new Vector3Value(0f, 0f, 0f), new Vector3Value(0f, 0f, 1f)};
+        float[] keeps = {KEEP, 0f};
+        int[] targetResolutions = {COARSE, FINE};
+        Vector3f start = new Vector3f();
+        Vector3f end = new Vector3f();
         float outerRadius = OUTER_SIZE / 2f;
-        for (int activeVertex = 0; activeVertex < mesh.vertexCount(); activeVertex++) {
-            float radius = mesh.vertexPosition(mesh.vertexIdAt(activeVertex), position).length() - KEEP;
-            assertTrue(radius <= outerRadius + ROUNDING
-                    && radius >= outerRadius * (1f - FACET_SAG_FRACTION_OF_RADIUS),
-                    "vertex " + activeVertex + " is off the target: " + radius);
+        for (int run = 0; run < directions.length; run++) {
+            MeshTopology after = new MapNodeContext(new ShrinkwrapMeshNode())
+                    .with(ShrinkwrapMeshNode.GEOMETRY, sphere(INNER_SIZE, COARSE))
+                    .with(ShrinkwrapMeshNode.TARGET, sphere(OUTER_SIZE, targetResolutions[run]))
+                    .with(ShrinkwrapMeshNode.OFFSET, keeps[run])
+                    .with(ShrinkwrapMeshNode.DIRECTION, directions[run]).eval()
+                    .output(ShrinkwrapMeshNode.GEOMETRY_OUT, GeometryBundle.class).mesh();
+            boolean alongAxis = directions[run].z() != 0f;
+            for (int activeVertex = 0; activeVertex < after.vertexCount(); activeVertex++) {
+                before.vertexPosition(before.vertexIdAt(activeVertex), start);
+                after.vertexPosition(after.vertexIdAt(activeVertex), end);
+                float radius = end.length() - keeps[run];
+                assertTrue(radius <= outerRadius + ROUNDING
+                        && radius >= outerRadius * (1f - FACET_SAG_FRACTION_OF_RADIUS),
+                        "run " + run + ", vertex " + activeVertex + " is off the target: " + radius);
+                assertTrue(!alongAxis || Math.abs(end.x - start.x) < ROUNDING && Math.abs(end.y - start.y) < ROUNDING,
+                        "vertex " + activeVertex + " left its line along z: " + start + " -> " + end);
+            }
         }
     }
 
-    private static GeometryBundle sphere(float size) {
+    /**
+     * A closed quad sphere centred on the origin, its seams welded.
+     *
+     * @param size       the sphere's diameter
+     * @param resolution quads round the equator; {@link #FINE} keeps a ray cast off the radial line within the facet
+     *                   sag of the true sphere
+     * @return the sphere
+     */
+    static GeometryBundle sphere(float size, int resolution) {
         GeometryBundle ball = new MapNodeContext(new QuadSphereMeshNode())
-                .with(QuadSphereMeshNode.SIZE, size).with(QuadSphereMeshNode.RESOLUTION, 16).eval()
+                .with(QuadSphereMeshNode.SIZE, size).with(QuadSphereMeshNode.RESOLUTION, resolution).eval()
                 .output(QuadSphereMeshNode.MESH, GeometryBundle.class);
         return new MapNodeContext(new MergeByDistanceNode())
                 .with(MergeByDistanceNode.GEOMETRY, ball)
