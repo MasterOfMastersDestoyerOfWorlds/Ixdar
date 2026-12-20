@@ -5488,7 +5488,9 @@
           "canonicalModes": [
             "SUBDIVIDE",
             "COUNT",
-            "SPACING"
+            "SPACING",
+            "AT_FACTOR",
+            "AT_DISTANCE"
           ],
           "aliases": {},
           "defaultMode": "SUBDIVIDE"
@@ -5498,6 +5500,18 @@
           "portType": "INT",
           "description": "Points per curve in COUNT mode. An open curve keeps its first and last point; a closed curve places `count` points around the loop without repeating the first.",
           "defaultValue": 8
+        },
+        {
+          "name": "spline",
+          "portType": "INT",
+          "description": "Zero-based spline index for AT_FACTOR or AT_DISTANCE.",
+          "defaultValue": 0
+        },
+        {
+          "name": "at",
+          "portType": "FLOAT",
+          "description": "AT_FACTOR measures a fraction of a lap, AT_DISTANCE measures world units. Open curves clamp, closed curves wrap.",
+          "defaultValue": 0.0
         }
       ],
       "outputs": [
@@ -5505,9 +5519,24 @@
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
           "description": "Resampled curve polyline (same curves, resampled as MODE says)."
+        },
+        {
+          "name": "position",
+          "portType": "VECTOR3",
+          "description": "Point on the chosen spline in AT_FACTOR and AT_DISTANCE modes."
+        },
+        {
+          "name": "tangent",
+          "portType": "VECTOR3",
+          "description": "Unit tangent of the moving frame at the sample."
+        },
+        {
+          "name": "normal",
+          "portType": "VECTOR3",
+          "description": "Unit normal parallel transported along the spline, matching the side of deform_along_curve."
         }
       ],
-      "description": "Resamples curve polylines: by subdividing to a segment length (keeps every point), to an exact point count, or to an exact arc-length spacing (both drop points and keep open ends)."
+      "description": "Resample curves by subdivision, count or spacing, or sample position, tangent and normal at an arc distance or normalized length along one spline."
     },
     {
       "id": "ring_regions",

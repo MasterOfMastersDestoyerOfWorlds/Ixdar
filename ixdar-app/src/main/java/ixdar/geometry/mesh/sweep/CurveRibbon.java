@@ -182,6 +182,20 @@ public final class CurveRibbon {
      * @param placed receives one point per coordinate, at least as many as {@code arcs}
      */
     public void place(double[] arcs, float[] sides, float[] depths, PackedPoints placed) {
+        place(arcs, sides, depths, placed, null, null);
+    }
+
+    /**
+     * Place the same coordinates and optionally export the transported frame at each point.
+     *
+     * @param arcs distances along the curve
+     * @param sides lateral displacements
+     * @param depths outward displacements
+     * @param placed output positions
+     * @param directions optional unit tangent output in input order
+     * @param normals optional transported normal output in input order
+     */
+    public void place(double[] arcs, float[] sides, float[] depths, PackedPoints placed, PackedPoints directions, PackedPoints normals) {
         int count = arcs.length;
         double[] along = new double[count];
         double[] beyond = new double[count];
@@ -226,6 +240,12 @@ public final class CurveRibbon {
             }
             side.set(frames.sides[before]).lerp(frames.sides[after], fraction);
             CurveFrames.orthonormalize(tangent, side, outward);
+            if (directions != null) {
+                directions.set(index, tangent);
+            }
+            if (normals != null) {
+                normals.set(index, side);
+            }
             placed.set(index,
                     point.x + (float) beyond[index] * tangent.x + sides[index] * side.x + depths[index] * outward.x,
                     point.y + (float) beyond[index] * tangent.y + sides[index] * side.y + depths[index] * outward.y,

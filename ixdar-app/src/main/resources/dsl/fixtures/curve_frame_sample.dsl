@@ -1,0 +1,15 @@
+# A marker on the path, with markers along its tangent and transported normal.
+path = circle_curve(radius=2, resolution=80)
+rail = curve_to_mesh(curve=path.geometry, radius=0.045, resolution=12)
+sample = resample_curve(curve=path.geometry, mode=AT_FACTOR, at=0.125)
+marker = cube(size=0.18)
+placed = transform_geometry(geometry=marker.mesh, translation=sample.position)
+tangent = transform_geometry(geometry=marker.mesh, translation=sample.position + sample.tangent * 0.55)
+normal = transform_geometry(geometry=marker.mesh, translation=sample.position + sample.normal * 0.55)
+pair = join_geometry(a=placed.geometry, b=tangent.geometry)
+frame = join_geometry(a=pair.geometry, b=normal.geometry)
+# A bent tab identifies arc distance zero using the same frame as the sampler.
+tab = transform_geometry(geometry=marker.mesh, scale=<2,1.5,1>)
+start = deform_along_curve(geometry=tab.geometry, curve=path.geometry)
+marked = join_geometry(a=rail.geometry, b=start.geometry)
+result = join_geometry(a=marked.geometry, b=frame.geometry)
