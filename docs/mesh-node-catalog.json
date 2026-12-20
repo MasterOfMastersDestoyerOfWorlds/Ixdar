@@ -1366,8 +1366,14 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Mesh with at least four noncoplanar vertices in model coordinates.",
+          "description": "Mesh or curves. Each planar spline needs three noncollinear points.",
           "defaultValue": null
+        },
+        {
+          "name": "solid",
+          "portType": "BOOLEAN",
+          "description": "Combine all curve points in a solid requiring four noncoplanar points. Meshes always produce solids.",
+          "defaultValue": false
         }
       ],
       "outputs": [
@@ -1375,9 +1381,14 @@
           "name": "mesh",
           "portType": "GEOMETRY_BUNDLE",
           "description": "Outward-facing triangles. The new surface carries no source attributes."
+        },
+        {
+          "name": "curves",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Closed convex outlines in input spline order and winding, empty for solids."
         }
       ],
-      "description": "Build a closed convex hull around all vertices of a mesh, bridging holes and concavities."
+      "description": "Build a closed convex outline around each flat curve independently, bridging concavities per spline, or enclose mesh vertices or spatial points in one convex solid."
     },
     {
       "id": "coons_extrude_mesh",
