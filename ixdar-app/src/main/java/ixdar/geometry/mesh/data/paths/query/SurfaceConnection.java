@@ -217,7 +217,7 @@ public final class SurfaceConnection {
             TracedSurfacePath girth = girdle.cut.path;
             boolean crossesWall = false;
             for (int step = 0; step < girth.pointCount && !crossesWall; step++) {
-                crossesWall = wall(girth.edgeId[step]);
+                crossesWall = wall(girth.anchors.edgeId[step]);
             }
             if (crossesWall) {
                 girthsCrossingWalls++;
@@ -226,7 +226,7 @@ public final class SurfaceConnection {
             loopStamp++;
             for (int step = 0; step < girth.pointCount; step++) {
                 for (int side = 0; side < 2; side++) {
-                    int faceId = mesh.edgeFace(girth.edgeId[step], side);
+                    int faceId = mesh.edgeFace(girth.anchors.edgeId[step], side);
                     if (faceId >= 0) {
                         loopFaceStamp[activeFaceByFaceId[faceId]] = loopStamp;
                     }

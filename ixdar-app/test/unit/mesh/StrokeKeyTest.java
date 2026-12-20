@@ -14,7 +14,6 @@ import ixdar.geometry.mesh.data.ops.MeshVertexOffset;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.sculpt.AnchoredStroke;
-import ixdar.geometry.mesh.data.sculpt.FaceAnchors;
 import ixdar.geometry.mesh.data.sculpt.StrokeKey;
 import ixdar.geometry.mesh.data.sculpt.StrokeSketch;
 import ixdar.nodegraph.api.MapNodeContext;
@@ -61,7 +60,7 @@ class StrokeKeyTest {
         Vector3f centre = new Vector3f();
         Vector3f position = new Vector3f();
         for (int point = 0; point < first.pointCount(); point++) {
-            centre.add(FaceAnchors.position(base.mesh(), first.anchors, point * FaceAnchors.FIELDS, position));
+            centre.add(first.anchors.sample(base.mesh(), point, position, null));
         }
         centre.div(first.pointCount());
         assertTrue(first.polygon, "the dent is a fill: " + first.attributes);
@@ -89,7 +88,7 @@ class StrokeKeyTest {
         float length = direction.length();
         direction.normalize();
         for (int point = 0; point < first.pointCount(); point++) {
-            FaceAnchors.position(base.mesh(), first.anchors, point * FaceAnchors.FIELDS, position);
+            first.anchors.sample(base.mesh(), point, position, null);
             farthest = Math.max(farthest, creaseDistance(position));
             float along = new Vector3f(position).normalize().sub(CREASE_START).dot(direction);
             alongLow = Math.min(alongLow, along);

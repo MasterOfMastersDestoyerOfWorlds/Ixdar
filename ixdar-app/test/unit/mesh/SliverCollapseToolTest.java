@@ -254,7 +254,7 @@ class SliverCollapseToolTest {
             marks[ring] = EdgeMarks.bools(bundle, LABELS[ring]);
             SurfaceSpline spline = SurfaceSpline.inBundle(bundle, LABELS[ring]);
             anchors[ring] = authored(spline);
-            splineAnchors[ring] = Arrays.copyOf(spline.anchorVertexId, spline.anchorCount);
+            splineAnchors[ring] = Arrays.copyOf(spline.anchors.vertexId, spline.anchorCount);
         }
         RingRegions regions = new RingRegions(bundle.mesh(), LABELS, marks).build();
         int threeRing = 0;
@@ -287,7 +287,7 @@ class SliverCollapseToolTest {
         int[] authored = new int[spline.authoredCount()];
         for (int anchor = 0, held = 0; anchor < spline.anchorCount; anchor++) {
             if (spline.anchorAuthored[anchor]) {
-                authored[held++] = spline.anchorVertexId[anchor];
+                authored[held++] = spline.anchors.vertexId[anchor];
             }
         }
         return authored;

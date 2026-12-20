@@ -170,11 +170,11 @@ class SliverCollapseTest {
         int[] carried = result.collapse.bisectorAnchors.get(0);
         int at = -1;
         for (int anchor = 0; anchor < ring.anchorCount && at < 0; anchor++) {
-            at = ring.anchorVertexId[anchor] == carried[0] ? anchor : at;
+            at = ring.anchors.vertexId[anchor] == carried[0] ? anchor : at;
         }
         assertTrue(at >= 0, "the bisector's first anchor is not one of the ring's");
         for (int slot = 0; slot < carried.length; slot++) {
-            assertEquals(ring.anchorVertexId[(at + slot) % ring.anchorCount], carried[slot],
+            assertEquals(ring.anchors.vertexId[(at + slot) % ring.anchorCount], carried[slot],
                     Arrays.toString(carried));
         }
     }
@@ -233,7 +233,7 @@ class SliverCollapseTest {
         for (int anchor = 0; anchor < count; anchor++) {
             onPath[anchor] = -1;
             for (int step = 1; step < length; step++) {
-                onPath[anchor] = path[step] == circleSpline.anchorVertexId[anchor] ? step
+                onPath[anchor] = path[step] == circleSpline.anchors.vertexId[anchor] ? step
                         : onPath[anchor];
             }
             boolean opens = onPath[anchor] > 0
@@ -248,14 +248,14 @@ class SliverCollapseTest {
         carried.add((carried.get(carried.size() - 1) + 1) % count);
         int[] anchors = new int[carried.size()];
         for (int slot = 0; slot < anchors.length; slot++) {
-            anchors[slot] = circleSpline.anchorVertexId[carried.get(slot)];
+            anchors[slot] = circleSpline.anchors.vertexId[carried.get(slot)];
         }
         Vector3f before = mesh.vertexPosition(anchors[0]);
         boolean alongPath = before.distance(mesh.vertexPosition(path[0]))
                 < before.distance(mesh.vertexPosition(path[length]));
-        int[] frame = { circleSpline.anchorVertexId[Math.floorMod(carried.get(0) - 1, count)],
+        int[] frame = { circleSpline.anchors.vertexId[Math.floorMod(carried.get(0) - 1, count)],
             alongPath ? path[0] : path[length], alongPath ? path[length] : path[0],
-            circleSpline.anchorVertexId[(carried.get(carried.size() - 1) + 1) % count] };
+            circleSpline.anchors.vertexId[(carried.get(carried.size() - 1) + 1) % count] };
 
         SurfaceSpline stretch = SurfaceSpline.ringStretch(SurfaceGeodesics.over(metric), anchors,
                 frame, alongPath ? marks[0] : marks[1], alongPath ? marks[1] : marks[0]);
@@ -380,11 +380,11 @@ class SliverCollapseTest {
             result.marks[ring] = EdgeMarks.bools(result.bundle, LABELS[ring]);
             SurfaceSpline spline = SurfaceSpline.inBundle(result.bundle, LABELS[ring]);
             assertNotNull(spline, LABELS[ring] + " left no spline");
-            splineAnchors[ring] = Arrays.copyOf(spline.anchorVertexId, spline.anchorCount);
+            splineAnchors[ring] = Arrays.copyOf(spline.anchors.vertexId, spline.anchorCount);
             result.anchors[ring] = new int[spline.authoredCount()];
             for (int anchor = 0, held = 0; anchor < spline.anchorCount; anchor++) {
                 if (spline.anchorAuthored[anchor]) {
-                    result.anchors[ring][held++] = spline.anchorVertexId[anchor];
+                    result.anchors[ring][held++] = spline.anchors.vertexId[anchor];
                 }
             }
         }

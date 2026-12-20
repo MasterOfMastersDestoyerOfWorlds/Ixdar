@@ -1,10 +1,9 @@
 package ixdar.geometry.mesh.data.paths.geodesic;
 
-import java.util.Arrays;
-
 import org.joml.Vector3f;
 
 import ixdar.geometry.mesh.data.bundle.CurveGeometry;
+import ixdar.geometry.mesh.data.paths.SurfaceAnchors;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 
 /**
@@ -27,20 +26,14 @@ public final class TracedSurfacePath {
      */
     public PackedPoints surfacePositions;
 
-    /** Mesh vertex id per point, or -1 where the point is not on a vertex. */
-    public int[] vertexId;
+    /** Ordered vertex, directed edge and face attachments, in trace order. */
+    public final SurfaceAnchors anchors;
 
-    /** Crossed mesh edge id per point, or -1 where the point crosses no edge. */
-    public int[] edgeId;
-
-    /**
-     * Mesh face id per point that lies strictly inside a face, where a trace crossed an intrinsic
-     * edge splitting a quad or larger polygon, or -1.
-     */
-    public int[] faceId;
-
-    /** Position along the crossed edge in {@code [0, 1]}, or -1 at a vertex or inside a face. */
-    public double[] fraction;
+    /** Zero-copy views for the region cutter. The collection owns all four arrays. */
+    public final int[] vertexId;
+    public final int[] edgeId;
+    public final int[] faceId;
+    public final double[] fraction;
 
     /** Number of points, the size of {@link #positions}. */
     public int pointCount;
@@ -69,15 +62,7 @@ public final class TracedSurfacePath {
      */
     public TracedSurfacePath(PackedPoints positions, int[] vertexId, int[] edgeId, double[] fraction,
             boolean closed) {
-        this.positions = positions;
-        this.surfacePositions = positions;
-        this.vertexId = vertexId;
-        this.edgeId = edgeId;
-        this.faceId = new int[vertexId.length];
-        Arrays.fill(this.faceId, -1);
-        this.fraction = fraction;
-        this.pointCount = positions.size();
-        this.closed = closed;
+        this(positions, positions, new SurfaceAnchors(vertexId, edgeId, null, fraction), closed);
     }
 
     /**
@@ -93,13 +78,26 @@ public final class TracedSurfacePath {
      */
     public TracedSurfacePath(PackedPoints positions, PackedPoints surfacePositions, int[] vertexId,
             int[] edgeId, int[] faceId, double[] fraction, boolean closed) {
+        this(positions, surfacePositions, new SurfaceAnchors(vertexId, edgeId, faceId, fraction), closed);
+    }
+
+    /**
+     * Share the same packed attachments between a stroke or spline and its traced path.
+     *
+     * @param positions sampled surface points
+     * @param surface corresponding points on the source mesh
+     * @param anchors bound surface points
+     * @param closed whether to include a closing segment
+     */
+    public TracedSurfacePath(PackedPoints positions, PackedPoints surface, SurfaceAnchors anchors, boolean closed) {
         this.positions = positions;
-        this.surfacePositions = surfacePositions;
-        this.vertexId = vertexId;
-        this.edgeId = edgeId;
-        this.faceId = faceId;
-        this.fraction = fraction;
-        this.pointCount = positions.size();
+        surfacePositions = surface;
+        this.anchors = anchors;
+        vertexId = anchors.vertexId;
+        edgeId = anchors.edgeId;
+        faceId = anchors.faceId;
+        fraction = anchors.fraction;
+        pointCount = positions.size();
         this.closed = closed;
     }
 

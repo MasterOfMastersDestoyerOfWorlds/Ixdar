@@ -48,7 +48,7 @@ class SurfaceMetricTest {
             assertSamePath(firstAlone, first, "first user, query " + query);
             assertSamePath(secondAlone, second, "second user, query " + query);
             for (int point = 0; point < first.tracedPointCount; point++) {
-                crossings += first.tracedEdgeId[point] >= 0 ? 1 : 0;
+                crossings += first.tracedAnchors.edgeId[point] >= 0 ? 1 : 0;
             }
         }
         assertTrue(crossings > 0, "no geodesic crossed an edge, so none flipped one");
@@ -127,11 +127,11 @@ class SurfaceMetricTest {
             String what) {
         assertEquals(expected.tracedPointCount, actual.tracedPointCount, what + ": point count");
         for (int point = 0; point < expected.tracedPointCount; point++) {
-            assertEquals(expected.tracedVertexId[point], actual.tracedVertexId[point],
+            assertEquals(expected.tracedAnchors.vertexId[point], actual.tracedAnchors.vertexId[point],
                     what + ": vertex at point " + point);
-            assertEquals(expected.tracedEdgeId[point], actual.tracedEdgeId[point],
+            assertEquals(expected.tracedAnchors.edgeId[point], actual.tracedAnchors.edgeId[point],
                     what + ": edge at point " + point);
-            assertEquals(expected.tracedFraction[point], actual.tracedFraction[point], 0.0,
+            assertEquals(expected.tracedAnchors.fraction[point], actual.tracedAnchors.fraction[point], 0.0,
                     what + ": fraction at point " + point);
         }
         assertEquals(expected.pathLength, actual.pathLength, 0.0, what + ": length");

@@ -128,15 +128,15 @@ public final class SurfaceRing {
         ring.marks = new ConformingLoopSnap().edgeLoop(mesh, trace);
         int corners = 0;
         for (int point = 0; point < trace.pointCount; point++) {
-            if (trace.vertexId[point] >= 0) {
+            if (trace.anchors.vertexId[point] >= 0) {
                 corners++;
             }
         }
         ring.pathVertexIds = new int[corners];
         int corner = 0;
         for (int point = 0; point < trace.pointCount; point++) {
-            if (trace.vertexId[point] >= 0) {
-                ring.pathVertexIds[corner++] = trace.vertexId[point];
+            if (trace.anchors.vertexId[point] >= 0) {
+                ring.pathVertexIds[corner++] = trace.anchors.vertexId[point];
             }
         }
         return ring;

@@ -6,6 +6,7 @@ import java.util.Map;
 
 import org.joml.Vector3f;
 
+import ixdar.geometry.mesh.data.paths.SurfaceAnchors;
 import ixdar.geometry.mesh.data.paths.geodesic.SurfaceGeodesics;
 import ixdar.geometry.mesh.data.representation.EdgeKey;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
@@ -65,14 +66,14 @@ public final class SurfaceSplineTracer {
     public double shortestLeafInEdges = DEFAULT_SHORTEST_LEAF_EDGE_LENGTHS;
 
     /** Mesh vertex the spline passes through, per anchor, in ring order. */
-    public int[] anchorVertexId = new int[0];
+    public SurfaceAnchors anchors = new SurfaceAnchors(0);
 
-    /** Anchors held in the front of {@link #anchorVertexId}. */
+    /** Anchors held in the front of {@link #anchors}. */
     public int anchorCount;
 
     /**
      * Whether each anchor was placed by the user rather than by the fit, parallel to
-     * {@link #anchorVertexId}; only authored anchors are selectable and saved.
+     * {@link #anchors}; only authored anchors are selectable and saved.
      */
     public boolean[] anchorAuthored = new boolean[0];
 
@@ -173,7 +174,7 @@ public final class SurfaceSplineTracer {
             anchorCount = 0;
             return false;
         }
-        anchorVertexId = Arrays.copyOf(vertexIds, count);
+        anchors = SurfaceAnchors.vertices(geodesics.mesh, vertexIds, count);
         anchorAuthored = Arrays.copyOf(authored, count);
         anchorCount = count;
         resizeSegments();
@@ -196,11 +197,11 @@ public final class SurfaceSplineTracer {
             return false;
         }
         int[] grown = new int[anchorCount + 1];
-        System.arraycopy(anchorVertexId, 0, grown, 0, beforeAnchor);
+        System.arraycopy(anchors.vertexId, 0, grown, 0, beforeAnchor);
         grown[beforeAnchor] = vertexId;
-        System.arraycopy(anchorVertexId, beforeAnchor, grown, beforeAnchor + 1,
+        System.arraycopy(anchors.vertexId, beforeAnchor, grown, beforeAnchor + 1,
                 anchorCount - beforeAnchor);
-        anchorVertexId = grown;
+        anchors = SurfaceAnchors.vertices(geodesics.mesh, grown, grown.length);
         boolean[] grownAuthored = new boolean[anchorCount + 1];
         System.arraycopy(anchorAuthored, 0, grownAuthored, 0, beforeAnchor);
         grownAuthored[beforeAnchor] = authored;
@@ -264,8 +265,8 @@ public final class SurfaceSplineTracer {
         setHandles(segment);
         prepareRecursionStack();
         int[] seed = {
-            anchorVertexId[segment], outgoingHandleVertexId[segment],
-            incomingHandleVertexId[segment], anchorVertexId[(segment + 1) % anchorCount] };
+            anchors.vertexId[segment], outgoingHandleVertexId[segment],
+            incomingHandleVertexId[segment], anchors.vertexId[(segment + 1) % anchorCount] };
         for (int control = 0; control < CONTROL_POINTS; control++) {
             controlVertex[control] = seed[control];
             controls.set(control, geodesics.mesh.vertexPosition(seed[control], anchorPosition));
@@ -313,10 +314,10 @@ public final class SurfaceSplineTracer {
             cursor += points;
         }
         if (open && anchorCount > 0) {
-            geodesics.mesh.vertexPosition(anchorVertexId[anchorCount - 1], anchorPosition);
+            geodesics.mesh.vertexPosition(anchors.vertexId[anchorCount - 1], anchorPosition);
             positions.set(cursor, anchorPosition);
             surfacePositions.set(cursor, anchorPosition);
-            vertexId[cursor] = anchorVertexId[anchorCount - 1];
+            vertexId[cursor] = anchors.vertexId[anchorCount - 1];
             edgeId[cursor] = -1;
             faceId[cursor] = -1;
             fraction[cursor] = -1.0;
@@ -366,10 +367,10 @@ public final class SurfaceSplineTracer {
         anchorTangent = new PackedPoints(anchorCount);
         MeshTopology mesh = geodesics.mesh;
         for (int anchor = 0; anchor < anchorCount; anchor++) {
-            mesh.vertexPosition(anchorVertexId[anchor], anchorPosition);
-            mesh.vertexPosition(anchorVertexId[Math.floorMod(anchor - 1, anchorCount)],
+            mesh.vertexPosition(anchors.vertexId[anchor], anchorPosition);
+            mesh.vertexPosition(anchors.vertexId[Math.floorMod(anchor - 1, anchorCount)],
                     previousPosition);
-            mesh.vertexPosition(anchorVertexId[(anchor + 1) % anchorCount], nextPosition);
+            mesh.vertexPosition(anchors.vertexId[(anchor + 1) % anchorCount], nextPosition);
             if (open && anchor == 0) {
                 previousPosition.set(anchorPosition);
                 if (leadInVertexId >= 0) {
@@ -409,13 +410,13 @@ public final class SurfaceSplineTracer {
     private void setHandles(int segment) {
         int next = (segment + 1) % anchorCount;
         MeshTopology mesh = geodesics.mesh;
-        mesh.vertexPosition(anchorVertexId[segment], anchorPosition);
-        mesh.vertexPosition(anchorVertexId[next], nextPosition);
+        mesh.vertexPosition(anchors.vertexId[segment], anchorPosition);
+        mesh.vertexPosition(anchors.vertexId[next], nextPosition);
         outgoing.set(nextPosition).sub(anchorPosition);
         double chord = outgoing.length();
         if (chord <= 0.0) {
-            outgoingHandleVertexId[segment] = anchorVertexId[segment];
-            incomingHandleVertexId[segment] = anchorVertexId[next];
+            outgoingHandleVertexId[segment] = anchors.vertexId[segment];
+            incomingHandleVertexId[segment] = anchors.vertexId[next];
             return;
         }
         outgoing.div((float) chord);
@@ -430,7 +431,7 @@ public final class SurfaceSplineTracer {
                 ? STRAIGHT_HANDLE_FRACTION * chord
                 : CIRCLE_HANDLE_SCALE * Math.tan(Math.min(turn, LARGEST_TURN_RADIANS) / 2.0)
                         * chord / (2.0 * Math.sin(Math.min(turn, LARGEST_TURN_RADIANS)));
-        return geodesics.walkFrom(anchorVertexId[anchor], tangent.mul(sign), length);
+        return geodesics.walkFrom(anchors.vertexId[anchor], tangent.mul(sign), length);
     }
 
     /**
@@ -440,8 +441,8 @@ public final class SurfaceSplineTracer {
      */
     private int depthFor(int segment) {
         MeshTopology mesh = geodesics.mesh;
-        mesh.vertexPosition(anchorVertexId[segment], anchorPosition);
-        mesh.vertexPosition(anchorVertexId[(segment + 1) % anchorCount], nextPosition);
+        mesh.vertexPosition(anchors.vertexId[segment], anchorPosition);
+        mesh.vertexPosition(anchors.vertexId[(segment + 1) % anchorCount], nextPosition);
         double chord = anchorPosition.distance(nextPosition);
         double shortest =
                 Math.max(shortestLeafInEdges * geodesics.metric.meanEdgeLength,
@@ -574,7 +575,7 @@ public final class SurfaceSplineTracer {
                     (float) (first * start.x + second * outHandle.x + third * inHandle.x + fourth * end.x),
                     (float) (first * start.y + second * outHandle.y + third * inHandle.y + fourth * end.y),
                     (float) (first * start.z + second * outHandle.z + third * inHandle.z + fourth * end.z)),
-                    geodesics.tracedVertexId[point], point);
+                    geodesics.tracedAnchors.vertexId[point], point);
         }
     }
 
@@ -593,9 +594,9 @@ public final class SurfaceSplineTracer {
             emittedFraction[emittedCount] = -1.0;
         } else {
             emittedSurfaceXyz.append(geodesics.tracedXyz.at(tracedPoint));
-            emittedEdgeId[emittedCount] = geodesics.tracedEdgeId[tracedPoint];
-            emittedFaceId[emittedCount] = geodesics.tracedFaceId[tracedPoint];
-            emittedFraction[emittedCount] = geodesics.tracedFraction[tracedPoint];
+            emittedEdgeId[emittedCount] = geodesics.tracedAnchors.edgeId[tracedPoint];
+            emittedFaceId[emittedCount] = geodesics.tracedAnchors.faceId[tracedPoint];
+            emittedFraction[emittedCount] = geodesics.tracedAnchors.fraction[tracedPoint];
         }
         emittedCount++;
     }

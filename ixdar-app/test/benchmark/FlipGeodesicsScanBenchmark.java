@@ -128,8 +128,8 @@ public final class FlipGeodesicsScanBenchmark {
             int firstStep = 0;
             double nearest = Double.POSITIVE_INFINITY;
             for (int step = 0; step < cut.pointCount; step++) {
-                int halfEdge = mesh.edgeHalfEdge(cut.edgeId[step]);
-                girdleVertexId[step] = cut.fraction[step] <= HALF
+                int halfEdge = mesh.edgeHalfEdge(cut.anchors.edgeId[step]);
+                girdleVertexId[step] = cut.anchors.fraction[step] <= HALF
                         ? mesh.halfEdgeVertex(halfEdge)
                         : mesh.halfEdgeEndVertex(halfEdge);
                 double dx = cut.positions.get(step, 0) - hitPoint.x;

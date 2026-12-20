@@ -72,13 +72,13 @@ public final class StrokeKey {
     public StrokePursuit pursuit;
 
     /** Each count's key, its strokes held on the base in layers, ready to write beside an SVG. */
-    public final List<StrokeAnchors> keyByCount = new ArrayList<>();
+    public final List<StrokeSidecar> keyByCount = new ArrayList<>();
 
     /**
      * Every candidate the pursuit was offered, in the order it was offered, each layered by the sign
      * of the depth it fitted when offered; refined shapes and resumed strokes are not candidates.
      */
-    public final StrokeAnchors candidateStrokes = new StrokeAnchors();
+    public final StrokeSidecar candidateStrokes = new StrokeSidecar();
 
     /** The largest count's key sculpted by the stroke pass, its {@link StrokeSculpt} in the sculpt slot. */
     public GeometryBundle lastSculpt;
@@ -112,7 +112,7 @@ public final class StrokeKey {
             float depth = pursuit.fitDepth(index);
             AnchoredStroke stroke = new AnchoredStroke();
             stroke.layer = KeyCandidates.layer(candidate, depth);
-            stroke.id = "candidate" + StrokeAnchors.LAYER_ID_SEPARATOR + (candidateStrokes.strokes.size() + 1);
+            stroke.id = "candidate" + StrokeSidecar.LAYER_ID_SEPARATOR + (candidateStrokes.strokes.size() + 1);
             stroke.cell = candidate.cell;
             stroke.polygon = candidate.polygon;
             stroke.anchors = candidate.anchors;
@@ -132,7 +132,7 @@ public final class StrokeKey {
      * @param start     a key so far to continue from, its strokes kept chosen at their depths, or null
      */
     public void compute(GeometryBundle base, MeshTopology goal, MeshTopology reference, StrokeSketch template,
-            StrokeAnchors start) {
+            StrokeSidecar start) {
         secondsByStage = new double[STAGES.size()];
         lastLap = System.nanoTime();
         MeshTopology baseMesh = base.mesh();
@@ -234,7 +234,7 @@ public final class StrokeKey {
                 lap(5);
             }
             residualByCount[countIndex] = (float) Math.sqrt(pursuit.residualEnergy() / totalArea);
-            StrokeAnchors key = new StrokeAnchors();
+            StrokeSidecar key = new StrokeSidecar();
             key.baseVertices = baseMesh.vertexCount();
             key.baseFaces = baseMesh.faceCount();
             int[] placeByLayer = new int[LAYER_ORDER.size()];
@@ -246,7 +246,7 @@ public final class StrokeKey {
                 float depth = pursuit.depth[index];
                 AnchoredStroke stroke = new AnchoredStroke();
                 stroke.layer = KeyCandidates.layer(candidate, depth);
-                stroke.id = stroke.layer + StrokeAnchors.LAYER_ID_SEPARATOR + ++placeByLayer[LAYER_ORDER.indexOf(
+                stroke.id = stroke.layer + StrokeSidecar.LAYER_ID_SEPARATOR + ++placeByLayer[LAYER_ORDER.indexOf(
                         stroke.layer)];
                 stroke.cell = candidate.cell;
                 stroke.polygon = candidate.polygon;
@@ -289,7 +289,7 @@ public final class StrokeKey {
      * @return the sculpted geometry, the pass's {@link StrokeSculpt} (its refined surface) in
      *         {@link StrokeSculpt#SCULPT_SLOT}
      */
-    public GeometryBundle sculpt(StrokeAnchors key, GeometryBundle base, StrokeSketch template) {
+    public GeometryBundle sculpt(StrokeSidecar key, GeometryBundle base, StrokeSketch template) {
         StrokeSculpt sculpt = new StrokeSculpt();
         sculpt.symmetryAxis = symmetryAxis;
         return sculpt.apply(base, key.sketch(template, base.mesh()).lift(base.mesh()))

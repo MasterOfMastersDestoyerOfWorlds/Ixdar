@@ -101,10 +101,10 @@ class SurfaceSplineTest {
         TracedSurfacePath actual = tracer.tracedRing();
         assertArrayEquals(expected.positions.array(), actual.positions.array());
         assertArrayEquals(expected.surfacePositions.array(), actual.surfacePositions.array());
-        assertArrayEquals(expected.vertexId, actual.vertexId);
-        assertArrayEquals(expected.edgeId, actual.edgeId);
-        assertArrayEquals(expected.faceId, actual.faceId);
-        assertArrayEquals(expected.fraction, actual.fraction);
+        assertArrayEquals(expected.anchors.vertexId, actual.anchors.vertexId);
+        assertArrayEquals(expected.anchors.edgeId, actual.anchors.edgeId);
+        assertArrayEquals(expected.anchors.faceId, actual.anchors.faceId);
+        assertArrayEquals(expected.anchors.fraction, actual.anchors.fraction);
         tracer.shareMidpoints(false);
         start = paths.geodesicCount;
         tracer.retraceAll();
@@ -205,8 +205,8 @@ class SurfaceSplineTest {
         TracedSurfacePath loop = cut.path;
         int[] nearestVertexId = new int[loop.pointCount];
         for (int step = 0; step < loop.pointCount; step++) {
-            int halfEdge = mesh.edgeHalfEdge(loop.edgeId[step]);
-            nearestVertexId[step] = loop.fraction[step] <= 0.5
+            int halfEdge = mesh.edgeHalfEdge(loop.anchors.edgeId[step]);
+            nearestVertexId[step] = loop.anchors.fraction[step] <= 0.5
                     ? mesh.halfEdgeVertex(halfEdge)
                     : mesh.halfEdgeEndVertex(halfEdge);
         }
@@ -378,7 +378,7 @@ class SurfaceSplineTest {
         assertEquals(1, before.authoredCount());
         assertFalse(Arrays.equals(before.marks.markedByEdgeId, bent.marks.markedByEdgeId),
                 "the second anchor did not move the ring");
-        assertArrayEquals(before.anchorVertexId, after.anchorVertexId);
+        assertArrayEquals(before.anchors.vertexId, after.anchors.vertexId);
         assertArrayEquals(before.path.positions.toArray(), after.path.positions.toArray());
         assertArrayEquals(before.marks.markedByEdgeId, after.marks.markedByEdgeId);
     }
@@ -400,12 +400,12 @@ class SurfaceSplineTest {
                     "insertion " + insertion + ": " + ring.failure);
             int distinct = (int) Arrays.stream(authored, 0, count).distinct().count();
             assertEquals(distinct, ring.authoredVertexId.length, "insertion " + insertion);
-            assertEquals(authored[0], ring.tracer.anchorVertexId[0],
+            assertEquals(authored[0], ring.tracer.anchors.vertexId[0],
                     "the first authored anchor no longer leads the ring");
             for (int anchor = 0; anchor < count; anchor++) {
                 boolean held = false;
                 for (int traced = 0; traced < ring.tracer.anchorCount; traced++) {
-                    held |= ring.tracer.anchorVertexId[traced] == authored[anchor]
+                    held |= ring.tracer.anchors.vertexId[traced] == authored[anchor]
                             && ring.tracer.anchorAuthored[traced];
                 }
                 assertTrue(held, "insertion " + insertion + " lost authored anchor " + anchor);

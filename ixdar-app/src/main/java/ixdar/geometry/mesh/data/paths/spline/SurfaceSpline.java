@@ -8,6 +8,7 @@ import java.util.stream.IntStream;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
+import ixdar.geometry.mesh.data.paths.SurfaceAnchors;
 import ixdar.geometry.mesh.data.bundle.EdgeMarks;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.representation.TriangleGeometry;
@@ -35,11 +36,8 @@ public final class SurfaceSpline {
 
     public static final String SLOT = "_surface_splines";
 
-    /** Position of each anchor, in ring order. */
-    public PackedPoints anchorPositions = new PackedPoints(0);
-
-    /** Mesh vertex each anchor snapped to, in ring order. */
-    public int[] anchorVertexId = new int[0];
+    /** Ordered vertex attachments, including both authored and fitted controls. */
+    public final SurfaceAnchors anchors;
 
     /** Anchors the spline passes through. */
     public int anchorCount;
@@ -76,7 +74,12 @@ public final class SurfaceSpline {
     /** The path point {@link #minimumInteriorAngleDegrees} was measured at. */
     public final Vector3f sharpestCornerXyz = new Vector3f();
 
-    private SurfaceSpline() {
+    /** Bind the ordered vertices once for both crease walks and geodesic traces. */
+    private SurfaceSpline(MeshTopology surface, SurfaceAnchors controls, boolean[] authored) {
+        mesh = surface;
+        anchors = controls;
+        anchorCount = controls.vertexId.length;
+        anchorAuthored = Arrays.copyOf(authored, anchorCount);
     }
 
     /**
@@ -159,12 +162,8 @@ public final class SurfaceSpline {
                 walk = grown;
             }
             traced = walk.length > 1;
-            spline = new SurfaceSpline();
-            spline.mesh = mesh;
-            spline.anchorCount = anchorVertexIds.length;
-            spline.anchorAuthored = authored;
-            spline.anchorVertexId = Arrays.copyOf(anchorVertexIds, anchorVertexIds.length);
-            spline.anchorPositions = new PackedPoints(anchorVertexIds.length);
+            spline = new SurfaceSpline(mesh, SurfaceAnchors.vertices(mesh, anchorVertexIds, anchorVertexIds.length),
+                    authored);
             PackedPoints walkXyz = new PackedPoints(walk.length);
             int[] noEdge = new int[walk.length];
             double[] noFraction = new double[walk.length];
@@ -177,9 +176,6 @@ public final class SurfaceSpline {
                 if (point > 0) {
                     snapped[mesh.edgeBetween(walk[point - 1], walk[point])] = true;
                 }
-            }
-            for (int anchor = 0; anchor < anchorVertexIds.length; anchor++) {
-                spline.anchorPositions.set(anchor, mesh.vertexPosition(anchorVertexIds[anchor], position));
             }
             spline.path = new TracedSurfacePath(walkXyz, walk, noEdge, noFraction, false).measure();
         }
@@ -336,10 +332,10 @@ public final class SurfaceSpline {
             int points = snap.walkPoint[to] - fromPoint + 1;
             int[] trimmed = IntStream.range(fromPoint, fromPoint + points).toArray();
             spline.path = new TracedSurfacePath(whole.positions.gather(trimmed), whole.surfacePositions.gather(trimmed),
-                    Arrays.copyOfRange(whole.vertexId, fromPoint, fromPoint + points),
-                    Arrays.copyOfRange(whole.edgeId, fromPoint, fromPoint + points),
-                    Arrays.copyOfRange(whole.faceId, fromPoint, fromPoint + points),
-                    Arrays.copyOfRange(whole.fraction, fromPoint, fromPoint + points),
+                    Arrays.copyOfRange(whole.anchors.vertexId, fromPoint, fromPoint + points),
+                    Arrays.copyOfRange(whole.anchors.edgeId, fromPoint, fromPoint + points),
+                    Arrays.copyOfRange(whole.anchors.faceId, fromPoint, fromPoint + points),
+                    Arrays.copyOfRange(whole.anchors.fraction, fromPoint, fromPoint + points),
                     false).measure();
         }
         spline.marks = new EdgeMarks(marks, snap.unresolvedGaps);
@@ -355,22 +351,11 @@ public final class SurfaceSpline {
      * @return the spline with no edge marks
      */
     public static SurfaceSpline unsnapped(SurfaceSplineTracer tracer) {
-        SurfaceSpline spline = new SurfaceSpline();
-        MeshTopology mesh = tracer.geodesics.mesh;
-        spline.anchorCount = tracer.anchorCount;
-        spline.anchorAuthored = Arrays.copyOf(tracer.anchorAuthored, tracer.anchorCount);
-        spline.anchorVertexId = new int[tracer.anchorCount];
-        spline.anchorPositions = new PackedPoints(tracer.anchorCount);
-        Vector3f position = new Vector3f();
-        for (int anchor = 0; anchor < tracer.anchorCount; anchor++) {
-            spline.anchorVertexId[anchor] = tracer.anchorVertexId[anchor];
-            spline.anchorPositions.set(anchor, mesh.vertexPosition(tracer.anchorVertexId[anchor], position));
-        }
+        SurfaceSpline spline = new SurfaceSpline(tracer.geodesics.mesh, tracer.anchors, tracer.anchorAuthored);
         for (int segment = 0; segment < tracer.anchorCount; segment++) {
             spline.traceDepth = Math.max(spline.traceDepth, tracer.segmentDepth[segment]);
         }
         spline.geodesicCount = tracer.geodesics.geodesicCount;
-        spline.mesh = mesh;
         spline.path = tracer.tracedRing().measure();
         return spline;
     }

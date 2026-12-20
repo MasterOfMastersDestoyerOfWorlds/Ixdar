@@ -1,6 +1,5 @@
 package ixdar.geometry.mesh.data.sculpt;
 
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -11,6 +10,7 @@ import java.util.regex.Pattern;
 
 import org.joml.Vector3f;
 
+import ixdar.geometry.mesh.data.paths.SurfaceAnchors;
 import ixdar.geometry.mesh.data.paths.geodesic.TracedSurfacePath;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
@@ -38,8 +38,8 @@ public final class AnchoredStroke {
     /** The shape's own attributes (data-kind, data-depth, data-radius, ...), as the SVG writes them. */
     public String attributes = "";
 
-    /** The curve on the base, {@link FaceAnchors#FIELDS} floats per point; empty for a silhouette. */
-    public float[] anchors = new float[0];
+    /** Curve on the base, empty for a silhouette. */
+    public SurfaceAnchors anchors = new SurfaceAnchors(0);
 
     /** A silhouette's points in its cell's pixels, packed xy; empty otherwise. */
     public float[] pixels = new float[0];
@@ -132,7 +132,7 @@ public final class AnchoredStroke {
      * @return anchors for a surface curve, pixels for a silhouette
      */
     public int pointCount() {
-        return silhouette() ? pixels.length / 2 : anchors.length / FaceAnchors.FIELDS;
+        return silhouette() ? pixels.length / 2 : anchors.faceId.length;
     }
 
     /**
@@ -143,20 +143,13 @@ public final class AnchoredStroke {
      * @return the path, positions on the base
      */
     public TracedSurfacePath curve(MeshTopology base) {
-        int count = anchors.length / FaceAnchors.FIELDS;
+        int count = anchors.faceId.length;
         PackedPoints positions = new PackedPoints(count);
-        int[] faceIds = new int[count];
-        int[] none = new int[count];
-        Arrays.fill(none, -1);
-        double[] fractions = new double[count];
-        Arrays.fill(fractions, -1.0);
         Vector3f position = new Vector3f();
         for (int point = 0; point < count; point++) {
-            FaceAnchors.position(base, anchors, point * FaceAnchors.FIELDS, position);
+            anchors.sample(base, point, position, null);
             positions.set(point, position);
-            faceIds[point] = (int) anchors[point * FaceAnchors.FIELDS];
         }
-        return new TracedSurfacePath(positions, positions, none, none.clone(), faceIds, fractions, polygon)
-                .measure();
+        return new TracedSurfacePath(positions, positions, anchors, polygon).measure();
     }
 }

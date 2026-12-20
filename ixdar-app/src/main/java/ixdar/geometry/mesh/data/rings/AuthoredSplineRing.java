@@ -403,13 +403,13 @@ public final class AuthoredSplineRing {
                 cycleXyz.resize(2 * (points + span));
             }
             for (int step = 0; step < span; step++) {
-                int edgeId = geodesics.tracedEdgeId[step];
-                int faceId = geodesics.tracedFaceId[step];
+                int edgeId = geodesics.tracedAnchors.edgeId[step];
+                int faceId = geodesics.tracedAnchors.faceId[step];
                 int halfEdge = edgeId >= 0 ? mesh.edgeHalfEdge(edgeId) : -1;
-                referenceVertexId[points] = geodesics.tracedVertexId[step] >= 0
-                        ? geodesics.tracedVertexId[step]
+                referenceVertexId[points] = geodesics.tracedAnchors.vertexId[step] >= 0
+                        ? geodesics.tracedAnchors.vertexId[step]
                         : halfEdge < 0 ? mesh.faceVertexAt(faceId, 0)
-                        : geodesics.tracedFraction[step] <= 0.5 ? mesh.halfEdgeVertex(halfEdge)
+                        : geodesics.tracedAnchors.fraction[step] <= 0.5 ? mesh.halfEdgeVertex(halfEdge)
                         : mesh.halfEdgeEndVertex(halfEdge);
                 cycleXyz.set(points, geodesics.tracedXyz.at(step));
                 points++;
@@ -484,8 +484,8 @@ public final class AuthoredSplineRing {
             referenceVertexId = new int[points];
         }
         for (int step = 0; step < points; step++) {
-            int halfEdge = mesh.edgeHalfEdge(loop.edgeId[step]);
-            referenceVertexId[step] = loop.fraction[step] <= 0.5
+            int halfEdge = mesh.edgeHalfEdge(loop.anchors.edgeId[step]);
+            referenceVertexId[step] = loop.anchors.fraction[step] <= 0.5
                     ? mesh.halfEdgeVertex(halfEdge)
                     : mesh.halfEdgeEndVertex(halfEdge);
         }
@@ -526,7 +526,7 @@ public final class AuthoredSplineRing {
         int held = 0;
         for (int anchor = 0; anchor < tracer.anchorCount; anchor++) {
             if (tracer.anchorAuthored[anchor] && held < authored) {
-                placed[held++] = tracer.anchorVertexId[anchor];
+                placed[held++] = tracer.anchors.vertexId[anchor];
             }
         }
         authoredVertexId = Arrays.copyOf(placed, held);
@@ -553,7 +553,7 @@ public final class AuthoredSplineRing {
         boolean wasSimple = simple;
         PackedPoints curveXyz = cycleXyz.gather(IntStream.range(0, referencePoints).toArray());
         int[] curveVertexId = Arrays.copyOf(referenceVertexId, referencePoints);
-        int[] start = Arrays.copyOf(tracer.anchorVertexId, tracer.anchorCount);
+        int[] start = Arrays.copyOf(tracer.anchors.vertexId, tracer.anchorCount);
         mode = RingSegmentMode.GEODESIC;
         boolean fitted = refit.refit(curveXyz, curveVertexId, true, start,
                 tracer.geodesics.metric.meanEdgeLength,

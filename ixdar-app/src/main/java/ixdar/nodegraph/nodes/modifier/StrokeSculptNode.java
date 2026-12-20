@@ -13,7 +13,7 @@ import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.sculpt.FillStroke;
 import ixdar.geometry.mesh.data.sculpt.SculptStroke;
 import ixdar.geometry.mesh.data.sculpt.SculptSync;
-import ixdar.geometry.mesh.data.sculpt.StrokeAnchors;
+import ixdar.geometry.mesh.data.sculpt.StrokeSidecar;
 import ixdar.geometry.mesh.data.sculpt.StrokeSculpt;
 import ixdar.geometry.mesh.data.sculpt.StrokeSketch;
 import ixdar.nodegraph.api.InputPort;
@@ -145,14 +145,14 @@ public class StrokeSculptNode implements MeshNode {
         if (!svgPath.isEmpty() && base.mesh().faceCount() > 0) {
             svgPath = StrokeSketch.located(ctx, svgPath);
             sketch = StrokeSketch.load(svgPath, NODE_ID);
-            StrokeAnchors anchors = StrokeAnchors.beside(svgPath);
+            StrokeSidecar anchors = StrokeSidecar.beside(svgPath);
             if (anchors != null) {
-                anchors.checkBase(base.mesh(), StrokeAnchors.sidecarPath(svgPath));
+                anchors.checkBase(base.mesh(), StrokeSidecar.sidecarPath(svgPath));
                 unsynced = !anchors.written.equals(sketch.text);
                 sketch = anchors.sketch(sketch, base.mesh());
             } else if (sketch.shapes.stream().anyMatch(shape -> shape.contains(SculptSync.POINT_INDEX_ATTRIBUTE + "="))) {
                 throw new IllegalArgumentException(svgPath + " was written by sculpt-sync, but its stroke sidecar "
-                        + StrokeAnchors.sidecarPath(svgPath) + " is missing: restore it from git");
+                        + StrokeSidecar.sidecarPath(svgPath) + " is missing: restore it from git");
             } else {
                 sketch.idByShape = SculptSync.stableIds(sketch.text, Set.of()).toArray(new String[0]);
             }

@@ -414,7 +414,7 @@ public final class BisectorTool extends RingSubTool {
         long start = System.nanoTime();
         TracedSurfacePath curve = crease.path;
         PackedPoints curveXyz = curve.positions.copy();
-        int[] curveVertexId = Arrays.copyOf(curve.vertexId, curve.pointCount);
+        int[] curveVertexId = Arrays.copyOf(curve.anchors.vertexId, curve.pointCount);
         if (stretchBefore != null) {
             MeshTopology surface = ringTool.geodesics.mesh;
             boolean[] marked = crease.marks.markedByEdgeId;

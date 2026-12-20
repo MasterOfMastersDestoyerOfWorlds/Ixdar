@@ -75,7 +75,7 @@ public final class RingFitBench {
                 if (!spline.anchorAuthored[anchor]) {
                     continue;
                 }
-                fitted.mesh().vertexPosition(spline.anchorVertexId[anchor], at);
+                fitted.mesh().vertexPosition(spline.anchors.vertexId[anchor], at);
                 double nearestOff = Double.POSITIVE_INFINITY;
                 double nearestWithin = worstWithin;
                 for (Place place : places) {

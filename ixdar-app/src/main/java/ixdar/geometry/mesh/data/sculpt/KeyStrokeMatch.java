@@ -60,7 +60,7 @@ public final class KeyStrokeMatch {
      * @param template the key's template
      * @param base     the base both are held on
      */
-    public void match(StrokeSketch other, StrokeAnchors key, StrokeSketch template, MeshTopology base) {
+    public void match(StrokeSketch other, StrokeSidecar key, StrokeSketch template, MeshTopology base) {
         other.lift(base);
         StrokeSketch keySketch = key.sketch(template, base);
         keySketch.lift(base);

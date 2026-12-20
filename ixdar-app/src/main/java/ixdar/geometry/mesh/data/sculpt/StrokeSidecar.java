@@ -12,6 +12,7 @@ import java.util.function.Supplier;
 
 import org.joml.Vector3f;
 
+import ixdar.geometry.mesh.data.paths.SurfaceAnchors;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.io.MeshLoader;
@@ -23,7 +24,9 @@ import ixdar.graphics.cameras.Camera3D;
  * on the base mesh, plus the SVG {@code ixdar-cli sculpt-sync} last wrote from them, which edits are
  * diffed against.
  */
-public final class StrokeAnchors {
+public final class StrokeSidecar {
+
+    public static final String COORDINATE_FORMAT = "%.6f";
 
     public static final String SVG_SUFFIX = ".svg";
 
@@ -95,7 +98,7 @@ public final class StrokeAnchors {
      * @throws IllegalStateException when the sidecar exists but cannot be read
      * @return the anchors, or null when there is no sidecar
      */
-    public static StrokeAnchors beside(String svgPath) {
+    public static StrokeSidecar beside(String svgPath) {
         if (svgPath.startsWith(StrokeSketch.SVG_TEXT_START)) {
             return null;
         }
@@ -107,7 +110,7 @@ public final class StrokeAnchors {
                 return Files.isRegularFile(file) ? parse(new String(Files.readAllBytes(file), StandardCharsets.UTF_8))
                         : null;
             }
-            try (InputStream stream = StrokeAnchors.class.getClassLoader().getResourceAsStream(path)) {
+            try (InputStream stream = StrokeSidecar.class.getClassLoader().getResourceAsStream(path)) {
                 return stream == null ? null : parse(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
             }
         } catch (IOException unreadable) {
@@ -134,12 +137,12 @@ public final class StrokeAnchors {
         Path sidecarFile = svgFile.resolveSibling(Path.of(sidecarPath(svgPath)).getFileName());
         String svg = new String(Files.readAllBytes(svgFile), StandardCharsets.UTF_8);
         StrokeSketch sketch = StrokeSketch.parse(svg, svgPath);
-        StrokeAnchors anchors = Files.isRegularFile(sidecarFile)
+        StrokeSidecar anchors = Files.isRegularFile(sidecarFile)
                 ? parse(new String(Files.readAllBytes(sidecarFile), StandardCharsets.UTF_8)) : null;
         MeshTopology baseMesh = base.mesh();
         SculptSync folding;
         if (anchors == null) {
-            anchors = new StrokeAnchors();
+            anchors = new StrokeSidecar();
             folding = new SculptSync(sketch, baseMesh, baseMesh, baseMesh);
         } else {
             anchors.checkBase(baseMesh, sidecarFile.toString());
@@ -178,8 +181,8 @@ public final class StrokeAnchors {
      * @throws IllegalArgumentException when a line is malformed
      * @return the anchors
      */
-    public static StrokeAnchors parse(String text) {
-        StrokeAnchors anchors = new StrokeAnchors();
+    public static StrokeSidecar parse(String text) {
+        StrokeSidecar anchors = new StrokeSidecar();
         int writtenAt = text.indexOf(LINE_BREAK + WRITTEN_LINE + LINE_BREAK);
         anchors.written = writtenAt < 0 ? "" : text.substring(writtenAt + WRITTEN_LINE.length() + 2);
         AnchoredStroke stroke = null;
@@ -207,22 +210,27 @@ public final class StrokeAnchors {
                 stroke.attributes = rest;
             } else if (stroke != null && (ANCHORS_LINE.equals(key) || PIXELS_LINE.equals(key))) {
                 String[] entries = rest.isEmpty() ? new String[0] : rest.split(ENTRY_SEPARATOR.trim());
-                int fields = ANCHORS_LINE.equals(key) ? FaceAnchors.FIELDS : 2;
-                float[] values = new float[entries.length * fields];
+                int fields = ANCHORS_LINE.equals(key) ? SurfaceAnchors.FIELDS : 2;
+                if (ANCHORS_LINE.equals(key)) {
+                    stroke.anchors = new SurfaceAnchors(entries.length);
+                } else {
+                    stroke.pixels = new float[entries.length * fields];
+                }
                 for (int entry = 0; entry < entries.length; entry++) {
                     String[] numbers = entries[entry].trim().split(FIELD_SEPARATOR);
                     if (numbers.length != fields) {
                         throw new IllegalArgumentException("stroke " + stroke.id + ": a " + key + " entry needs "
                                 + fields + " numbers: " + entries[entry]);
                     }
-                    for (int field = 0; field < fields; field++) {
-                        values[entry * fields + field] = Float.parseFloat(numbers[field]);
+                    if (ANCHORS_LINE.equals(key)) {
+                        stroke.anchors.faceId[entry] = Integer.parseInt(numbers[0]);
+                        stroke.anchors.fan[entry] = Integer.parseInt(numbers[1]);
+                        stroke.anchors.u[entry] = Float.parseFloat(numbers[2]);
+                        stroke.anchors.v[entry] = Float.parseFloat(numbers[3]);
+                    } else {
+                        stroke.pixels[entry * 2] = Float.parseFloat(numbers[0]);
+                        stroke.pixels[entry * 2 + 1] = Float.parseFloat(numbers[1]);
                     }
-                }
-                if (ANCHORS_LINE.equals(key)) {
-                    stroke.anchors = values;
-                } else {
-                    stroke.pixels = values;
                 }
             }
         }
@@ -245,16 +253,17 @@ public final class StrokeAnchors {
                     .append(SHAPE_KEY).append(stroke.polygon ? POLYGON : POLYLINE).append('\n');
             text.append(ATTRIBUTES_LINE).append(' ').append(stroke.attributes).append('\n');
             boolean silhouette = stroke.silhouette();
-            float[] values = silhouette ? stroke.pixels : stroke.anchors;
-            int fields = silhouette ? 2 : FaceAnchors.FIELDS;
             text.append(silhouette ? PIXELS_LINE : ANCHORS_LINE);
-            for (int entry = 0; entry < values.length / fields; entry++) {
+            for (int entry = 0; entry < stroke.pointCount(); entry++) {
                 text.append(entry == 0 ? " " : ENTRY_SEPARATOR);
-                for (int field = 0; field < fields; field++) {
-                    float value = values[entry * fields + field];
-                    text.append(field == 0 ? "" : FIELD_SEPARATOR).append(!silhouette && field < 2
-                            ? String.valueOf((int) value) : String.format(Locale.ROOT, "%.6f", value));
+                if (!silhouette) {
+                    text.append(stroke.anchors.faceId[entry]).append(FIELD_SEPARATOR)
+                            .append(stroke.anchors.fan[entry]).append(FIELD_SEPARATOR);
                 }
+                float x = silhouette ? stroke.pixels[entry * 2] : (float) stroke.anchors.u[entry];
+                float y = silhouette ? stroke.pixels[entry * 2 + 1] : (float) stroke.anchors.v[entry];
+                text.append(String.format(Locale.ROOT, COORDINATE_FORMAT, x)).append(FIELD_SEPARATOR)
+                        .append(String.format(Locale.ROOT, COORDINATE_FORMAT, y));
             }
             text.append('\n');
         }
@@ -301,7 +310,7 @@ public final class StrokeAnchors {
             PackedPoints points = new PackedPoints(count);
             Camera3D cellCamera = sketch.cellCamera(stroke.cell);
             for (int point = 0; point < count && !stroke.silhouette(); point++) {
-                FaceAnchors.position(base, stroke.anchors, point * FaceAnchors.FIELDS, position);
+                stroke.anchors.sample(base, point, position, null);
                 points.set(point, position);
                 sketch.cellPixel(cellCamera, position, pixel);
                 pixels[point * 2] = Math.max(0f, Math.min(sketch.cellWidth - 1f, pixel[0]));

@@ -224,7 +224,7 @@ public final class StrokePursuit {
      * @return the dense vertices it reached, empty when it lifts nothing
      */
     private int[] lift(AnchoredStroke stroke) {
-        StrokeAnchors single = new StrokeAnchors();
+        StrokeSidecar single = new StrokeSidecar();
         single.strokes.add(stroke);
         String text = single.sketch(template, base).lift(base);
         if (text.isEmpty()) {

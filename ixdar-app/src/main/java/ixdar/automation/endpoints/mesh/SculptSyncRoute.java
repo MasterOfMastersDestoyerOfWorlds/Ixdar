@@ -15,7 +15,7 @@ import ixdar.annotations.automation.RouteDoc;
 import ixdar.annotations.automation.RouteParamType;
 import ixdar.automation.AutomationEndpoint;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
-import ixdar.geometry.mesh.data.sculpt.StrokeAnchors;
+import ixdar.geometry.mesh.data.sculpt.StrokeSidecar;
 import ixdar.nodegraph.nodes.modifier.StrokeSculptNode;
 import ixdar.nodegraph.runtime.GraphNodeContext;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
@@ -56,7 +56,7 @@ public class SculptSyncRoute extends AutomationEndpoint implements AutomationRou
                     continue;
                 }
                 GeometryBundle base = (GeometryBundle) record.getInputValue(StrokeSculptNode.GEOMETRY.name);
-                List<String> changes = StrokeAnchors.sync(svg, base, () -> {
+                List<String> changes = StrokeSidecar.sync(svg, base, () -> {
                     try {
                         graph.executeGraphResult(graph.lastId(), StrokeSculptNode.GEOMETRY_OUT.name);
                     } catch (Exception failed) {

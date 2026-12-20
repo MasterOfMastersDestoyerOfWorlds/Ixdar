@@ -15,6 +15,8 @@ import java.util.regex.Pattern;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
+import ixdar.geometry.mesh.data.paths.query.NearestVertex;
+import ixdar.geometry.mesh.data.paths.SurfaceAnchors;
 import ixdar.geometry.mesh.data.paths.geodesic.TracedSurfacePath;
 import ixdar.geometry.mesh.data.paths.query.TriangleBvh;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
@@ -76,13 +78,13 @@ public final class SculptSync {
     public final MeshTopology sculpted;
 
     /** Anchors on the base, for points coming back from the sculpt. */
-    public final FaceAnchors baseAnchors;
+    public final NearestVertex baseAnchors;
 
     /** Anchors on the refined surface, to carry base points onto the sculpt. */
-    public final FaceAnchors refinedAnchors;
+    public final NearestVertex refinedAnchors;
 
     /** Anchors on the sculpt, for points cast onto it. */
-    public final FaceAnchors sculptedAnchors;
+    public final NearestVertex sculptedAnchors;
 
     /** Triangle tree over the sculpt, for casting and hiding. */
     public final TriangleBvh sculptedTriangles;
@@ -115,9 +117,9 @@ public final class SculptSync {
         this.base = base;
         this.refined = refined;
         this.sculpted = sculpted;
-        baseAnchors = new FaceAnchors(base);
-        refinedAnchors = refined == base ? baseAnchors : new FaceAnchors(refined);
-        sculptedAnchors = sculpted == base ? baseAnchors : new FaceAnchors(sculpted);
+        baseAnchors = NearestVertex.over(base);
+        refinedAnchors = refined == base ? baseAnchors : NearestVertex.over(refined);
+        sculptedAnchors = sculpted == base ? baseAnchors : NearestVertex.over(sculpted);
         sculptedTriangles = TriangleBvh.over(sculpted, new int[sculpted.triangleCount()]);
         baseTriangles = sculpted == base ? sculptedTriangles : TriangleBvh.over(base, new int[base.triangleCount()]);
         stack = new int[Math.max(1, sculptedTriangles.nodeCount)];
@@ -140,7 +142,7 @@ public final class SculptSync {
      *                                  cells, an unknown or duplicated id, data-pts not matching the
      *                                  points, a point that misses the surface
      */
-    public void fold(StrokeAnchors anchors, String svg) {
+    public void fold(StrokeSidecar anchors, String svg) {
         changes.clear();
         List<String> refusals = new ArrayList<>();
         Map<String, List<String>> nowById = new LinkedHashMap<>();
@@ -172,7 +174,10 @@ public final class SculptSync {
         List<AnchoredStroke> kept = new ArrayList<>();
         Set<String> keptIds = new HashSet<>();
         Map<String, String> deletionById = new LinkedHashMap<>();
-        Map<AnchoredStroke, float[]> movedAnchors = new LinkedHashMap<>();
+        Map<AnchoredStroke, SurfaceAnchors> movedAnchors = new LinkedHashMap<>();
+        Map<AnchoredStroke, float[]> movedPixels = new LinkedHashMap<>();
+        SurfaceAnchors hit = new SurfaceAnchors(1);
+        Vector3f carried = new Vector3f();
         for (AnchoredStroke stroke : anchors.strokes) {
             stroke.diff(sketch, beforeById.getOrDefault(stroke.id, List.of()), nowById.getOrDefault(stroke.id,
                     List.of()), refusals);
@@ -182,28 +187,26 @@ public final class SculptSync {
             }
             kept.add(stroke);
             keptIds.add(stroke.id);
-            float[] moved = stroke.silhouette() ? stroke.pixels.clone() : stroke.anchors.clone();
+            SurfaceAnchors moved = stroke.silhouette() ? null : new SurfaceAnchors(stroke.anchors);
+            float[] pixels = stroke.silhouette() ? stroke.pixels.clone() : null;
             for (Map.Entry<Integer, float[]> move : stroke.moves.entrySet()) {
                 int point = move.getKey() / sketch.viewCameras.length;
                 PackedPoints landed = stroke.silhouette() ? null : castAll(sculptedTriangles,
                         move.getKey() % sketch.viewCameras.length, move.getValue(), refusals, "point " + point
                                 + " of stroke " + stroke.id + (stroke.layer.isEmpty() ? "" : " in group "
                                         + stroke.layer));
-                float[] hit = landed == null ? move.getValue() : new float[landed.size() * FaceAnchors.FIELDS];
-                for (int landing = 0; landed != null && landing < landed.size(); landing++) {
-                    // Located on the sculpt, carried to the same place on the refined surface, which
-                    // lies on the base, and anchored there.
-                    int at = landing * FaceAnchors.FIELDS;
-                    sculptedAnchors.anchor(landed.at(landing), hit, at);
-                    hit[at] = refinedFaceBySculptedFace[(int) hit[at]];
-                    baseAnchors.anchor(FaceAnchors.position(refined, hit, at, new Vector3f()), hit, at);
-                }
-                int fields = stroke.silhouette() ? 2 : FaceAnchors.FIELDS;
-                if (hit.length > 0) {
-                    System.arraycopy(hit, 0, moved, point * fields, fields);
+                if (landed == null) {
+                    System.arraycopy(move.getValue(), 0, pixels, point * 2, 2);
+                } else if (landed.size() > 0) {
+                    hit.transfer(sculpted, sculptedAnchors, landed.at(0), refined, refinedFaceBySculptedFace, carried);
+                    moved.anchor(base, baseAnchors, carried, point);
                 }
             }
-            movedAnchors.put(stroke, moved);
+            if (stroke.silhouette()) {
+                movedPixels.put(stroke, pixels);
+            } else {
+                movedAnchors.put(stroke, moved);
+            }
             changes.addAll(stroke.moves.isEmpty() ? List.of()
                     : List.of(stroke.id + ": moved " + stroke.moves.size() + " point(s)"));
             changes.addAll(stroke.editedAttributes == null ? List.of()
@@ -222,7 +225,7 @@ public final class SculptSync {
             AnchoredStroke stroke = new AnchoredStroke();
             stroke.id = addedIds.get(index);
             stroke.layer = addedLayers.get(index);
-            stroke.polygon = shape.startsWith("<" + StrokeAnchors.POLYGON);
+            stroke.polygon = shape.startsWith("<" + StrokeSidecar.POLYGON);
             stroke.cell = sketch.shapeCell(shape);
             stroke.attributes = settings(shape);
             if (stroke.cell < 0) {
@@ -248,9 +251,9 @@ public final class SculptSync {
                             + stroke.cell + " lands nowhere on the base its cell sees face-on: move it onto the surface");
                     continue;
                 }
-                stroke.anchors = new float[onBase.size() * FaceAnchors.FIELDS];
+                stroke.anchors = new SurfaceAnchors(onBase.size());
                 for (int point = 0; point < onBase.size(); point++) {
-                    baseAnchors.anchor(onBase.at(point), stroke.anchors, point * FaceAnchors.FIELDS);
+                    stroke.anchors.anchor(base, baseAnchors, onBase.at(point), point);
                 }
             }
             created.add(stroke);
@@ -262,13 +265,12 @@ public final class SculptSync {
             throw new IllegalArgumentException("sculpt-sync refused, nothing written:" + LINE_BREAK
                     + String.join(LINE_BREAK, refusals));
         }
-        for (Map.Entry<AnchoredStroke, float[]> entry : movedAnchors.entrySet()) {
-            AnchoredStroke stroke = entry.getKey();
+        for (AnchoredStroke stroke : kept) {
             stroke.attributes = stroke.editedAttributes == null ? stroke.attributes : stroke.editedAttributes;
             if (stroke.silhouette()) {
-                stroke.pixels = entry.getValue();
+                stroke.pixels = movedPixels.get(stroke);
             } else {
-                stroke.anchors = entry.getValue();
+                stroke.anchors = movedAnchors.get(stroke);
             }
         }
         kept.addAll(created);
@@ -285,7 +287,7 @@ public final class SculptSync {
      * @param anchors the layer's strokes
      * @return the SVG text, with the layer's cameras on its root
      */
-    public String draw(StrokeAnchors anchors) {
+    public String draw(StrokeSidecar anchors) {
         StrokeSketch drawing = StrokeSketch.parse(sketch.text, "sculpt-sync");
         drawing.shapes = new ArrayList<>();
         drawing.shapes.add("<!-- Written by ixdar-cli sculpt-sync from the strokes beside this file: every stroke in "
@@ -294,7 +296,7 @@ public final class SculptSync {
                 + "data-id you give one is kept), or delete one, in any one cell per stroke, then sync again. -->");
         float extent = sculpted.boundsDiagonal();
         Vector3f position = new Vector3f();
-        float[] anchor = new float[FaceAnchors.FIELDS];
+        SurfaceAnchors anchor = new SurfaceAnchors(1);
         String layer = "";
         for (AnchoredStroke stroke : anchors.strokes) {
             if (!stroke.layer.equals(layer)) {
@@ -311,9 +313,8 @@ public final class SculptSync {
             PackedPoints onBase = traced.curve(traced.positions).positions;
             PackedPoints sculptPoints = new PackedPoints(count);
             for (int point = 0; point < count; point++) {
-                refinedAnchors.anchor(onBase.at(point), anchor, 0);
-                anchor[0] = sculptedFaceByRefinedFace[(int) anchor[0]];
-                sculptPoints.set(point, FaceAnchors.position(sculpted, anchor, 0, position));
+                sculptPoints.set(point, anchor.transfer(refined, refinedAnchors, onBase.at(point), sculpted,
+                        sculptedFaceByRefinedFace, position));
             }
             for (int cell = 0; cell < drawing.viewCameras.length; cell++) {
                 Camera3D camera = drawing.cellCamera(cell);
@@ -462,10 +463,10 @@ public final class SculptSync {
         }
         Map<String, Integer> highestByPrefix = new HashMap<>();
         for (String id : taken) {
-            int separator = id.lastIndexOf(StrokeAnchors.LAYER_ID_SEPARATOR);
-            String prefix = separator >= 0 ? id.substring(0, separator + 1) : StrokeAnchors.ID_PREFIX;
+            int separator = id.lastIndexOf(StrokeSidecar.LAYER_ID_SEPARATOR);
+            String prefix = separator >= 0 ? id.substring(0, separator + 1) : StrokeSidecar.ID_PREFIX;
             String number = id.substring(separator >= 0 ? separator + 1
-                    : id.startsWith(StrokeAnchors.ID_PREFIX) ? StrokeAnchors.ID_PREFIX.length() : id.length());
+                    : id.startsWith(StrokeSidecar.ID_PREFIX) ? StrokeSidecar.ID_PREFIX.length() : id.length());
             if (!number.isEmpty() && number.chars().allMatch(Character::isDigit) && number.length() < Integer.toString(
                     Integer.MAX_VALUE).length()) {
                 highestByPrefix.merge(prefix, Integer.parseInt(number), Math::max);
@@ -475,7 +476,7 @@ public final class SculptSync {
         for (int index = 0; index < shapes.size(); index++) {
             String own = attribute(shapes.get(index), ID_ATTRIBUTE);
             String layer = layers.get(index);
-            String prefix = layer.isEmpty() ? StrokeAnchors.ID_PREFIX : layer + StrokeAnchors.LAYER_ID_SEPARATOR;
+            String prefix = layer.isEmpty() ? StrokeSidecar.ID_PREFIX : layer + StrokeSidecar.LAYER_ID_SEPARATOR;
             ids.add(own != null ? own : prefix + highestByPrefix.merge(prefix, 1, Integer::sum));
         }
         return ids;

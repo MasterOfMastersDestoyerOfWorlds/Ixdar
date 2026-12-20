@@ -120,12 +120,12 @@ class QuadRingToolTest {
             double y = geodesics.tracedXyz.get(point, 1);
             assertEquals(0.0, Math.abs((x - 1) * RUN_UP - (y - 1) * RUN_ACROSS) / analytic,
                     FLOAT_STORED_POINT_TOLERANCE, "traced point " + point + " left the straight line");
-            int faceId = geodesics.tracedFaceId[point];
+            int faceId = geodesics.tracedAnchors.faceId[point];
             if (faceId < 0) {
                 continue;
             }
             insidePoints++;
-            assertTrue(geodesics.tracedVertexId[point] < 0 && geodesics.tracedEdgeId[point] < 0);
+            assertTrue(geodesics.tracedAnchors.vertexId[point] < 0 && geodesics.tracedAnchors.edgeId[point] < 0);
             Vector3f corner = new Vector3f();
             grid.vertexPosition(grid.faceVertexAt(faceId, 0), corner);
             assertTrue(x > corner.x && x < corner.x + 1 && y > corner.y && y < corner.y + 1,
@@ -261,7 +261,7 @@ class QuadRingToolTest {
         assertSame(ringed.mesh(), spline.mesh);
         int insidePoints = 0;
         for (int point = 0; point < spline.path.pointCount; point++) {
-            int faceId = spline.path.faceId[point];
+            int faceId = spline.path.anchors.faceId[point];
             insidePoints += faceId >= 0 ? 1 : 0;
             assertTrue(faceId < 0 || spline.mesh.faceVertexCount(faceId) > TRIANGLE_CORNERS,
                     "a point inside face " + faceId + ", which is no polygon");

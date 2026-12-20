@@ -8,6 +8,8 @@ import java.util.Locale;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
+import ixdar.geometry.mesh.data.paths.query.NearestVertex;
+import ixdar.geometry.mesh.data.paths.SurfaceAnchors;
 import ixdar.annotations.automation.APIMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
@@ -18,9 +20,8 @@ import ixdar.geometry.mesh.data.analysis.curvature.SurfaceRidges;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.sculpt.AnchoredStroke;
-import ixdar.geometry.mesh.data.sculpt.FaceAnchors;
 import ixdar.geometry.mesh.data.sculpt.SculptSync;
-import ixdar.geometry.mesh.data.sculpt.StrokeAnchors;
+import ixdar.geometry.mesh.data.sculpt.StrokeSidecar;
 import ixdar.geometry.mesh.data.sculpt.StrokeSketch;
 import ixdar.geometry.mesh.data.io.MeshLoader;
 
@@ -68,21 +69,21 @@ public class SurfaceRidgesRoute extends AutomationEndpoint implements Automation
             ridges.levels = body.has(LEVELS) ? body.get(LEVELS).getAsInt() : ridges.levels;
             ridges.minimumStrength = body.has(STRENGTH) ? body.get(STRENGTH).getAsDouble() : ridges.minimumStrength;
             ridges.detect(mesh);
-            FaceAnchors anchors = new FaceAnchors(mesh);
-            StrokeAnchors drawn = new StrokeAnchors();
+            NearestVertex anchors = NearestVertex.over(mesh);
+            StrokeSidecar drawn = new StrokeSidecar();
             int[] countByKind = new int[2];
             for (int line = 0; line < ridges.lines.size(); line++) {
                 PackedPoints linePoints = ridges.lines.get(line);
                 boolean valley = ridges.valleyByLine.get(line);
                 AnchoredStroke stroke = new AnchoredStroke();
                 stroke.layer = valley ? VALLEY_LAYER : RIDGE_LAYER;
-                stroke.id = stroke.layer + StrokeAnchors.LAYER_ID_SEPARATOR + ++countByKind[valley ? 1 : 0];
+                stroke.id = stroke.layer + StrokeSidecar.LAYER_ID_SEPARATOR + ++countByKind[valley ? 1 : 0];
                 stroke.attributes = String.format(Locale.ROOT, "data-kind=\"%s\" data-depth=\"%.4f\" data-radius=\"%.5f\" "
                         + "fill=\"none\"", valley ? StrokeSketch.VALLEY : StrokeSketch.RIDGE, ridges.strengthByLine.get(line),
                         DRAWN_RADIUS);
-                stroke.anchors = new float[linePoints.size() * FaceAnchors.FIELDS];
+                stroke.anchors = new SurfaceAnchors(linePoints.size());
                 for (int point = 0; point < linePoints.size(); point++) {
-                    anchors.anchor(linePoints.at(point), stroke.anchors, point * FaceAnchors.FIELDS);
+                    stroke.anchors.anchor(mesh, anchors, linePoints.at(point), point);
                 }
                 drawn.strokes.add(stroke);
             }

@@ -52,11 +52,11 @@ public final class SurfacePathCrossings {
         int[] order = new int[path.pointCount];
         int points = 0;
         for (int point = 0; point < path.pointCount; point++) {
-            int vertexId = path.vertexId[point];
-            if (vertexId >= 0 && points >= 1 && path.vertexId[order[points - 1]] == vertexId) {
+            int vertexId = path.anchors.vertexId[point];
+            if (vertexId >= 0 && points >= 1 && path.anchors.vertexId[order[points - 1]] == vertexId) {
                 continue;
             }
-            if (vertexId >= 0 && points >= 2 && path.vertexId[order[points - 2]] == vertexId) {
+            if (vertexId >= 0 && points >= 2 && path.anchors.vertexId[order[points - 2]] == vertexId) {
                 points--;
                 continue;
             }
@@ -64,10 +64,10 @@ public final class SurfacePathCrossings {
         }
         int start = 0;
         while (closed && points - start >= COORDINATES_PER_POINT
-                && path.vertexId[order[points - 1]] >= 0
-                && (path.vertexId[order[points - 1]] == path.vertexId[order[start]]
-                        || path.vertexId[order[points - 1]] == path.vertexId[order[start + 1]])) {
-            start += path.vertexId[order[points - 1]] == path.vertexId[order[start]] ? 0 : 1;
+                && path.anchors.vertexId[order[points - 1]] >= 0
+                && (path.anchors.vertexId[order[points - 1]] == path.anchors.vertexId[order[start]]
+                        || path.anchors.vertexId[order[points - 1]] == path.anchors.vertexId[order[start + 1]])) {
+            start += path.anchors.vertexId[order[points - 1]] == path.anchors.vertexId[order[start]] ? 0 : 1;
             points--;
         }
         order = Arrays.copyOfRange(order, start, points);
@@ -82,9 +82,9 @@ public final class SurfacePathCrossings {
         long[] byVertex = new long[points];
         int visits = 0;
         for (int point = 0; point < points; point++) {
-            int vertexId = path.vertexId[order[point]];
+            int vertexId = path.anchors.vertexId[order[point]];
             if (vertexId >= 0 && (!closed && point == 0
-                    || vertexId != path.vertexId[order[Math.floorMod(point - 1, points)]])) {
+                    || vertexId != path.anchors.vertexId[order[Math.floorMod(point - 1, points)]])) {
                 byVertex[visits++] = ((long) vertexId << FACE_SHIFT) | order[point];
             }
         }
@@ -165,19 +165,19 @@ public final class SurfacePathCrossings {
     }
 
     private static int carrierCount(MeshTopology mesh, TracedSurfacePath path, int point) {
-        if (path.vertexId[point] >= 0) {
-            return mesh.vertexFaceCount(path.vertexId[point]);
+        if (path.anchors.vertexId[point] >= 0) {
+            return mesh.vertexFaceCount(path.anchors.vertexId[point]);
         }
-        return path.edgeId[point] >= 0 ? MOST_SHARED_FACES : path.faceId[point] >= 0 ? 1 : 0;
+        return path.anchors.edgeId[point] >= 0 ? MOST_SHARED_FACES : path.anchors.faceId[point] >= 0 ? 1 : 0;
     }
 
     private static int carrierAt(MeshTopology mesh, TracedSurfacePath path, int point,
             int carrier) {
-        if (path.vertexId[point] >= 0) {
-            return mesh.vertexFaceAt(path.vertexId[point], carrier);
+        if (path.anchors.vertexId[point] >= 0) {
+            return mesh.vertexFaceAt(path.anchors.vertexId[point], carrier);
         }
-        return path.edgeId[point] >= 0 ? mesh.edgeFace(path.edgeId[point], carrier)
-                : path.faceId[point];
+        return path.anchors.edgeId[point] >= 0 ? mesh.edgeFace(path.anchors.edgeId[point], carrier)
+                : path.anchors.faceId[point];
     }
 
     private static double orientation(PackedPoints xyz, int from, int to, int at, int first,

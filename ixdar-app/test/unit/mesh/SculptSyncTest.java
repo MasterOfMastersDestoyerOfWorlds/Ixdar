@@ -23,11 +23,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import ixdar.geometry.mesh.data.paths.SurfaceAnchors;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.sculpt.AnchoredStroke;
-import ixdar.geometry.mesh.data.sculpt.FaceAnchors;
-import ixdar.geometry.mesh.data.sculpt.StrokeAnchors;
+import ixdar.geometry.mesh.data.sculpt.StrokeSidecar;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.nodes.modifier.MergeByDistanceNode;
 import ixdar.nodegraph.nodes.modifier.StrokeSculptNode;
@@ -140,7 +140,7 @@ class SculptSyncTest {
         List<String> changes = sync(svg);
         assertTrue(changes.get(0).startsWith(CHEEK_ID + ": added")
                 && changes.get(1).startsWith(SECOND_ID + ": added"), changes.toString());
-        StrokeAnchors anchors = StrokeAnchors.beside(svg.toString());
+        StrokeSidecar anchors = StrokeSidecar.beside(svg.toString());
         assertNotNull(anchors);
         assertEquals("face", anchors.stroke(CHEEK_ID).layer, "the <g id> is the stroke's layer");
         String drawn = read(svg);
@@ -185,7 +185,7 @@ class SculptSyncTest {
         List<String> changes = sync(svg);
         assertTrue(changes.stream().anyMatch(line -> line.startsWith(SECOND_ID + ": deleted")), changes.toString());
         assertTrue(changes.contains(THIRD_ID + ": added from cell 0"), changes.toString());
-        StrokeAnchors anchors = StrokeAnchors.beside(svg.toString());
+        StrokeSidecar anchors = StrokeSidecar.beside(svg.toString());
         assertNull(anchors.stroke(SECOND_ID), "the brow is gone");
         assertNotNull(anchors.stroke(THIRD_ID), "the nose is a stroke with the next id");
         assertNotNull(span(THIRD_ID, THREE_QUARTER_RIGHT, read(svg), false), "the new stroke is drawn in the other "
@@ -227,14 +227,14 @@ class SculptSyncTest {
     void aStrokeKeepsItsBaseFaceWhenAnotherStrokeIsEdited() throws IOException {
         Path svg = layer(CHEEK + BROW);
         sync(svg);
-        float[] cheekBefore = StrokeAnchors.beside(svg.toString()).stroke(CHEEK_ID).anchors.clone();
+        SurfaceAnchors cheekBefore = StrokeSidecar.beside(svg.toString()).stroke(CHEEK_ID).anchors;
         Files.write(svg, movePoint(read(svg), SECOND_ID, FRONT, 0, -MOVE_PIXELS, 0f).getBytes(StandardCharsets.UTF_8));
         sync(svg);
-        AnchoredStroke cheek = StrokeAnchors.beside(svg.toString()).stroke(CHEEK_ID);
-        assertArrayEquals(cheekBefore, cheek.anchors, 1e-5f, "the cheek is held on the same base faces, whatever "
+        AnchoredStroke cheek = StrokeSidecar.beside(svg.toString()).stroke(CHEEK_ID);
+        assertAnchors(cheekBefore, cheek.anchors, 1e-5f, "the cheek is held on the same base faces, whatever "
                 + "the brow's edit did to the sculpt");
         for (int point = 0; point < cheek.pointCount(); point++) {
-            assertTrue(cheek.anchors[point * FaceAnchors.FIELDS] >= 0, "every point names a base face");
+            assertTrue(cheek.anchors.faceId[point] >= 0, "every point names a base face");
         }
     }
 
@@ -257,8 +257,8 @@ class SculptSyncTest {
         Path fresh = Files.createDirectories(folder.resolve("fresh")).resolve("alone.svg");
         Files.write(fresh, (ROOT + ACROSS_PIT + SVG_END + "\n").getBytes(StandardCharsets.UTF_8));
         sync(fresh);
-        assertArrayEquals(StrokeAnchors.beside(fresh.toString()).stroke(SECOND_ID).anchors,
-                StrokeAnchors.beside(svg.toString()).stroke(SECOND_ID).anchors, 1e-5f,
+        assertAnchors(StrokeSidecar.beside(fresh.toString()).stroke(SECOND_ID).anchors,
+                StrokeSidecar.beside(svg.toString()).stroke(SECOND_ID).anchors, 1e-5f,
                 "a new shape is lifted onto the base, whatever the last sculpt did under it");
     }
 
@@ -271,7 +271,7 @@ class SculptSyncTest {
         Files.write(unsynced, drawing.getBytes(StandardCharsets.UTF_8));
         GeometryBundle base = sphere();
         MapNodeContext lifted = new MapNodeContext(new StrokeSculptNode()).with(StrokeSculptNode.GEOMETRY, base)
-                .with(StrokeSculptNode.SVG, unsynced.toString()).eval();
+                .in(unsynced.getParent()).with(StrokeSculptNode.SVG, unsynced.getFileName().toString()).eval();
         String report = lifted.output(StrokeSculptNode.REPORT, String.class);
         assertTrue(report.contains("stroke " + PIT_ID + " (fill") && report.contains("stroke " + CHEEK_ID + " (ridge"),
                 "with no sidecar the report names strokes by the ids sync will give them: " + report);
@@ -297,15 +297,15 @@ class SculptSyncTest {
     void aShapeInsertedMidGroupTakesTheNextNumberAndRenumbersNoOther() throws IOException {
         Path svg = layer(TWO_IN_FACE);
         sync(svg);
-        StrokeAnchors before = StrokeAnchors.beside(svg.toString());
+        StrokeSidecar before = StrokeSidecar.beside(svg.toString());
         String written = read(svg);
         Files.write(svg, written.replace(FACE_GROUP, FACE_GROUP + NOSE_SHAPE).getBytes(StandardCharsets.UTF_8));
         List<String> changes = sync(svg);
         assertTrue(changes.contains(INSERTED_ID + ": added from cell 0"), "the shape drawn first in the group takes "
                 + "the number past every one the group holds: " + changes);
-        StrokeAnchors after = StrokeAnchors.beside(svg.toString());
+        StrokeSidecar after = StrokeSidecar.beside(svg.toString());
         for (String id : new String[] { CHEEK_ID, SECOND_FACE_ID }) {
-            assertArrayEquals(before.stroke(id).anchors, after.stroke(id).anchors, 1e-6f, id + " keeps its id and place");
+            assertAnchors(before.stroke(id).anchors, after.stroke(id).anchors, 1e-6f, id + " keeps its id and place");
         }
         assertTrue(read(svg).contains("data-id=\"" + INSERTED_ID + "\""), "sync records the new id in the SVG");
     }
@@ -322,7 +322,7 @@ class SculptSyncTest {
                         + "is its stroke redrawn: " + changes);
         assertTrue(changes.contains(CHEEK_ID + ": added from cell 0"), "the id-less shape numbers past the group's "
                 + "numbered ids, of which it has none: " + changes);
-        StrokeAnchors anchors = StrokeAnchors.beside(svg.toString());
+        StrokeSidecar anchors = StrokeSidecar.beside(svg.toString());
         assertNotNull(anchors.stroke(NAMED_CHEEK));
         assertNotNull(anchors.stroke(NAMED_BROW));
         Files.write(svg, (ROOT + NAMED_FACE.replace(INSERTED_PLACEHOLDER, NOSE_SHAPE.replace("<polyline ",
@@ -360,7 +360,7 @@ class SculptSyncTest {
             Files.write(buildCopy, "base 1 1\nwritten\n".getBytes(StandardCharsets.UTF_8));
             assertNotNull(SculptSyncTest.class.getClassLoader().getResource(STALE_FOLDER + "/" + SIDECAR),
                     "the stale sidecar is on the classpath, as a build's copy is");
-            assertNull(StrokeAnchors.beside(svg.toString()), "the SVG's own folder holds no sidecar, so it has none");
+            assertNull(StrokeSidecar.beside(svg.toString()), "the SVG's own folder holds no sidecar, so it has none");
             assertTrue(sculpt(sphere(), svg.toString()).mesh().vertexCount() > 0, "the layer runs from its SVG, not "
                     + "refused for the stale copy's base");
         } finally {
@@ -373,7 +373,7 @@ class SculptSyncTest {
 
     private List<String> sync(Path svg) throws IOException {
         GeometryBundle base = sphere();
-        return StrokeAnchors.sync(svg.toString(), base, () -> sculpt(base, svg.toString()));
+        return StrokeSidecar.sync(svg.toString(), base, () -> sculpt(base, svg.toString()));
     }
 
     private Path layer(String shapes) throws IOException {
@@ -449,5 +449,11 @@ class SculptSyncTest {
         return new MapNodeContext(new StrokeSculptNode()).in(svg.getParent()).with(StrokeSculptNode.GEOMETRY, input)
                 .with(StrokeSculptNode.SVG, svg.getFileName().toString()).eval()
                 .output(StrokeSculptNode.GEOMETRY_OUT, GeometryBundle.class);
+    }
+    private static void assertAnchors(SurfaceAnchors expected, SurfaceAnchors actual, float tolerance, String message) {
+        assertArrayEquals(expected.faceId, actual.faceId, message);
+        assertArrayEquals(expected.fan, actual.fan, message);
+        assertArrayEquals(expected.u, actual.u, tolerance, message);
+        assertArrayEquals(expected.v, actual.v, tolerance, message);
     }
 }

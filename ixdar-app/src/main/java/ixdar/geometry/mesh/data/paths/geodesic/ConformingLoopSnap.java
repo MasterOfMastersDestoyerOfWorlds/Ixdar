@@ -243,10 +243,10 @@ public final class ConformingLoopSnap {
      * or the nearest corner of the polygon it lies inside.
      */
     private int snappedVertex(MeshTopology mesh, TracedSurfacePath path, int index) {
-        int vertexId = path.vertexId[index];
-        int faceId = path.faceId[index];
+        int vertexId = path.anchors.vertexId[index];
+        int faceId = path.anchors.faceId[index];
         if (vertexId < 0 && faceId < 0) {
-            vertexId = nearerEdgeEnd(mesh, path.edgeId[index], path.fraction[index]);
+            vertexId = nearerEdgeEnd(mesh, path.anchors.edgeId[index], path.anchors.fraction[index]);
         }
         double nearest = Double.POSITIVE_INFINITY;
         int corners = vertexId < 0 ? mesh.faceVertexCount(faceId) : 0;

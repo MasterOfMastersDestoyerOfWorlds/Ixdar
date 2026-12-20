@@ -14,6 +14,7 @@ import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
+import ixdar.geometry.mesh.data.paths.SurfaceAnchors;
 import ixdar.geometry.grid2d.PolygonScan;
 import ixdar.geometry.mesh.data.analysis.curvature.ImplicitFit;
 import ixdar.geometry.mesh.data.paths.query.NearestVertex;
@@ -109,7 +110,7 @@ public final class KeyCandidates {
     public final MeshTopology base;
 
     /** Anchors on the base. */
-    public final FaceAnchors baseAnchors;
+    public final NearestVertex baseAnchors;
 
     /** Triangle tree over the base, for which cell sees a point. */
     public final TriangleBvh baseTriangles;
@@ -129,7 +130,7 @@ public final class KeyCandidates {
     public KeyCandidates(MeshTopology base, StrokeSketch template) {
         this.base = base;
         this.template = template;
-        baseAnchors = new FaceAnchors(base);
+        baseAnchors = NearestVertex.over(base);
         baseTriangles = TriangleBvh.over(base, new int[base.triangleCount()]);
         cameras = new Camera3D[template.viewCameras.length];
         for (int cell = 0; cell < cameras.length; cell++) {
@@ -430,7 +431,7 @@ public final class KeyCandidates {
         Vector3f position = new Vector3f();
         Vector3f centre = new Vector3f();
         for (int point = 0; point < count; point++) {
-            FaceAnchors.position(base, stroke.anchors, point * FaceAnchors.FIELDS, position);
+            stroke.anchors.sample(base, point, position, null);
             points.set(point, position);
             centre.add(position.div(count));
         }
@@ -447,7 +448,7 @@ public final class KeyCandidates {
             placed.addAll(variants);
             return variants;
         }
-        Matrix3f frame = base.tangentFrame(baseAnchors.nearestVertex.nearest(centre, Float.POSITIVE_INFINITY));
+        Matrix3f frame = base.tangentFrame(baseAnchors.nearest(centre, Float.POSITIVE_INFINITY));
         Vector3f first = frame.getColumn(0, new Vector3f());
         Vector3f second = frame.getColumn(1, new Vector3f());
         for (int shift = 0; shift < 4; shift++) {
@@ -524,7 +525,7 @@ public final class KeyCandidates {
                         || pixel[0] >= template.cellWidth || pixel[1] >= template.cellHeight) {
                     continue;
                 }
-                base.vertexNormal(baseAnchors.nearestVertex.nearest(point, Float.POSITIVE_INFINITY), normal).normalize();
+                base.vertexNormal(baseAnchors.nearest(point, Float.POSITIVE_INFINITY), normal).normalize();
                 point.sub(camera.position);
                 float facing = -normal.dot(point) / Math.max(SculptStroke.MINIMUM_NORMAL_LENGTH, point.length());
                 if (facing > 0f && baseTriangles.nearestHit(camera.position, point, 1.0 - VISIBILITY_SLACK,
@@ -555,9 +556,9 @@ public final class KeyCandidates {
         AnchoredStroke stroke = new AnchoredStroke();
         stroke.polygon = polygon;
         stroke.cell = cell;
-        stroke.anchors = new float[count * FaceAnchors.FIELDS];
+        stroke.anchors = new SurfaceAnchors(count);
         for (int point = 0; point < count; point++) {
-            baseAnchors.anchor(points.at(point), stroke.anchors, point * FaceAnchors.FIELDS);
+            stroke.anchors.anchor(base, baseAnchors, points.at(point), point);
         }
         stroke.attributes = String.format(Locale.ROOT, "data-radius=\"%.5f\"%s", radius, bowl ? BOWL_PROFILE : "");
         stroke.attributes = withDepth(stroke, 1f);

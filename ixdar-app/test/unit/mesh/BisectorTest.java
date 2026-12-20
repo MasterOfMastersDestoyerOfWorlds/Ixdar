@@ -511,7 +511,7 @@ class BisectorTest {
         assertEquals(loop.length, ring.path.pointCount);
         double around = 0.0;
         for (int point = 0; point < loop.length; point++) {
-            assertTrue(ring.path.vertexId[point] >= 0, "point " + point + " is off a vertex");
+            assertTrue(ring.path.anchors.vertexId[point] >= 0, "point " + point + " is off a vertex");
             around += tube.edgeLength(tube.edgeBetween(loop[point],
                     loop[(point + 1) % loop.length]));
         }

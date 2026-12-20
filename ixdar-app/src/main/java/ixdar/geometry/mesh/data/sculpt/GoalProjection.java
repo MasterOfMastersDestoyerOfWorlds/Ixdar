@@ -2,6 +2,8 @@ package ixdar.geometry.mesh.data.sculpt;
 
 import org.joml.Vector3f;
 
+import ixdar.geometry.mesh.data.paths.query.NearestVertex;
+import ixdar.geometry.mesh.data.paths.SurfaceAnchors;
 import ixdar.geometry.mesh.data.analysis.MeshDistance;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.ops.MeshProjection;
@@ -67,8 +69,8 @@ public final class GoalProjection {
         offset = hits.offset;
         reachable = new boolean[vertexCount];
         float facingSign = goal.signedVolume() < 0.0 ? -1f : 1f;
-        FaceAnchors nearest = new FaceAnchors(goal);
-        float[] anchor = new float[FaceAnchors.FIELDS];
+        NearestVertex nearest = NearestVertex.over(goal);
+        SurfaceAnchors anchor = new SurfaceAnchors(1);
         Vector3f faceNormal = new Vector3f();
         Vector3f point = new Vector3f();
         for (int activeVertex = 0; activeVertex < vertexCount; activeVertex++) {
@@ -78,8 +80,8 @@ public final class GoalProjection {
             if (!reachable[activeVertex]) {
                 offset[activeVertex] = 0f;
                 Vector3f origin = origins.at(activeVertex);
-                if (nearest.anchor(origin, anchor, 0) >= 0) {
-                    offset[activeVertex] = FaceAnchors.position(goal, anchor, 0, point).sub(origin).dot(unit);
+                if (anchor.anchor(goal, nearest, origin, 0) >= 0) {
+                    offset[activeVertex] = anchor.sample(goal, 0, point, null).sub(origin).dot(unit);
                 }
             }
             offset[activeVertex] /= scale;

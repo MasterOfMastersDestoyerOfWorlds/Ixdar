@@ -5,6 +5,7 @@ import java.util.Arrays;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
+import ixdar.geometry.mesh.data.paths.SurfaceAnchors;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.numeric.graph.Dijkstra;
@@ -35,17 +36,8 @@ public final class SurfaceGeodesics {
     /** Points of the last geodesic, one per vertex, edge crossing or inside-face point. */
     public PackedPoints tracedXyz = new PackedPoints(0);
 
-    /** Mesh vertex id per traced point, or -1 elsewhere. */
-    public int[] tracedVertexId = new int[0];
-
-    /** Crossed mesh edge id per traced point, or -1 elsewhere. */
-    public int[] tracedEdgeId = new int[0];
-
-    /** Mesh face id per traced point strictly inside a polygon, or -1 elsewhere. */
-    public int[] tracedFaceId = new int[0];
-
-    /** Crossing parameter per traced point, or -1 off an edge. */
-    public double[] tracedFraction = new double[0];
+    /** The last geodesic's surface attachments, in travel order. */
+    public SurfaceAnchors tracedAnchors = new SurfaceAnchors(0);
 
     /** Arc length from the start of the last geodesic to each of its points. */
     public double[] tracedArcLength = new double[0];
@@ -177,12 +169,12 @@ public final class SurfaceGeodesics {
         int best = -1;
         double bestSquared = Double.POSITIVE_INFINITY;
         for (int side = previous; side <= point; side++) {
-            int faceId = tracedFaceId[side];
+            int faceId = tracedAnchors.faceId[side];
             int candidates = faceId >= 0 ? mesh.faceVertexCount(faceId) : 2;
             for (int end = 0; end < candidates; end++) {
-                int candidate = tracedVertexId[side] >= 0 ? tracedVertexId[side]
+                int candidate = tracedAnchors.vertexId[side] >= 0 ? tracedAnchors.vertexId[side]
                         : faceId >= 0 ? mesh.faceVertexAt(faceId, end)
-                        : edgeEnd(tracedEdgeId[side], end);
+                        : edgeEnd(tracedAnchors.edgeId[side], end);
                 if (candidate < 0) {
                     continue;
                 }
@@ -329,10 +321,7 @@ public final class SurfaceGeodesics {
             tracedArcLength = new double[tracedPointCount];
         }
         tracedXyz = traced.positions;
-        tracedVertexId = traced.vertexId;
-        tracedEdgeId = traced.edgeId;
-        tracedFaceId = traced.faceId;
-        tracedFraction = traced.fraction;
+        tracedAnchors = traced.anchors;
         tracedArcLength[0] = 0.0;
         for (int point = 1; point < tracedPointCount; point++) {
             double dx = (double) tracedXyz.get(point, 0) - tracedXyz.get(point - 1, 0);

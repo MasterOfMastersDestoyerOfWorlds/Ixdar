@@ -364,7 +364,7 @@ public final class RingTool extends Tool {
         int point = authoredCount;
         for (int anchor = 0; anchor < draft.anchorCount && point < shown.pointLabels.length; anchor++) {
             if (!draft.anchorAuthored[anchor]) {
-                shown.points.set(point, draft.anchorPositions.at(anchor));
+                shown.points.set(point, draft.anchors.sample(draft.mesh, anchor, new Vector3f(), null));
                 shown.pointLabels[point++] = "supporting";
             }
         }
@@ -1849,7 +1849,7 @@ public final class RingTool extends Tool {
             for (int anchor = 0, held = 0; graphSpline != null
                     && anchor < graphSpline.anchorCount; anchor++) {
                 if (graphSpline.anchorAuthored[anchor]) {
-                    graphAuthored[held++] = graphSpline.anchorVertexId[anchor];
+                    graphAuthored[held++] = graphSpline.anchors.vertexId[anchor];
                 }
             }
             if (statement != null && SplineCutNode.NODE_ID.equals(statement.type)) {
@@ -1983,7 +1983,7 @@ public final class RingTool extends Tool {
                 lastError = "no anchors fit " + name;
                 return new int[0];
             }
-            anchors = Arrays.copyOf(ring.tracer.anchorVertexId, ring.tracer.anchorCount);
+            anchors = Arrays.copyOf(ring.tracer.anchors.vertexId, ring.tracer.anchorCount);
         }
         if (!ring.trace(anchors, anchors.length, null, AuthoredSplineRing.SUPPORTING_FIT_DEPTH)) {
             lastError = name + ": " + ring.failure;
@@ -2042,7 +2042,7 @@ public final class RingTool extends Tool {
             closed[index] = held != null && !held.isBisector();
             anchors[index] = held == null ? new int[0] : held.authoredVertexId;
             splineAnchors[index] = held == null ? new int[0]
-                    : Arrays.copyOf(held.spline.anchorVertexId, held.spline.anchorCount);
+                    : Arrays.copyOf(held.spline.anchors.vertexId, held.spline.anchorCount);
             modes[index] = held == null ? RingSegmentMode.GEODESIC : held.mode;
             creaseRing |= modes[index] == RingSegmentMode.CREASE;
         }
@@ -2370,7 +2370,7 @@ public final class RingTool extends Tool {
         for (float diameter : new float[] { SUPPORTING_ANCHOR_PIXELS, AUTHORED_ANCHOR_PIXELS,
             SELECTED_ANCHOR_PIXELS }) {
             for (int anchor = 0; surface != null && anchor < anchors; anchor++) {
-                int vertexId = draft.anchorVertexId[anchor];
+                int vertexId = draft.anchors.vertexId[anchor];
                 if (anchorDiameterPixels(vertexId, draft.anchorAuthored[anchor]) != diameter) {
                     continue;
                 }
@@ -2602,7 +2602,7 @@ public final class RingTool extends Tool {
         }
         LineSet lines = new LineSet(spans);
         for (int point = 0; point < spans; point++) {
-            lines.pathStep(mesh, path.surfacePositions, path.vertexId, path.edgeId, path.faceId,
+            lines.pathStep(mesh, path.surfacePositions, path.anchors.vertexId, path.anchors.edgeId, path.anchors.faceId,
                     point, (point + 1) % path.pointCount);
         }
         return lines;
