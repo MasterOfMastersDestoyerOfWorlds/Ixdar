@@ -381,8 +381,17 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
         int[][] buffers = mesh.faceCornerBuffers(activeIndexOfVertex);
         int[] faceSizes = buffers[0];
         int[] corner = buffers[1];
-        PackedPoints faceNormal = MeshSharpEdgeSplit.faceNormals(positions, faceSizes, corner);
-        int[] renderVertexOfCorner = MeshSharpEdgeSplit.splitVertexOfCorner(faceSizes, corner, faceNormal,
+        int[] faceStart = new int[faceSizes.length + 1];
+        int triangleCorners = 0;
+        boolean trianglesOnly = true;
+        for (int face = 0; face < faceSizes.length; face++) {
+            int size = faceSizes[face];
+            faceStart[face + 1] = faceStart[face] + size;
+            triangleCorners += 3 * Math.max(0, size - 2);
+            trianglesOnly &= size == 3;
+        }
+        PackedPoints faceNormal = MeshSharpEdgeSplit.faceNormalsAtOffsets(positions, faceStart, corner);
+        int[] renderVertexOfCorner = MeshSharpEdgeSplit.splitAtOffsets(faceStart, corner, faceNormal,
                 SMOOTH_SHADING_ANGLE_DEGREES);
         int renderVertexCount = 0;
         for (int renderVertex : renderVertexOfCorner) {
@@ -392,15 +401,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
         PackedPoints renderPositions = PackedPoints.view(vertices, 0, VERTEX_STRIDE);
         PackedPoints normals = PackedPoints.view(vertices, VEC3_SIZE, VERTEX_STRIDE);
         int[] weldedVertexOfRender = new int[renderVertexCount];
-        int triangleCorners = 0;
-        for (int size : faceSizes) {
-            triangleCorners += 3 * Math.max(0, size - 2);
-        }
-        int[] indices = new int[triangleCorners];
-        int[] faceStart = new int[faceSizes.length + 1];
-        for (int face = 0; face < faceSizes.length; face++) {
-            faceStart[face + 1] = faceStart[face] + faceSizes[face];
-        }
+        int[] indices = trianglesOnly ? renderVertexOfCorner : new int[triangleCorners];
         float[] cornerAngle = new float[corner.length];
         Platforms.get().parallel(IntStream.range(0, faceSizes.length)).forEach(face -> {
             int start = faceStart[face];
@@ -427,14 +428,21 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
         Vector3f position = new Vector3f();
         Vector3f normal = new Vector3f();
         int written = 0;
+        int nextVertex = 0;
         for (int face = 0, start = 0; face < faceSizes.length; start += faceSizes[face++]) {
             int size = faceSizes[face];
             faceNormal.get(face, normal);
             for (int slot = start; slot < start + size; slot++) {
                 int renderVertex = renderVertexOfCorner[slot];
-                weldedVertexOfRender[renderVertex] = corner[slot];
-                renderPositions.set(renderVertex, positions.get(corner[slot], position));
+                if (renderVertex == nextVertex) {
+                    weldedVertexOfRender[renderVertex] = corner[slot];
+                    renderPositions.set(renderVertex, positions.get(corner[slot], position));
+                    nextVertex++;
+                }
                 normals.add(renderVertex, normal, cornerAngle[slot]);
+            }
+            if (trianglesOnly) {
+                continue;
             }
             if (fan.length < 3 * size) {
                 fan = new int[3 * size];
