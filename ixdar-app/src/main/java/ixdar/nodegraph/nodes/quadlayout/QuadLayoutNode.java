@@ -1,14 +1,11 @@
 package ixdar.nodegraph.nodes.quadlayout;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 import ixdar.annotations.meshnode.MeshNodeAnnotation;
 import ixdar.annotations.meshnode.NodeCategory;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
-import ixdar.geometry.mesh.data.ops.MeshFolds;
-import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.nodegraph.runtime.GraphNodeContext;
 import ixdar.nodegraph.runtime.GroupBuilder;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
@@ -52,8 +49,6 @@ public class QuadLayoutNode extends NodeGroup {
     public static final String CORNERS_NODE = "corners";
 
     public static final String SMOOTH_NODE = "smooth";
-
-    public static final int FOLDED_FACE_IDS_NAMED = 8;
 
     public static final InputPort GEOMETRY = new InputPort("geometry", PortType.GEOMETRY_BUNDLE, null);
     public static final InputPort ALPHA_DEGREES = new InputPort("alpha_degrees", PortType.FLOAT,
@@ -234,39 +229,6 @@ public class QuadLayoutNode extends NodeGroup {
         group.output(EMBEDDED.name, embed, LayoutEmbeddingNode.TMESH.name);
         group.output(SURFACES.name, surfaces, PatchSurfacesNode.GEOMETRY.name);
         group.output(COONS.name, surfaces, PatchSurfacesNode.COONS.name);
-    }
-
-    /**
-     * Refuses a pleated surface before any stage runs, since a locally injective seamless map
-     * (LCK21a §4.1, BCE13 §3.1) cannot exist: a face whose unit normal opposes the summed unit
-     * normals around its corners.
-     *
-     * @param ctx the call's record, its geometry bound
-     * @throws IllegalArgumentException naming the folded faces' count and first ids
-     */
-    @Override
-    public void requireParameters(NodeContext ctx) {
-        if (!(ctx.getInput(GEOMETRY.name, GeometryBundle.class) instanceof GeometryBundle bundle)
-                || !(bundle.mesh() instanceof HalfEdgeMesh surface)) {
-            return;
-        }
-        int[] activeVertexById = new int[surface.vertexIdBound()];
-        boolean[] folded = new MeshFolds(surface, activeVertexById, surface.packedPositions(activeVertexById))
-                .foldedAtStart;
-        List<Integer> foldedFaceIds = new ArrayList<>();
-        for (int activeFace = 0; activeFace < surface.faceCount(); activeFace++) {
-            if (folded[surface.faceIdAt(activeFace)]) {
-                foldedFaceIds.add(surface.faceIdAt(activeFace));
-            }
-        }
-        if (!foldedFaceIds.isEmpty()) {
-            throw new IllegalArgumentException(TYPE + ": " + foldedFaceIds.size()
-                    + " faces fold back against the faces around their corners (face ids "
-                    + foldedFaceIds.subList(0, Math.min(foldedFaceIds.size(),
-                            FOLDED_FACE_IDS_NAMED))
-                    + "); a pleated surface has no locally injective seamless parametrization"
-                    + " (LCK21a §4.1, BCE13 §3.1), so fix the mesh where it is produced");
-        }
     }
 
     /**

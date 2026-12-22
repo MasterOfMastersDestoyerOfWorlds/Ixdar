@@ -1,150 +1,27 @@
 package ixdar.geometry.mesh.quadlayout.embedding;
 
-import java.util.HashMap;
-import java.util.Map;
-
-import ixdar.geometry.mesh.quadlayout.embedding.model.ArcEdgePath;
-import ixdar.geometry.mesh.quadlayout.embedding.model.EmbeddedMeshTopology;
-import ixdar.geometry.mesh.quadlayout.embedding.model.EmbeddedArc;
-import ixdar.geometry.mesh.quadlayout.embedding.model.EmbeddedNode;
-import ixdar.geometry.mesh.quadlayout.motorcycle.model.Trace;
 import ixdar.nodegraph.field.UvField;
 import ixdar.platform.Platforms;
 
-/**
- * T-mesh re-embedding, construction half: builds a working copy of the input
- * mesh, gives every T-mesh node a copy vertex, and carves every traced arc into
- * the copy as an edge path. Zero-quantized arcs are carved too;
- * {@link ArcNetwork#contract} consumes them.
- *
- * <p>
- * See also: LCBK19 Section 6.1
- */
+/** Places the skeleton, contracts zero arcs in crossing order and carves the surviving strips. */
 public final class LayoutEmbedding {
 
     private static final double NANOS_PER_SECOND = 1.0e9;
 
-    /** The arrangement being embedded. */
-    public ArcNetwork network;
-
-    /** The parametrization the carve reads chart coordinates from. */
-    public UvField uv;
-
-    /** Working copy with provenance and claims. */
-    public EmbeddedMeshTopology topology;
-
-    /** The snapping carve, for its counters. */
-    public SnappingCarve snapping;
-
-    /** Copy vertex per T-mesh node id, or -1 for nodes no arc references. */
-    public int[] vertexIdByNode;
-
-    /** Embedded path per arc id; never {@code null} after {@link #build}. */
-    public ArcEdgePath[] pathByArc;
-
     /**
-     * LCBK19 Def 6.2 criticality per node id: singularity and feature nodes hold
-     * prescribed integer positions and must never be moved by the contraction
-     * operators. A non-critical node collapsed onto a critical point becomes
-     * critical (the contraction stage updates this in place).
-     */
-    public boolean[] criticalByNode;
-
-    /**
-     * Whether each arc rides a feature trace — the closed-surface analog of
-     * LCBK19's border arcs: nodes on a feature curve may only move along it, so a
-     * zero feature arc is collapsible while a zero regular arc into a feature-bound
-     * node is not.
-     */
-    public boolean[] featureByArc;
-
-    /** T-mesh nodes that claimed an existing mesh vertex outright. */
-    public int nodesOnMeshVertexCount;
-
-    /**
-     * Copy the mesh, place nodes, carve every trace, check the result really is a
-     * subcomplex, and assemble the T-mesh on a copy of the arrangement; logs the
-     * {@code [embed]} summary.
+     * Embed a copy of the quantized arrangement without modifying the upstream skeleton.
      *
-     * @param builtNetwork quantized arrangement to embed, left unchanged
-     * @param seamlessUv   parametrization the carve reads chart coordinates from
-     * @return a new network, embedded and assembled
+     * @param skeleton quantized motorcycle graph
+     * @param seamlessUv parametrization of the source mesh
+     * @return validated embedding after ordered zero-arc contraction
      */
-    public ArcNetwork build(ArcNetwork builtNetwork, UvField seamlessUv) {
-        this.network = builtNetwork.copyArrangement();
-        this.uv = seamlessUv;
-        long startNanos = System.nanoTime();
-        markCriticality();
-        snapping = new SnappingCarve(network, uv).placeNodes().sliceArcs()
-                .tagSourceEdges().carve();
-        topology = snapping.topology;
-        pathByArc = snapping.pathByArc;
-        vertexIdByNode = snapping.vertexIdByNode;
-        nodesOnMeshVertexCount = snapping.nodesOnVertexCount;
-        long carveDoneNanos = System.nanoTime();
-        topology.copy.computeNormals();
-        snapping.report();
-        assertSubcomplex();
-        long checkDoneNanos = System.nanoTime();
-        Platforms.log("[embed] arcs=%d copy V=%d E=%d F=%d %.2fs (carve %.2f check %.2f)%n",
-                network.arcs.size(), topology.copy.vertexCount(),
-                topology.copy.edgeCount(), topology.copy.faceCount(),
-                (checkDoneNanos - startNanos) / NANOS_PER_SECOND,
-                (carveDoneNanos - startNanos) / NANOS_PER_SECOND,
-                (checkDoneNanos - carveDoneNanos) / NANOS_PER_SECOND);
-        network.assemble(this);
-        return network;
-    }
-
-    /**
-     * Mark LCBK19 Def 6.2 criticality: singularity nodes are critical (their
-     * integer positions are prescribed by the quantization), and feature-trace
-     * arcs are critical curves. Trace-crossing intersection nodes stay
-     * non-critical until a contraction collapse lands them on a critical point.
-     */
-    private void markCriticality() {
-        criticalByNode = new boolean[network.nodes.size()];
-        for (EmbeddedNode node : network.nodes) {
-            criticalByNode[node.nodeId] = node.critical;
-        }
-        featureByArc = new boolean[network.arcs.size()];
-        Map<Integer, Trace> traceById = new HashMap<>();
-        for (Trace trace : network.traces) {
-            traceById.put(trace.traceId, trace);
-        }
-        for (EmbeddedArc arc : network.arcs) {
-            featureByArc[arc.arcId] = traceById.get(arc.traceId).featureTrace;
-        }
-    }
-
-    /**
-     * Check that the carve really produced a subcomplex of the working copy: every
-     * arc embedded, every hop a real edge, and no two T-mesh elements sharing a
-     * mesh element. A violation here is an upstream invariant break, so it throws
-     * rather than being papered over.
-     */
-    private void assertSubcomplex() {
-        for (EmbeddedArc arc : network.arcs) {
-            ArcEdgePath path = pathByArc[arc.arcId];
-            if (path == null) {
-                throw new IllegalStateException("arc " + arc.arcId + " was never carved");
-            }
-            if (path.copyVertexPath.get(0) != vertexIdByNode[arc.startNodeId]
-                    || path.copyVertexPath.get(path.copyVertexPath.size() - 1) != vertexIdByNode[arc.endNodeId]) {
-                throw new IllegalStateException("arc " + arc.arcId
-                        + " does not run between its endpoint nodes' vertices");
-            }
-            for (int index = 1; index < path.copyVertexPath.size(); index++) {
-                if (topology.copy.edgeBetween(path.copyVertexPath.get(index - 1),
-                        path.copyVertexPath.get(index)) == EmbeddedMeshTopology.UNCLAIMED) {
-                    throw new IllegalStateException("arc " + arc.arcId
-                            + " has a hop with no copy edge behind it");
-                }
-            }
-        }
-        if (topology.claimConflictCount != 0) {
-            throw new IllegalStateException(topology.claimConflictCount
-                    + " copy elements are claimed by two T-mesh elements at once");
-        }
+    public ArcNetwork build(ArcNetwork skeleton, UvField seamlessUv) {
+        long started = System.nanoTime();
+        SnappingCarve carve = new SnappingCarve(skeleton.copyArrangement(), seamlessUv).placeNodes().sliceArcs();
+        ArcNetwork result = new OrderedCrossings().embed(carve);
+        Platforms.log("[embed] ordered arcs=%d remaining=%d faces=%d %.2fs%n",
+                skeleton.arcs.size(), result.arcs.size(), result.topology.copy.faceCount(),
+                (System.nanoTime() - started) / NANOS_PER_SECOND);
+        return result;
     }
 }

@@ -43,6 +43,14 @@ public final class Trace {
     public boolean sawFirstSectorCollision;
 
     /**
+     * Whether the trace stops at {@code n_i*} like a classical motorcycle. Set on traces from
+     * regular seeds, which have no separatrix whose direction the α bound could protect.
+     *
+     * <p>See also: LCK21a Section 3
+     */
+    public boolean stopsAtFirstSectorMeeting;
+
+    /**
      * Ordinal of the current face visit, incremented every time the trace enters a
      * face (edge crossing or vertex fan transition; spawn is visit 0). Stamped onto
      * laid {@link TraceSegment}s so meetings can be identified combinatorially as
@@ -225,7 +233,6 @@ public final class Trace {
             }
         }
         if (featureTrace) {
-            alive = true;
             return;
         }
         boolean positive = false;
@@ -241,7 +248,7 @@ public final class Trace {
                 negative = true;
             }
         }
-        if (positive && negative) {
+        if (positive && negative || stopsAtFirstSectorMeeting && sawFirstSectorCollision) {
             alive = false;
         }
     }

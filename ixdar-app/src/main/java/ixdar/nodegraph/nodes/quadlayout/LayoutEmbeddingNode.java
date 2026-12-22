@@ -46,7 +46,7 @@ public final class LayoutEmbeddingNode implements MeshNode {
         return Map.of(
                 SKELETON.name, "Quantized skeleton to embed, from an arc_quantization node.",
                 UV.name, "Seamless UV field the carve reads chart coordinates from.",
-                TMESH.name, "The embedded T-mesh, uncontracted; zero arcs and patches remain."
+                TMESH.name, "The embedded T-mesh after ordered zero-arc contraction."
         );
     }
 

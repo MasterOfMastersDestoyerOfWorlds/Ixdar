@@ -391,9 +391,6 @@ public class QuantizedMeshGrid {
                 }
             }
             MetOtherTraceEntry firstSector = best;
-            if (trace.featureTrace) {
-                firstSector = null;
-            }
             List<Integer> prefix;
             if (firstSector == null || firstSector.intersectionNodeId < 0) {
                 if (firstSector == null) {
@@ -443,7 +440,7 @@ public class QuantizedMeshGrid {
                 if (meeting.intersectionNodeId < 0) {
                     continue;
                 }
-                if (meeting.ourAxis == meeting.otherAxis) {
+                if (meeting.ourAxis == meeting.otherAxis || trace.stopsAtFirstSectorMeeting) {
                     continue;
                 }
                 boolean orientedPair = meeting.ourParametricLength >= meeting.theirParametricLength;
@@ -453,7 +450,7 @@ public class QuantizedMeshGrid {
                     continue;
                 }
                 Trace other = network.traces.get(meeting.otherTraceId);
-                if (other.featureTrace || other.chainArcIds.isEmpty()) {
+                if (other.chainArcIds.isEmpty()) {
                     continue;
                 }
                 long key = ((long) meeting.otherTraceId << Integer.SIZE)

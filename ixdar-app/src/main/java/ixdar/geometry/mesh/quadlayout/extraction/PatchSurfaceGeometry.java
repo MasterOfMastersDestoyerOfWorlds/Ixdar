@@ -8,6 +8,7 @@ import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.field.IntField;
 import ixdar.geometry.mesh.quadlayout.embedding.model.EmbeddedPatch;
+import ixdar.geometry.mesh.quadlayout.gridmap.PeriodicGrid;
 
 /**
  * Builders and readers for the finished layout's render geometry: each live patch's extracted
@@ -73,6 +74,9 @@ public final class PatchSurfaceGeometry {
                         * (grids.gridRows(patch.patchId) - 1);
             }
         }
+        for (PeriodicGrid periodic : grids.patchMaps.periodicGrids) {
+            faceTotal = Math.addExact(faceTotal, periodic.size());
+        }
         int[] patchIds = new int[faceTotal];
         int faceCursor = 0;
         for (EmbeddedPatch patch : grids.tmesh.patches) {
@@ -114,6 +118,14 @@ public final class PatchSurfaceGeometry {
                     patchIds[faceCursor++] = patch.patchId;
                 }
             }
+        }
+        int periodicId = grids.tmesh.patches.size();
+        for (PeriodicGrid periodic : grids.patchMaps.periodicGrids) {
+            periodic.appendTo(mesh);
+            for (int index = 0; index < periodic.size(); index++) {
+                patchIds[faceCursor++] = periodicId;
+            }
+            periodicId++;
         }
         return GeometryBundle.ofMesh(mesh).withSlot(PATCH_ID, new IntField(patchIds));
     }

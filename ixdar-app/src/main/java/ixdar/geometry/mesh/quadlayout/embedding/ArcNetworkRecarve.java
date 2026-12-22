@@ -146,6 +146,7 @@ public final class ArcNetworkRecarve {
 
         fresh.copy.computeNormals();
         freshTmesh = new ArcNetwork(fresh);
+        freshTmesh.periodicFaces = source.periodicFaces;
         addLiveNodes();
         addLiveArcs();
         addLivePatches();

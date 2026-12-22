@@ -76,8 +76,8 @@ public final class SeamlessDofSystem {
     /**
      * Alignment iso-axis per active edge: {@link #ALIGN_AXIS_V} if the cross-field
      * u-axis runs along this edge and v is the iso-coordinate to pin,
-     * {@link #ALIGN_AXIS_U} for the reverse, {@link #NOT_ALIGNMENT} if the edge is
-     * not selected in {@link CrossField#alignmentEdges} or is an interior cut edge.
+     * {@link #ALIGN_AXIS_U} for the reverse, both in face A's chart;
+     * {@link #NOT_ALIGNMENT} if the edge is not selected in {@link CrossField#alignmentEdges}.
      *
      * <p>
      * See also: BZK09 Section 5.2
@@ -362,10 +362,8 @@ public final class SeamlessDofSystem {
     }
 
     /**
-     * Decide, per edge selected in {@link CrossField#alignmentEdges}, whether the
-     * cross field's u-axis or v-axis runs along it; the orthogonal coordinate is
-     * the iso to pin. Interior cut edges are marked {@link #NOT_ALIGNMENT}, since
-     * {@code v_p = v_q} cannot hold on both sides of a rotated cut.
+     * Decide which axis of face A's chart runs along each alignment edge, so the other is pinned.
+     * A cut's transition is a quarter rotation, so an edge on it is iso in both charts.
      *
      * <p>
      * See also: BZK09 Section 5.2
@@ -392,9 +390,6 @@ public final class SeamlessDofSystem {
             if (faceA < 0) {
                 continue;
             }
-            if (faceB >= 0 && cutGraph.isCutEdge[activeEdge]) {
-                continue;
-            }
             int halfEdge = mesh.edgeHalfEdge(edgeId);
             int startVertex = mesh.halfEdgeVertex(halfEdge);
             int endVertex = mesh.halfEdgeEndVertex(halfEdge);
@@ -413,7 +408,8 @@ public final class SeamlessDofSystem {
                 double alongX1 = edgeDir.dot(crossField.faceX[faceB]);
                 double alongY1 = edgeDir.dot(crossField.faceY[faceB]);
                 double angle1 = crossField.theta[faceB]
-                        + cutGraph.faceBranch[faceB] * (Math.PI / 2.0);
+                        + (cutGraph.faceBranch[faceB] + cutGraph.cutRotation[activeEdge])
+                                * (Math.PI / 2.0);
                 double cos1 = Math.cos(angle1);
                 double sin1 = Math.sin(angle1);
                 inFaceB[0] = alongX1 * cos1 + alongY1 * sin1;

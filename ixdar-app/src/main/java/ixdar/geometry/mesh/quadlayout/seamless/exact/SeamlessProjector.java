@@ -183,6 +183,11 @@ public final class SeamlessProjector {
                 + " %d node sectors over %d columns%n", branchCount, alignmentRowCount(),
                 nodeChartVertexCount, reducedColumnCount);
 
+        // Off the cuts too: a trace seeded there carries its level over every seam it crosses.
+        for (int chartVertex = 0; chartVertex < chartVertexCount; chartVertex++) {
+            chartU[chartVertex] = ExactArithmetic.truncateToFd(chartUInitial[chartVertex], scale);
+            chartV[chartVertex] = ExactArithmetic.truncateToFd(chartVInitial[chartVertex], scale);
+        }
         for (Map.Entry<Integer, Integer> entry : chartVertexToColumn.entrySet()) {
             int chartVertex = entry.getKey();
             int slotBase = COMPONENTS_PER_CHART_VERTEX * entry.getValue();

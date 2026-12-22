@@ -105,8 +105,9 @@ class QuadLayoutNodeChainTest {
         embed.evaluate(tmeshCtx);
         ArcNetwork tmesh =
                 tmeshCtx.getOutput(LayoutEmbeddingNode.TMESH.name, ArcNetwork.class);
-        assertEquals(graph.patches.size(), tmesh.patches.size(),
-                "every arrangement patch becomes one embedded patch");
+        assertEquals(0, liveZeroArcs(tmesh), "the ordered embedding retires zero arcs");
+        assertTrue(tmesh.arcs.size() <= positiveArcs);
+        tmesh.requireArrangementMatchesPatches("ordered layout node");
 
         NetworkContractionNode contract = new NetworkContractionNode();
         MapNodeContext contractedCtx = new MapNodeContext(contract);

@@ -6,6 +6,8 @@ import java.util.Map;
 import ixdar.annotations.meshnode.MeshNodeAnnotation;
 import ixdar.annotations.meshnode.NodeCategory;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
+import ixdar.geometry.mesh.quadlayout.gridmap.PeriodicGrid;
 import ixdar.nodegraph.api.InputPort;
 import ixdar.nodegraph.api.MeshNode;
 import ixdar.nodegraph.api.NodeContext;
@@ -54,7 +56,14 @@ public class GridMapQuadsNode implements MeshNode {
     public void evaluate(NodeContext ctx) {
         GlobalGridMap gridMap = (GlobalGridMap) ctx.getInput(UV.name, Object.class);
         GridMapAssembly.extractQuads(gridMap);
-        ctx.setOutput(GEOMETRY.name, GeometryBundle.ofMesh(gridMap.quadMesh.toMesh()));
+        HalfEdgeMesh mesh = gridMap.quadMesh.toMesh();
+        for (PeriodicGrid periodic : gridMap.patchMaps.periodicGrids) {
+            periodic.appendTo(mesh);
+        }
+        if (!gridMap.patchMaps.periodicGrids.isEmpty()) {
+            mesh.computeNormals();
+        }
+        ctx.setOutput(GEOMETRY.name, GeometryBundle.ofMesh(mesh));
         ctx.setOutput(UV_OUT.name, gridMap);
     }
 }

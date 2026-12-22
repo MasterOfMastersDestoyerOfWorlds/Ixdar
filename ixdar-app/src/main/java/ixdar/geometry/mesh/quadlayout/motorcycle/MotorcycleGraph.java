@@ -21,6 +21,7 @@ import ixdar.geometry.mesh.quadlayout.embedding.ChartBarycentric;
 import ixdar.geometry.mesh.quadlayout.embedding.model.EmbeddedArc;
 import ixdar.geometry.mesh.quadlayout.embedding.model.EmbeddedNode;
 import ixdar.geometry.mesh.quadlayout.embedding.model.EmbeddedPatch;
+import ixdar.geometry.mesh.quadlayout.gridmap.PeriodicComponents;
 import ixdar.geometry.mesh.quadlayout.motorcycle.model.EdgeCrossing;
 import ixdar.geometry.mesh.quadlayout.motorcycle.model.FaceSegmentIndex;
 import ixdar.geometry.mesh.quadlayout.motorcycle.model.FeatureEdgeSpan;
@@ -267,20 +268,22 @@ public final class MotorcycleGraph {
         FaceSegmentIndex.foreignOriginSkipCount = 0;
 
         Platforms.log("[motorcycle] seeding singularity nodes and feature traces");
+        FeatureSeedPlacement features = new FeatureSeedPlacement(this);
+        walker.singularVertexIds.addAll(features.build());
+        network.periodicFaces = PeriodicComponents.find(mesh, walker.singularVertexIds);
+        Set<Integer> tracedFeatureEdges = new HashSet<>();
         for (int v = 0; v < singularityIndex4.length(); v++) {
-            int index4 = singularityIndex4.get(v);
-            if (index4 == 0) {
+            int vertexId = mesh.vertexIdAt(v);
+            if (!walker.singularVertexIds.contains(vertexId)) {
                 continue;
             }
-            int vertexId = mesh.vertexIdAt(v);
-            Vector3f position = mesh.vertexPosition(vertexId);
-            EmbeddedNode node = new EmbeddedNode(nextNodeId++,
-                    vertexId, -1, index4, 0f, 0f, position);
+            EmbeddedNode node = new EmbeddedNode(nextNodeId++, vertexId, -1,
+                    singularityIndex4.get(v), 0f, 0f, mesh.vertexPosition(vertexId));
             node.critical = true;
             nodes.add(node);
             nodeByVertexId.put(vertexId, node);
         }
-        int featureTraceCount = traces.size();
+        int featureTraceCount = 0;
 
         List<TracePort> ports = spawnFromSingularities();
         for (TracePort port : ports) {
@@ -290,29 +293,28 @@ public final class MotorcycleGraph {
             double startV = cornerUv[port.cornerIndex * 2 + 1];
 
             EmbeddedNode origin = nodeByVertexId.get(port.singularityVertexId);
-            if (origin == null) {
-                Vector3f position = new Vector3f();
-                int faceId = mesh.faceIdAt(port.activeFace);
-                mesh.vertexPosition(mesh.faceVertexAt(faceId, port.cornerIndex), position);
-                origin = new EmbeddedNode(nextNodeId++,
-                        port.singularityVertexId, -1, 0, startU, startV, position);
-                origin.critical = true;
-                nodes.add(origin);
-                nodeByVertexId.put(port.singularityVertexId, origin);
+            ChartWalker.State start = new ChartWalker.State(port.activeFace, startU, startV,
+                    port.axis, port.sign);
+            int featureEdgeId = featureEdgeAhead(start);
+            if (featureEdgeId >= 0) {
+                if (tracedFeatureEdges.contains(featureEdgeId)) {
+                    continue;
+                }
+                features.walkCurve(start, walker.singularVertexIds, tracedFeatureEdges);
+                featureTraceCount++;
             }
             Trace trace = new Trace(nextTraceId++, origin.nodeId, port.singularityVertexId,
-                    port, startU, startV, false);
+                    port, startU, startV, featureEdgeId >= 0);
+            trace.stopsAtFirstSectorMeeting = featureEdgeId < 0 && origin.singularityIndex4 == 0;
             traces.add(trace);
-            tracesInFlightByFace.get(port.activeFace).add(trace);
+            enterFace(trace, trace.state);
         }
         Platforms.log("[motorcycle] traces=%d (feature=%d singularity=%d) nodes=%d%n",
                 traces.size(), featureTraceCount, ports.size(), nodes.size());
 
         PriorityQueue<TraceEvent> queue = new PriorityQueue<>();
         for (Trace trace : traces) {
-            if (!trace.featureTrace) {
-                enqueueNextEvent(trace, walker, segmentIndex, queue);
-            }
+            enqueueNextEvent(trace, walker, segmentIndex, queue);
         }
         int initialQueueSize = queue.size();
         initialEventQueueSize = initialQueueSize;
@@ -363,7 +365,7 @@ public final class MotorcycleGraph {
             if (eventsProcessed % PROGRESS_LOG_EVERY_EVENTS == 0) {
                 int alive = 0;
                 for (Trace t : traces) {
-                    if (t.alive && !t.featureTrace) {
+                    if (t.alive) {
                         alive++;
                     }
                 }
@@ -374,14 +376,14 @@ public final class MotorcycleGraph {
         }
         int aliveAtEnd = 0;
         for (Trace trace : traces) {
-            if (trace.alive && !trace.featureTrace) {
+            if (trace.alive) {
                 aliveAtEnd++;
             }
         }
         printSimulationProgress(eventsProcessed, initialQueueSize, queue.size(), aliveAtEnd,
                 lastAlive, System.nanoTime() - simStartNanos);
         for (Trace trace : traces) {
-            if (!trace.alive || trace.featureTrace) {
+            if (!trace.alive) {
                 continue;
             }
             aliveAtQueueEndCount++;
@@ -575,9 +577,8 @@ public final class MotorcycleGraph {
                 carried = walker.crossEdge(trace.state, stall, next);
             }
             if (carried) {
-                trace.state = next;
                 trace.faceVisitCount++;
-                tracesInFlightByFace.get(trace.state.activeFace).add(trace);
+                enterFace(trace, next);
                 ChartWalker.EdgeHit forward = walker.nextEdgeHit(new ChartWalker.State(trace.state));
                 if (forward != null) {
                     return forward;
@@ -632,10 +633,36 @@ public final class MotorcycleGraph {
                     terminalVertexId);
             return;
         }
-        trace.state = next;
         trace.faceVisitCount++;
-        tracesInFlightByFace.get(trace.state.activeFace).add(trace);
+        enterFace(trace, next);
         enqueueNextEvent(trace, walker, segmentIndex, queue);
+    }
+
+    /**
+     * Moves a trace into a face. A feature trace takes the first of the two faces its edge borders,
+     * so traces running along one curve from its two ends meet in one chart.
+     *
+     * @param trace trace entering the face
+     * @param entry its state there
+     */
+    private void enterFace(Trace trace, ChartWalker.State entry) {
+        trace.state = entry;
+        int edgeId = trace.featureTrace ? featureEdgeAhead(entry) : -1;
+        if (edgeId >= 0) {
+            int faceId = mesh.faceIdAt(entry.activeFace);
+            HalfEdgeMesh.EdgeFaceIds sides = mesh.edgeFaceIds(mesh.activeEdgeIndexOf(edgeId));
+            int localEdge = 0;
+            while (mesh.faceEdgeAt(faceId, localEdge) != edgeId) {
+                localEdge++;
+            }
+            if (sides.faceA >= 0 && sides.faceA != faceId) {
+                trace.state = new ChartWalker.State(entry);
+                walker.crossEdge(entry, new ChartWalker.EdgeHit(0.0, entry.u, entry.v, localEdge, false, -1, 0.0),
+                        trace.state);
+                trace.state.incomingLocalEdgeIndex = -1;
+            }
+        }
+        tracesInFlightByFace.get(trace.state.activeFace).add(trace);
     }
 
     /**
@@ -990,10 +1017,6 @@ public final class MotorcycleGraph {
     private void finalizeOpenTraces() {
         int finalized = 0;
         for (Trace trace : traces) {
-            if (trace.featureTrace) {
-
-                continue;
-            }
             if (trace.arcNodeIds.size() >= 2) {
                 continue;
             }
@@ -1367,17 +1390,40 @@ public final class MotorcycleGraph {
     }
 
     /**
-     * Enumerate QEx Algorithm 4 ports at every cross-field singularity.
+     * The feature edge a state runs along: the one its next hit ends on from a point already on it.
      *
-     * @return ports for every singularity; valence 3/5 counts emerge from geometry
+     * @param state chart position and direction
+     * @return the edge id, or -1 when the state crosses its face off every feature edge
+     */
+    public int featureEdgeAhead(ChartWalker.State state) {
+        ChartWalker.EdgeHit hit = walker.nextEdgeHit(state);
+        if (hit == null || hit.cornerLocalIndex < 0) {
+            return -1;
+        }
+        int faceId = mesh.faceIdAt(state.activeFace);
+        boolean holdsU = state.axis.holdsUConstant();
+        for (int localEdge = 0; localEdge < ChartWalker.CORNERS; localEdge++) {
+            int next = (localEdge + 1) % ChartWalker.CORNERS;
+            double heldAtStart = holdsU ? uv.u(faceId, localEdge) : uv.v(faceId, localEdge);
+            double heldAtEnd = holdsU ? uv.u(faceId, next) : uv.v(faceId, next);
+            int edgeId = mesh.faceEdgeAt(faceId, localEdge);
+            if (heldAtStart == heldAtEnd && heldAtStart == (holdsU ? state.u : state.v)
+                    && featureEdges.get(mesh.activeEdgeIndexOf(edgeId))) {
+                return edgeId;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Enumerate QEx Algorithm 4 ports at every origin, the cones and the feature seeds.
+     *
+     * @return ports for every origin; valence 3/4/5 counts emerge from geometry
      */
     public List<TracePort> spawnFromSingularities() {
         List<TracePort> ports = new ArrayList<>();
-        for (int v = 0; v < singularityIndex4.length(); v++) {
-            if (singularityIndex4.get(v) == 0) {
-                continue;
-            }
-            int vertexId = mesh.vertexIdAt(v);
+        for (EmbeddedNode origin : nodes) {
+            int vertexId = origin.vertexId;
             int faceCount = mesh.vertexFaceCount(vertexId);
             for (int fanIndex = 0; fanIndex < faceCount; fanIndex++) {
                 int faceId = mesh.vertexFaceAt(vertexId, fanIndex);

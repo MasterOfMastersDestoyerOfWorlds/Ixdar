@@ -32,6 +32,9 @@ public final class LayoutPatchMaps {
     /** Parametric length one quad edge should span. */
     public final double targetEdgeLength;
 
+    /** Wrapped patches of the unseeded components in the same output mesh. */
+    public List<PeriodicGrid> periodicGrids = List.of();
+
     /**
      * Quads per arc and the boundary parameter, measured from the parametrization.
      */
@@ -92,6 +95,10 @@ public final class LayoutPatchMaps {
      * @return this, solved
      */
     public LayoutPatchMaps build() {
+        if (!tmesh.periodicFaces.isEmpty()) {
+            periodicGrids = new PeriodicChart(tmesh.sourceMesh, seamless)
+                    .extract(tmesh.periodicFaces, targetEdgeLength);
+        }
         subdividedChordCount = new ThreeConnectivityRefinement(tmesh).refine();
         long packStartNanos = System.nanoTime();
         tmesh.topology.copy.packAdjacency();

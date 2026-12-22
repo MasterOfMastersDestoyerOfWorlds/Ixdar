@@ -356,9 +356,11 @@ public final class GridMapDofSystem {
     }
 
     /**
-     * The copy vertices the optimization must not move: critical, border and fan-failed nodes,
-     * and every vertex of an uncoupled seam arc or an arc with only one patch, so the transitions
-     * across them stay exactly as framed. Under {@link NodeFreedom#PINNED}, every node.
+     * The copy vertices the optimization must not move: critical, border and fan-failed nodes, and
+     * every vertex of an uncoupled seam arc, a one-patch arc or a feature arc. Under
+     * {@link NodeFreedom#PINNED}, every node.
+     *
+     * <p>See also: BZK09 Section 5.2
      *
      * @param freedFans the nodes freed with fan transforms, exempt from pinning
      * @return the pinned copy vertex ids
@@ -381,10 +383,10 @@ public final class GridMapDofSystem {
         for (EmbeddedArc arc : tmesh.arcs) {
             boolean oneSided = arc.leftPatchId == ArcNetwork.NONE
                     || arc.rightPatchId == ArcNetwork.NONE;
-            if (!arc.alive || !(frames.seamByArcId[arc.arcId] || oneSided)) {
+            if (!arc.alive || !(frames.seamByArcId[arc.arcId] || oneSided || arc.feature)) {
                 continue;
             }
-            if (seamCouplingPinned == false && !oneSided && couplable(arc)) {
+            if (seamCouplingPinned == false && !oneSided && !arc.feature && couplable(arc)) {
                 continue;
             }
             pinned.addAll(arc.path.copyVertexPath);

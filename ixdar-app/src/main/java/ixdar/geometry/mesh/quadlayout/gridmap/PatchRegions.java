@@ -55,7 +55,7 @@ public final class PatchRegions {
         EmbeddedMeshTopology topology = tmesh.topology;
         for (int faceIndex = 0; faceIndex < topology.copy.faceCount(); faceIndex++) {
             int seedFace = topology.copy.faceIdAt(faceIndex);
-            if (!visited.add(seedFace)) {
+            if (tmesh.isPeriodicFace(seedFace) || !visited.add(seedFace)) {
                 continue;
             }
             componentCount++;
@@ -97,7 +97,7 @@ public final class PatchRegions {
         EmbeddedMeshTopology topology = tmesh.topology;
         for (int faceIndex = 0; faceIndex < topology.copy.faceCount(); faceIndex++) {
             int seedFace = topology.copy.faceIdAt(faceIndex);
-            if (!visited.add(seedFace)) {
+            if (tmesh.isPeriodicFace(seedFace) || !visited.add(seedFace)) {
                 continue;
             }
             List<Integer> component = new ArrayList<>();

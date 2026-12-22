@@ -911,7 +911,7 @@ public final class ZeroArcCollapseOperator {
     /**
      * Whether a zero arc is collapsible in the direction that moves the given node,
      * per LCBK19 Def 6.2: the node must be non-critical, and either the arc is a
-     * border arc or the node is not a border node.
+     * feature arc or the node lies on no border and no feature arc.
      *
      * @param arc    zero arc
      * @param nodeId endpoint that would move
@@ -919,6 +919,10 @@ public final class ZeroArcCollapseOperator {
      */
     private boolean isCollapsibleFrom(EmbeddedArc arc, int nodeId) {
         EmbeddedNode node = tmesh.nodes.get(nodeId);
-        return !node.critical && (arc.feature || !node.border);
+        boolean onCurve = node.border;
+        for (int arcId : tmesh.arcEndsByNode.get(nodeId)) {
+            onCurve |= tmesh.arcs.get(arcId).feature;
+        }
+        return !node.critical && (arc.feature || !onCurve);
     }
 }

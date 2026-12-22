@@ -1,9 +1,6 @@
 package ixdar.geometry.mesh.data.fields.crossfield;
 
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.function.IntUnaryOperator;
@@ -118,18 +115,13 @@ public class NDirectionField {
     public double[] crossFieldGuidance;
 
     /**
-     * Dual-form (already paired with the PL basis sections) alignment load from
-     * feature and boundary edges, added verbatim to the aligned solve's right-hand
-     * side; null when the mesh has no alignment edges.
+     * Unit n-vector at each vertex on an alignment edge, along its edges weighted by length, where
+     * the aligned solve is frozen ({@link DofSystem#frozen}); zero elsewhere.
+     *
+     * <p>
+     * See also: BZK09 Section 5.2
      */
-    public double[] featureAlignmentLoad;
-
-    /**
-     * Soft alignment strength for feature/boundary edges (KCP13 §5: the pointwise
-     * guidance magnitude weights alignment against smoothness). Scaled by edge
-     * length per contribution; raise it when separatrices must hug features harder.
-     */
-    public float featureAlignmentWeight = 1.0f;
+    public double[] featureDirection;
 
     /**
      * Active vertex index per vertex id, -1 where no live vertex carries that id.
@@ -253,7 +245,34 @@ public class NDirectionField {
         for (int activeEdge = 0; activeEdge < edgeCount && !openMesh; activeEdge++) {
             openMesh = buildMesh.isBoundaryEdge(buildMesh.edgeIdAt(activeEdge));
         }
-        detectAlignmentEdges();
+        featureDirection = new double[2 * vertexCount];
+        for (int activeEdge = 0; activeEdge < edgeCount; activeEdge++) {
+            int edgeId = buildMesh.edgeIdAt(activeEdge);
+            solveAlignmentEdges[activeEdge] = alignmentByEdgeId != null ? alignmentByEdgeId[edgeId]
+                    : isAlignmentEdge(buildMesh, buildMesh.edgeFaceIds(activeEdge),
+                            CrossField.DEFAULT_FEATURE_DIHEDRAL_COS);
+            double edgeLength = buildMesh.edgeLength(edgeId);
+            if (!solveAlignmentEdges[activeEdge] || edgeLength < CrossField.EPSILON) {
+                continue;
+            }
+            int edgeHalfEdge = buildMesh.edgeHalfEdge(edgeId);
+            for (int halfEdge : new int[] { edgeHalfEdge, buildMesh.halfEdgeTwin(edgeHalfEdge) }) {
+                int vertexId = buildMesh.halfEdgeVertex(halfEdge);
+                double phase = n * getAngle(vertexId, halfEdge);
+                int real = 2 * activeOfVertexId[vertexId];
+                featureDirection[real] += edgeLength * Math.cos(phase);
+                featureDirection[real + 1] += edgeLength * Math.sin(phase);
+            }
+        }
+        for (int real = 0; real < featureDirection.length; real += 2) {
+            double length = Math.hypot(featureDirection[real], featureDirection[real + 1]);
+            if (length > EPS) {
+                featureDirection[real] /= length;
+                featureDirection[real + 1] /= length;
+                system.frozen[real] = true;
+                system.frozen[real + 1] = true;
+            }
+        }
         pendingLoadVector = CompletableFuture.runAsync(this::buildLoadVector);
         assemble();
         Platforms.log("[cross-field timing] assemble %.3fs%n",
@@ -371,15 +390,6 @@ public class NDirectionField {
         return maxId + 1;
     }
 
-    private void detectAlignmentEdges() {
-        for (int activeEdge = 0; activeEdge < solveAlignmentEdges.length; activeEdge++) {
-            solveAlignmentEdges[activeEdge] = alignmentByEdgeId != null
-                    ? alignmentByEdgeId[mesh.edgeIdAt(activeEdge)]
-                    : isAlignmentEdge(mesh, mesh.edgeFaceIds(activeEdge),
-                            CrossField.DEFAULT_FEATURE_DIHEDRAL_COS);
-        }
-    }
-
     /**
      * Whether an edge is a BZK09 §5.2 alignment edge: a boundary, or a crease
      * sharper than the dihedral threshold; shared with the feature-corner split.
@@ -450,18 +460,11 @@ public class NDirectionField {
 
     /**
      * Runs the aligned field solve over the assembled system (Hopf curvature
-     * alignment plus soft feature/boundary alignment when present), then populates
-     * the field. Re-solving skips frames and assembly.
+     * alignment, held to the feature directions where any), then populates the field. Re-solving
+     * skips frames and assembly.
      */
     public void solveField() {
         long sectionStart = System.nanoTime();
-        boolean hasAlignmentEdges = false;
-        for (boolean aligned : solveAlignmentEdges) {
-            if (aligned) {
-                hasAlignmentEdges = true;
-                break;
-            }
-        }
         if (!(openMesh && curvatureBias != 0.0)) {
             NormalMatrix energy = energyMatrix;
             boolean[] frozen = system.frozen.clone();
@@ -487,12 +490,6 @@ public class NDirectionField {
         Platforms.log("[cross-field timing] solve for hopf field %.3fs%n",
                 (System.nanoTime() - sectionStart) / NANOS_PER_SECOND);
         sectionStart = System.nanoTime();
-        if (hasAlignmentEdges) {
-            buildFeatureAlignmentLoad();
-            Platforms.log("[cross-field timing] build feature alignment load %.3fs%n",
-                    (System.nanoTime() - sectionStart) / NANOS_PER_SECOND);
-            sectionStart = System.nanoTime();
-        }
         solveAligned(0.0);
         Platforms.log("[cross-field timing] solve aligned %.3fs%n",
                 (System.nanoTime() - sectionStart) / NANOS_PER_SECOND);
@@ -539,81 +536,6 @@ public class NDirectionField {
             loadVector[2 * activeEndVertex] += edgeWeight * cosPhase;
             loadVector[2 * activeEndVertex + 1] += edgeWeight * sinPhase;
         }
-    }
-
-    /**
-     * Soft alignment load for feature and boundary edges, contributing
-     * {@code featureAlignmentWeight · |e| · e^{i·n·θ}} at both endpoints of each
-     * edge selected in {@link CrossField#alignmentEdges}. The result is dual-form,
-     * so it adds straight onto the aligned solve's right-hand side.
-     *
-     * <p>
-     * See also: KCP*13 Section 5
-     */
-    private void buildFeatureAlignmentLoad() {
-        featureAlignmentLoad = new double[2 * vertexCount];
-        List<Integer> sortedAlignmentEdgeIds = new ArrayList<>();
-        for (int activeEdge = 0; activeEdge < solveAlignmentEdges.length; activeEdge++) {
-            if (solveAlignmentEdges[activeEdge]) {
-                sortedAlignmentEdgeIds.add(mesh.edgeIdAt(activeEdge));
-            }
-        }
-        Collections.sort(sortedAlignmentEdgeIds);
-        Vector3f start = new Vector3f();
-        Vector3f end = new Vector3f();
-        for (int edgeId : sortedAlignmentEdgeIds) {
-            int halfEdge = mesh.edgeHalfEdge(edgeId);
-            int twin = mesh.halfEdgeTwin(halfEdge);
-            int startVertexId = mesh.halfEdgeVertex(halfEdge);
-            int endVertexId = mesh.halfEdgeEndVertex(halfEdge);
-            mesh.vertexPosition(startVertexId, start);
-            mesh.vertexPosition(endVertexId, end);
-            float edgeLength = end.distance(start);
-            if (edgeLength < CrossField.EPSILON) {
-                continue;
-            }
-            double contribution = featureAlignmentWeight * edgeLength;
-            double phase = n * angleOfEdgeAtVertex(startVertexId, halfEdge, edgeId);
-            int activeStartVertex = activeOfVertexId[startVertexId];
-            featureAlignmentLoad[2 * activeStartVertex] += contribution * Math.cos(phase);
-            featureAlignmentLoad[2 * activeStartVertex + 1] += contribution * Math.sin(phase);
-            phase = n * angleOfEdgeAtVertex(endVertexId, twin, edgeId);
-            int activeEndVertex = activeOfVertexId[endVertexId];
-            featureAlignmentLoad[2 * activeEndVertex] += contribution * Math.cos(phase);
-            featureAlignmentLoad[2 * activeEndVertex + 1] += contribution * Math.sin(phase);
-        }
-        double loadNormSquared = 0.0;
-        for (double value : featureAlignmentLoad) {
-            loadNormSquared += value * value;
-        }
-        Platforms.log("[n-field] feature alignment edges=%d load norm=%.6e%n",
-                sortedAlignmentEdgeIds.size(), Math.sqrt(loadNormSquared));
-    }
-
-    /**
-     * Rescaled tangent-frame angle of {@code edgeId} at {@code vertexId}. Prefers
-     * the angle cached for {@code preferredHalfEdge}, falling back to the vertex's
-     * own outgoing half-edge along the same edge; the fallback is only valid at
-     * even n, where the n-fold phase is direction-insensitive.
-     *
-     * @param vertexId          vertex whose tangent frame the angle is measured in
-     * @param preferredHalfEdge half-edge handle expected to originate at the vertex
-     * @param edgeId            edge whose direction is being measured
-     * @return rescaled angle in radians, or 0 if the edge is not incident
-     */
-    private double angleOfEdgeAtVertex(int vertexId, int preferredHalfEdge, int edgeId) {
-        if (mesh.halfEdgeVertex(preferredHalfEdge) == vertexId
-                && !Double.isNaN(angleInFrame[preferredHalfEdge])) {
-            return angleInFrame[preferredHalfEdge];
-        }
-        int outgoingCount = mesh.vertexOutgoingHalfEdgeCount(vertexId);
-        for (int i = 0; i < outgoingCount; i++) {
-            int outgoingHalfEdge = mesh.vertexOutgoingHalfEdgeAt(vertexId, i);
-            if (mesh.halfEdgeEdge(outgoingHalfEdge) == edgeId) {
-                return getAngle(vertexId, outgoingHalfEdge);
-            }
-        }
-        return 0.0;
     }
 
     /**
@@ -1018,17 +940,17 @@ public class NDirectionField {
         for (int i = 0; i < N; i++) {
             shifted.rightHandSide[i] = massSystemMatrix.rowDot(i, crossFieldGuidance);
         }
-        if (featureAlignmentLoad != null) {
-            for (int i = 0; i < N; i++) {
-                shifted.rightHandSide[i] += featureAlignmentLoad[i];
-            }
-        }
 
         double[] x = system.solution;
-        Arrays.fill(x, 0.0);
+        System.arraycopy(featureDirection, 0, x, 0, N);
         if (openMesh && curvatureBias != 0.0) {
-            AdaptiveSolver.preconditionedConjugateGradient(shifted, x, null, jacobi(shifted),
-                    ALIGNED_CONJUGATE_GRADIENT_ITERATIONS, ALIGNED_CONJUGATE_GRADIENT_TOLERANCE);
+            Preconditioner diagonal = jacobi(shifted);
+            AdaptiveSolver.preconditionedConjugateGradient(shifted, x, system.frozen, (residual, step) -> {
+                diagonal.solve(residual, step);
+                for (int i = 0; i < N; i++) {
+                    step[i] = system.frozen[i] ? 0.0 : step[i];
+                }
+            }, ALIGNED_CONJUGATE_GRADIENT_ITERATIONS, ALIGNED_CONJUGATE_GRADIENT_TOLERANCE);
         } else {
             if (handle == null) {
                 handle = DirectSolver.factorize(shifted, system.frozen, OrderingMethod.AMD);
@@ -1146,10 +1068,9 @@ public class NDirectionField {
     }
 
     /**
-     * Converts the vertex solution into a per-face {@link CrossField} with exact
-     * KCP13 holonomy. Every singular triangle ({@code triangleIndex != 0}) is split
-     * 1-to-3 at its barycenter so each singularity owns its own valence-3/5 vertex
-     * (KCP13 §6.1.3, BZK09 §3).
+     * Converts the vertex solution into a per-face {@link CrossField} with exact KCP13 holonomy.
+     * Every singular triangle is split 1-to-3 so its singularity owns a vertex (KCP13 §6.1.3,
+     * BZK09 §3): at the barycenter, or at the incenter when it has an alignment edge.
      *
      * @return the populated cross field on the original or barycentrically split mesh
      */
@@ -1215,7 +1136,15 @@ public class NDirectionField {
                 copy.vertexPosition(copy.faceVertexAt(activeFace, 1), p1);
                 copy.vertexPosition(copy.faceVertexAt(activeFace, 2), p2);
                 copy.faceNormal(activeFace, parentNormal);
-                centroid.set(p0).add(p1).add(p2).div(HalfEdgeMesh.TRIANGLE_CORNERS);
+                boolean onFeature = false;
+                for (int corner = 0; corner < HalfEdgeMesh.TRIANGLE_CORNERS; corner++) {
+                    onFeature |= copy.edgeLayers[alignLayer][copy.faceEdgeAt(activeFace, corner)] == ALIGNMENT;
+                }
+                float weight0 = onFeature ? p1.distance(p2) : 1f;
+                float weight1 = onFeature ? p2.distance(p0) : 1f;
+                float weight2 = onFeature ? p0.distance(p1) : 1f;
+                centroid.zero().fma(weight0, p0).fma(weight1, p1).fma(weight2, p2)
+                        .div(weight0 + weight1 + weight2);
                 int firstChild = copy.faceIdBound();
                 splitChildFirstFace[activeFace] = firstChild;
                 int centerVertex = copy.splitFace(activeFace, centroid);
@@ -1322,6 +1251,7 @@ public class NDirectionField {
             outField.periodJump[eAi] = (int) Math.round(resid / (Math.PI / 2.0));
         }
         extractSingularities(outField, vertexCount, metric.vertexAngleSum);
+        FeatureFieldAlignment.align(outField);
 
         int indexSum4 = 0;
         for (int v = 0; v < outField.singularityIndex4.length(); v++) {

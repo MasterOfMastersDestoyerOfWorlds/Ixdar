@@ -396,6 +396,16 @@
       "args": "quad-layout",
       "vmArgs": "-XX:ErrorFile=target/hs_err_pid%p.log -enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Xmx14g -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -Dixdar.model=../tmp/img4111_quad_layout.dsl",
       "cwd": "${workspaceFolder}/ixdar-app"
+    },
+    {
+      "type": "java",
+      "name": "PATCH-129: breastplate with creases",
+      "request": "launch",
+      "mainClass": "ixdar.canvas.IxdarWindow",
+      "projectName": "ixdar-app",
+      "args": "quad-layout",
+      "vmArgs": "-XX:ErrorFile=target/hs_err_pid%p.log -enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -Xmx4g -Dixdar.model=../tmp/incident/final/largest_creases/dsl/breast.dsl",
+      "cwd": "${workspaceFolder}/ixdar-app"
     }
 
   ]

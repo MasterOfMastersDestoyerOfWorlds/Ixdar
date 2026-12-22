@@ -156,6 +156,9 @@ public final class QuadMeshExtraction {
         double[] cornerV = new double[HalfEdgeMesh.TRIANGLE_CORNERS];
         for (int activeFace = 0; activeFace < copy.faceCount(); activeFace++) {
             int faceId = copy.faceIdAt(activeFace);
+            if (tmesh != null && tmesh.isPeriodicFace(faceId)) {
+                continue;
+            }
             for (int corner = 0; corner < HalfEdgeMesh.TRIANGLE_CORNERS; corner++) {
                 int copyVertex = copy.faceVertexAt(faceId, corner);
                 cornerU[corner] = uvField.u(faceId, corner);

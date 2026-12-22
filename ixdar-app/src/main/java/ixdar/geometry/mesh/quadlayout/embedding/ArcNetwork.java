@@ -3,6 +3,7 @@ package ixdar.geometry.mesh.quadlayout.embedding;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashSet;
@@ -51,6 +52,9 @@ public class ArcNetwork {
 
     /** The source triangle mesh the layout covers. */
     public final HalfEdgeMesh sourceMesh;
+
+    /** Active source faces reserved before tracing for closed periodic grids. */
+    public BitSet periodicFaces = new BitSet();
 
     /** Motorcycle traces, arrangement-phase data carried for quantization. */
     public List<Trace> traces;
@@ -191,7 +195,7 @@ public class ArcNetwork {
 
     /**
      * Creates an empty T-mesh over a working copy. Production callers assemble it
-     * from a carve with {@link #build}; fixtures add nodes, arcs and patches by
+     * from a carve with {@link LayoutEmbedding}; fixtures add nodes, arcs and patches by
      * hand. The expected Euler characteristic is read off the source mesh.
      *
      * @param topology working copy the T-mesh is embedded in
@@ -226,6 +230,16 @@ public class ArcNetwork {
     }
 
     /**
+     * Checks a working face against the original component classification.
+     *
+     * @param faceId working copy face
+     * @return whether its whole source component has no motorcycle origins
+     */
+    public boolean isPeriodicFace(int faceId) {
+        return !periodicFaces.isEmpty() && periodicFaces.get(topology.sourceFaceByCopyFace()[faceId]);
+    }
+
+    /**
      * A copy of this arrangement for the embedding to assemble, so the motorcycle graph and the
      * quantized skeleton keep their own nodes, arcs and patches and never hold the working copy.
      * The trace data is shared: every later stage only reads it.
@@ -239,6 +253,7 @@ public class ArcNetwork {
                     + " embedded; this network already has a working copy");
         }
         ArcNetwork copy = new ArcNetwork(sourceMesh);
+        copy.periodicFaces = periodicFaces;
         copy.traces = traces;
         copy.featureSpanByEdgeId = featureSpanByEdgeId;
         copy.traceRecordsByFace = traceRecordsByFace;
@@ -255,156 +270,6 @@ public class ArcNetwork {
             copy.arcEndsByNode.add(new ArrayList<>(ends));
         }
         return copy;
-    }
-
-    /**
-     * Assembles the T-mesh in place from a finished carve: every record keeps its
-     * arrangement id; nodes gain their copy vertices, arcs their carved paths, and
-     * patches their node chains, while arrangement leftovers that bound no patch
-     * are retired. Validates against the surface's Euler characteristic.
-     *
-     * @param embedding construction-half embedding whose carve is assembled; its
-     *                  working copy becomes this T-mesh's {@link #topology}
-     * @throws IllegalStateException when a patch is not a valid rectangle, an arc
-     *                               in a patch was not carved, a node in an arc was
-     *                               not placed, or the assembled complex is not a
-     *                               cell decomposition of the surface
-     * @return this, assembled and validated
-     */
-    public ArcNetwork assemble(LayoutEmbedding embedding) {
-        this.topology = embedding.topology;
-        arcEndsByNode.clear();
-        for (int node = 0; node < nodes.size(); node++) {
-            arcEndsByNode.add(new ArrayList<>());
-        }
-        for (EmbeddedNode node : nodes) {
-            node.alive = false;
-        }
-        for (EmbeddedArc arc : arcs) {
-            arc.alive = false;
-        }
-        for (EmbeddedPatch patch : patches) {
-            if (!patch.validRectangle) {
-                throw new IllegalStateException("patch " + patch.patchId + " is not a valid"
-                        + " rectangle");
-            }
-            for (List<Integer> side : patch.sideArcIds) {
-                for (int arcId : side) {
-                    EmbeddedArc arc = arcs.get(arcId);
-                    if (arc.alive) {
-                        continue;
-                    }
-                    reviveNode(embedding, arc.startNodeId);
-                    reviveNode(embedding, arc.endNodeId);
-                    ArcEdgePath carved = embedding.pathByArc[arcId];
-                    if (carved == null) {
-                        throw new IllegalStateException("arc " + arcId + " bounds a patch but was"
-                                + " never carved; the carve and the patch structure disagree");
-                    }
-                    int startVertex = embedding.vertexIdByNode[arc.startNodeId];
-                    int endVertex = embedding.vertexIdByNode[arc.endNodeId];
-                    List<Integer> path = carved.copyVertexPath;
-                    int first = path.get(0);
-                    int last = path.get(path.size() - 1);
-                    List<Integer> vertexPath;
-                    if (first == startVertex && last == endVertex) {
-                        vertexPath = new ArrayList<>(path);
-                    } else if (first == endVertex && last == startVertex) {
-                        vertexPath = new ArrayList<>(path);
-                        Collections.reverse(vertexPath);
-                    } else {
-                        throw new IllegalStateException("arc " + arcId + " carved path runs "
-                                + first + ".." + last + " but its nodes sit on vertices "
-                                + startVertex + " and " + endVertex);
-                    }
-                    List<Integer> edges = new ArrayList<>(vertexPath.size() - 1);
-                    for (int index = 1; index < vertexPath.size(); index++) {
-                        edges.add(requireEdge(arcId, vertexPath.get(index - 1),
-                                vertexPath.get(index)));
-                    }
-                    arc.feature = embedding.featureByArc[arcId];
-                    arc.alive = true;
-                    arcEndsByNode.get(arc.startNodeId).add(arcId);
-                    arcEndsByNode.get(arc.endNodeId).add(arcId);
-                    setArcPath(arcId, new ArcEdgePath(arcId, vertexPath, edges));
-                }
-            }
-        }
-        for (EmbeddedPatch patch : patches) {
-            List<Integer> firstSide = patch.sideArcIds.get(0);
-            List<Integer> lastSide = patch.sideArcIds.get(EmbeddedPatch.SIDES - 1);
-            EmbeddedArc entering = arcs.get(firstSide.get(0));
-            EmbeddedArc leaving = arcs.get(lastSide.get(lastSide.size() - 1));
-            EmbeddedArc following = arcs.get(firstSide.size() > 1 ? firstSide.get(1)
-                    : patch.sideArcIds.get(1).get(0));
-            boolean followingTouchesStart = following.startNodeId == entering.startNodeId
-                    || following.endNodeId == entering.startNodeId;
-            boolean followingTouchesEnd = following.startNodeId == entering.endNodeId
-                    || following.endNodeId == entering.endNodeId;
-            // A patch closing on a two-arc loop (round a valence-1 cone) shares both of its
-            // first arc's nodes with its last arc, so the arc it walks on to decides.
-            int firstCorner = entering.endNodeId;
-            if (followingTouchesStart != followingTouchesEnd) {
-                firstCorner = followingTouchesEnd ? entering.startNodeId : entering.endNodeId;
-            } else if (entering.startNodeId == leaving.startNodeId
-                    || entering.startNodeId == leaving.endNodeId) {
-                firstCorner = entering.startNodeId;
-            }
-            int walkNode = firstCorner;
-            for (int side = 0; side < EmbeddedPatch.SIDES; side++) {
-                List<Integer> sideNodes = patch.sideNodeIds.get(side);
-                sideNodes.clear();
-                sideNodes.add(walkNode);
-                for (int arcId : patch.sideArcIds.get(side)) {
-                    EmbeddedArc arc = arcs.get(arcId);
-                    if (arc.startNodeId != walkNode && arc.endNodeId != walkNode) {
-                        throw new IllegalStateException("patch " + patch.patchId + " side " + side
-                                + ": arc " + arcId + " does not touch node " + walkNode);
-                    }
-                    if (arc.startNodeId == walkNode) {
-                        arc.leftPatchId = patch.patchId;
-                    } else {
-                        arc.rightPatchId = patch.patchId;
-                    }
-                    walkNode = arc.otherNode(walkNode);
-                    sideNodes.add(walkNode);
-                }
-            }
-            if (walkNode != firstCorner) {
-                throw new IllegalStateException("patch " + patch.patchId
-                        + " boundary does not close: walked back to node " + walkNode
-                        + " instead of " + firstCorner);
-            }
-            patch.alive = true;
-            markPatchChanged(patch.patchId);
-        }
-        validateWalkOrientation();
-        validate();
-        return this;
-    }
-
-    /**
-     * Revives one arrangement node into the assembled T-mesh, giving it its copy
-     * vertex, criticality and border flag.
-     *
-     * @param embedding construction-half embedding being assembled
-     * @param nodeId    node to revive
-     * @throws IllegalStateException when the node was never placed on a copy vertex
-     */
-    private void reviveNode(LayoutEmbedding embedding, int nodeId) {
-        EmbeddedNode node = nodes.get(nodeId);
-        if (node.alive) {
-            return;
-        }
-        int copyVertex = embedding.vertexIdByNode[nodeId];
-        if (copyVertex < 0) {
-            throw new IllegalStateException("node " + nodeId + " bounds an arc but was never"
-                    + " placed on a copy vertex");
-        }
-        node.copyVertex = copyVertex;
-        node.critical = embedding.criticalByNode[nodeId];
-        node.alive = true;
-        topology.ownerNodeByCopyVertex()[copyVertex] = nodeId;
     }
 
     /**
@@ -708,7 +573,7 @@ public class ArcNetwork {
             neighbours.get(arc.leftPatchId).add(arc.rightPatchId);
             neighbours.get(arc.rightPatchId).add(arc.leftPatchId);
         }
-        int[][] byPatch = new int[patches.size()][];
+        int[][] byPatch = new int[neighbours.size()][];
         for (int patchId = 0; patchId < byPatch.length; patchId++) {
             byPatch[patchId] = neighbours.get(patchId).stream().mapToInt(Integer::intValue).toArray();
         }

@@ -13,6 +13,9 @@ import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.nodegraph.nodes.data.SceneModelNode;
 import ixdar.nodegraph.nodes.quadlayout.QuadLayoutNode;
 import ixdar.geometry.mesh.quadlayout.embedding.ArcNetwork;
+import ixdar.geometry.mesh.quadlayout.embedding.NetworkContraction;
+import ixdar.geometry.mesh.quadlayout.embedding.OrderedCrossings;
+import ixdar.geometry.mesh.quadlayout.embedding.SnappingCarve;
 import ixdar.geometry.mesh.quadlayout.embedding.model.EmbeddedNode;
 import ixdar.geometry.mesh.quadlayout.embedding.model.EmbeddedPatch;
 import ixdar.geometry.mesh.quadlayout.seamless.SeamlessUv;
@@ -35,6 +38,32 @@ class EmbeddedTMeshPipelineTest {
 
     private static final double VARIABLES_PER_TRACE_BOUND = 1.5;
 
+    /** Exercise ordered contraction even on a mesh small enough for the ordinary carve. */
+    @Test
+    void orderedContractionKeepsCriticalVerticesAndPatchCoverage() throws Exception {
+        HalfEdgeMesh mesh = loadMesh(DEFAULT_OFF);
+        NodeGraphRuntime layout = layoutOver(mesh);
+        ArcNetwork skeleton = (ArcNetwork) layout.pull(QuadLayoutNode.sceneOutput(QuadLayoutNode.SKELETON));
+        SeamlessUv uv = (SeamlessUv) layout.pull(QuadLayoutNode.sceneOutput(QuadLayoutNode.SEAMLESS));
+        int zeros = countZeroArcs(skeleton);
+        assertTrue(zeros > 0);
+        SnappingCarve carve = new SnappingCarve(skeleton.copyArrangement(), uv).placeNodes().sliceArcs();
+        ArcNetwork reduced = new OrderedCrossings().embed(carve);
+        assertEquals(zeros, countZeroArcs(skeleton));
+        assertEquals(0, countZeroArcs(reduced));
+        assertTrue(reduced.arcs.size() <= skeleton.arcs.size() - zeros);
+        assertEquals(skeleton.nodes.stream().filter(node -> node.critical).count(),
+                reduced.nodes.stream().filter(node -> node.critical).count());
+        for (EmbeddedNode node : reduced.nodes) {
+            if (node.critical) {
+                assertEquals(carve.vertexIdByNode[node.sourceNodeId], node.copyVertex);
+            }
+        }
+        ArcNetwork contracted = new NetworkContraction(reduced).contract();
+        contracted.requireArrangementMatchesPatches("ordered contraction regression");
+        assertEquals(2, contracted.nodes.size() - contracted.arcs.size() + contracted.patches.size());
+    }
+
     @Test
     void pipelineAssemblesAValidatedTMesh() throws Exception {
         String offPath = System.getProperty(OFF_PROPERTY, DEFAULT_OFF);
@@ -50,8 +79,9 @@ class EmbeddedTMeshPipelineTest {
                 offPath, tmesh.nodes.size(), tmesh.arcs.size(), countZeroArcs(tmesh),
                 tmesh.patches.size(), tmesh.expectedEulerCharacteristic);
 
-        assertEquals(arrangement.patches.size(), tmesh.patches.size(),
-                "every motorcycle-graph patch should become one embedded patch");
+        assertEquals(0, countZeroArcs(tmesh));
+        assertTrue(tmesh.patches.size() <= arrangement.patches.size());
+        tmesh.requireArrangementMatchesPatches("production embedding");
         assertTrue(tmesh.arcs.size() > 0, "the layout should have arcs");
         assertTrue(tmesh.nodes.size() > 0, "the layout should have nodes");
     }

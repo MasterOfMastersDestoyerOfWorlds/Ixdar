@@ -73,8 +73,10 @@ public final class QuantizedMeshGridNode implements MeshNode {
                 FieldBroadcast.getInputOrDefault(ctx, RELATIVE_GAP.name, RELATIVE_GAP.defaultValue), 0f);
         QuantizedMeshGrid quantization = new QuantizedMeshGrid(graph, (float) Math.toRadians(alphaDegrees));
         quantization.relativeGap = relativeGap;
-        quantization.build();
-        quantization.layout = new LayoutExtraction(quantization).build();
+        if (!graph.arcs.isEmpty() || graph.periodicFaces.cardinality() != graph.sourceMesh.faceCount()) {
+            quantization.build();
+            quantization.layout = new LayoutExtraction(quantization).build();
+        }
         ctx.setOutput(SKELETON.name, graph);
         ctx.setOutput(SEPARATION_CUTS.name, quantization.separationCutCount);
         ctx.setOutput(SEPARATION_VIOLATED.name, quantization.singularitySeparationViolated);

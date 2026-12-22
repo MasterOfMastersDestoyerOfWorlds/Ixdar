@@ -1,6 +1,7 @@
 package ixdar.graphics.render.model;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import org.joml.Matrix4f;
@@ -369,12 +370,24 @@ public class QuadLayoutOverlay extends MeshOverlayRuntime {
         layoutLines.upload(LineSet.LAYOUT, lines.vertices, null);
 
         int faceCount = mesh.faceCount();
-        int[] facesByPatchId = new int[tmesh.patches.size()];
+        int[][] neighbours = tmesh.patchNeighbours();
+        int regions = neighbours.length;
+        if (!tmesh.periodicFaces.isEmpty()) {
+            for (int face = 0; face < faceCount; face++) {
+                regions = Math.max(regions, patchIds.get(face) + 1);
+            }
+            int traced = neighbours.length;
+            neighbours = Arrays.copyOf(neighbours, regions);
+            for (int patch = traced; patch < regions; patch++) {
+                neighbours[patch] = new int[0];
+            }
+        }
+        int[] facesByPatchId = new int[regions];
         for (int face = 0; face < faceCount; face++) {
             facesByPatchId[patchIds.get(face)]++;
         }
         RegionColouring colouring = new RegionColouring();
-        colouring.colour(tmesh.patchNeighbours(), facesByPatchId, null, null, palette.categories);
+        colouring.colour(neighbours, facesByPatchId, null, null, palette.categories);
         int patchCount = 0;
         int previousId = -1;
         for (int face = 0; face < faceCount; face++) {

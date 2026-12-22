@@ -369,10 +369,14 @@ public final class SeamlessParameterization {
         LazyConstraints loop = new LazyConstraints(dofSystem.system, baseMatrix, constraints,
                 maxConstraintRounds);
         loop.run();
-        uv.injective = loop.violated == 0;
         int flippedTriangles = countFlippedTrianglesFromSolution();
+        uv.injective = loop.violated == 0 && flippedTriangles == 0;
         Platforms.log("[injectivity] done violated=%d flippedTriangles=%d%n", loop.violated,
                 flippedTriangles);
+        if (loop.violated == 0 && flippedTriangles > 0) {
+            throw new IllegalStateException("Seamless solution reverses " + flippedTriangles
+                    + " triangles despite satisfying the orientation constraints");
+        }
         if (loop.violated > 0) {
             throw new IllegalStateException(String.format("seamless: the BCE13 injectivity loop hit"
                     + " its %d-round cap with %d constraints still violated and %d triangles"

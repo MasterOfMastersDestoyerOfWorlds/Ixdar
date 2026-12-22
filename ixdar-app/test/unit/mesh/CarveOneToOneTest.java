@@ -49,8 +49,7 @@ class CarveOneToOneTest {
         ArcNetwork arrangement = (ArcNetwork) layout.pull(
                 QuadLayoutNode.sceneOutput(QuadLayoutNode.SKELETON));
         SeamlessUv seamless = (SeamlessUv) layout.pull(QuadLayoutNode.sceneOutput(QuadLayoutNode.SEAMLESS));
-        LayoutEmbedding embedding = new LayoutEmbedding();
-        embedding.build(arrangement, seamless);
+        ArcNetwork embedding = new LayoutEmbedding().build(arrangement, seamless);
         EmbeddedMeshTopology topology = embedding.topology;
 
         int claimedSourceVertices = 0;
@@ -71,15 +70,15 @@ class CarveOneToOneTest {
                         + " | nodes=%d arcs=%d | source vertices claimed=%d free=%d%n",
                 offPath, mesh.vertexCount(), topology.copy.vertexCount(),
                 topology.copy.vertexCount() / (double) mesh.vertexCount(),
-                arrangement.nodes.size(), arrangement.arcs.size(),
+                embedding.nodes.size(), embedding.arcs.size(),
                 claimedSourceVertices, freeSourceVertices);
 
         assertEquals(0, topology.claimConflictCount,
                 "no copy element may be claimed by two T-mesh elements");
 
         Map<Integer, Integer> nodeByVertex = new HashMap<>();
-        for (int nodeId = 0; nodeId < embedding.vertexIdByNode.length; nodeId++) {
-            int copyVertex = embedding.vertexIdByNode[nodeId];
+        for (int nodeId = 0; nodeId < embedding.nodes.size(); nodeId++) {
+            int copyVertex = embedding.nodes.get(nodeId).copyVertex;
             if (copyVertex == EmbeddedMeshTopology.UNCLAIMED) {
                 continue;
             }
@@ -92,8 +91,8 @@ class CarveOneToOneTest {
 
         Map<Integer, Integer> arcByEdge = new HashMap<>();
         Map<Integer, Integer> arcByInteriorVertex = new HashMap<>();
-        for (EmbeddedArc arc : arrangement.arcs) {
-            ArcEdgePath path = embedding.pathByArc[arc.arcId];
+        for (EmbeddedArc arc : embedding.arcs) {
+            ArcEdgePath path = arc.path;
             List<Integer> vertices = path.copyVertexPath;
             assertEquals(vertices.size(), new HashSet<>(vertices).size(),
                     "arc " + arc.arcId + " revisits a copy vertex");
@@ -122,7 +121,7 @@ class CarveOneToOneTest {
             }
         }
 
-        assertTrue(arcByEdge.size() >= arrangement.arcs.size(),
+        assertTrue(arcByEdge.size() >= embedding.arcs.size(),
                 "every arc contributes at least one edge to the mapping");
     }
 }

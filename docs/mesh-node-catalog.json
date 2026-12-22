@@ -3691,7 +3691,7 @@
         {
           "name": "tmesh",
           "portType": "ARC_NETWORK",
-          "description": "The embedded T-mesh, uncontracted; zero arcs and patches remain."
+          "description": "The embedded T-mesh after ordered zero-arc contraction."
         }
       ],
       "description": "Carves a quantized skeleton onto a working copy of the mesh and assembles the embedded T-mesh, validated as a cell decomposition of the surface."
