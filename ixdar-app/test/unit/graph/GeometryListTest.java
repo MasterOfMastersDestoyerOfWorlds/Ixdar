@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.MaterialSet;
 import ixdar.nodegraph.analysis.GraphValidator;
+import ixdar.nodegraph.field.Vector3Value;
 import ixdar.nodegraph.nodes.data.TagGeometryNode;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.nodegraph.syntax.PythonParser;
@@ -90,6 +92,43 @@ class GeometryListTest {
         assertTrue(GraphValidator.validate(PythonParser.parse(wrong), NodeGraphRuntime.REGISTERED_NODES)
                 .get(0).contains("items[0]"));
         assertThrows(Exception.class, () -> evaluate(wrong));
+    }
+
+    @Test
+    void fractionalAnchorTracksTransformedBounds() throws Exception {
+        String source = """
+                from penrose._placement import bounds_anchor
+                base = transform_geometry(geometry=cube(size=1).mesh, scale=<4,2,8>, translation=<2,1,4>)
+                top = bounds_anchor(geometry=base.geometry, at=<0.25,1,0.5>, offset=<0,1,0>)
+                """;
+        NodeGraphRuntime graph = NodeGraphRuntime.fromSource(source, Path.of("src/main/resources/dsl/example.dsl"));
+        assertEquals(new Vector3Value(1, 3, 4), graph.executeGraphResult(graph.lastId(), "point"));
+        assertEquals(new Vector3Value(4, 2, 8), graph.executeGraphResult(graph.lastId(), "span"));
+    }
+
+    @Test
+    void comprehensionUsesLocalIndicesAndPreservesOrder() throws Exception {
+        GeometryBundle row = evaluate("""
+                pairs = 2
+                result = join_geometry(items=[
+                    transform_geometry(geometry=cube(size=1).mesh, translation=<i * 3, 0, 0>).geometry
+                    for i in range(2 * pairs)
+                ])
+                """);
+        assertEquals(32, row.mesh().vertexCount());
+        assertEquals(9, row.mesh().vertexPosition(24).x - row.mesh().vertexPosition(0).x);
+        String none = JOIN + "cube(size=i).mesh for i in range(0)])";
+        assertEquals(1, PythonParser.parse(none).size());
+        assertFalse(evaluate(none).hasVertices());
+    }
+
+    @Test
+    void rejectUnboundedAndConflictingLoops() {
+        String start = JOIN + "cube(size=i).mesh for i in range(";
+        for (String count : List.of("-1", "1.5", "4097", "unknown")) {
+            assertThrows(RuntimeException.class, () -> PythonParser.parse(start + count + ")])"));
+        }
+        assertThrows(RuntimeException.class, () -> PythonParser.parse("i = 7\n" + start + "2)])"));
     }
 
     @Test

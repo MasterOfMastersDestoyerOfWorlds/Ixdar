@@ -114,7 +114,8 @@ public final class ModelCatalog {
     }
 
     /**
-     * The mesh-node scenes' model list: every repo graph below {@code repoDslRoot}, named
+     * The mesh-node scenes' model list skips the {@code lib} tree and underscore-prefixed modules.
+     * Repo graphs are named
      * {@code repo: <relative path>}, then the staging directory's entries prefixed {@code staged},
      * minus any staged file that resolves to a repo graph. Each group is sorted, so the order is
      * stable.
@@ -126,6 +127,11 @@ public final class ModelCatalog {
     public static ModelCatalog repoGraphsAndStaging(Path repoDslRoot, Path stagingRoot) {
         List<ModelChoice> found = new ArrayList<>();
         collect(repoDslRoot, DSL_EXTENSION, ModelChoice.Kind.DSL, REPO_PREFIX, found);
+        Path library = repoDslRoot.resolve("lib").toAbsolutePath();
+        found.removeIf(choice -> {
+            Path file = Path.of(choice.path);
+            return file.startsWith(library) || file.getFileName().toString().startsWith("_");
+        });
         sorted(found);
         Set<Path> repoFiles = new HashSet<>();
         for (ModelChoice repoGraph : found) {

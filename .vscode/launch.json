@@ -404,7 +404,7 @@
       "mainClass": "ixdar.canvas.IxdarWindow",
       "projectName": "ixdar-app",
       "args": "mesh-viewer",
-      "vmArgs": "-XX:ErrorFile=target/hs_err_pid%p.log -enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -Xmx4g -Dixdar.model=${workspaceFolder}/ixdar-app/src/main/resources/dsl/penrose_castle.dsl",
+      "vmArgs": "-XX:ErrorFile=target/hs_err_pid%p.log -enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -Xmx4g -Dixdar.model=${workspaceFolder}/ixdar-app/src/main/resources/dsl/penrose/penrose_castle.dsl",
       "cwd": "${workspaceFolder}/ixdar-app"
     }
 

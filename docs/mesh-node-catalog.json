@@ -15,6 +15,13 @@
       "python": "A list of geometry references or group parameters, only on join_geometry in place of a and b."
     },
     {
+      "form": "geometry comprehension",
+      "syntax": "join_geometry(items\u003d[expr for i in range(count)])",
+      "meaning": "Evaluate a geometry reference or inline call for each index starting at zero. Counts must be constant nonnegative integers. A source file can expand up to 4096 iterations in total.",
+      "example": "row \u003d join_geometry(items\u003d[cube(size\u003di + 1).mesh for i in range(4)])",
+      "python": "Only range(count) is supported. The index is local and must be a fresh name."
+    },
+    {
       "form": "assignment",
       "syntax": "id \u003d node_type(port\u003dvalue, ...)",
       "meaning": "Runs a registered node or a group and names the result; later statements read its outputs as id.port.",

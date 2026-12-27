@@ -38,11 +38,14 @@ class ModelCatalogTest {
     @Test
     void listsEveryRepoGraphWhenTheStagingDirectoryIsAbsent(@TempDir Path temp) throws IOException {
         Path repo = repoTree(temp);
+        Path modules = Files.createDirectories(repo.resolve("lib/parts"));
+        Files.writeString(repo.resolve("fixtures/_rail.dsl"), "def rail() -> GEOMETRY_BUNDLE:\nend\n");
+        Files.writeString(modules.resolve("rail.dsl"), "def rail() -> GEOMETRY_BUNDLE:\n    return(geometry=cube().mesh)\nend\n");
 
         ModelCatalog catalog = ModelCatalog.repoGraphsAndStaging(repo, temp.resolve(NO_STAGING));
 
         assertEquals(List.of(ALPHA_ENTRY, ZETA_ENTRY, RINGS_ENTRY), names(catalog),
-                "every .dsl below the folder, nested ones included, sorted by relative path");
+                "nested scenes sorted by relative path, excluding library modules");
         for (ModelChoice choice : catalog.choices) {
             assertEquals(ModelChoice.Kind.DSL, choice.kind, "repo graphs load as DSL graphs");
         }
