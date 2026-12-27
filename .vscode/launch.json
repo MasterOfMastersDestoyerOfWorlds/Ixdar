@@ -396,6 +396,16 @@
       "args": "quad-layout",
       "vmArgs": "-XX:ErrorFile=target/hs_err_pid%p.log -enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Xmx14g -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -Dixdar.model=../tmp/img4111_quad_layout.dsl",
       "cwd": "${workspaceFolder}/ixdar-app"
+    },
+    {
+      "type": "java",
+      "name": "DSL-199: mesh-viewer",
+      "request": "launch",
+      "mainClass": "ixdar.canvas.IxdarWindow",
+      "projectName": "ixdar-app",
+      "args": "mesh-viewer",
+      "vmArgs": "-XX:ErrorFile=target/hs_err_pid%p.log -enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -Xmx4g -Dixdar.model=${workspaceFolder}/ixdar-app/src/main/resources/dsl/penrose_castle.dsl",
+      "cwd": "${workspaceFolder}/ixdar-app"
     }
 
   ]

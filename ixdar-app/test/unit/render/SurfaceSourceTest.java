@@ -60,6 +60,17 @@ class SurfaceSourceTest {
     }
 
     @Test
+    void studioLightingIsOptionalAndCanComeFromAnInclude() {
+        String flag = "#define HAS_STUDIO_LIGHTING";
+        String callback = "vec3 studioLighting(\nSurface s, StudioLight light) { return s.baseColor * light.key; }";
+        assertFalse(source(PLAIN, LIBRARY).joined(SHARED).contains(flag));
+        assertFalse(source(PLAIN + "/* " + callback + " */", LIBRARY).joined(SHARED).contains(flag));
+        assertFalse(source(PLAIN + "vec3 studioLighting(Surface s, StudioLight light);", LIBRARY).joined(SHARED).contains(flag));
+        assertTrue(source(PLAIN + callback, LIBRARY).joined(SHARED).contains(flag));
+        assertTrue(source(PLAIN, callback).joined(SHARED).contains(flag));
+    }
+
+    @Test
     void functionAndLibraryStandAfterTheStructAndBeforeEveryInput() {
         String text = source(PLAIN, LIBRARY).joined(SHARED);
         int struct = text.indexOf("struct Surface");

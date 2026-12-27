@@ -149,6 +149,9 @@ public class SetMaterialNode implements MeshNode {
                         + " noiseRelief), hammer.glsl (dentRelief, round hammer blows) and raised.glsl (raised,"
                         + " a relief's slope as a normal); a film can keep its own beside its .dsl."
                         + " Saving the file or one it includes updates a running viewer."
+                        + " Optionally define vec3 studioLighting(Surface s, StudioLight light) for Studio display RGB."
+                        + " light.key and light.sky include cast shadows. light.position and light.normal are in model"
+                        + " space. light.pixel and light.background supply framebuffer coordinates and palette color."
                         + " A GLB still holds the number inputs' look, not the GLSL's.")
         );
     }

@@ -31,6 +31,7 @@ import ixdar.graphics.render.color.Color;
 import ixdar.graphics.render.color.Palette;
 import ixdar.graphics.render.shaders.MeshLineShader;
 import ixdar.graphics.render.shaders.ShaderProgram;
+import ixdar.graphics.render.shaders.SurfaceShader;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.DecodedImage;
 import ixdar.platform.gl.GL;
@@ -84,6 +85,8 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
 
     public static final VertexLayout FACE_PICK_LAYOUT =
             new VertexLayout(new int[] {0, 1}, new int[] {COORDINATES_PER_VERTEX, COORDINATES_PER_VERTEX});
+
+    private static final String LIGHTING_BACKGROUND = "lightingBackground";
 
     private static final float DEPTH_LIFT_TIE = 0.25f;
 
@@ -172,6 +175,9 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
     private final Matrix4f inverseProjection = new Matrix4f();
     private float[] depthSnapshot = new float[0];
     private boolean depthSnapshotTaken;
+    private Texture shadowDepth;
+    private final Matrix4f shadowKey = new Matrix4f();
+    private final Matrix4f shadowSky = new Matrix4f();
     private final Vector4f surfaceAtPixel = new Vector4f();
     private final Vector4f pointInView = new Vector4f();
 
@@ -308,6 +314,10 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
 
     /** Release the materials' maps and the split geometry the textured draw uses. */
     public void clearTexturedDraw() {
+        if (shadowDepth != null) {
+            shadowDepth.delete();
+            shadowDepth = null;
+        }
         materials.delete();
         materials = new MeshMaterials(null, null);
         rangesAreMaterials = false;
@@ -500,6 +510,24 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
             active.use();
             active.setInt(COLOUR_SOURCE, colour.ordinal());
             active.setInt(LIGHTING, light.ordinal());
+            if (light == SurfaceLook.Light.STUDIO && active instanceof SurfaceShader) {
+                if (Platforms.gl().getUniformLocation(active.ID, LIGHTING_BACKGROUND) >= 0) {
+                    active.setVec3(LIGHTING_BACKGROUND, Scene.activePalette().background.toVector3f());
+                }
+                if (compiledMesh.radius > 0 && Platforms.gl().getUniformLocation(active.ID, MeshShadows.SAMPLER) >= 0) {
+                    if (shadowDepth == null) {
+                        MeshShadows shadows = new MeshShadows(compiledMesh, MeshShadows.SIZE);
+                        shadowKey.set(shadows.key);
+                        shadowSky.set(shadows.sky);
+                        shadowDepth = new Texture(MeshShadows.SAMPLER, shadows.image);
+                    }
+                    int unit = MeshMaterials.MAP_SAMPLERS.length;
+                    active.setTexture(MeshShadows.SAMPLER, shadowDepth, Platforms.gl().TEXTURE0() + unit, unit);
+                    active.setMat4("shadowKey", shadowKey);
+                    active.setMat4("shadowSky", shadowSky);
+                    Platforms.gl().activeTexture(Platforms.gl().TEXTURE0());
+                }
+            }
             active.setVec3("clayColor", CLAY_RED, CLAY_GREEN, CLAY_BLUE);
             active.setBool("headlight", headlight);
             active.setFloat("meshRadius", compiledMesh.radius);

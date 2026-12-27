@@ -12,6 +12,17 @@ struct Surface {
     vec3 normal;
 };
 
+// The optional studioLighting function receives shadowed intensities and model-space geometry.
+struct StudioLight {
+    float key;
+    float sky;
+    vec3 position;
+    vec3 normal;
+    vec2 pixel;
+    vec3 background;
+};
+vec2 shadowVisibility(float keyFalloff, float skyFalloff);
+
 // SurfaceSource replaces the next line with a material's own surface function and the files it
 // includes. They sit above every input so that a function can read none of them.
 // SURFACE_FUNCTION
@@ -235,6 +246,44 @@ Surface shadedSurface(vec3 viewNormal) {
     return s;
 }
 
+#ifdef HAS_STUDIO_LIGHTING
+uniform highp sampler2D shadowDepth;
+uniform mat4 shadowKey;
+uniform mat4 shadowSky;
+uniform vec3 lightingBackground;
+
+vec2 sampleLight(mat4 light, bool sky, float falloff) {
+    vec3 p = (light * vec4(ModelPosition, 1.0)).xyz;
+    vec3 n = normalize(mat3(light) * ModelNormal);
+    if (n.z <= 0.0) return vec2(0.0);
+    int side = textureSize(shadowDepth, 0).x;
+    vec2 centre = p.xy * float(side);
+    vec2 slope = -n.xy / max(n.z, 0.08);
+    float visible = 0.0;
+    float weight = 0.0;
+    // Compare at the receiving plane's depth at each tap. This keeps sloped tiles clear.
+    for (int y = -2; y <= 2; ++y) {
+        for (int x = -2; x <= 2; ++x) {
+            ivec2 cell = clamp(ivec2(centre) + ivec2(x, y), ivec2(0), ivec2(side - 1));
+            vec2 delta = vec2(cell) + 0.5 - centre;
+            vec4 packedDepth = texelFetch(shadowDepth, cell, 0);
+            float depth = dot(sky ? packedDepth.ba : packedDepth.rg, vec2(256.0, 1.0)) / 257.0;
+            float gap = (depth - p.z) * float(side) - dot(delta, slope);
+            float w = max(0.0, 1.0 - dot(delta, delta) * 0.16);
+            float occlusion = smoothstep(0.18, 0.85, gap);
+            occlusion *= exp(-max(gap, 0.0) * falloff / float(side));
+            visible += w * (1.0 - occlusion);
+            weight += w;
+        }
+    }
+    return vec2(n.z * visible / weight, visible / weight);
+}
+
+vec2 shadowVisibility(float keyFalloff, float skyFalloff) {
+    return vec2(sampleLight(shadowKey, false, keyFalloff).y, sampleLight(shadowSky, true, skyFalloff).y);
+}
+#endif
+
 // The looks that read the whole material: the lit studio, its highlights alone, and each channel.
 vec4 materialColor(vec3 viewNormal) {
     Surface s = shadedSurface(viewNormal);
@@ -252,6 +301,13 @@ vec4 materialColor(vec3 viewNormal) {
     if (lighting == 5) {
         return vec4(toDisplay(baseColor), solidColor.a);
     }
+#ifdef HAS_STUDIO_LIGHTING
+    if (lighting == 3) {
+        StudioLight studio = StudioLight(sampleLight(shadowKey, false, 0.0).x, sampleLight(shadowSky, true, 0.0).x,
+                ModelPosition, ModelNormal, gl_FragCoord.xy, lightingBackground);
+        return vec4(studioLighting(s, studio), solidColor.a);
+    }
+#endif
     float roughness = max(s.roughness, SMOOTHEST);
     float metallic = s.metallic;
     vec3 toEye = projection[3][3] == 1.0 ? vec3(0.0, 0.0, 1.0) : normalize(-ViewPosition);
