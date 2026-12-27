@@ -362,7 +362,7 @@ def launch(
     The entry is read from the launch.json of the checkout the command runs in, a film worktree
     included, whose root is ``${workspaceFolder}``; the app is built and run from the Ixdar checkout
     (from a film worktree, the Ixdar worktree of the same name when there is one, else this CLI's).
-    A ``--window`` run requires a local desktop checkout. Remote scenes use ``--keep-alive``.
+    A ``--window`` run stays on this desktop even when the checkout has a remote scene host.
     Like run-scene it records the JVM in ``tmp/automation/`` the moment it starts and refuses while
     a scene ixdar-cli launched in this checkout is still alive.
 
@@ -393,9 +393,7 @@ def launch(
             f"launch entry {configuration.get('name', '')!r} is a {configuration.get('type', 'non-java')!r} entry "
             f"with no mainClass, not an Ixdar scene; ixdar-cli launch runs java entries only")
     refuse_second_scene("launch", root)
-    host = scene_host(root)
-    if host and window:
-        raise SceneHostError("This checkout uses a headless scene host. Use --keep-alive and screenshot.")
+    host = None if window else scene_host(root)
     if host:
         host.prepare()
     name = configuration.get("name", entry)

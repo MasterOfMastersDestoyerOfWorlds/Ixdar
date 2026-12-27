@@ -807,10 +807,12 @@ class LaunchEntryTest(unittest.TestCase):
             with patch.object(launch_entry, "ensure_build", return_value=[]), \
                     patch.object(launch_entry, "launch_command", return_value=["java", "-version"]), \
                     patch.object(launch_entry, "free_port", return_value=47916), \
+                    patch.object(launch_entry, "scene_host") as remote_host, \
                     patch.object(launch_entry, "_terminate") as terminate, \
                     patch.object(subprocess, "Popen", return_value=FakeProcess()) as popen, \
                     patch("sys.stderr", new_callable=io.StringIO):
                 payload = launch_entry.launch(entry="Mesh Node Viewer", window=True).payload
+            remote_host.assert_not_called()
             os.chdir(previous)
             self.assertTrue(payload["ok"])
             self.assertEqual(47916, payload["port"])
@@ -2209,7 +2211,8 @@ class SceneLimitTest(unittest.TestCase):
         live = self.spawn_scene()
         self.publish(live, "quad-layout")
         output = io.StringIO()
-        with patch.object(subprocess, "Popen") as popen, patch("sys.stdout", output):
+        with patch.object(launch_entry, "workspace_root", return_value=self.root), \
+                patch.object(subprocess, "Popen") as popen, patch("sys.stdout", output):
             exit_code = ixdar_cli.main(["launch", "Quad Layout", "--keep-alive"])
         popen.assert_not_called()
         self.assertEqual(4, exit_code)
