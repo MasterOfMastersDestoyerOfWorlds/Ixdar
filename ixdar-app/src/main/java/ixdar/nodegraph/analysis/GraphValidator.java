@@ -78,7 +78,7 @@ public final class GraphValidator {
                 errors.add(msg);
                 continue;
             }
-            MeshNodeSchema schema = supplier.get().schema();
+            MeshNodeSchema schema = (n.supplier == null ? supplier : n.supplier).get().schema();
             for (Map.Entry<String, Object> arg : n.arguments.entrySet()) {
                 String portName = arg.getKey();
                 Object val = arg.getValue();

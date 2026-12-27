@@ -21,8 +21,6 @@ class PythonLexerTest {
 
     private static final String REMAINDER = "remainder";
 
-    private static final String NO_LISTS = "no lists";
-
     private static final String BRACES = "braces";
 
     private static final String QUOTE = "'";
@@ -49,7 +47,7 @@ class PythonLexerTest {
     @Test
     void eachRefusedCharacterNamesLineColumnCharacterAndHint() {
         String[][] cases = {
-            {"%", REMAINDER}, {"[", NO_LISTS}, {"]", NO_LISTS},
+            {"%", REMAINDER},
             {QUOTE, "double quotes"}, {"{", BRACES}, {"}", BRACES}, {";", "semicolon"}, {"!", null},
         };
         for (String[] refused : cases) {

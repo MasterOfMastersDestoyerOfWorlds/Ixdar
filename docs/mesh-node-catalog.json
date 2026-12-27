@@ -8,6 +8,13 @@
       "python": "As in Python."
     },
     {
+      "form": "geometry list",
+      "syntax": "join_geometry(items\u003d[left.mesh, right.mesh])",
+      "meaning": "Join geometry in list order. An empty list produces empty geometry and a single bundle passes through. A positive merge_distance welds the combined mesh once.",
+      "example": "left \u003d cube()\nright \u003d cube()\nboth \u003d join_geometry(items\u003d[left.mesh, right.mesh])",
+      "python": "A list of geometry references or group parameters, only on join_geometry in place of a and b."
+    },
+    {
       "form": "assignment",
       "syntax": "id \u003d node_type(port\u003dvalue, ...)",
       "meaning": "Runs a registered node or a group and names the result; later statements read its outputs as id.port.",
@@ -47,7 +54,7 @@
       "syntax": "\u003cx, y, z\u003e",
       "meaning": "A 3-vector; components that are references or calls become a combine_xyz node.",
       "example": "translation\u003d\u003c0.0, 2.4, 0.0\u003e",
-      "python": "Not Python: angle brackets, exactly three components, no lists or tuples."
+      "python": "Use angle brackets with exactly three components for vectors."
     },
     {
       "form": "bare name",
@@ -135,8 +142,8 @@
     },
     {
       "form": "unknown characters",
-      "syntax": "% [ ] { } \u0027 ; and any other symbol outside a string or comment",
-      "meaning": "Refused by the lexer with the line, the column, the character and a hint, so a % b and [1, 2] fail at the symbol.",
+      "syntax": "% { } \u0027 ; and any other symbol outside a string or comment",
+      "meaning": "Refused by the lexer with the line, the column, the character and a hint, so a % b fails at the symbol.",
       "example": "# x \u003d a % b  fails: Line 1, column 7: unknown character \u0027%\u0027, hint: there is no remainder operator; use float_math with operation\u003d\"MODULO\"",
       "python": "Python raises a SyntaxError at the symbol; so does the DSL."
     }
@@ -3639,7 +3646,7 @@
           "description": "Combined bundle."
         }
       ],
-      "description": "Combines two geometry inputs into one mesh, merging tags and bone weights. Optionally welds nearby vertices within merge_distance. A chain of joins copies each face once: the mesh is built when first read."
+      "description": "Combines a and b or an ordered items\u003d[...] list, preserving tags and bone weights. Applies merge_distance once across the combined mesh."
     },
     {
       "id": "keep_largest_part",

@@ -37,11 +37,6 @@ def paint_surf(shape: GEOMETRY_BUNDLE) -> GEOMETRY_BUNDLE:
     return(geometry=coat.geometry)
 end
 
-def paint_deep(shape: GEOMETRY_BUNDLE) -> GEOMETRY_BUNDLE:
-    coat = set_material(geometry=shape, name="deep", base_color=<0.09,0.09,0.09>, glsl="penrose_ink.glsl")
-    return(geometry=coat.geometry)
-end
-
 def paint_ink(shape: GEOMETRY_BUNDLE) -> GEOMETRY_BUNDLE:
     coat = set_material(geometry=shape, name="ink", base_color=<0.004,0.004,0.004>, glsl="penrose_ink.glsl")
     return(geometry=coat.geometry)
@@ -122,24 +117,13 @@ def pail() -> GEOMETRY_BUNDLE:
     part15 = paint_iron(shape=transform_geometry(geometry=torus(major_radius=0.3, minor_radius=0.033, major_segments=16, minor_segments=6).mesh, translation=<0, 0.31, 0>).geometry)
     part16 = paint_surf(shape=transform_geometry(geometry=cylinder(segments=16).mesh, translation=<0, 0.314, 0>, scale=<0.28, 0.018, 0.28>).geometry)
     part17 = paint_iron(shape=transform_geometry(geometry=torus(major_radius=0.36, minor_radius=0.024, major_segments=16, minor_segments=6).mesh, translation=<0, 0.22, 0>, rotation=<1.5708, 0, 0>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=part10.geometry, b=part11.geometry)
-    pair6 = join_geometry(a=part12.geometry, b=part13.geometry)
-    pair7 = join_geometry(a=part14.geometry, b=part15.geometry)
-    pair8 = join_geometry(a=part16.geometry, b=part17.geometry)
-    pair9 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair10 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    pair11 = join_geometry(a=pair4.geometry, b=pair5.geometry)
-    pair12 = join_geometry(a=pair6.geometry, b=pair7.geometry)
-    pair13 = join_geometry(a=pair9.geometry, b=pair10.geometry)
-    pair14 = join_geometry(a=pair11.geometry, b=pair12.geometry)
-    pair15 = join_geometry(a=pair13.geometry, b=pair14.geometry)
-    pair16 = join_geometry(a=pair15.geometry, b=pair8.geometry)
-    return(geometry=pair16.geometry)
+    joined = join_geometry(items=[
+        part0.geometry, part1.geometry, part2.geometry, part3.geometry, part4.geometry,
+        part5.geometry, part6.geometry, part7.geometry, part8.geometry, part9.geometry,
+        part10.geometry, part11.geometry, part12.geometry, part13.geometry, part14.geometry,
+        part15.geometry, part16.geometry, part17.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 # brush
@@ -171,33 +155,15 @@ def brush() -> GEOMETRY_BUNDLE:
     part24 = paint_honey(shape=transform_geometry(geometry=uv_sphere(segments=12, rings=8).mesh, translation=<0.53, 1.92, 0.22>, rotation=<0, 0, 0.21>, scale=<0.29, 0.068, 0.07>).geometry)
     part25 = paint_oak(shape=transform_geometry(geometry=uv_sphere(segments=12, rings=8).mesh, translation=<0.77, 1.98, 0.22>, scale=<0.093, 0.12, 0.094>).geometry)
     part26 = transform_geometry(geometry=pail().geometry, translation=<0.88, 1.76, 0>, rotation=<0, 0, -2.05>)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=part10.geometry, b=part11.geometry)
-    pair6 = join_geometry(a=part12.geometry, b=part13.geometry)
-    pair7 = join_geometry(a=part14.geometry, b=part15.geometry)
-    pair8 = join_geometry(a=part16.geometry, b=part17.geometry)
-    pair9 = join_geometry(a=part18.geometry, b=part19.geometry)
-    pair10 = join_geometry(a=part20.geometry, b=part21.geometry)
-    pair11 = join_geometry(a=part22.geometry, b=part23.geometry)
-    pair12 = join_geometry(a=part24.geometry, b=part25.geometry)
-    pair13 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair14 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    pair15 = join_geometry(a=pair4.geometry, b=pair5.geometry)
-    pair16 = join_geometry(a=pair6.geometry, b=pair7.geometry)
-    pair17 = join_geometry(a=pair8.geometry, b=pair9.geometry)
-    pair18 = join_geometry(a=pair10.geometry, b=pair11.geometry)
-    pair19 = join_geometry(a=pair12.geometry, b=part26.geometry)
-    pair20 = join_geometry(a=pair13.geometry, b=pair14.geometry)
-    pair21 = join_geometry(a=pair15.geometry, b=pair16.geometry)
-    pair22 = join_geometry(a=pair17.geometry, b=pair18.geometry)
-    pair23 = join_geometry(a=pair20.geometry, b=pair21.geometry)
-    pair24 = join_geometry(a=pair22.geometry, b=pair19.geometry)
-    pair25 = join_geometry(a=pair23.geometry, b=pair24.geometry)
-    return(geometry=pair25.geometry)
+    joined = join_geometry(items=[
+        part0.geometry, part1.geometry, part2.geometry, part3.geometry, part4.geometry,
+        part5.geometry, part6.geometry, part7.geometry, part8.geometry, part9.geometry,
+        part10.geometry, part11.geometry, part12.geometry, part13.geometry, part14.geometry,
+        part15.geometry, part16.geometry, part17.geometry, part18.geometry, part19.geometry,
+        part20.geometry, part21.geometry, part22.geometry, part23.geometry, part24.geometry,
+        part25.geometry, part26.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 # apprentice
@@ -260,64 +226,21 @@ def apprentice() -> GEOMETRY_BUNDLE:
     part55 = paint_gold(shape=transform_geometry(geometry=uv_sphere(segments=12, rings=8).mesh, translation=<0.18, 2.72, 0.15>, scale=<0.024, 0.091, 0.022>).geometry)
     part56 = paint_gold(shape=transform_geometry(geometry=uv_sphere(segments=12, rings=8).mesh, translation=<0.18, 2.72, 0.15>, rotation=<0, 0, 1.0472>, scale=<0.024, 0.091, 0.022>).geometry)
     part57 = paint_gold(shape=transform_geometry(geometry=uv_sphere(segments=12, rings=8).mesh, translation=<0.18, 2.72, 0.15>, rotation=<0, 0, 2.0944>, scale=<0.024, 0.091, 0.022>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=part10.geometry, b=part11.geometry)
-    pair6 = join_geometry(a=part12.geometry, b=part13.geometry)
-    pair7 = join_geometry(a=part14.geometry, b=part15.geometry)
-    pair8 = join_geometry(a=part16.geometry, b=part17.geometry)
-    pair9 = join_geometry(a=part18.geometry, b=part19.geometry)
-    pair10 = join_geometry(a=part20.geometry, b=part21.geometry)
-    pair11 = join_geometry(a=part22.geometry, b=part23.geometry)
-    pair12 = join_geometry(a=part24.geometry, b=part25.geometry)
-    pair13 = join_geometry(a=part26.geometry, b=part27.geometry)
-    pair14 = join_geometry(a=part28.geometry, b=part29.geometry)
-    pair15 = join_geometry(a=part30.geometry, b=part31.geometry)
-    pair16 = join_geometry(a=part32.geometry, b=part33.geometry)
-    pair17 = join_geometry(a=part34.geometry, b=part35.geometry)
-    pair18 = join_geometry(a=part36.geometry, b=part37.geometry)
-    pair19 = join_geometry(a=part38.geometry, b=part39.geometry)
-    pair20 = join_geometry(a=part40.geometry, b=part41.geometry)
-    pair21 = join_geometry(a=part42.geometry, b=part43.geometry)
-    pair22 = join_geometry(a=part44.geometry, b=part45.geometry)
-    pair23 = join_geometry(a=part46.geometry, b=part47.geometry)
-    pair24 = join_geometry(a=part48.geometry, b=part49.geometry)
-    pair25 = join_geometry(a=part50.geometry, b=part51.geometry)
-    pair26 = join_geometry(a=part52.geometry, b=part53.geometry)
-    pair27 = join_geometry(a=part54.geometry, b=part55.geometry)
-    pair28 = join_geometry(a=part56.geometry, b=part57.geometry)
-    pair29 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair30 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    pair31 = join_geometry(a=pair4.geometry, b=pair5.geometry)
-    pair32 = join_geometry(a=pair6.geometry, b=pair7.geometry)
-    pair33 = join_geometry(a=pair8.geometry, b=pair9.geometry)
-    pair34 = join_geometry(a=pair10.geometry, b=pair11.geometry)
-    pair35 = join_geometry(a=pair12.geometry, b=pair13.geometry)
-    pair36 = join_geometry(a=pair14.geometry, b=pair15.geometry)
-    pair37 = join_geometry(a=pair16.geometry, b=pair17.geometry)
-    pair38 = join_geometry(a=pair18.geometry, b=pair19.geometry)
-    pair39 = join_geometry(a=pair20.geometry, b=pair21.geometry)
-    pair40 = join_geometry(a=pair22.geometry, b=pair23.geometry)
-    pair41 = join_geometry(a=pair24.geometry, b=pair25.geometry)
-    pair42 = join_geometry(a=pair26.geometry, b=pair27.geometry)
-    pair43 = join_geometry(a=pair29.geometry, b=pair30.geometry)
-    pair44 = join_geometry(a=pair31.geometry, b=pair32.geometry)
-    pair45 = join_geometry(a=pair33.geometry, b=pair34.geometry)
-    pair46 = join_geometry(a=pair35.geometry, b=pair36.geometry)
-    pair47 = join_geometry(a=pair37.geometry, b=pair38.geometry)
-    pair48 = join_geometry(a=pair39.geometry, b=pair40.geometry)
-    pair49 = join_geometry(a=pair41.geometry, b=pair42.geometry)
-    pair50 = join_geometry(a=pair43.geometry, b=pair44.geometry)
-    pair51 = join_geometry(a=pair45.geometry, b=pair46.geometry)
-    pair52 = join_geometry(a=pair47.geometry, b=pair48.geometry)
-    pair53 = join_geometry(a=pair49.geometry, b=pair28.geometry)
-    pair54 = join_geometry(a=pair50.geometry, b=pair51.geometry)
-    pair55 = join_geometry(a=pair52.geometry, b=pair53.geometry)
-    pair56 = join_geometry(a=pair54.geometry, b=pair55.geometry)
-    return(geometry=pair56.geometry)
+    joined = join_geometry(items=[
+        part0.geometry, part1.geometry, part2.geometry, part3.geometry, part4.geometry,
+        part5.geometry, part6.geometry, part7.geometry, part8.geometry, part9.geometry,
+        part10.geometry, part11.geometry, part12.geometry, part13.geometry, part14.geometry,
+        part15.geometry, part16.geometry, part17.geometry, part18.geometry, part19.geometry,
+        part20.geometry, part21.geometry, part22.geometry, part23.geometry, part24.geometry,
+        part25.geometry, part26.geometry, part27.geometry, part28.geometry, part29.geometry,
+        part30.geometry, part31.geometry, part32.geometry, part33.geometry, part34.geometry,
+        part35.geometry, part36.geometry, part37.geometry, part38.geometry, part39.geometry,
+        part40.geometry, part41.geometry, part42.geometry, part43.geometry, part44.geometry,
+        part45.geometry, part46.geometry, part47.geometry, part48.geometry, part49.geometry,
+        part50.geometry, part51.geometry, part52.geometry, part53.geometry, part54.geometry,
+        part55.geometry, part56.geometry, part57.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 # bay
@@ -341,25 +264,13 @@ def archHead() -> GEOMETRY_BUNDLE:
     part16 = paint_wall(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<-1.45, -1.31, 0>, scale=<0.42, 1.63, 0.61>).geometry)
     part17 = paint_wall(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<1.45, -1.31, 0>, scale=<0.42, 1.63, 0.61>).geometry)
     part18 = paint_trim(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, -0.12, 0>, scale=<3.39, 0.2, 0.79>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=part10.geometry, b=part11.geometry)
-    pair6 = join_geometry(a=part12.geometry, b=part13.geometry)
-    pair7 = join_geometry(a=part14.geometry, b=part15.geometry)
-    pair8 = join_geometry(a=part16.geometry, b=part17.geometry)
-    pair9 = join_geometry(a=part18.geometry, b=pair0.geometry)
-    pair10 = join_geometry(a=pair1.geometry, b=pair2.geometry)
-    pair11 = join_geometry(a=pair3.geometry, b=pair4.geometry)
-    pair12 = join_geometry(a=pair5.geometry, b=pair6.geometry)
-    pair13 = join_geometry(a=pair7.geometry, b=pair8.geometry)
-    pair14 = join_geometry(a=pair9.geometry, b=pair10.geometry)
-    pair15 = join_geometry(a=pair11.geometry, b=pair12.geometry)
-    pair16 = join_geometry(a=pair13.geometry, b=pair14.geometry)
-    pair17 = join_geometry(a=pair15.geometry, b=pair16.geometry)
-    return(geometry=pair17.geometry)
+    joined = join_geometry(items=[
+        part6.geometry, part7.geometry, part8.geometry, part9.geometry, part10.geometry,
+        part11.geometry, part12.geometry, part13.geometry, part14.geometry, part15.geometry,
+        part16.geometry, part17.geometry, part18.geometry, part0.geometry, part1.geometry,
+        part2.geometry, part3.geometry, part4.geometry, part5.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def roundColumn() -> GEOMETRY_BUNDLE:
@@ -371,14 +282,11 @@ def roundColumn() -> GEOMETRY_BUNDLE:
     part5 = paint_trim(shape=transform_geometry(geometry=cylinder(segments=20).mesh, translation=<0, -5.7, 0>, scale=<0.42, 0.167, 0.361>).geometry)
     part6 = paint_sand(shape=transform_geometry(geometry=cylinder(segments=20).mesh, translation=<0, -5.56, 0>, scale=<0.336, 0.124, 0.302>).geometry)
     part7 = paint_shade(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, -6.259, 0>, scale=<0.904, 0.226, 0.814>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair5 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    pair6 = join_geometry(a=pair4.geometry, b=pair5.geometry)
-    return(geometry=pair6.geometry)
+    joined = join_geometry(items=[
+        part0.geometry, part1.geometry, part2.geometry, part3.geometry, part4.geometry,
+        part5.geometry, part6.geometry, part7.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def bay() -> GEOMETRY_BUNDLE:
@@ -401,25 +309,13 @@ def bay() -> GEOMETRY_BUNDLE:
     part16 = paint_trim(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<1.45, -5.56, 0>, scale=<0.694, 0.166, 0.933>).geometry)
     part17 = paint_sand(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<1.45, -5.425, 0>, scale=<0.589, 0.118, 0.824>).geometry)
     part18 = archHead()
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=part10.geometry, b=part11.geometry)
-    pair6 = join_geometry(a=part12.geometry, b=part13.geometry)
-    pair7 = join_geometry(a=part14.geometry, b=part15.geometry)
-    pair8 = join_geometry(a=part16.geometry, b=part17.geometry)
-    pair9 = join_geometry(a=part18.geometry, b=pair0.geometry)
-    pair10 = join_geometry(a=pair1.geometry, b=pair2.geometry)
-    pair11 = join_geometry(a=pair3.geometry, b=pair4.geometry)
-    pair12 = join_geometry(a=pair5.geometry, b=pair6.geometry)
-    pair13 = join_geometry(a=pair7.geometry, b=pair8.geometry)
-    pair14 = join_geometry(a=pair9.geometry, b=pair10.geometry)
-    pair15 = join_geometry(a=pair11.geometry, b=pair12.geometry)
-    pair16 = join_geometry(a=pair13.geometry, b=pair14.geometry)
-    pair17 = join_geometry(a=pair15.geometry, b=pair16.geometry)
-    return(geometry=pair17.geometry)
+    joined = join_geometry(items=[
+        part6.geometry, part7.geometry, part8.geometry, part9.geometry, part10.geometry,
+        part11.geometry, part12.geometry, part13.geometry, part14.geometry, part15.geometry,
+        part16.geometry, part17.geometry, part18.geometry, part0.geometry, part1.geometry,
+        part2.geometry, part3.geometry, part4.geometry, part5.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 # window
@@ -439,14 +335,11 @@ def window() -> GEOMETRY_BUNDLE:
     part5 = paint_sand(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, 0, -0.151>, scale=<0.07, 1.34, 0.12>).geometry)
     part6 = paint_sand(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, -0.24, -0.153>, scale=<0.8, 0.061, 0.118>).geometry)
     part7 = paint_sand(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, 0.205, -0.153>, scale=<0.8, 0.061, 0.118>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair5 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    pair6 = join_geometry(a=pair4.geometry, b=pair5.geometry)
-    return(geometry=pair6.geometry)
+    joined = join_geometry(items=[
+        part0.geometry, part1.geometry, part2.geometry, part3.geometry, part4.geometry,
+        part5.geometry, part6.geometry, part7.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def casement() -> GEOMETRY_BUNDLE:
@@ -457,13 +350,11 @@ def casement() -> GEOMETRY_BUNDLE:
     part4 = paint_sand(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, 0.673, -0.171>, scale=<0.942, 0.092, 0.12>).geometry)
     part5 = paint_sand(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, 0, -0.151>, scale=<0.07, 1.34, 0.12>).geometry)
     part6 = paint_sand(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, 0, -0.153>, scale=<0.8, 0.078, 0.118>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=pair0.geometry)
-    pair4 = join_geometry(a=pair1.geometry, b=pair2.geometry)
-    pair5 = join_geometry(a=pair3.geometry, b=pair4.geometry)
-    return(geometry=pair5.geometry)
+    joined = join_geometry(items=[
+        part6.geometry, part0.geometry, part1.geometry, part2.geometry, part3.geometry,
+        part4.geometry, part5.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 # The hips are four fans of tapered barrel tiles.
@@ -553,85 +444,25 @@ def hip() -> GEOMETRY_BUNDLE:
     part76 = transform_geometry(geometry=pantile().geometry, translation=<2.625, 0.165, 2.75>)
     part77 = paint_shade(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, 0.041, 2.75>, rotation=<0.583, 0, 0>, scale=<5.62, 0.17, 0.64>).geometry)
     part78 = paint_slate(shape=curve_to_mesh(curve=curve_bezier(resolution=1, start=<0, 2.09, 0>, handle_start=<0, 2.09, 0>, handle_end=<3.08, 0.02, 3.08>, end=<3.08, 0.02, 3.08>).geometry, radius=0.143, resolution=8, radius_closure=float_curve(points="0,1, 1,1").closure).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=part10.geometry, b=part11.geometry)
-    pair6 = join_geometry(a=part12.geometry, b=part13.geometry)
-    pair7 = join_geometry(a=part14.geometry, b=part15.geometry)
-    pair8 = join_geometry(a=part16.geometry, b=part17.geometry)
-    pair9 = join_geometry(a=part18.geometry, b=part19.geometry)
-    pair10 = join_geometry(a=part20.geometry, b=part21.geometry)
-    pair11 = join_geometry(a=part22.geometry, b=part23.geometry)
-    pair12 = join_geometry(a=part24.geometry, b=part25.geometry)
-    pair13 = join_geometry(a=part26.geometry, b=part27.geometry)
-    pair14 = join_geometry(a=part28.geometry, b=part29.geometry)
-    pair15 = join_geometry(a=part30.geometry, b=part31.geometry)
-    pair16 = join_geometry(a=part32.geometry, b=part33.geometry)
-    pair17 = join_geometry(a=part34.geometry, b=part35.geometry)
-    pair18 = join_geometry(a=part36.geometry, b=part37.geometry)
-    pair19 = join_geometry(a=part38.geometry, b=part39.geometry)
-    pair20 = join_geometry(a=part40.geometry, b=part41.geometry)
-    pair21 = join_geometry(a=part42.geometry, b=part43.geometry)
-    pair22 = join_geometry(a=part44.geometry, b=part45.geometry)
-    pair23 = join_geometry(a=part46.geometry, b=part47.geometry)
-    pair24 = join_geometry(a=part48.geometry, b=part49.geometry)
-    pair25 = join_geometry(a=part50.geometry, b=part51.geometry)
-    pair26 = join_geometry(a=part52.geometry, b=part53.geometry)
-    pair27 = join_geometry(a=part54.geometry, b=part55.geometry)
-    pair28 = join_geometry(a=part56.geometry, b=part57.geometry)
-    pair29 = join_geometry(a=part58.geometry, b=part59.geometry)
-    pair30 = join_geometry(a=part60.geometry, b=part61.geometry)
-    pair31 = join_geometry(a=part62.geometry, b=part63.geometry)
-    pair32 = join_geometry(a=part64.geometry, b=part65.geometry)
-    pair33 = join_geometry(a=part66.geometry, b=part67.geometry)
-    pair34 = join_geometry(a=part68.geometry, b=part69.geometry)
-    pair35 = join_geometry(a=part70.geometry, b=part71.geometry)
-    pair36 = join_geometry(a=part72.geometry, b=part73.geometry)
-    pair37 = join_geometry(a=part74.geometry, b=part75.geometry)
-    pair38 = join_geometry(a=part76.geometry, b=part77.geometry)
-    pair39 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair40 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    pair41 = join_geometry(a=pair4.geometry, b=pair5.geometry)
-    pair42 = join_geometry(a=pair6.geometry, b=pair7.geometry)
-    pair43 = join_geometry(a=pair8.geometry, b=pair9.geometry)
-    pair44 = join_geometry(a=pair10.geometry, b=pair11.geometry)
-    pair45 = join_geometry(a=pair12.geometry, b=pair13.geometry)
-    pair46 = join_geometry(a=pair14.geometry, b=pair15.geometry)
-    pair47 = join_geometry(a=pair16.geometry, b=pair17.geometry)
-    pair48 = join_geometry(a=pair18.geometry, b=pair19.geometry)
-    pair49 = join_geometry(a=pair20.geometry, b=pair21.geometry)
-    pair50 = join_geometry(a=pair22.geometry, b=pair23.geometry)
-    pair51 = join_geometry(a=pair24.geometry, b=pair25.geometry)
-    pair52 = join_geometry(a=pair26.geometry, b=pair27.geometry)
-    pair53 = join_geometry(a=pair28.geometry, b=pair29.geometry)
-    pair54 = join_geometry(a=pair30.geometry, b=pair31.geometry)
-    pair55 = join_geometry(a=pair32.geometry, b=pair33.geometry)
-    pair56 = join_geometry(a=pair34.geometry, b=pair35.geometry)
-    pair57 = join_geometry(a=pair36.geometry, b=pair37.geometry)
-    pair58 = join_geometry(a=pair38.geometry, b=part78.geometry)
-    pair59 = join_geometry(a=pair39.geometry, b=pair40.geometry)
-    pair60 = join_geometry(a=pair41.geometry, b=pair42.geometry)
-    pair61 = join_geometry(a=pair43.geometry, b=pair44.geometry)
-    pair62 = join_geometry(a=pair45.geometry, b=pair46.geometry)
-    pair63 = join_geometry(a=pair47.geometry, b=pair48.geometry)
-    pair64 = join_geometry(a=pair49.geometry, b=pair50.geometry)
-    pair65 = join_geometry(a=pair51.geometry, b=pair52.geometry)
-    pair66 = join_geometry(a=pair53.geometry, b=pair54.geometry)
-    pair67 = join_geometry(a=pair55.geometry, b=pair56.geometry)
-    pair68 = join_geometry(a=pair57.geometry, b=pair58.geometry)
-    pair69 = join_geometry(a=pair59.geometry, b=pair60.geometry)
-    pair70 = join_geometry(a=pair61.geometry, b=pair62.geometry)
-    pair71 = join_geometry(a=pair63.geometry, b=pair64.geometry)
-    pair72 = join_geometry(a=pair65.geometry, b=pair66.geometry)
-    pair73 = join_geometry(a=pair67.geometry, b=pair68.geometry)
-    pair74 = join_geometry(a=pair69.geometry, b=pair70.geometry)
-    pair75 = join_geometry(a=pair71.geometry, b=pair72.geometry)
-    pair76 = join_geometry(a=pair74.geometry, b=pair75.geometry)
-    pair77 = join_geometry(a=pair76.geometry, b=pair73.geometry)
-    return(geometry=pair77.geometry)
+    joined = join_geometry(items=[
+        part0.geometry, part1.geometry, part2.geometry, part3.geometry, part4.geometry,
+        part5.geometry, part6.geometry, part7.geometry, part8.geometry, part9.geometry,
+        part10.geometry, part11.geometry, part12.geometry, part13.geometry, part14.geometry,
+        part15.geometry, part16.geometry, part17.geometry, part18.geometry, part19.geometry,
+        part20.geometry, part21.geometry, part22.geometry, part23.geometry, part24.geometry,
+        part25.geometry, part26.geometry, part27.geometry, part28.geometry, part29.geometry,
+        part30.geometry, part31.geometry, part32.geometry, part33.geometry, part34.geometry,
+        part35.geometry, part36.geometry, part37.geometry, part38.geometry, part39.geometry,
+        part40.geometry, part41.geometry, part42.geometry, part43.geometry, part44.geometry,
+        part45.geometry, part46.geometry, part47.geometry, part48.geometry, part49.geometry,
+        part50.geometry, part51.geometry, part52.geometry, part53.geometry, part54.geometry,
+        part55.geometry, part56.geometry, part57.geometry, part58.geometry, part59.geometry,
+        part60.geometry, part61.geometry, part62.geometry, part63.geometry, part64.geometry,
+        part65.geometry, part66.geometry, part67.geometry, part68.geometry, part69.geometry,
+        part70.geometry, part71.geometry, part72.geometry, part73.geometry, part74.geometry,
+        part75.geometry, part76.geometry, part77.geometry, part78.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def campanileRoof() -> GEOMETRY_BUNDLE:
@@ -642,13 +473,11 @@ def campanileRoof() -> GEOMETRY_BUNDLE:
     part4 = transform_geometry(geometry=hip().geometry, translation=<0, 0, 0>, rotation=<0, 4.71239, 0>)
     part5 = paint_ink(shape=transform_geometry(geometry=cylinder(segments=12).mesh, translation=<0, 2.39, 0>, scale=<0.053, 0.731, 0.053>).geometry)
     part6 = paint_trim(shape=transform_geometry(geometry=uv_sphere(segments=12, rings=8).mesh, translation=<0, 2.74, 0>, scale=<0.09, 0.149, 0.09>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair4 = join_geometry(a=pair2.geometry, b=part6.geometry)
-    pair5 = join_geometry(a=pair3.geometry, b=pair4.geometry)
-    return(geometry=pair5.geometry)
+    joined = join_geometry(items=[
+        part0.geometry, part1.geometry, part2.geometry, part3.geometry, part4.geometry,
+        part5.geometry, part6.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def ribbon() -> GEOMETRY_BUNDLE:
@@ -656,10 +485,8 @@ def ribbon() -> GEOMETRY_BUNDLE:
     part1 = paint_foam(shape=curve_to_mesh(curve=curve_bezier(resolution=12, start=<0, 0.04, -0.025>, handle_start=<0.33, 0.63, -0.05>, handle_end=<0.67, 0.51, 0.02>, end=<1, 0.012, -0.037>).geometry, radius=0.033, resolution=8, radius_closure=float_curve(points="0,1.12, 0.57,0.62, 1,1.14").closure).geometry)
     part2 = paint_slate(shape=curve_to_mesh(curve=curve_bezier(resolution=12, start=<0, -0.023, 0.042>, handle_start=<0.28, 0.518, 0.054>, handle_end=<0.75, 0.39, 0.079>, end=<1, -0.026, 0.049>).geometry, radius=0.024, resolution=8, radius_closure=float_curve(points="0,1.12, 0.57,0.62, 1,1.14").closure).geometry)
     part3 = paint_foam(shape=curve_to_mesh(curve=curve_bezier(resolution=12, start=<0, 0.024, 0.02>, handle_start=<0.22, 0.78, 0.14>, handle_end=<0.67, 0.27, 0.09>, end=<1, 0, 0.026>).geometry, radius=0.024, resolution=8, radius_closure=float_curve(points="0,0.9, 1,0.14").closure).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    return(geometry=pair2.geometry)
+    joined = join_geometry(items=[part0.geometry, part1.geometry, part2.geometry, part3.geometry])
+    return(geometry=joined.geometry)
 end
 
 def spray() -> GEOMETRY_BUNDLE:
@@ -670,13 +497,11 @@ def spray() -> GEOMETRY_BUNDLE:
     part4 = paint_foam(shape=curve_to_mesh(curve=curve_bezier(resolution=6, start=<0, 0, 0>, handle_start=<-0.21623, 0.29, -0.10413>, handle_end=<-0.35138, 0.11888, -0.16921>, end=<-0.43247, -0.22316, -0.20826>).geometry, radius=0.042, resolution=8, radius_closure=float_curve(points="0,1.4, 1,0.13").closure).geometry)
     part5 = paint_surf(shape=curve_to_mesh(curve=curve_bezier(resolution=6, start=<0, 0, 0>, handle_start=<-0.05341, 0.29, -0.23398>, handle_end=<-0.08678, 0.00527, -0.38022>, end=<-0.10681, -0.10783, -0.46797>).geometry, radius=0.042, resolution=8, radius_closure=float_curve(points="0,1.4, 1,0.13").closure).geometry)
     part6 = paint_foam(shape=curve_to_mesh(curve=curve_bezier(resolution=6, start=<0, 0, 0>, handle_start=<0.14964, 0.29, -0.18764>, handle_end=<0.24316, 0.04582, -0.30491>, end=<0.29928, 0.03599, -0.37528>).geometry, radius=0.042, resolution=8, radius_closure=float_curve(points="0,1.4, 1,0.13").closure).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=pair0.geometry)
-    pair4 = join_geometry(a=pair1.geometry, b=pair2.geometry)
-    pair5 = join_geometry(a=pair3.geometry, b=pair4.geometry)
-    return(geometry=pair5.geometry)
+    joined = join_geometry(items=[
+        part6.geometry, part0.geometry, part1.geometry, part2.geometry, part3.geometry,
+        part4.geometry, part5.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def outpour() -> GEOMETRY_BUNDLE:
@@ -691,34 +516,27 @@ def outpour() -> GEOMETRY_BUNDLE:
     part8 = paint_surf(shape=curve_to_mesh(curve=curve_bezier(resolution=12, start=<0, 0, 0.0836>, handle_start=<1.86918, 0.532, -0.45718>, handle_end=<2.48435, -3.228, -1.01529>, end=<2.42989, -8.78641, -0.87241>).geometry, radius=0.087, resolution=8, radius_closure=float_curve(points="0,1, 0.54,0.86, 0.92,0.61, 1,0.1").closure).geometry)
     part9 = paint_foam(shape=curve_to_mesh(curve=curve_bezier(resolution=12, start=<0, 0, 0.1254>, handle_start=<1.86918, 0.608, -0.35838>, handle_end=<2.48435, -3.152, -0.97729>, end=<2.46181, -8.90932, -0.76297>).geometry, radius=0.052, resolution=8, radius_closure=float_curve(points="0,1, 0.54,0.86, 0.92,0.61, 1,0.1").closure).geometry)
     part10 = paint_surf(shape=transform_geometry(geometry=uv_sphere(segments=10, rings=6).mesh, translation=<2.46865, -9.07932, -0.74017>, scale=<0.025, 0.078, 0.025>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=part10.geometry, b=pair0.geometry)
-    pair6 = join_geometry(a=pair1.geometry, b=pair2.geometry)
-    pair7 = join_geometry(a=pair3.geometry, b=pair4.geometry)
-    pair8 = join_geometry(a=pair5.geometry, b=pair6.geometry)
-    pair9 = join_geometry(a=pair7.geometry, b=pair8.geometry)
-    return(geometry=pair9.geometry)
+    joined = join_geometry(items=[
+        part6.geometry, part7.geometry, part8.geometry, part9.geometry, part10.geometry,
+        part0.geometry, part1.geometry, part2.geometry, part3.geometry, part4.geometry,
+        part5.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def ironwork() -> GEOMETRY_BUNDLE:
-    part0 = paint_ink(shape=transform_geometry(geometry=cylinder(segments=12).mesh, translation=<-0.5, 0.32, 0>, scale=<0.019, 0.64, 0.019>).geometry)
-    part1 = paint_ink(shape=transform_geometry(geometry=cylinder(segments=12).mesh, translation=<0, 0.32, 0>, scale=<0.019, 0.64, 0.019>).geometry)
-    part2 = paint_ink(shape=transform_geometry(geometry=cylinder(segments=12).mesh, translation=<0.5, 0.32, 0>, scale=<0.019, 0.64, 0.019>).geometry)
-    part3 = paint_ink(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, 0.28, 0>, scale=<1.019, 0.026, 0.026>).geometry)
-    part4 = paint_ink(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, 0.61, 0>, scale=<1.019, 0.026, 0.026>).geometry)
-    part5 = paint_ink(shape=transform_geometry(geometry=uv_sphere(segments=10, rings=6).mesh, translation=<0, 0.667, 0>, scale=<0.047, 0.053, 0.047>).geometry)
-    part6 = paint_ink(shape=transform_geometry(geometry=uv_sphere(segments=8, rings=6).mesh, translation=<0.5, 0.688, 0>, scale=<0.055, 0.084, 0.071>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=pair0.geometry)
-    pair4 = join_geometry(a=pair1.geometry, b=pair2.geometry)
-    pair5 = join_geometry(a=pair3.geometry, b=pair4.geometry)
-    return(geometry=pair5.geometry)
+    part0 = transform_geometry(geometry=cylinder(segments=12).mesh, translation=<-0.5, 0.32, 0>, scale=<0.019, 0.64, 0.019>)
+    part1 = transform_geometry(geometry=cylinder(segments=12).mesh, translation=<0, 0.32, 0>, scale=<0.019, 0.64, 0.019>)
+    part2 = transform_geometry(geometry=cylinder(segments=12).mesh, translation=<0.5, 0.32, 0>, scale=<0.019, 0.64, 0.019>)
+    part3 = transform_geometry(geometry=cube(size=1).mesh, translation=<0, 0.28, 0>, scale=<1.019, 0.026, 0.026>)
+    part4 = transform_geometry(geometry=cube(size=1).mesh, translation=<0, 0.61, 0>, scale=<1.019, 0.026, 0.026>)
+    part5 = transform_geometry(geometry=uv_sphere(segments=10, rings=6).mesh, translation=<0, 0.667, 0>, scale=<0.047, 0.053, 0.047>)
+    part6 = transform_geometry(geometry=uv_sphere(segments=8, rings=6).mesh, translation=<0.5, 0.688, 0>, scale=<0.055, 0.084, 0.071>)
+    joined = join_geometry(items=[
+        part6.geometry, part0.geometry, part1.geometry, part2.geometry, part3.geometry,
+        part4.geometry, part5.geometry,
+    ])
+    return(geometry=paint_ink(shape=joined.geometry).geometry)
 end
 
 # Each lane closes through the projected depth change between the top and bottom steps.
@@ -783,66 +601,21 @@ def downstream() -> GEOMETRY_BUNDLE:
     part57 = transform_geometry(geometry=brush().geometry, translation=<-4.76578, 3.86, -2.27374>, rotation=<0, -1.64287, 0>, scale=<0.63217, 0.63217, 0.63217>)
     part58 = transform_geometry(geometry=transform_geometry(geometry=ribbon().geometry, translation=<0, 0, 0>, rotation=<0, 0, -0.14925>, scale=<1.70902, 0.49667, 1>).geometry, translation=<-4.81631, 4.88412, -1.57385>, rotation=<0, -1.64287, 0>)
     part59 = transform_geometry(geometry=spray().geometry, translation=<-4.76578, 4.72, -2.27374>, rotation=<0, -1.64287, 0>, scale=<0.71, 0.79, 0.71>)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=part10.geometry, b=part11.geometry)
-    pair6 = join_geometry(a=part12.geometry, b=part13.geometry)
-    pair7 = join_geometry(a=part14.geometry, b=part15.geometry)
-    pair8 = join_geometry(a=part16.geometry, b=part17.geometry)
-    pair9 = join_geometry(a=part18.geometry, b=part19.geometry)
-    pair10 = join_geometry(a=part20.geometry, b=part21.geometry)
-    pair11 = join_geometry(a=part22.geometry, b=part23.geometry)
-    pair12 = join_geometry(a=part24.geometry, b=part25.geometry)
-    pair13 = join_geometry(a=part26.geometry, b=part27.geometry)
-    pair14 = join_geometry(a=part28.geometry, b=part29.geometry)
-    pair15 = join_geometry(a=part30.geometry, b=part31.geometry)
-    pair16 = join_geometry(a=part32.geometry, b=part33.geometry)
-    pair17 = join_geometry(a=part34.geometry, b=part35.geometry)
-    pair18 = join_geometry(a=part36.geometry, b=part37.geometry)
-    pair19 = join_geometry(a=part38.geometry, b=part39.geometry)
-    pair20 = join_geometry(a=part40.geometry, b=part41.geometry)
-    pair21 = join_geometry(a=part42.geometry, b=part43.geometry)
-    pair22 = join_geometry(a=part44.geometry, b=part45.geometry)
-    pair23 = join_geometry(a=part46.geometry, b=part47.geometry)
-    pair24 = join_geometry(a=part48.geometry, b=part49.geometry)
-    pair25 = join_geometry(a=part50.geometry, b=part51.geometry)
-    pair26 = join_geometry(a=part52.geometry, b=part53.geometry)
-    pair27 = join_geometry(a=part54.geometry, b=part55.geometry)
-    pair28 = join_geometry(a=part56.geometry, b=part57.geometry)
-    pair29 = join_geometry(a=part58.geometry, b=part59.geometry)
-    pair30 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair31 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    pair32 = join_geometry(a=pair4.geometry, b=pair5.geometry)
-    pair33 = join_geometry(a=pair6.geometry, b=pair7.geometry)
-    pair34 = join_geometry(a=pair8.geometry, b=pair9.geometry)
-    pair35 = join_geometry(a=pair10.geometry, b=pair11.geometry)
-    pair36 = join_geometry(a=pair12.geometry, b=pair13.geometry)
-    pair37 = join_geometry(a=pair14.geometry, b=pair15.geometry)
-    pair38 = join_geometry(a=pair16.geometry, b=pair17.geometry)
-    pair39 = join_geometry(a=pair18.geometry, b=pair19.geometry)
-    pair40 = join_geometry(a=pair20.geometry, b=pair21.geometry)
-    pair41 = join_geometry(a=pair22.geometry, b=pair23.geometry)
-    pair42 = join_geometry(a=pair24.geometry, b=pair25.geometry)
-    pair43 = join_geometry(a=pair26.geometry, b=pair27.geometry)
-    pair44 = join_geometry(a=pair28.geometry, b=pair29.geometry)
-    pair45 = join_geometry(a=pair30.geometry, b=pair31.geometry)
-    pair46 = join_geometry(a=pair32.geometry, b=pair33.geometry)
-    pair47 = join_geometry(a=pair34.geometry, b=pair35.geometry)
-    pair48 = join_geometry(a=pair36.geometry, b=pair37.geometry)
-    pair49 = join_geometry(a=pair38.geometry, b=pair39.geometry)
-    pair50 = join_geometry(a=pair40.geometry, b=pair41.geometry)
-    pair51 = join_geometry(a=pair42.geometry, b=pair43.geometry)
-    pair52 = join_geometry(a=pair44.geometry, b=pair45.geometry)
-    pair53 = join_geometry(a=pair46.geometry, b=pair47.geometry)
-    pair54 = join_geometry(a=pair48.geometry, b=pair49.geometry)
-    pair55 = join_geometry(a=pair50.geometry, b=pair51.geometry)
-    pair56 = join_geometry(a=pair52.geometry, b=pair53.geometry)
-    pair57 = join_geometry(a=pair54.geometry, b=pair55.geometry)
-    pair58 = join_geometry(a=pair56.geometry, b=pair57.geometry)
-    return(geometry=pair58.geometry)
+    joined = join_geometry(items=[
+        part56.geometry, part57.geometry, part58.geometry, part59.geometry, part0.geometry,
+        part1.geometry, part2.geometry, part3.geometry, part4.geometry, part5.geometry,
+        part6.geometry, part7.geometry, part8.geometry, part9.geometry, part10.geometry,
+        part11.geometry, part12.geometry, part13.geometry, part14.geometry, part15.geometry,
+        part16.geometry, part17.geometry, part18.geometry, part19.geometry, part20.geometry,
+        part21.geometry, part22.geometry, part23.geometry, part24.geometry, part25.geometry,
+        part26.geometry, part27.geometry, part28.geometry, part29.geometry, part30.geometry,
+        part31.geometry, part32.geometry, part33.geometry, part34.geometry, part35.geometry,
+        part36.geometry, part37.geometry, part38.geometry, part39.geometry, part40.geometry,
+        part41.geometry, part42.geometry, part43.geometry, part44.geometry, part45.geometry,
+        part46.geometry, part47.geometry, part48.geometry, part49.geometry, part50.geometry,
+        part51.geometry, part52.geometry, part53.geometry, part54.geometry, part55.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def upstream() -> GEOMETRY_BUNDLE:
@@ -906,73 +679,28 @@ def upstream() -> GEOMETRY_BUNDLE:
     part57 = transform_geometry(geometry=brush().geometry, translation=<-3.93422, 3.86, -1.44218>, rotation=<0, -0.07129, 0>, scale=<0.63277, 0.63277, 0.63277>)
     part58 = transform_geometry(geometry=transform_geometry(geometry=ribbon().geometry, translation=<0, 0, 0>, rotation=<0, 0, -0.13425>, scale=<1.73087, 0.49894, 1>).geometry, translation=<-3.23363, 4.88508, -1.39215>, rotation=<0, -0.07129, 0>)
     part59 = transform_geometry(geometry=spray().geometry, translation=<-3.93422, 4.72, -1.44218>, rotation=<0, -0.07129, 0>, scale=<0.71, 0.79, 0.71>)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=part10.geometry, b=part11.geometry)
-    pair6 = join_geometry(a=part12.geometry, b=part13.geometry)
-    pair7 = join_geometry(a=part14.geometry, b=part15.geometry)
-    pair8 = join_geometry(a=part16.geometry, b=part17.geometry)
-    pair9 = join_geometry(a=part18.geometry, b=part19.geometry)
-    pair10 = join_geometry(a=part20.geometry, b=part21.geometry)
-    pair11 = join_geometry(a=part22.geometry, b=part23.geometry)
-    pair12 = join_geometry(a=part24.geometry, b=part25.geometry)
-    pair13 = join_geometry(a=part26.geometry, b=part27.geometry)
-    pair14 = join_geometry(a=part28.geometry, b=part29.geometry)
-    pair15 = join_geometry(a=part30.geometry, b=part31.geometry)
-    pair16 = join_geometry(a=part32.geometry, b=part33.geometry)
-    pair17 = join_geometry(a=part34.geometry, b=part35.geometry)
-    pair18 = join_geometry(a=part36.geometry, b=part37.geometry)
-    pair19 = join_geometry(a=part38.geometry, b=part39.geometry)
-    pair20 = join_geometry(a=part40.geometry, b=part41.geometry)
-    pair21 = join_geometry(a=part42.geometry, b=part43.geometry)
-    pair22 = join_geometry(a=part44.geometry, b=part45.geometry)
-    pair23 = join_geometry(a=part46.geometry, b=part47.geometry)
-    pair24 = join_geometry(a=part48.geometry, b=part49.geometry)
-    pair25 = join_geometry(a=part50.geometry, b=part51.geometry)
-    pair26 = join_geometry(a=part52.geometry, b=part53.geometry)
-    pair27 = join_geometry(a=part54.geometry, b=part55.geometry)
-    pair28 = join_geometry(a=part56.geometry, b=part57.geometry)
-    pair29 = join_geometry(a=part58.geometry, b=part59.geometry)
-    pair30 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair31 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    pair32 = join_geometry(a=pair4.geometry, b=pair5.geometry)
-    pair33 = join_geometry(a=pair6.geometry, b=pair7.geometry)
-    pair34 = join_geometry(a=pair8.geometry, b=pair9.geometry)
-    pair35 = join_geometry(a=pair10.geometry, b=pair11.geometry)
-    pair36 = join_geometry(a=pair12.geometry, b=pair13.geometry)
-    pair37 = join_geometry(a=pair14.geometry, b=pair15.geometry)
-    pair38 = join_geometry(a=pair16.geometry, b=pair17.geometry)
-    pair39 = join_geometry(a=pair18.geometry, b=pair19.geometry)
-    pair40 = join_geometry(a=pair20.geometry, b=pair21.geometry)
-    pair41 = join_geometry(a=pair22.geometry, b=pair23.geometry)
-    pair42 = join_geometry(a=pair24.geometry, b=pair25.geometry)
-    pair43 = join_geometry(a=pair26.geometry, b=pair27.geometry)
-    pair44 = join_geometry(a=pair28.geometry, b=pair29.geometry)
-    pair45 = join_geometry(a=pair30.geometry, b=pair31.geometry)
-    pair46 = join_geometry(a=pair32.geometry, b=pair33.geometry)
-    pair47 = join_geometry(a=pair34.geometry, b=pair35.geometry)
-    pair48 = join_geometry(a=pair36.geometry, b=pair37.geometry)
-    pair49 = join_geometry(a=pair38.geometry, b=pair39.geometry)
-    pair50 = join_geometry(a=pair40.geometry, b=pair41.geometry)
-    pair51 = join_geometry(a=pair42.geometry, b=pair43.geometry)
-    pair52 = join_geometry(a=pair44.geometry, b=pair45.geometry)
-    pair53 = join_geometry(a=pair46.geometry, b=pair47.geometry)
-    pair54 = join_geometry(a=pair48.geometry, b=pair49.geometry)
-    pair55 = join_geometry(a=pair50.geometry, b=pair51.geometry)
-    pair56 = join_geometry(a=pair52.geometry, b=pair53.geometry)
-    pair57 = join_geometry(a=pair54.geometry, b=pair55.geometry)
-    pair58 = join_geometry(a=pair56.geometry, b=pair57.geometry)
-    return(geometry=pair58.geometry)
+    joined = join_geometry(items=[
+        part56.geometry, part57.geometry, part58.geometry, part59.geometry, part0.geometry,
+        part1.geometry, part2.geometry, part3.geometry, part4.geometry, part5.geometry,
+        part6.geometry, part7.geometry, part8.geometry, part9.geometry, part10.geometry,
+        part11.geometry, part12.geometry, part13.geometry, part14.geometry, part15.geometry,
+        part16.geometry, part17.geometry, part18.geometry, part19.geometry, part20.geometry,
+        part21.geometry, part22.geometry, part23.geometry, part24.geometry, part25.geometry,
+        part26.geometry, part27.geometry, part28.geometry, part29.geometry, part30.geometry,
+        part31.geometry, part32.geometry, part33.geometry, part34.geometry, part35.geometry,
+        part36.geometry, part37.geometry, part38.geometry, part39.geometry, part40.geometry,
+        part41.geometry, part42.geometry, part43.geometry, part44.geometry, part45.geometry,
+        part46.geometry, part47.geometry, part48.geometry, part49.geometry, part50.geometry,
+        part51.geometry, part52.geometry, part53.geometry, part54.geometry, part55.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def rail() -> GEOMETRY_BUNDLE:
     part0 = transform_geometry(geometry=ironwork().geometry, translation=<-0.25, 0, 0>, scale=<0.5, 1, 1>)
     part1 = transform_geometry(geometry=ironwork().geometry, translation=<0.25, 0, 0>, scale=<0.5, 1, 1>)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    return(geometry=pair0.geometry)
+    joined = join_geometry(items=[part0.geometry, part1.geometry])
+    return(geometry=joined.geometry)
 end
 
 # Level slab with a projecting nose and a vertical riser. The railing never pitches.
@@ -984,20 +712,18 @@ def tread() -> GEOMETRY_BUNDLE:
     part4 = paint_trim(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<-0.48, -0.017, 0>, scale=<0.052, 0.039, 2.616>).geometry)
     part5 = transform_geometry(geometry=rail().geometry, translation=<0, 0, -1.235>)
     part6 = transform_geometry(geometry=rail().geometry, translation=<0, 0, 1.235>)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair4 = join_geometry(a=pair2.geometry, b=part6.geometry)
-    pair5 = join_geometry(a=pair3.geometry, b=pair4.geometry)
-    return(geometry=pair5.geometry)
+    joined = join_geometry(items=[
+        part0.geometry, part1.geometry, part2.geometry, part3.geometry, part4.geometry,
+        part5.geometry, part6.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def slit() -> GEOMETRY_BUNDLE:
     part0 = paint_night(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, 0, -0.223>, scale=<1.09, 0.354, 0.037>).geometry)
     part1 = paint_trim(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, -0.203, -0.052>, scale=<1.175, 0.083, 0.332>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    return(geometry=pair0.geometry)
+    joined = join_geometry(items=[part0.geometry, part1.geometry])
+    return(geometry=joined.geometry)
 end
 
 def turnSlab0() -> GEOMETRY_BUNDLE:
@@ -1049,14 +775,11 @@ def winders() -> GEOMETRY_BUNDLE:
     part5 = transform_geometry(geometry=ironwork().geometry, translation=<1.235, 0.035, -0.6175>, rotation=<0, -1.5708, 0>, scale=<1.24, 1, 1>)
     part6 = transform_geometry(geometry=turnSlab3().geometry, translation=<0, 0.105, 0>)
     part7 = transform_geometry(geometry=ironwork().geometry, translation=<1.235, 0.105, 0.6175>, rotation=<0, -1.5708, 0>, scale=<1.24, 1, 1>)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair5 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    pair6 = join_geometry(a=pair4.geometry, b=pair5.geometry)
-    return(geometry=pair6.geometry)
+    joined = join_geometry(items=[
+        part0.geometry, part1.geometry, part2.geometry, part3.geometry, part4.geometry,
+        part5.geometry, part6.geometry, part7.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 # Four straight treads per flight. Each near turn fans around its inner post.
@@ -1121,66 +844,21 @@ def paradox() -> GEOMETRY_BUNDLE:
     part57 = paint_trim(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<2.006, 1.156, -5.356>, scale=<2.03, 0.117, 1.13>).geometry)
     part58 = paint_wall(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<3.64, -0.3275, -6.655>, scale=<1.32, 3.06, 3.69>).geometry)
     part59 = paint_wall(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<-3.36, -0.4775, -7.2>, scale=<0.588, 2.76, 2.6>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=part10.geometry, b=part11.geometry)
-    pair6 = join_geometry(a=part12.geometry, b=part13.geometry)
-    pair7 = join_geometry(a=part14.geometry, b=part15.geometry)
-    pair8 = join_geometry(a=part16.geometry, b=part17.geometry)
-    pair9 = join_geometry(a=part18.geometry, b=part19.geometry)
-    pair10 = join_geometry(a=part20.geometry, b=part21.geometry)
-    pair11 = join_geometry(a=part22.geometry, b=part23.geometry)
-    pair12 = join_geometry(a=part24.geometry, b=part25.geometry)
-    pair13 = join_geometry(a=part26.geometry, b=part27.geometry)
-    pair14 = join_geometry(a=part28.geometry, b=part29.geometry)
-    pair15 = join_geometry(a=part30.geometry, b=part31.geometry)
-    pair16 = join_geometry(a=part32.geometry, b=part33.geometry)
-    pair17 = join_geometry(a=part34.geometry, b=part35.geometry)
-    pair18 = join_geometry(a=part36.geometry, b=part37.geometry)
-    pair19 = join_geometry(a=part38.geometry, b=part39.geometry)
-    pair20 = join_geometry(a=part40.geometry, b=part41.geometry)
-    pair21 = join_geometry(a=part42.geometry, b=part43.geometry)
-    pair22 = join_geometry(a=part44.geometry, b=part45.geometry)
-    pair23 = join_geometry(a=part46.geometry, b=part47.geometry)
-    pair24 = join_geometry(a=part48.geometry, b=part49.geometry)
-    pair25 = join_geometry(a=part50.geometry, b=part51.geometry)
-    pair26 = join_geometry(a=part52.geometry, b=part53.geometry)
-    pair27 = join_geometry(a=part54.geometry, b=part55.geometry)
-    pair28 = join_geometry(a=part56.geometry, b=part57.geometry)
-    pair29 = join_geometry(a=part58.geometry, b=part59.geometry)
-    pair30 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair31 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    pair32 = join_geometry(a=pair4.geometry, b=pair5.geometry)
-    pair33 = join_geometry(a=pair6.geometry, b=pair7.geometry)
-    pair34 = join_geometry(a=pair8.geometry, b=pair9.geometry)
-    pair35 = join_geometry(a=pair10.geometry, b=pair11.geometry)
-    pair36 = join_geometry(a=pair12.geometry, b=pair13.geometry)
-    pair37 = join_geometry(a=pair14.geometry, b=pair15.geometry)
-    pair38 = join_geometry(a=pair16.geometry, b=pair17.geometry)
-    pair39 = join_geometry(a=pair18.geometry, b=pair19.geometry)
-    pair40 = join_geometry(a=pair20.geometry, b=pair21.geometry)
-    pair41 = join_geometry(a=pair22.geometry, b=pair23.geometry)
-    pair42 = join_geometry(a=pair24.geometry, b=pair25.geometry)
-    pair43 = join_geometry(a=pair26.geometry, b=pair27.geometry)
-    pair44 = join_geometry(a=pair28.geometry, b=pair29.geometry)
-    pair45 = join_geometry(a=pair30.geometry, b=pair31.geometry)
-    pair46 = join_geometry(a=pair32.geometry, b=pair33.geometry)
-    pair47 = join_geometry(a=pair34.geometry, b=pair35.geometry)
-    pair48 = join_geometry(a=pair36.geometry, b=pair37.geometry)
-    pair49 = join_geometry(a=pair38.geometry, b=pair39.geometry)
-    pair50 = join_geometry(a=pair40.geometry, b=pair41.geometry)
-    pair51 = join_geometry(a=pair42.geometry, b=pair43.geometry)
-    pair52 = join_geometry(a=pair44.geometry, b=pair45.geometry)
-    pair53 = join_geometry(a=pair46.geometry, b=pair47.geometry)
-    pair54 = join_geometry(a=pair48.geometry, b=pair49.geometry)
-    pair55 = join_geometry(a=pair50.geometry, b=pair51.geometry)
-    pair56 = join_geometry(a=pair52.geometry, b=pair53.geometry)
-    pair57 = join_geometry(a=pair54.geometry, b=pair55.geometry)
-    pair58 = join_geometry(a=pair56.geometry, b=pair57.geometry)
-    return(geometry=pair58.geometry)
+    joined = join_geometry(items=[
+        part56.geometry, part57.geometry, part58.geometry, part59.geometry, part0.geometry,
+        part1.geometry, part2.geometry, part3.geometry, part4.geometry, part5.geometry,
+        part6.geometry, part7.geometry, part8.geometry, part9.geometry, part10.geometry,
+        part11.geometry, part12.geometry, part13.geometry, part14.geometry, part15.geometry,
+        part16.geometry, part17.geometry, part18.geometry, part19.geometry, part20.geometry,
+        part21.geometry, part22.geometry, part23.geometry, part24.geometry, part25.geometry,
+        part26.geometry, part27.geometry, part28.geometry, part29.geometry, part30.geometry,
+        part31.geometry, part32.geometry, part33.geometry, part34.geometry, part35.geometry,
+        part36.geometry, part37.geometry, part38.geometry, part39.geometry, part40.geometry,
+        part41.geometry, part42.geometry, part43.geometry, part44.geometry, part45.geometry,
+        part46.geometry, part47.geometry, part48.geometry, part49.geometry, part50.geometry,
+        part51.geometry, part52.geometry, part53.geometry, part54.geometry, part55.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def arcade() -> GEOMETRY_BUNDLE:
@@ -1188,10 +866,8 @@ def arcade() -> GEOMETRY_BUNDLE:
     part1 = transform_geometry(geometry=bay().geometry, translation=<-1.66, 0, 0>)
     part2 = transform_geometry(geometry=bay().geometry, translation=<1.66, 0, 0>)
     part3 = transform_geometry(geometry=bay().geometry, translation=<4.98, 0, 0>)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    return(geometry=pair2.geometry)
+    joined = join_geometry(items=[part0.geometry, part1.geometry, part2.geometry, part3.geometry])
+    return(geometry=joined.geometry)
 end
 
 def tower() -> GEOMETRY_BUNDLE:
@@ -1209,20 +885,12 @@ def tower() -> GEOMETRY_BUNDLE:
     part11 = paint_sand(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, 4.422, 0>, scale=<1.965, 0.164, 1.965>).geometry)
     part12 = paint_trim(shape=transform_geometry(geometry=cylinder(segments=20).mesh, translation=<-0.082, 6.751, 0>, rotation=<0, 0, 0.312>, scale=<0.031, 0.335, 0.031>).geometry)
     part13 = paint_trim(shape=transform_geometry(geometry=cylinder(segments=20).mesh, translation=<0.082, 6.751, 0>, rotation=<0, 0, -0.312>, scale=<0.031, 0.335, 0.031>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=part10.geometry, b=part11.geometry)
-    pair6 = join_geometry(a=part12.geometry, b=part13.geometry)
-    pair7 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair8 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    pair9 = join_geometry(a=pair4.geometry, b=pair5.geometry)
-    pair10 = join_geometry(a=pair6.geometry, b=pair7.geometry)
-    pair11 = join_geometry(a=pair8.geometry, b=pair9.geometry)
-    pair12 = join_geometry(a=pair10.geometry, b=pair11.geometry)
-    return(geometry=pair12.geometry)
+    joined = join_geometry(items=[
+        part12.geometry, part13.geometry, part0.geometry, part1.geometry, part2.geometry,
+        part3.geometry, part4.geometry, part5.geometry, part6.geometry, part7.geometry,
+        part8.geometry, part9.geometry, part10.geometry, part11.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 # Flat-bottomed elliptical socket matched to the grille and recessed glazing.
@@ -1259,43 +927,28 @@ def lunette() -> GEOMETRY_BUNDLE:
     part20 = paint_shade(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0.354, 0.252, -0.151>, rotation=<0, 0, 0.581>, scale=<0.018, 0.412, 0.022>).geometry)
     part21 = paint_shade(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0.531, 0.252, -0.151>, rotation=<0, 0, -0.581>, scale=<0.018, 0.152, 0.022>).geometry)
     part22 = paint_shade(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0.531, 0.252, -0.151>, rotation=<0, 0, 0.581>, scale=<0.018, 0.152, 0.022>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=part10.geometry, b=part11.geometry)
-    pair6 = join_geometry(a=part12.geometry, b=part13.geometry)
-    pair7 = join_geometry(a=part14.geometry, b=part15.geometry)
-    pair8 = join_geometry(a=part16.geometry, b=part17.geometry)
-    pair9 = join_geometry(a=part18.geometry, b=part19.geometry)
-    pair10 = join_geometry(a=part20.geometry, b=part21.geometry)
-    pair11 = join_geometry(a=part22.geometry, b=pair0.geometry)
-    pair12 = join_geometry(a=pair1.geometry, b=pair2.geometry)
-    pair13 = join_geometry(a=pair3.geometry, b=pair4.geometry)
-    pair14 = join_geometry(a=pair5.geometry, b=pair6.geometry)
-    pair15 = join_geometry(a=pair7.geometry, b=pair8.geometry)
-    pair16 = join_geometry(a=pair9.geometry, b=pair10.geometry)
-    pair17 = join_geometry(a=pair11.geometry, b=pair12.geometry)
-    pair18 = join_geometry(a=pair13.geometry, b=pair14.geometry)
-    pair19 = join_geometry(a=pair15.geometry, b=pair16.geometry)
-    pair20 = join_geometry(a=pair17.geometry, b=pair18.geometry)
-    pair21 = join_geometry(a=pair19.geometry, b=pair20.geometry)
-    return(geometry=pair21.geometry)
+    joined = join_geometry(items=[
+        part14.geometry, part15.geometry, part16.geometry, part17.geometry, part18.geometry,
+        part19.geometry, part20.geometry, part21.geometry, part22.geometry, part0.geometry,
+        part1.geometry, part2.geometry, part3.geometry, part4.geometry, part5.geometry,
+        part6.geometry, part7.geometry, part8.geometry, part9.geometry, part10.geometry,
+        part11.geometry, part12.geometry, part13.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def vaultCap() -> GEOMETRY_BUNDLE:
     part0 = paint_sand(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, 0, 0>, scale=<3.4, 0.124, 3.57>).geometry)
     part1 = paint_sand(shape=transform_geometry(geometry=bevel(geometry=cube(size=1).mesh, width=0.31, segments=6).geometry, translation=<0, -0.095, 0>, scale=<2.98, 1.67, 3.14>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    return(geometry=pair0.geometry)
+    joined = join_geometry(items=[part0.geometry, part1.geometry])
+    return(geometry=joined.geometry)
 end
 
 def vault() -> GEOMETRY_BUNDLE:
     part0 = paint_wall(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, -1.27, 0>, scale=<3.32, 2.54, 3.53>).geometry)
     part1 = vaultCap()
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    return(geometry=pair0.geometry)
+    joined = join_geometry(items=[part0.geometry, part1.geometry])
+    return(geometry=joined.geometry)
 end
 
 def endVault() -> GEOMETRY_BUNDLE:
@@ -1303,19 +956,16 @@ def endVault() -> GEOMETRY_BUNDLE:
     part1 = vaultCap()
     part2 = transform_geometry(geometry=lunette().geometry, translation=<1.668, -1.281, 0>, rotation=<0, 1.5708, 0>, scale=<0.76, 0.78, 1>)
     part3 = transform_geometry(geometry=lunette().geometry, translation=<0, -1.205, 1.77>, scale=<0.74, 0.67, 1>)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    return(geometry=pair2.geometry)
+    joined = join_geometry(items=[part0.geometry, part1.geometry, part2.geometry, part3.geometry])
+    return(geometry=joined.geometry)
 end
 
 def sideVault() -> GEOMETRY_BUNDLE:
     part0 = paint_wall(shape=archReveal(wall=transform_geometry(geometry=cube(size=1).mesh, translation=<0, -1.27, 0>, scale=<3.32, 2.54, 3.53>).geometry, center=<1.668, -1.281, 0>, size=<0.76, 0.78, 1>, turn=<0, 1.570796, 0>).geometry)
     part1 = vaultCap()
     part2 = transform_geometry(geometry=lunette().geometry, translation=<1.668, -1.281, 0>, rotation=<0, 1.5708, 0>, scale=<0.76, 0.78, 1>)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=pair0.geometry)
-    return(geometry=pair1.geometry)
+    joined = join_geometry(items=[part2.geometry, part0.geometry, part1.geometry])
+    return(geometry=joined.geometry)
 end
 
 def terrace() -> GEOMETRY_BUNDLE:
@@ -1323,10 +973,8 @@ def terrace() -> GEOMETRY_BUNDLE:
     part1 = paint_trim(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, 0, 0>, scale=<3.38, 0.115, 0.32>).geometry)
     part2 = paint_sand(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<-1.58, -0.383, 0>, scale=<0.26, 1.12, 0.345>).geometry)
     part3 = paint_sand(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<1.58, -0.383, 0>, scale=<0.26, 1.12, 0.345>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    return(geometry=pair2.geometry)
+    joined = join_geometry(items=[part0.geometry, part1.geometry, part2.geometry, part3.geometry])
+    return(geometry=joined.geometry)
 end
 
 def cloister() -> GEOMETRY_BUNDLE:
@@ -1353,29 +1001,14 @@ def cloister() -> GEOMETRY_BUNDLE:
     part20 = paint_shade(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0.2, -5.16, 1.18>, scale=<8.65, 6.1, 0.45>).geometry)
     part21 = paint_wall(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0.16, -2.381, -5.61>, scale=<8.27, 1.01, 0.2>).geometry)
     part22 = paint_shade(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<-3.83, -5.096, 3.864>, scale=<0.46, 6.228, 5.695>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=part10.geometry, b=part11.geometry)
-    pair6 = join_geometry(a=part12.geometry, b=part13.geometry)
-    pair7 = join_geometry(a=part14.geometry, b=part15.geometry)
-    pair8 = join_geometry(a=part16.geometry, b=part17.geometry)
-    pair9 = join_geometry(a=part18.geometry, b=part19.geometry)
-    pair10 = join_geometry(a=part20.geometry, b=part21.geometry)
-    pair11 = join_geometry(a=part22.geometry, b=pair0.geometry)
-    pair12 = join_geometry(a=pair1.geometry, b=pair2.geometry)
-    pair13 = join_geometry(a=pair3.geometry, b=pair4.geometry)
-    pair14 = join_geometry(a=pair5.geometry, b=pair6.geometry)
-    pair15 = join_geometry(a=pair7.geometry, b=pair8.geometry)
-    pair16 = join_geometry(a=pair9.geometry, b=pair10.geometry)
-    pair17 = join_geometry(a=pair11.geometry, b=pair12.geometry)
-    pair18 = join_geometry(a=pair13.geometry, b=pair14.geometry)
-    pair19 = join_geometry(a=pair15.geometry, b=pair16.geometry)
-    pair20 = join_geometry(a=pair17.geometry, b=pair18.geometry)
-    pair21 = join_geometry(a=pair19.geometry, b=pair20.geometry)
-    return(geometry=pair21.geometry)
+    joined = join_geometry(items=[
+        part14.geometry, part15.geometry, part16.geometry, part17.geometry, part18.geometry,
+        part19.geometry, part20.geometry, part21.geometry, part22.geometry, part0.geometry,
+        part1.geometry, part2.geometry, part3.geometry, part4.geometry, part5.geometry,
+        part6.geometry, part7.geometry, part8.geometry, part9.geometry, part10.geometry,
+        part11.geometry, part12.geometry, part13.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def belfry() -> GEOMETRY_BUNDLE:
@@ -1394,16 +1027,11 @@ def westTower() -> GEOMETRY_BUNDLE:
     part7 = paint_trim(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<-8.757, 8.507, -1.21>, scale=<0.66, 0.084, 0.66>).geometry)
     part8 = paint_slate(shape=transform_geometry(geometry=cone(segments=4).mesh, translation=<-8.757, 8.65, -1.21>, rotation=<0, 0.7854, 0>, scale=<0.47, 0.29, 0.47>).geometry)
     part9 = paint_trim(shape=transform_geometry(geometry=cylinder(segments=20).mesh, translation=<-8.757, 8.96, -1.21>, scale=<0.054, 0.439, 0.054>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair6 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    pair7 = join_geometry(a=pair4.geometry, b=pair5.geometry)
-    pair8 = join_geometry(a=pair6.geometry, b=pair7.geometry)
-    return(geometry=pair8.geometry)
+    joined = join_geometry(items=[
+        part4.geometry, part5.geometry, part6.geometry, part7.geometry, part8.geometry,
+        part9.geometry, part0.geometry, part1.geometry, part2.geometry, part3.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def eastBays() -> GEOMETRY_BUNDLE:
@@ -1414,13 +1042,11 @@ def eastBays() -> GEOMETRY_BUNDLE:
     part4 = paint_wall(shape=reveal(wall=transform_geometry(geometry=cube(size=1).mesh, translation=<10.841, -4.99375, -7.419>, scale=<0.402, 2.9205, 2.808>).geometry, center=<11.063, -4.98, -7.32>, size=<0.65, 1.7545, 0.8352>).geometry)
     part5 = paint_wall(shape=reveal(wall=transform_geometry(geometry=cube(size=1).mesh, translation=<10.841, -4.99375, -4.71>, scale=<0.402, 2.9205, 2.61>).geometry, center=<11.063, -4.98, -4.71>, size=<0.65, 1.7545, 0.8352>).geometry)
     part6 = paint_wall(shape=reveal(wall=transform_geometry(geometry=cube(size=1).mesh, translation=<10.841, -4.99375, -2.034>, scale=<0.402, 2.9205, 2.742>).geometry, center=<11.063, -4.98, -2.1>, size=<0.65, 1.7545, 0.8352>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=pair0.geometry)
-    pair4 = join_geometry(a=pair1.geometry, b=pair2.geometry)
-    pair5 = join_geometry(a=pair3.geometry, b=pair4.geometry)
-    return(geometry=pair5.geometry)
+    joined = join_geometry(items=[
+        part6.geometry, part0.geometry, part1.geometry, part2.geometry, part3.geometry,
+        part4.geometry, part5.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def eastGallery() -> GEOMETRY_BUNDLE:
@@ -1476,63 +1102,20 @@ def eastGallery() -> GEOMETRY_BUNDLE:
     part49 = paint_wall(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<5.31, -1.1, -5.24>, scale=<0.9, 2.62, 6.8>).geometry)
     part50 = paint_sand(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<5.31, 0.216, -5.24>, scale=<0.9, 0.115, 6.8>).geometry)
     part51 = paint_wall(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<5.159, -4.762, -4.94>, scale=<1.24, 7.04, 6.58>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=part10.geometry, b=part11.geometry)
-    pair6 = join_geometry(a=part12.geometry, b=part13.geometry)
-    pair7 = join_geometry(a=part14.geometry, b=part15.geometry)
-    pair8 = join_geometry(a=part16.geometry, b=part17.geometry)
-    pair9 = join_geometry(a=part18.geometry, b=part19.geometry)
-    pair10 = join_geometry(a=part20.geometry, b=part21.geometry)
-    pair11 = join_geometry(a=part22.geometry, b=part23.geometry)
-    pair12 = join_geometry(a=part24.geometry, b=part25.geometry)
-    pair13 = join_geometry(a=part26.geometry, b=part27.geometry)
-    pair14 = join_geometry(a=part28.geometry, b=part29.geometry)
-    pair15 = join_geometry(a=part30.geometry, b=part31.geometry)
-    pair16 = join_geometry(a=part32.geometry, b=part33.geometry)
-    pair17 = join_geometry(a=part34.geometry, b=part35.geometry)
-    pair18 = join_geometry(a=part36.geometry, b=part37.geometry)
-    pair19 = join_geometry(a=part38.geometry, b=part39.geometry)
-    pair20 = join_geometry(a=part40.geometry, b=part41.geometry)
-    pair21 = join_geometry(a=part42.geometry, b=part43.geometry)
-    pair22 = join_geometry(a=part44.geometry, b=part45.geometry)
-    pair23 = join_geometry(a=part46.geometry, b=part47.geometry)
-    pair24 = join_geometry(a=part48.geometry, b=part49.geometry)
-    pair25 = join_geometry(a=part50.geometry, b=part51.geometry)
-    pair26 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair27 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    pair28 = join_geometry(a=pair4.geometry, b=pair5.geometry)
-    pair29 = join_geometry(a=pair6.geometry, b=pair7.geometry)
-    pair30 = join_geometry(a=pair8.geometry, b=pair9.geometry)
-    pair31 = join_geometry(a=pair10.geometry, b=pair11.geometry)
-    pair32 = join_geometry(a=pair12.geometry, b=pair13.geometry)
-    pair33 = join_geometry(a=pair14.geometry, b=pair15.geometry)
-    pair34 = join_geometry(a=pair16.geometry, b=pair17.geometry)
-    pair35 = join_geometry(a=pair18.geometry, b=pair19.geometry)
-    pair36 = join_geometry(a=pair20.geometry, b=pair21.geometry)
-    pair37 = join_geometry(a=pair22.geometry, b=pair23.geometry)
-    pair38 = join_geometry(a=pair24.geometry, b=pair25.geometry)
-    pair39 = join_geometry(a=pair26.geometry, b=pair27.geometry)
-    pair40 = join_geometry(a=pair28.geometry, b=pair29.geometry)
-    pair41 = join_geometry(a=pair30.geometry, b=pair31.geometry)
-    pair42 = join_geometry(a=pair32.geometry, b=pair33.geometry)
-    pair43 = join_geometry(a=pair34.geometry, b=pair35.geometry)
-    pair44 = join_geometry(a=pair36.geometry, b=pair37.geometry)
-    pair45 = join_geometry(a=pair38.geometry, b=pair39.geometry)
-    pair46 = join_geometry(a=pair40.geometry, b=pair41.geometry)
-    pair47 = join_geometry(a=pair42.geometry, b=pair43.geometry)
-    pair48 = join_geometry(a=pair44.geometry, b=pair45.geometry)
-    pair49 = join_geometry(a=pair46.geometry, b=pair47.geometry)
-    pair50 = join_geometry(a=pair48.geometry, b=pair49.geometry)
-    return(geometry=pair50.geometry)
-end
-
-def eastWing() -> GEOMETRY_BUNDLE:
-    part0 = eastGallery()
-    return(geometry=part0.geometry)
+    joined = join_geometry(items=[
+        part40.geometry, part41.geometry, part42.geometry, part43.geometry, part44.geometry,
+        part45.geometry, part46.geometry, part47.geometry, part48.geometry, part49.geometry,
+        part50.geometry, part51.geometry, part0.geometry, part1.geometry, part2.geometry,
+        part3.geometry, part4.geometry, part5.geometry, part6.geometry, part7.geometry,
+        part8.geometry, part9.geometry, part10.geometry, part11.geometry, part12.geometry,
+        part13.geometry, part14.geometry, part15.geometry, part16.geometry, part17.geometry,
+        part18.geometry, part19.geometry, part20.geometry, part21.geometry, part22.geometry,
+        part23.geometry, part24.geometry, part25.geometry, part26.geometry, part27.geometry,
+        part28.geometry, part29.geometry, part30.geometry, part31.geometry, part32.geometry,
+        part33.geometry, part34.geometry, part35.geometry, part36.geometry, part37.geometry,
+        part38.geometry, part39.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def crossrail() -> GEOMETRY_BUNDLE:
@@ -1544,14 +1127,11 @@ def crossrail() -> GEOMETRY_BUNDLE:
     part5 = paint_slate(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, 0.47, 0>, rotation=<0, 0, 0.601>, scale=<1.201, 0.021, 0.025>).geometry)
     part6 = paint_sand(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<-0.5, 0.931, 0>, scale=<0.101, 0.075, 0.196>).geometry)
     part7 = paint_sand(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0.5, 0.931, 0>, scale=<0.101, 0.075, 0.196>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair5 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    pair6 = join_geometry(a=pair4.geometry, b=pair5.geometry)
-    return(geometry=pair6.geometry)
+    joined = join_geometry(items=[
+        part0.geometry, part1.geometry, part2.geometry, part3.geometry, part4.geometry,
+        part5.geometry, part6.geometry, part7.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def descent() -> GEOMETRY_BUNDLE:
@@ -1603,62 +1183,27 @@ def descent() -> GEOMETRY_BUNDLE:
     part45 = transform_geometry(geometry=crossrail().geometry, translation=<4.998, -2.66601, 2.82>, scale=<1.428, 0.879, 1>)
     part46 = paint_wall(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<4.998, -3.05716, 2.82>, scale=<1.428, 0.78231, 0.293>).geometry)
     part47 = paint_sand(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<4.998, -2.69414, 2.82>, scale=<1.44, 0.07384, 0.35>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=part10.geometry, b=part11.geometry)
-    pair6 = join_geometry(a=part12.geometry, b=part13.geometry)
-    pair7 = join_geometry(a=part14.geometry, b=part15.geometry)
-    pair8 = join_geometry(a=part16.geometry, b=part17.geometry)
-    pair9 = join_geometry(a=part18.geometry, b=part19.geometry)
-    pair10 = join_geometry(a=part20.geometry, b=part21.geometry)
-    pair11 = join_geometry(a=part22.geometry, b=part23.geometry)
-    pair12 = join_geometry(a=part24.geometry, b=part25.geometry)
-    pair13 = join_geometry(a=part26.geometry, b=part27.geometry)
-    pair14 = join_geometry(a=part28.geometry, b=part29.geometry)
-    pair15 = join_geometry(a=part30.geometry, b=part31.geometry)
-    pair16 = join_geometry(a=part32.geometry, b=part33.geometry)
-    pair17 = join_geometry(a=part34.geometry, b=part35.geometry)
-    pair18 = join_geometry(a=part36.geometry, b=part37.geometry)
-    pair19 = join_geometry(a=part38.geometry, b=part39.geometry)
-    pair20 = join_geometry(a=part40.geometry, b=part41.geometry)
-    pair21 = join_geometry(a=part42.geometry, b=part43.geometry)
-    pair22 = join_geometry(a=part44.geometry, b=part45.geometry)
-    pair23 = join_geometry(a=part46.geometry, b=part47.geometry)
-    pair24 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair25 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    pair26 = join_geometry(a=pair4.geometry, b=pair5.geometry)
-    pair27 = join_geometry(a=pair6.geometry, b=pair7.geometry)
-    pair28 = join_geometry(a=pair8.geometry, b=pair9.geometry)
-    pair29 = join_geometry(a=pair10.geometry, b=pair11.geometry)
-    pair30 = join_geometry(a=pair12.geometry, b=pair13.geometry)
-    pair31 = join_geometry(a=pair14.geometry, b=pair15.geometry)
-    pair32 = join_geometry(a=pair16.geometry, b=pair17.geometry)
-    pair33 = join_geometry(a=pair18.geometry, b=pair19.geometry)
-    pair34 = join_geometry(a=pair20.geometry, b=pair21.geometry)
-    pair35 = join_geometry(a=pair22.geometry, b=pair23.geometry)
-    pair36 = join_geometry(a=pair24.geometry, b=pair25.geometry)
-    pair37 = join_geometry(a=pair26.geometry, b=pair27.geometry)
-    pair38 = join_geometry(a=pair28.geometry, b=pair29.geometry)
-    pair39 = join_geometry(a=pair30.geometry, b=pair31.geometry)
-    pair40 = join_geometry(a=pair32.geometry, b=pair33.geometry)
-    pair41 = join_geometry(a=pair34.geometry, b=pair35.geometry)
-    pair42 = join_geometry(a=pair36.geometry, b=pair37.geometry)
-    pair43 = join_geometry(a=pair38.geometry, b=pair39.geometry)
-    pair44 = join_geometry(a=pair40.geometry, b=pair41.geometry)
-    pair45 = join_geometry(a=pair42.geometry, b=pair43.geometry)
-    pair46 = join_geometry(a=pair44.geometry, b=pair45.geometry)
-    return(geometry=pair46.geometry)
+    joined = join_geometry(items=[
+        part32.geometry, part33.geometry, part34.geometry, part35.geometry, part36.geometry,
+        part37.geometry, part38.geometry, part39.geometry, part40.geometry, part41.geometry,
+        part42.geometry, part43.geometry, part44.geometry, part45.geometry, part46.geometry,
+        part47.geometry, part0.geometry, part1.geometry, part2.geometry, part3.geometry,
+        part4.geometry, part5.geometry, part6.geometry, part7.geometry, part8.geometry,
+        part9.geometry, part10.geometry, part11.geometry, part12.geometry, part13.geometry,
+        part14.geometry, part15.geometry, part16.geometry, part17.geometry, part18.geometry,
+        part19.geometry, part20.geometry, part21.geometry, part22.geometry, part23.geometry,
+        part24.geometry, part25.geometry, part26.geometry, part27.geometry, part28.geometry,
+        part29.geometry, part30.geometry, part31.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 # Circular overlapping shingles. The exposed lower rim follows the disc beneath.
 def scaleTile() -> GEOMETRY_BUNDLE:
     part0 = paint_slate(shape=transform_geometry(geometry=cylinder(segments=20).mesh, translation=<0, 0.012, 0>, scale=<0.247, 0.059, 0.201>).geometry)
     part1 = paint_tile(shape=transform_geometry(geometry=cylinder(segments=20).mesh, translation=<-0.035, 0.049, 0>, scale=<0.231, 0.038, 0.194>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    return(geometry=pair0.geometry)
+    joined = join_geometry(items=[part0.geometry, part1.geometry])
+    return(geometry=joined.geometry)
 end
 
 def evenCourse() -> GEOMETRY_BUNDLE:
@@ -1673,17 +1218,12 @@ def evenCourse() -> GEOMETRY_BUNDLE:
     part8 = transform_geometry(geometry=scaleTile().geometry, translation=<0, 0, 1.122>)
     part9 = transform_geometry(geometry=scaleTile().geometry, translation=<0, 0, 1.496>)
     part10 = transform_geometry(geometry=scaleTile().geometry, translation=<0, 0, 1.87>)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair6 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    pair7 = join_geometry(a=pair4.geometry, b=part10.geometry)
-    pair8 = join_geometry(a=pair5.geometry, b=pair6.geometry)
-    pair9 = join_geometry(a=pair8.geometry, b=pair7.geometry)
-    return(geometry=pair9.geometry)
+    joined = join_geometry(items=[
+        part0.geometry, part1.geometry, part2.geometry, part3.geometry, part4.geometry,
+        part5.geometry, part6.geometry, part7.geometry, part8.geometry, part9.geometry,
+        part10.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def oddCourse() -> GEOMETRY_BUNDLE:
@@ -1697,16 +1237,11 @@ def oddCourse() -> GEOMETRY_BUNDLE:
     part7 = transform_geometry(geometry=scaleTile().geometry, translation=<0, 0, 0.935>)
     part8 = transform_geometry(geometry=scaleTile().geometry, translation=<0, 0, 1.309>)
     part9 = transform_geometry(geometry=scaleTile().geometry, translation=<0, 0, 1.683>)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair6 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    pair7 = join_geometry(a=pair5.geometry, b=pair6.geometry)
-    pair8 = join_geometry(a=pair7.geometry, b=pair4.geometry)
-    return(geometry=pair8.geometry)
+    joined = join_geometry(items=[
+        part0.geometry, part1.geometry, part2.geometry, part3.geometry, part4.geometry,
+        part5.geometry, part6.geometry, part7.geometry, part8.geometry, part9.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 # Each successive course shifts by half a disc and follows the saddle tangent.
@@ -1739,34 +1274,15 @@ def slope() -> GEOMETRY_BUNDLE:
     part25 = paint_slate(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<2.95536, 0.09424, 0>, scale=<0.243, 0.18848, 4.09>).geometry)
     part26 = transform_geometry(geometry=oddCourse().geometry, translation=<3.19179, 0.25605, 0>, rotation=<0, 0, 0.06126>)
     part27 = paint_slate(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<3.19179, 0.08603, 0>, scale=<0.243, 0.17205, 4.09>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=part10.geometry, b=part11.geometry)
-    pair6 = join_geometry(a=part12.geometry, b=part13.geometry)
-    pair7 = join_geometry(a=part14.geometry, b=part15.geometry)
-    pair8 = join_geometry(a=part16.geometry, b=part17.geometry)
-    pair9 = join_geometry(a=part18.geometry, b=part19.geometry)
-    pair10 = join_geometry(a=part20.geometry, b=part21.geometry)
-    pair11 = join_geometry(a=part22.geometry, b=part23.geometry)
-    pair12 = join_geometry(a=part24.geometry, b=part25.geometry)
-    pair13 = join_geometry(a=part26.geometry, b=part27.geometry)
-    pair14 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair15 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    pair16 = join_geometry(a=pair4.geometry, b=pair5.geometry)
-    pair17 = join_geometry(a=pair6.geometry, b=pair7.geometry)
-    pair18 = join_geometry(a=pair8.geometry, b=pair9.geometry)
-    pair19 = join_geometry(a=pair10.geometry, b=pair11.geometry)
-    pair20 = join_geometry(a=pair12.geometry, b=pair13.geometry)
-    pair21 = join_geometry(a=pair14.geometry, b=pair15.geometry)
-    pair22 = join_geometry(a=pair16.geometry, b=pair17.geometry)
-    pair23 = join_geometry(a=pair18.geometry, b=pair19.geometry)
-    pair24 = join_geometry(a=pair20.geometry, b=pair21.geometry)
-    pair25 = join_geometry(a=pair22.geometry, b=pair23.geometry)
-    pair26 = join_geometry(a=pair24.geometry, b=pair25.geometry)
-    return(geometry=pair26.geometry)
+    joined = join_geometry(items=[
+        part24.geometry, part25.geometry, part26.geometry, part27.geometry, part0.geometry,
+        part1.geometry, part2.geometry, part3.geometry, part4.geometry, part5.geometry,
+        part6.geometry, part7.geometry, part8.geometry, part9.geometry, part10.geometry,
+        part11.geometry, part12.geometry, part13.geometry, part14.geometry, part15.geometry,
+        part16.geometry, part17.geometry, part18.geometry, part19.geometry, part20.geometry,
+        part21.geometry, part22.geometry, part23.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def saddle() -> GEOMETRY_BUNDLE:
@@ -1790,26 +1306,13 @@ def saddle() -> GEOMETRY_BUNDLE:
     part17 = paint_tile(shape=transform_geometry(geometry=cylinder(segments=20).mesh, translation=<0, 2.853, 1.352>, rotation=<1.6668, 0, 0>, scale=<0.192, 0.334, 0.192>).geometry)
     part18 = paint_slate(shape=transform_geometry(geometry=cylinder(segments=20).mesh, translation=<0, 2.853, 1.654>, rotation=<1.6668, 0, 0>, scale=<0.192, 0.334, 0.192>).geometry)
     part19 = paint_tile(shape=transform_geometry(geometry=cylinder(segments=20).mesh, translation=<0, 2.853, 1.956>, rotation=<1.6668, 0, 0>, scale=<0.192, 0.334, 0.192>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=part10.geometry, b=part11.geometry)
-    pair6 = join_geometry(a=part12.geometry, b=part13.geometry)
-    pair7 = join_geometry(a=part14.geometry, b=part15.geometry)
-    pair8 = join_geometry(a=part16.geometry, b=part17.geometry)
-    pair9 = join_geometry(a=part18.geometry, b=part19.geometry)
-    pair10 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair11 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    pair12 = join_geometry(a=pair4.geometry, b=pair5.geometry)
-    pair13 = join_geometry(a=pair6.geometry, b=pair7.geometry)
-    pair14 = join_geometry(a=pair8.geometry, b=pair9.geometry)
-    pair15 = join_geometry(a=pair10.geometry, b=pair11.geometry)
-    pair16 = join_geometry(a=pair12.geometry, b=pair13.geometry)
-    pair17 = join_geometry(a=pair14.geometry, b=pair15.geometry)
-    pair18 = join_geometry(a=pair16.geometry, b=pair17.geometry)
-    return(geometry=pair18.geometry)
+    joined = join_geometry(items=[
+        part8.geometry, part9.geometry, part10.geometry, part11.geometry, part12.geometry,
+        part13.geometry, part14.geometry, part15.geometry, part16.geometry, part17.geometry,
+        part18.geometry, part19.geometry, part0.geometry, part1.geometry, part2.geometry,
+        part3.geometry, part4.geometry, part5.geometry, part6.geometry, part7.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def loggia() -> GEOMETRY_BUNDLE:
@@ -1827,20 +1330,12 @@ def loggia() -> GEOMETRY_BUNDLE:
     part11 = paint_wall(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<2.96, 0, 0.09>, scale=<0.65, 2.43, 0.487>).geometry)
     part12 = paint_wall(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, -1.006, 0.07>, scale=<6.35, 0.43, 0.54>).geometry)
     part13 = paint_trim(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, -0.837, 0.1>, scale=<6.45, 0.115, 0.62>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=part10.geometry, b=part11.geometry)
-    pair6 = join_geometry(a=part12.geometry, b=part13.geometry)
-    pair7 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair8 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    pair9 = join_geometry(a=pair4.geometry, b=pair5.geometry)
-    pair10 = join_geometry(a=pair6.geometry, b=pair7.geometry)
-    pair11 = join_geometry(a=pair8.geometry, b=pair9.geometry)
-    pair12 = join_geometry(a=pair10.geometry, b=pair11.geometry)
-    return(geometry=pair12.geometry)
+    joined = join_geometry(items=[
+        part12.geometry, part13.geometry, part0.geometry, part1.geometry, part2.geometry,
+        part3.geometry, part4.geometry, part5.geometry, part6.geometry, part7.geometry,
+        part8.geometry, part9.geometry, part10.geometry, part11.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def archedDoor() -> GEOMETRY_BUNDLE:
@@ -1861,23 +1356,13 @@ def archedDoor() -> GEOMETRY_BUNDLE:
     part14 = paint_trim(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<-0.53, 2.11083, 0.014>, rotation=<0, 0, 2.53744>, scale=<0.131, 0.17, 0.18>).geometry)
     part15 = paint_trim(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<-0.60215, 1.97337, 0.014>, rotation=<0, 0, 2.7791>, scale=<0.131, 0.17, 0.18>).geometry)
     part16 = paint_trim(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<-0.6393, 1.82263, 0.014>, rotation=<0, 0, 3.02076>, scale=<0.131, 0.17, 0.18>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=part10.geometry, b=part11.geometry)
-    pair6 = join_geometry(a=part12.geometry, b=part13.geometry)
-    pair7 = join_geometry(a=part14.geometry, b=part15.geometry)
-    pair8 = join_geometry(a=part16.geometry, b=pair0.geometry)
-    pair9 = join_geometry(a=pair1.geometry, b=pair2.geometry)
-    pair10 = join_geometry(a=pair3.geometry, b=pair4.geometry)
-    pair11 = join_geometry(a=pair5.geometry, b=pair6.geometry)
-    pair12 = join_geometry(a=pair7.geometry, b=pair8.geometry)
-    pair13 = join_geometry(a=pair9.geometry, b=pair10.geometry)
-    pair14 = join_geometry(a=pair11.geometry, b=pair12.geometry)
-    pair15 = join_geometry(a=pair13.geometry, b=pair14.geometry)
-    return(geometry=pair15.geometry)
+    joined = join_geometry(items=[
+        part2.geometry, part3.geometry, part4.geometry, part5.geometry, part6.geometry,
+        part7.geometry, part8.geometry, part9.geometry, part10.geometry, part11.geometry,
+        part12.geometry, part13.geometry, part14.geometry, part15.geometry, part16.geometry,
+        part0.geometry, part1.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def cellar() -> GEOMETRY_BUNDLE:
@@ -1887,12 +1372,11 @@ def cellar() -> GEOMETRY_BUNDLE:
     part3 = paint_sand(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, 0.27, 0.784>, scale=<1.556, 0.54, 0.324>).geometry)
     part4 = paint_sand(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, 0.18, 1.094>, scale=<1.556, 0.36, 0.324>).geometry)
     part5 = paint_sand(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, 0.09, 1.404>, scale=<1.556, 0.18, 0.324>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair4 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    return(geometry=pair4.geometry)
+    joined = join_geometry(items=[
+        part4.geometry, part5.geometry, part0.geometry, part1.geometry, part2.geometry,
+        part3.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def ground() -> GEOMETRY_BUNDLE:
@@ -1904,8 +1388,8 @@ end
 def basementBays() -> GEOMETRY_BUNDLE:
     part0 = paint_wall(shape=archReveal(wall=transform_geometry(geometry=cube(size=1).mesh, translation=<3.825, -10.079, 3.785>, scale=<2.85, 3.518, 11.19>).geometry, center=<3.42, -10.917, 9.402>, size=<1.195, 1.38, 1>).geometry)
     part1 = paint_wall(shape=archReveal(wall=transform_geometry(geometry=cube(size=1).mesh, translation=<6.675, -10.079, 3.785>, scale=<2.85, 3.518, 11.19>).geometry, center=<6.367, -10.917, 9.402>, size=<1.195, 1.38, 1>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    return(geometry=pair0.geometry)
+    joined = join_geometry(items=[part0.geometry, part1.geometry])
+    return(geometry=joined.geometry)
 end
 
 def forecourt() -> GEOMETRY_BUNDLE:
@@ -1928,32 +1412,20 @@ def forecourt() -> GEOMETRY_BUNDLE:
     part16 = paint_sand(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<1.513, -8.316, 7.263>, scale=<1.79, 0.211, 0.55>).geometry)
     part17 = transform_geometry(geometry=crossrail().geometry, translation=<1.56, -8.21, 7.263>, scale=<1.74, 1, 1>)
     part18 = transform_geometry(geometry=crossrail().geometry, translation=<2.418, -8.21, 8.326>, rotation=<0, 1.5708, 0>, scale=<2.115, 1, 1>)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=part10.geometry, b=part11.geometry)
-    pair6 = join_geometry(a=part12.geometry, b=part13.geometry)
-    pair7 = join_geometry(a=part14.geometry, b=part15.geometry)
-    pair8 = join_geometry(a=part16.geometry, b=part17.geometry)
-    pair9 = join_geometry(a=part18.geometry, b=pair0.geometry)
-    pair10 = join_geometry(a=pair1.geometry, b=pair2.geometry)
-    pair11 = join_geometry(a=pair3.geometry, b=pair4.geometry)
-    pair12 = join_geometry(a=pair5.geometry, b=pair6.geometry)
-    pair13 = join_geometry(a=pair7.geometry, b=pair8.geometry)
-    pair14 = join_geometry(a=pair9.geometry, b=pair10.geometry)
-    pair15 = join_geometry(a=pair11.geometry, b=pair12.geometry)
-    pair16 = join_geometry(a=pair13.geometry, b=pair14.geometry)
-    pair17 = join_geometry(a=pair15.geometry, b=pair16.geometry)
-    return(geometry=pair17.geometry)
+    joined = join_geometry(items=[
+        part6.geometry, part7.geometry, part8.geometry, part9.geometry, part10.geometry,
+        part11.geometry, part12.geometry, part13.geometry, part14.geometry, part15.geometry,
+        part16.geometry, part17.geometry, part18.geometry, part0.geometry, part1.geometry,
+        part2.geometry, part3.geometry, part4.geometry, part5.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def outerStairs() -> GEOMETRY_BUNDLE:
     part0 = transform_geometry(geometry=descent().geometry, translation=<8.1, -8.21, 5.474>)
     part1 = transform_geometry(geometry=apprentice().geometry, translation=<8.915, -8.51, 6.132>, rotation=<0, 1.055, 0>, scale=<0.904, 0.904, 0.904>)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    return(geometry=pair0.geometry)
+    joined = join_geometry(items=[part0.geometry, part1.geometry])
+    return(geometry=joined.geometry)
 end
 
 def portal() -> GEOMETRY_BUNDLE:
@@ -1962,11 +1434,10 @@ def portal() -> GEOMETRY_BUNDLE:
     part2 = paint_trim(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0, 0.04, 0.05>, scale=<1.36, 0.09, 0.36>).geometry)
     part3 = paint_shade(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<-0.56, 1.12, 0.01>, scale=<0.094, 2.22, 0.19>).geometry)
     part4 = paint_shade(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<0.56, 1.12, 0.01>, scale=<0.094, 2.22, 0.19>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=pair0.geometry)
-    pair3 = join_geometry(a=pair1.geometry, b=pair2.geometry)
-    return(geometry=pair3.geometry)
+    joined = join_geometry(items=[
+        part2.geometry, part3.geometry, part4.geometry, part0.geometry, part1.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def gatehouse() -> GEOMETRY_BUNDLE:
@@ -1988,24 +1459,13 @@ def gatehouse() -> GEOMETRY_BUNDLE:
     part15 = paint_shade(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<-1.917, -1.895, 7.14>, scale=<0.031, 2.113, 0.024>).geometry)
     part16 = paint_shade(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<-1.917, -1.895, 7.48>, scale=<0.031, 2.113, 0.024>).geometry)
     part17 = paint_shade(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<-1.917, -1.895, 7.82>, scale=<0.031, 2.113, 0.024>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=part10.geometry, b=part11.geometry)
-    pair6 = join_geometry(a=part12.geometry, b=part13.geometry)
-    pair7 = join_geometry(a=part14.geometry, b=part15.geometry)
-    pair8 = join_geometry(a=part16.geometry, b=part17.geometry)
-    pair9 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair10 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    pair11 = join_geometry(a=pair4.geometry, b=pair5.geometry)
-    pair12 = join_geometry(a=pair6.geometry, b=pair7.geometry)
-    pair13 = join_geometry(a=pair8.geometry, b=pair9.geometry)
-    pair14 = join_geometry(a=pair10.geometry, b=pair11.geometry)
-    pair15 = join_geometry(a=pair12.geometry, b=pair13.geometry)
-    pair16 = join_geometry(a=pair14.geometry, b=pair15.geometry)
-    return(geometry=pair16.geometry)
+    joined = join_geometry(items=[
+        part4.geometry, part5.geometry, part6.geometry, part7.geometry, part8.geometry,
+        part9.geometry, part10.geometry, part11.geometry, part12.geometry, part13.geometry,
+        part14.geometry, part15.geometry, part16.geometry, part17.geometry, part0.geometry,
+        part1.geometry, part2.geometry, part3.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def loggiaWing() -> GEOMETRY_BUNDLE:
@@ -2037,34 +1497,15 @@ def loggiaWing() -> GEOMETRY_BUNDLE:
     part25 = paint_wall(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<-0.387, -6.74, 6.206>, scale=<0.656, 2.2, 0.15>).geometry)
     part26 = paint_wall(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<-0.36, -8.6, 4.385>, scale=<0.789, 5.99, 1.02>).geometry)
     part27 = paint_wall(shape=transform_geometry(geometry=cube(size=1).mesh, translation=<-0.41, -7.077, 7.395>, scale=<0.5, 2.64, 0.72>).geometry)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=part4.geometry, b=part5.geometry)
-    pair3 = join_geometry(a=part6.geometry, b=part7.geometry)
-    pair4 = join_geometry(a=part8.geometry, b=part9.geometry)
-    pair5 = join_geometry(a=part10.geometry, b=part11.geometry)
-    pair6 = join_geometry(a=part12.geometry, b=part13.geometry)
-    pair7 = join_geometry(a=part14.geometry, b=part15.geometry)
-    pair8 = join_geometry(a=part16.geometry, b=part17.geometry)
-    pair9 = join_geometry(a=part18.geometry, b=part19.geometry)
-    pair10 = join_geometry(a=part20.geometry, b=part21.geometry)
-    pair11 = join_geometry(a=part22.geometry, b=part23.geometry)
-    pair12 = join_geometry(a=part24.geometry, b=part25.geometry)
-    pair13 = join_geometry(a=part26.geometry, b=part27.geometry)
-    pair14 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    pair15 = join_geometry(a=pair2.geometry, b=pair3.geometry)
-    pair16 = join_geometry(a=pair4.geometry, b=pair5.geometry)
-    pair17 = join_geometry(a=pair6.geometry, b=pair7.geometry)
-    pair18 = join_geometry(a=pair8.geometry, b=pair9.geometry)
-    pair19 = join_geometry(a=pair10.geometry, b=pair11.geometry)
-    pair20 = join_geometry(a=pair12.geometry, b=pair13.geometry)
-    pair21 = join_geometry(a=pair14.geometry, b=pair15.geometry)
-    pair22 = join_geometry(a=pair16.geometry, b=pair17.geometry)
-    pair23 = join_geometry(a=pair18.geometry, b=pair19.geometry)
-    pair24 = join_geometry(a=pair20.geometry, b=pair21.geometry)
-    pair25 = join_geometry(a=pair22.geometry, b=pair23.geometry)
-    pair26 = join_geometry(a=pair24.geometry, b=pair25.geometry)
-    return(geometry=pair26.geometry)
+    joined = join_geometry(items=[
+        part24.geometry, part25.geometry, part26.geometry, part27.geometry, part0.geometry,
+        part1.geometry, part2.geometry, part3.geometry, part4.geometry, part5.geometry,
+        part6.geometry, part7.geometry, part8.geometry, part9.geometry, part10.geometry,
+        part11.geometry, part12.geometry, part13.geometry, part14.geometry, part15.geometry,
+        part16.geometry, part17.geometry, part18.geometry, part19.geometry, part20.geometry,
+        part21.geometry, part22.geometry, part23.geometry,
+    ])
+    return(geometry=joined.geometry)
 end
 
 def procession() -> GEOMETRY_BUNDLE:
@@ -2072,25 +1513,20 @@ def procession() -> GEOMETRY_BUNDLE:
     part1 = upstream()
     part2 = downstream()
     part3 = transform_geometry(geometry=outpour().geometry, translation=<6.75395, 3.3719, 6.32729>)
-    pair0 = join_geometry(a=part0.geometry, b=part1.geometry)
-    pair1 = join_geometry(a=part2.geometry, b=part3.geometry)
-    pair2 = join_geometry(a=pair0.geometry, b=pair1.geometry)
-    return(geometry=pair2.geometry)
+    joined = join_geometry(items=[part0.geometry, part1.geometry, part2.geometry, part3.geometry])
+    return(geometry=joined.geometry)
 end
 
 # Castle assembly
-placed0 = transform_geometry(geometry=cloister().geometry, translation=<0.0, 0.0, 0.0>, scale=<0.821, 1.125, 0.927>)
-placed1 = transform_geometry(geometry=westTower().geometry, translation=<0.85, -0.09649054726390546, -0.1004132133422528>, scale=<0.94, 1.125, 1.0>)
-assembly1 = join_geometry(a=placed0.geometry, b=placed1.geometry)
-placed2 = transform_geometry(geometry=belfry().geometry, translation=<0.0, 0.0, 0.0>, scale=<0.821, 1.125, 0.927>)
-assembly2 = join_geometry(a=assembly1.geometry, b=placed2.geometry)
-placed3 = transform_geometry(geometry=eastWing().geometry, translation=<0.7952376298093136, 0.0, -1.2786927346317847>, scale=<1.04, 1.125, 0.94>)
-assembly3 = join_geometry(a=assembly2.geometry, b=placed3.geometry)
-placed4 = transform_geometry(geometry=forecourt().geometry, translation=<0.25, 0.0, -0.43299999999999983>, scale=<0.821, 1.125, 1.18>)
-assembly4 = join_geometry(a=assembly3.geometry, b=placed4.geometry)
-placed5 = transform_geometry(geometry=loggiaWing().geometry, translation=<0.962, 0.3, 2.1>, scale=<0.81, 1.125, 1.0>)
-assembly5 = join_geometry(a=assembly4.geometry, b=placed5.geometry)
-placed6 = transform_geometry(geometry=procession().geometry, translation=<0.0, 0.0, 0.0>, scale=<0.821, 1.125, 0.927>)
-assembly6 = join_geometry(a=assembly5.geometry, b=placed6.geometry)
-placed7 = transform_geometry(geometry=outerStairs().geometry, translation=<-1.3052000000000001, 0.0, -0.9189020000000003>, scale=<1.013, 1.125, 0.923>)
-assembly7 = join_geometry(a=assembly6.geometry, b=placed7.geometry)
+cloisterPlacement = transform_geometry(geometry=cloister().geometry, translation=<0.0, 0.0, 0.0>, scale=<0.821, 1.125, 0.927>)
+westTowerPlacement = transform_geometry(geometry=westTower().geometry, translation=<0.85, -0.09649054726390546, -0.1004132133422528>, scale=<0.94, 1.125, 1.0>)
+belfryPlacement = transform_geometry(geometry=belfry().geometry, translation=<0.0, 0.0, 0.0>, scale=<0.821, 1.125, 0.927>)
+eastGalleryPlacement = transform_geometry(geometry=eastGallery().geometry, translation=<0.7952376298093136, 0.0, -1.2786927346317847>, scale=<1.04, 1.125, 0.94>)
+forecourtPlacement = transform_geometry(geometry=forecourt().geometry, translation=<0.25, 0.0, -0.43299999999999983>, scale=<0.821, 1.125, 1.18>)
+loggiaWingPlacement = transform_geometry(geometry=loggiaWing().geometry, translation=<0.962, 0.3, 2.1>, scale=<0.81, 1.125, 1.0>)
+processionPlacement = transform_geometry(geometry=procession().geometry, translation=<0.0, 0.0, 0.0>, scale=<0.821, 1.125, 0.927>)
+outerStairsPlacement = transform_geometry(geometry=outerStairs().geometry, translation=<-1.3052000000000001, 0.0, -0.9189020000000003>, scale=<1.013, 1.125, 0.923>)
+castle = join_geometry(items=[
+    cloisterPlacement.geometry, westTowerPlacement.geometry, belfryPlacement.geometry, eastGalleryPlacement.geometry, forecourtPlacement.geometry,
+    loggiaWingPlacement.geometry, processionPlacement.geometry, outerStairsPlacement.geometry,
+])

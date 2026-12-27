@@ -32,6 +32,16 @@ public final class DslStatementForms {
     public static List<Map<String, String>> describe() {
         List<Map<String, String>> forms = new ArrayList<>();
         forms.add(form("comment", "# text to the end of the line", "Ignored.", "# the north front", SAME_AS_PYTHON));
+        forms.add(form("geometry list", "join_geometry(items=[left.mesh, right.mesh])",
+                "Join geometry in list order. An empty list produces empty geometry and a single bundle passes through."
+                        + " A positive merge_distance welds the combined mesh once.",
+                "left = cube()\nright = cube()\nboth = join_geometry(items=[left.mesh, right.mesh])",
+                "A list of geometry references or group parameters, only on join_geometry in place of a and b."));
+        forms.add(form("geometry comprehension", "join_geometry(items=[expr for i in range(count)])",
+                "Evaluate a geometry reference or inline call for each index starting at zero. Counts must be"
+                        + " constant nonnegative integers. A source file can expand up to 4096 iterations in total.",
+                "row = join_geometry(items=[cube(size=i + 1).mesh for i in range(4)])",
+                "Only range(count) is supported. The index is local and must be a fresh name."));
         forms.add(form("assignment", "id = node_type(port=value, ...)",
                 "Runs a registered node or a group and names the result; later statements read its outputs as id.port.",
                 "wall = ashlar_wall(width=22.0, cycles=10)",
@@ -69,7 +79,7 @@ public final class DslStatementForms {
                 "Case-insensitive: True, true and TRUE all work."));
         forms.add(form("vector", "<x, y, z>",
                 "A 3-vector; components that are references or calls become a combine_xyz node.",
-                "translation=<0.0, 2.4, 0.0>", "Not Python: angle brackets, exactly three components, no lists or tuples."));
+                "translation=<0.0, 2.4, 0.0>", "Use angle brackets with exactly three components for vectors."));
         forms.add(form("bare name", "NAME",
                 "A word that is not a reference or call, passed as a string: mode and enum values.",
                 "mode=SUBDIVIDE", "Not a variable lookup: an unbound name is a string, not an error."));
@@ -113,8 +123,8 @@ public final class DslStatementForms {
         forms.add(form("qualified call", "alias.group(port=value, ...)",
                 "Calls a group imported with import, as a statement or inline wherever a call may stand.",
                 "x = float_math(a=stone.measure(size=1.0).result, b=1.0)", SAME_AS_PYTHON));
-        forms.add(form("unknown characters", "% [ ] { } ' ; and any other symbol outside a string or comment",
-                "Refused by the lexer with the line, the column, the character and a hint, so a % b and [1, 2] fail"
+        forms.add(form("unknown characters", "% { } ' ; and any other symbol outside a string or comment",
+                "Refused by the lexer with the line, the column, the character and a hint, so a % b fails"
                         + " at the symbol.",
                 "# x = a % b  fails: Line 1, column 7: unknown character '%', hint: there is no remainder operator;"
                         + " use float_math with operation=\"MODULO\"",
