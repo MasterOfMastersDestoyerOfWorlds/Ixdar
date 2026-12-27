@@ -1,7 +1,7 @@
 """Read an async-profiler capture that already exists on disk.
 
 ``run-scene`` and ``launch`` print this report automatically at the end of a run, since every scene
-is profiled. This command is for the other cases: a kept-alive scene's capture after ``shutdown``,
+is profiled. This command is for the other cases: a kept-alive scene's capture after ``stop-scene``,
 re-reading a capture without paying to re-run the scene, or asking a
 follow-up question of one — which frames a named method's time actually went to, whether a suspected
 hot path appears at all.

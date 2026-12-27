@@ -8,7 +8,8 @@ import urllib.request
 from pathlib import Path
 
 from .checkout import checkout_root
-from .scene_host import SceneHost
+from . import scene_sources
+from .scene_host import SceneHost, SceneHostError
 
 MANIFEST_PATH = Path(__file__).with_name("automation_routes.json")
 LOOPBACK_HOST = "127.0.0.1"
@@ -24,7 +25,8 @@ RECORD_DIRECTORY_RELATIVE = os.path.join("tmp", "automation")
 RECORD_SUFFIX = ".json"
 # LaunchProperties.CLI_LAUNCHER: the scene copies its value into its record.
 LAUNCHER_PROPERTY = "ixdar.automation.launcher"
-CLI_LAUNCHER = "ixdar-cli"
+VERIFICATION = os.environ.get("IXDAR_VERIFICATION", "")
+CLI_LAUNCHER = "ixdar-cli" + (":" + VERIFICATION if VERIFICATION else "")
 
 
 def load_manifest() -> dict:
@@ -148,6 +150,7 @@ def forget_scene(pid: int, root: str = "") -> None:
     :param pid: The exited JVM's pid.
     :param root: Checkout root; empty uses :func:`checkout_root`.
     """
+    scene_sources.remember(root or checkout_root(), pid, {})
     try:
         os.remove(os.path.join(records_directory(root), f"{pid}{RECORD_SUFFIX}"))
     except FileNotFoundError:
@@ -175,8 +178,15 @@ def live_scenes(root: str = "") -> list[dict]:
             continue
         path = os.path.join(directory, name)
         record = read_port_file(path)
+        launcher = record.get("launcher", "")
+        if VERIFICATION and launcher != CLI_LAUNCHER:
+            continue
+        if not VERIFICATION and launcher.startswith("ixdar-cli:"):
+            continue
         pid = record.get("pid")
         if not pid or not process_alive(int(pid)):
+            if pid:
+                scene_sources.remember(root or checkout_root(), pid, {})
             try:
                 os.remove(path)
             except OSError:
@@ -236,7 +246,8 @@ def refuse_second_scene(command: str, root: str = "") -> None:
     raise SceneResolutionError(
         f"{command} refuses to start a second scene while this checkout has a live one: "
         + "; ".join(describe_scene(record) for record in scenes)
-        + "; stop them with `ixdar-cli shutdown`", scenes)
+        + ("; stop it with `ixdar-cli stop-scene`" if len(scenes) == 1
+           else "; use `ixdar-cli stop-scene <PID>` or `ixdar-cli stop-scene --all`"), scenes)
 
 
 def resolve_target(base_url: str = "", pid: int = 0, root: str = "") -> dict:
@@ -449,7 +460,32 @@ class AutomationClient:
         if undeclared:
             raise ValueError(f"route {command!r} declares no parameter {', '.join(undeclared)}")
         timeout = DEFAULT_REQUEST_TIMEOUT + route.get("waitSeconds", 0)
-        if not self.resolve().get("host"):
+        target = self.resolve()
+        root = checkout_root()
+        pid = target.get("pid")
+        if pid and command in ("screenshot", "multiview", "outline-compare", "mesh-export",
+                                "mesh-topology", "mesh-fingerprint"):
+            previous = scene_sources.changed(root, pid)
+            if previous:
+                answer = self.call(previous["command"], **previous["params"])
+                if answer.get("ok") is False or "error" in answer:
+                    raise SceneHostError(f"Cannot refresh active model: {answer.get('error', answer)}")
+        state = None
+        if pid and command in ("model", "mesh-dsl", "mesh-dsl-winding"):
+            if target.get("host"):
+                previous = scene_sources.remembered(root, pid)
+                if previous:
+                    SceneHost.from_record(target).remove_missing(previous["files"])
+            state = scene_sources.snapshot(root, command, params)
+            if state:
+                params = state["params"]
+        answer = self._send(route, params, timeout, state)
+        if state is not None and command != "mesh-dsl-winding" and answer.get("ok", True) and "error" not in answer:
+            scene_sources.remember(root, pid, state)
+        return answer
+
+    def _send(self, route, params, timeout, state):
+        if not self.target.get("host"):
             if route["method"] == "GET":
                 return self.request_json(route["path"], timeout=timeout)
             return self.request_json(route["path"], params, timeout=timeout)
@@ -458,7 +494,7 @@ class AutomationClient:
             return host.localize(self.request_json(route["path"], timeout=timeout))
         paths = [value for value in params.values()
                  if isinstance(value, str) and os.path.isabs(value)]
-        host.push(paths)
+        host.push(list(dict.fromkeys([*paths, *state["files"]])) if state else paths)
         remote = {name: host.remote_value(value) if isinstance(value, str) else value
                   for name, value in params.items()}
         answer = host.localize(self.request_json(route["path"], remote, timeout=timeout))

@@ -134,21 +134,21 @@ class IxdarQuadLayout(io.ComfyNode):
             encoding="utf-8",
         )
         output = run_dir / f"{geometry}.glb"
+        started = _ixdar_cli(
+            checkout,
+            ["run-scene", "--scene", SCENE, "--mesh", str(graph), "--keep-alive", "--timeout", str(timeout_seconds)],
+            timeout_seconds + SHUTDOWN_GRACE_SECONDS,
+        )
         try:
-            _ixdar_cli(
-                checkout,
-                ["run-scene", "--scene", SCENE, "--mesh", str(graph), "--keep-alive", "--timeout", str(timeout_seconds)],
-                timeout_seconds + SHUTDOWN_GRACE_SECONDS,
-            )
             result = _ixdar_cli(
                 checkout,
-                [EXPORT_COMMAND, "--path", output.as_posix(), "--geometry", geometry],
+                ["--pid", str(started["pid"]), EXPORT_COMMAND, "--path", output.as_posix(), "--geometry", geometry],
                 SHUTDOWN_GRACE_SECONDS,
             )
         finally:
             # Always stop the scene, but never let a failed shutdown hide the layout's own error.
             try:
-                _ixdar_cli(checkout, ["shutdown"], SHUTDOWN_GRACE_SECONDS)
+                _ixdar_cli(checkout, ["stop-scene", str(started["pid"])], SHUTDOWN_GRACE_SECONDS)
             except RuntimeError as stuck:
                 print(f"[IxdarQuadLayout] shutdown: {stuck}")
         written = checkout / output

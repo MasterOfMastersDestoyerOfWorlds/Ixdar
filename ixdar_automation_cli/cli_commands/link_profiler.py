@@ -118,7 +118,7 @@ def profile_capture(pid: int = 0, root: str = "") -> str:
     """Find a scene's capture from its pid, or the newest capture when no pid is given.
 
     Captures end in ``-<pid>.html`` whichever path wrote them (the F5 setting included), so a
-    scene stopped by ``shutdown`` is matched to its capture without the launcher's help.
+    scene stopped by ``stop-scene`` is matched to its capture without the launcher's help.
 
     :param pid: The scene's pid; 0 for the newest capture of any scene.
     :param root: Checkout root; empty uses :func:`checkout_root`.

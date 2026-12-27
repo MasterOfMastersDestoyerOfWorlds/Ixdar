@@ -1,7 +1,7 @@
 """Build, launch, observe and shut down an Ixdar scene in one command.
 
 Driving a scene by hand takes four separately-approved privileged invocations — ``setsid java`` to
-launch, a ``curl`` health-poll loop, ``ixdar-cli shutdown``, and ``pgrep``/``kill`` to clean up — and
+launch, a ``curl`` health-poll loop, ``ixdar-cli stop-scene <pid>``, and ``pgrep``/``kill`` to clean up — and
 one of them is a trap: ``pkill -f IxdarWindow`` also matches the *invoking shell*, whose command line
 contains that string, so it kills the caller. This command replaces the whole loop.
 
@@ -34,6 +34,8 @@ from ..automation_client import (
     refuse_second_scene,
     register_launch,
 )
+from .. import scene_sources
+from ..checkout import checkout_root
 from ..scene_host import SceneHost, collect_remote_outputs, scene_host, signal_remote_scene
 from ..build_state import (
     CLASSES_DIR,
@@ -195,6 +197,16 @@ def _await_scene(client: AutomationClient, process: subprocess.Popen, log_path: 
         except Exception:
             pass
         if ready and (pattern is None or matched):
+            record = getattr(client, "target", {})
+            if record.get("host") and any("%p" in path for path in record.get("outputs", [])):
+                # The session PID belongs to the tunnel. The profiler expands %p in the JVM.
+                host = SceneHost.from_record(record)
+                remote_pid = host.ssh('cat "$1"', record["remotePidFile"]).strip()
+                if not remote_pid.isdecimal():
+                    raise SceneHostError("The scene supervisor did not publish its JVM PID.")
+                record["jvmPid"] = int(remote_pid)
+                record["outputs"] = [capture_path(path, int(remote_pid)) for path in record["outputs"]]
+                register_launch(process.pid, record["scene"], record["headless"], remote=record)
             return {"ready": True, "exited": False, "matched": matched, "crash": [],
                     "waited": round(time.monotonic() - started, 1)}
         time.sleep(1.0)
@@ -326,6 +338,9 @@ def start_scene(command: list[str], cwd: str, log_handle, scene: str, port: int,
     :return: The local process: the JVM, or the ssh session carrying a remote one.
     :raises SceneHostError: When the scene host cannot take the build or a path.
     """
+    root = root or (host.root if host else checkout_root())
+    model = next((arg.partition("=")[2] for arg in command if arg.startswith("-Dixdar.model=")), "")
+    state = scene_sources.snapshot(root, "model", {"path": model}, cwd)
     if host is None:
         env = None
         if sys.platform == "win32":
@@ -338,9 +353,13 @@ def start_scene(command: list[str], cwd: str, log_handle, scene: str, port: int,
         process = subprocess.Popen(command, cwd=cwd, env=env, stdout=log_handle,
                                    stderr=subprocess.STDOUT, **detaching)
         register_launch(process.pid, scene, headless=headless, root=root)
-        return process
-    process, fields = host.start(command, cwd, port, log_handle)
-    register_launch(process.pid, scene, headless=True, root=root, remote=fields)
+    else:
+        if state:
+            host.push(list(state["files"]))
+        process, fields = host.start(command, cwd, port, log_handle)
+        register_launch(process.pid, scene, headless=headless, root=root, remote=fields)
+    if state:
+        scene_sources.remember(root, process.pid, state)
     return process
 
 
@@ -385,7 +404,7 @@ CRASH_EXCEPTION_PREFIX = "Exception in thread \"main\" "
 
 MATCHED_LINES_REPORTED = 10
 
-KEEP_ALIVE_HINT = ("switch a model scene's mesh with `ixdar-cli model <name>`, then `ixdar-cli screenshot`; stop with `ixdar-cli shutdown`")
+KEEP_ALIVE_HINT = ("switch a model scene's mesh with `ixdar-cli model <name>`, then `ixdar-cli screenshot`; stop with `ixdar-cli stop-scene`")
 
 
 def crash_headline(crash: list[str]) -> str:
@@ -521,47 +540,52 @@ def run(
 
     with open(log_path, "w", encoding="utf-8") as log_handle:
         process = start_scene(command, IXDAR_APP_DIR, log_handle, scene, port, host)
-        profile = capture_path(profile_pattern, process.pid) if profiler_argument else ""
-        status = _await_scene(client, process, log_path, await_log, timeout)
-        result: dict = {
-            "ok": status["ready"],
-            "scene": scene,
-            "port": int(client.base_url.rsplit(":", 1)[1]),
-            "pid": process.pid,
-            "baseUrl": client.base_url,
-            "log": log_path,
-            "waitedSeconds": status["waited"],
-        }
-        if profile:
-            # Named up front so a kept-alive scene's caller knows where `shutdown` will leave it.
-            result["profile"] = profile
-        else:
-            result["profileError"] = f"run unprofiled: {profile_pattern}"
-        if synced:
-            result["syncedResources"] = len(synced)
-        if status["matched"]:
-            result["matched"] = status["matched"][-MATCHED_LINES_REPORTED:]
-        if status.get("crash"):
-            result["crash"] = status["crash"]
-        if not status["ready"]:
-            if status.get("crash"):
-                result["error"] = crash_headline(status["crash"])
-            elif status["exited"]:
-                result["error"] = "process exited before the scene was ready"
+        try:
+            status = _await_scene(client, process, log_path, await_log, timeout)
+            jvm_pid = client.target.get("jvmPid", process.pid)
+            profile = capture_path(profile_pattern, jvm_pid) if profiler_argument else ""
+            result: dict = {
+                "ok": status["ready"],
+                "scene": scene,
+                "port": int(client.base_url.rsplit(":", 1)[1]),
+                "pid": process.pid,
+                "baseUrl": client.base_url,
+                "log": log_path,
+                "waitedSeconds": status["waited"],
+            }
+            if profile:
+                # Named up front so a kept-alive scene's caller knows where `stop-scene` will leave it.
+                result["profile"] = profile
             else:
-                result["error"] = "scene did not become ready within timeout"
+                result["profileError"] = f"run unprofiled: {profile_pattern}"
+            if synced:
+                result["syncedResources"] = len(synced)
+            if status["matched"]:
+                result["matched"] = status["matched"][-MATCHED_LINES_REPORTED:]
+            if status.get("crash"):
+                result["crash"] = status["crash"]
+            if not status["ready"]:
+                if status.get("crash"):
+                    result["error"] = crash_headline(status["crash"])
+                elif status["exited"]:
+                    result["error"] = "process exited before the scene was ready"
+                else:
+                    result["error"] = "scene did not become ready within timeout"
 
-        if status["ready"]:
-            result["mesh"] = _mesh_summary(client, mesh)
-            if key_specs:
-                result["keys"] = _drive_keys(
-                    client, process, log_path, key_specs, key_settle, timeout)
-            if screenshot:
-                result["screenshot"] = client.call("screenshot", path=os.path.abspath(screenshot))
-            if multiview:
-                result["multiview"] = client.call("multiview", path=os.path.abspath(multiview))
+            if status["ready"]:
+                result["mesh"] = _mesh_summary(client, mesh)
+                if key_specs:
+                    result["keys"] = _drive_keys(
+                        client, process, log_path, key_specs, key_settle, timeout)
+                if screenshot:
+                    result["screenshot"] = client.call("screenshot", path=os.path.abspath(screenshot))
+                if multiview:
+                    result["multiview"] = client.call("multiview", path=os.path.abspath(multiview))
+        except BaseException:
+            _terminate(process, client)
+            raise
 
-        if not keep_alive:
+        if not keep_alive or not status["ready"]:
             _terminate(process, client)
         else:
             result["next"] = KEEP_ALIVE_HINT
@@ -618,11 +642,12 @@ def run_scene(
     record under this checkout, so parallel scenes never collide; while it is the checkout's one
     headless scene, no other command needs a ``--base-url``.
     The record is written the moment the JVM starts, so it refuses to start while a scene
-    ixdar-cli launched in this checkout is still alive, naming its pid; ``ixdar-cli shutdown``
+    ixdar-cli launched in this checkout is still alive, naming its pid; ``ixdar-cli stop-scene --all``
     stops them all.
+    A persistent viewer refreshes imported DSL files and GLSL on the next capture.
     Every run is profiled with async-profiler into its own ``tmp/profiles/<scene>-<time>-<pid>.html``,
     named in the output as ``profile``; a run that shuts its scene down ends with that capture's
-    self-time top-N table, and a kept-alive scene's capture is written when ``shutdown`` stops it.
+    self-time top-N table, and a kept-alive scene's capture is written when ``stop-scene`` stops it.
     When the checkout's ``tmp/scene-host.json`` names a scene host (``ixd wt new`` writes it), the
     JVM runs there behind an ssh tunnel with the same output, paths and exit codes, and an
     unreachable host is refused rather than run locally.
@@ -653,7 +678,7 @@ def run_scene(
     :param skip_build: Launch the classes on disk even if stale, after syncing newer resources; by default the build state decides.
         Without it the launch runs no Maven when nothing changed since the last successful build,
         syncs resources, compiles, or clean-compiles, with the reason on one ``build:`` line.
-    :param keep_alive: Leave the scene running, returning only once it reports ready; stop it with ``ixdar-cli shutdown``.
+    :param keep_alive: Leave the scene running, returning only once it reports ready; stop it with ``ixdar-cli stop-scene``.
     :param top: How many profile-report hot methods or partly-covered classes to report.
     :param heap: Maximum JVM heap, ``4g`` or ``8g``, for a model that needs it; default is the JVM's own.
     """

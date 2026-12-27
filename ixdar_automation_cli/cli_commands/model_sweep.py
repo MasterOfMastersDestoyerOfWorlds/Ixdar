@@ -29,7 +29,7 @@ from ..cli_registry import CliCommandResult, cli_command
 from ..mesh_catalog import resolve_mesh
 from ..scene_host import DATA_ROOT_VARIABLE, local_data_root
 from .run_scene import run
-from .shutdown_scene import shutdown
+from .stop_scene import stop_sessions
 
 SCENE = "quad-layout"
 
@@ -298,7 +298,7 @@ class Scene:
 
     def stop(self) -> None:
         """Stop the JVM, killing it when it does not exit within a few seconds."""
-        shutdown(AutomationClient(base_url=self.base_url, retries=1), timeout=KILL_TIMEOUT_SECONDS)
+        stop_sessions(self.pid, timeout=KILL_TIMEOUT_SECONDS)
 
 
 def sweep_one(scene: Scene, model: dict, dsl: str, out: str, stall: float, timeout: float) -> dict:

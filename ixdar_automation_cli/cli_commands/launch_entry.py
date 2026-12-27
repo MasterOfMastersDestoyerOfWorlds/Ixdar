@@ -362,7 +362,7 @@ def launch(
     The entry is read from the launch.json of the checkout the command runs in, a film worktree
     included, whose root is ``${workspaceFolder}``; the app is built and run from the Ixdar checkout
     (from a film worktree, the Ixdar worktree of the same name when there is one, else this CLI's).
-    A ``--window`` run stays on this desktop even when the checkout's scenes run on a remote host.
+    A ``--window`` run requires a local desktop checkout. Remote scenes use ``--keep-alive``.
     Like run-scene it records the JVM in ``tmp/automation/`` the moment it starts and refuses while
     a scene ixdar-cli launched in this checkout is still alive.
 
@@ -373,8 +373,8 @@ def launch(
     :param log_lines: How many opening log lines to return.
     :param log: Log path (default: next free tmp/logs/<scene>-<entry>-<n>.log; latest-<scene>.log links the newest).
     :param skip_build: Launch the classes on disk even if stale; by default the build state decides, as for run-scene.
-    :param keep_alive: Leave the scene running instead of shutting it down; stop it with ``ixdar-cli shutdown``.
-    :param window: Open the entry in a real desktop window instead: the JVM is detached and keeps its automation port, and the command returns at once with its pid and port (screenshot it with ``--pid``; stop it with ``ixdar-cli shutdown``).
+    :param keep_alive: Leave the scene running instead of shutting it down; stop it with ``ixdar-cli stop-scene <pid>``.
+    :param window: Open the entry in a real desktop window instead: the JVM is detached and keeps its automation port, and the command returns at once with its pid and port (screenshot it with ``--pid``; stop it with ``ixdar-cli stop-scene <pid>``).
     :param probe_changes: Request file for the changed-method probe (``ixd wt done`` writes it): the run records which changed methods it entered into the report the request names. The payload's ``modelPath`` is the model file the scene loaded, empty for a scene that loads none.
     """
     root = checkout_root()
@@ -393,8 +393,9 @@ def launch(
             f"launch entry {configuration.get('name', '')!r} is a {configuration.get('type', 'non-java')!r} entry "
             f"with no mainClass, not an Ixdar scene; ixdar-cli launch runs java entries only")
     refuse_second_scene("launch", root)
-    # A window is for this desktop, so it never goes to the checkout's remote scene host.
-    host = None if window else scene_host(root)
+    host = scene_host(root)
+    if host and window:
+        raise SceneHostError("This checkout uses a headless scene host. Use --keep-alive and screenshot.")
     if host:
         host.prepare()
     name = configuration.get("name", entry)
@@ -427,35 +428,39 @@ def launch(
             return CliCommandResult(payload={
                 "ok": True, "pid": process.pid, "port": port, "baseUrl": base_url, "entry": name,
                 "cwd": cwd, "log": log_path, "window": True})
-        status = _await_scene(client, process, log_path, "", timeout)
-        payload: dict = {
-            "port": int(client.base_url.rsplit(":", 1)[1]),
-            "pid": process.pid,
-            "ok": status["ready"],
-            "entry": name,
-            "mainClass": configuration.get("mainClass", ""),
-            "args": _tokens(configuration.get("args")),
-            "cwd": cwd,
-            "baseUrl": client.base_url,
-            "log": log_path,
-            "waitedSeconds": status["waited"],
-            "logLines": _opening_lines(log_path, log_lines),
-        }
-        if status.get("crash"):
-            payload["crash"] = status["crash"]
-            payload["error"] = crash_headline(status["crash"])
-        elif not status["ready"]:
-            payload["error"] = ("process exited before the scene was ready" if status["exited"]
-                                else "scene did not become ready within timeout")
-        if status["ready"]:
-            payload["modelPath"] = client.call("health").get("modelPath", "")
-        if status["ready"] and screenshot:
-            payload["screenshot"] = client.call("screenshot", path=os.path.abspath(screenshot))
-        if profiler_argument:
-            payload["profile"] = capture_path(profile_pattern, process.pid)
-        else:
-            payload["profileError"] = f"run unprofiled: {profile_pattern}"
-        if not keep_alive:
+        try:
+            status = _await_scene(client, process, log_path, "", timeout)
+            payload: dict = {
+                "port": int(client.base_url.rsplit(":", 1)[1]),
+                "pid": process.pid,
+                "ok": status["ready"],
+                "entry": name,
+                "mainClass": configuration.get("mainClass", ""),
+                "args": _tokens(configuration.get("args")),
+                "cwd": cwd,
+                "baseUrl": client.base_url,
+                "log": log_path,
+                "waitedSeconds": status["waited"],
+                "logLines": _opening_lines(log_path, log_lines),
+            }
+            if status.get("crash"):
+                payload["crash"] = status["crash"]
+                payload["error"] = crash_headline(status["crash"])
+            elif not status["ready"]:
+                payload["error"] = ("process exited before the scene was ready" if status["exited"]
+                                    else "scene did not become ready within timeout")
+            if status["ready"]:
+                payload["modelPath"] = client.call("health").get("modelPath", "")
+            if status["ready"] and screenshot:
+                payload["screenshot"] = client.call("screenshot", path=os.path.abspath(screenshot))
+            if profiler_argument:
+                payload["profile"] = capture_path(profile_pattern, client.target.get("jvmPid", process.pid))
+            else:
+                payload["profileError"] = f"run unprofiled: {profile_pattern}"
+        except BaseException:
+            _terminate(process, client)
+            raise
+        if not keep_alive or not status["ready"]:
             _terminate(process, client)
             if profiler_argument and os.path.exists(payload["profile"]):
                 payload["hotMethods"] = profile_report(path=payload["profile"]).payload["report"]

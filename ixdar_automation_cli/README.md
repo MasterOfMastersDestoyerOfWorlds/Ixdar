@@ -120,8 +120,8 @@ uv run ixdar-cli gen-docs --check  # CI/pre-commit drift gate
 | [`sculpt-animate`](#sculpt-animate) | Animate a stroke sculpt, pass by pass through a DSL's stroke_sculpt chain or round by round. |
 | [`sculpt-migrate`](#sculpt-migrate) | Convert a stroke-sculpt DSL and its SVGs, in place, to strokes that carry their own world-unit depth and radius. |
 | [`sculpt-snapshot`](#sculpt-snapshot) | Copy a sculpt DSL and every file its nodes read into the next tmp/rounds/round<NN>/, the copy's paths pointing at the copies. |
-| [`shutdown`](#shutdown) | Stop every scene ixdar-cli started in this checkout, or the one named, once each is gone. |
 | [`start-new-game`](#start-new-game) | Leave the menu by clicking Start New Game. |
+| [`stop-scene`](#stop-scene) | Stop the sole CLI scene in this checkout, a specific PID, or all CLI scenes with --all. |
 | [`stroke-report`](#stroke-report) | Run a sculpt DSL and print each stroke_sculpt layer's report: per stroke its radius, depth, lifted and dropped points, vertices moved and peak displacement. |
 | [`teavm-build`](#teavm-build) | Package the TeaVM web bundle on a JDK 25, failing on any TeaVM [ERROR] or a stub classes.js. |
 | [`trade-hover-scan`](#trade-hover-scan) | Scan trade cities until the requested toolbar tooltip appears. |
@@ -1098,8 +1098,8 @@ Run a .vscode/launch.json entry headless, then report its first log lines and a 
 - `--log-lines` — How many opening log lines to return.
 - `--log` — Log path (default: next free tmp/logs/<scene>-<entry>-<n>.log; latest-<scene>.log links the newest).
 - `--skip-build` — Launch the classes on disk even if stale; by default the build state decides, as for run-scene.
-- `--keep-alive` — Leave the scene running instead of shutting it down; stop it with ``ixdar-cli shutdown``.
-- `--window` — Open the entry in a real desktop window instead: the JVM is detached and keeps its automation port, and the command returns at once with its pid and port (screenshot it with ``--pid``; stop it with ``ixdar-cli shutdown``).
+- `--keep-alive` — Leave the scene running instead of shutting it down; stop it with ``ixdar-cli stop-scene <pid>``.
+- `--window` — Open the entry in a real desktop window instead: the JVM is detached and keeps its automation port, and the command returns at once with its pid and port (screenshot it with ``--pid``; stop it with ``ixdar-cli stop-scene <pid>``).
 - `--probe-changes` — Request file for the changed-method probe (``ixd wt done`` writes it): the run records which changed methods it entered into the report the request names. The payload's ``modelPath`` is the model file the scene loaded, empty for a scene that loads none.
 
 ### `link-profiler`
@@ -1146,7 +1146,7 @@ Validate the current mesh viewer payload.
 
 ### `mesh-viewer`
 
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/mesh_viewer.py#L189)
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/mesh_viewer.py#L81)
 
 Launch the mesh viewer headless, optionally overlay a reference OBJ, and screenshot.
 
@@ -1221,7 +1221,7 @@ Compare mesh viewer canonical fingerprint to a reference OBJ (same algorithm as 
 
 ### `run-scene`
 
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/run_scene.py#L593)
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/run_scene.py#L617)
 
 Build, launch, profile, wait for, optionally screenshot, then shut down a scene.
 
@@ -1241,7 +1241,7 @@ Build, launch, profile, wait for, optionally screenshot, then shut down a scene.
 - `--multiview` — Capture an 8-angle multiview composite to this path once ready.
 - `--log` — Log path (default: next free tmp/logs/<scene>-<mesh>-<n>.log; latest-<scene>.log links the newest).
 - `--skip-build` — Launch the classes on disk even if stale, after syncing newer resources; by default the build state decides.
-- `--keep-alive` — Leave the scene running, returning only once it reports ready; stop it with ``ixdar-cli shutdown``.
+- `--keep-alive` — Leave the scene running, returning only once it reports ready; stop it with ``ixdar-cli stop-scene``.
 - `--top` — How many profile-report hot methods or partly-covered classes to report.
 - `--heap` — Maximum JVM heap, ``4g`` or ``8g``, for a model that needs it; default is the JVM's own.
 
@@ -1277,14 +1277,6 @@ Copy a sculpt DSL and every file its nodes read into the next tmp/rounds/round<N
 - `--rounds` — Directory holding the round<NN>/ snapshots.
 - `--number` — Round number to write; default one past the highest existing.
 
-### `shutdown`
-
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/shutdown_scene.py#L63)
-
-Stop every scene ixdar-cli started in this checkout, or the one named, once each is gone.
-
-- `--timeout` — Seconds to wait for each process to exit before killing it.
-
 ### `start-new-game`
 
 [↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/scenario_commands.py#L226)
@@ -1293,6 +1285,16 @@ Leave the menu by clicking Start New Game.
 
 - `--button` — Mouse button index to press.
 - `--no-fallback-scan` — Disable the fallback click scan when menu bounds are missing.
+
+### `stop-scene`
+
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/stop_scene.py#L49)
+
+Stop the sole CLI scene in this checkout, a specific PID, or all CLI scenes with --all.
+
+- `scene_pid` — Positive PID returned by run-scene or launch.
+- `--all` — Stop all CLI scenes in this checkout.
+- `--timeout` — Seconds to wait before terminating an unresponsive scene.
 
 ### `stroke-report`
 

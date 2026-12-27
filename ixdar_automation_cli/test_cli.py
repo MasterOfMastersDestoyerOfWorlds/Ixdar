@@ -37,7 +37,7 @@ from ixdar_automation_cli import scene_host
 from ixdar_automation_cli.cli_commands import image_commands
 from ixdar_automation_cli.cli_commands import new_scene
 from ixdar_automation_cli.cli_commands import run_scene
-from ixdar_automation_cli.cli_commands import shutdown_scene
+from ixdar_automation_cli.cli_commands import stop_scene
 from ixdar_automation_cli.cli_registry import cli_command, get_registry
 
 
@@ -214,12 +214,12 @@ class SceneResolutionTest(unittest.TestCase):
         self.assertIn("port=47971", json.loads(output.getvalue())["target"])
 
     @patch("urllib.request.urlopen")
-    def test_shutdown_without_a_target_never_stops_a_windowed_scene(self, urlopen):
+    def test_stop_all_never_stops_an_f5_window(self, urlopen):
         write_scene_record(self.root, self.windowed)
         output = io.StringIO()
         with patch.object(automation_client, "checkout_root", return_value=self.root), \
                 patch("sys.stdout", output):
-            self.assertEqual(0, ixdar_cli.main(["shutdown"]))
+            self.assertEqual(0, ixdar_cli.main(["stop-scene", "--all"]))
         urlopen.assert_not_called()
         report = json.loads(output.getvalue())
         self.assertEqual([], report["stopped"])
@@ -228,8 +228,12 @@ class SceneResolutionTest(unittest.TestCase):
 
 class SceneLifecycleTest(unittest.TestCase):
     def setUp(self):
-        # These runs act on the checkout the tests run in, whose tmp/scene-host.json may name a
-        # scene host; SceneHostTest covers that path with ssh faked.
+        # Fake processes must never see or write the user's live registry.
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        registry = patch.object(automation_client, "records_directory", return_value=directory.name)
+        registry.start()
+        self.addCleanup(registry.stop)
         for module in (run_scene, launch_entry):
             patcher = patch.object(module, "scene_host", return_value=None)
             patcher.start()
@@ -627,31 +631,31 @@ class SceneLifecycleTest(unittest.TestCase):
     def test_shutdown_returns_only_after_the_process_is_gone(self):
         alive = [True, True, False]
         scene = {**HEADLESS_SCENE, "port": 47907, "pid": 9911, "baseUrl": "http://127.0.0.1:47907"}
-        with patch.object(shutdown_scene, "live_scenes", return_value=[scene]), \
-                patch.object(shutdown_scene, "process_alive", side_effect=lambda pid: alive.pop(0)), \
+        with patch.object(stop_scene, "live_scenes", return_value=[scene]), \
+                patch.object(stop_scene, "process_alive", side_effect=lambda pid: alive.pop(0)), \
                 patch("time.sleep"), \
                 patch("urllib.request.urlopen",
                       return_value=FakeResponse({"ok": True, "accepted": True})):
-            exit_code = ixdar_cli.main(["shutdown"])
+            exit_code = ixdar_cli.main(["stop-scene", "--all"])
         self.assertEqual(0, exit_code)
         self.assertEqual([], alive)
 
     def test_shutdown_kills_a_process_that_outlives_the_timeout(self):
         scene = {**HEADLESS_SCENE, "port": 47908, "pid": 9912, "baseUrl": "http://127.0.0.1:47908"}
         output = io.StringIO()
-        with patch.object(shutdown_scene, "live_scenes", return_value=[scene]), \
-                patch.object(shutdown_scene, "process_alive", return_value=True), \
-                patch.object(shutdown_scene.os, "kill") as kill, \
-                patch.object(shutdown_scene, "TERM_WAIT_SECONDS", 0.01), \
-                patch.object(shutdown_scene, "KILL_WAIT_SECONDS", 0.01), \
+        with patch.object(stop_scene, "live_scenes", return_value=[scene]), \
+                patch.object(stop_scene, "process_alive", return_value=True), \
+                patch.object(stop_scene.os, "kill") as kill, \
+                patch.object(stop_scene, "TERM_WAIT_SECONDS", 0.01), \
+                patch.object(stop_scene, "KILL_WAIT_SECONDS", 0.01), \
                 patch("time.sleep"), \
                 patch("sys.stdout", output), \
                 patch("urllib.request.urlopen",
                       return_value=FakeResponse({"ok": True, "accepted": True})):
-            exit_code = ixdar_cli.main(["shutdown", "--timeout", "0.01"])
+            exit_code = ixdar_cli.main(["stop-scene", "--all", "--timeout", "0.01"])
         # SIGTERM first, which still lets async-profiler write its capture; the fake pid never dies,
         # even to SIGKILL, so the command says so instead of claiming it.
-        self.assertEqual([(9912, shutdown_scene.signal.SIGTERM), (9912, shutdown_scene.signal.SIGKILL)],
+        self.assertEqual([(9912, stop_scene.signal.SIGTERM), (9912, stop_scene.signal.SIGKILL)],
                          [call.args for call in kill.call_args_list])
         self.assertEqual(1, exit_code)
         stopped = json.loads(output.getvalue())["stopped"][0]
@@ -663,7 +667,8 @@ class SceneLifecycleTest(unittest.TestCase):
         # calls the route the Java side names request-exit.
         server_commands = ixdar_cli._server_commands()
         self.assertEqual(set(), set(get_registry()) & set(server_commands))
-        self.assertIn("shutdown", get_registry())
+        self.assertNotIn("shutdown", get_registry())
+        self.assertIn("stop-scene", get_registry())
         for route_name in ("request-exit", "terminal", "mesh-overlay"):
             self.assertIn(route_name, server_commands)
 
@@ -1125,18 +1130,15 @@ class CliTest(unittest.TestCase):
             self.assertEqual(("", "async-profiler library not found"),
                              link_profiler.profiler_agent_argument("quad-layout"))
 
-    def test_mesh_viewer_command_carries_the_profiler_agent(self):
-        agent = "-agentpath:/lib/libasyncProfiler.so=start,event=cpu,file=/p/mesh-viewer-%p.html"
-        with patch.object(mesh_viewer, "launch_classpath", return_value="/cp"):
-            command = mesh_viewer._java_command("skull.dsl", agent)
-            unprofiled = mesh_viewer._java_command("skull.dsl", "")
-        self.assertIn(agent, command)
-        self.assertLess(command.index(agent), command.index("ixdar.canvas.IxdarWindow"))
-        self.assertFalse([argument for argument in unprofiled if argument.startswith("-agentpath:")])
+    def test_mesh_viewer_uses_the_host_aware_scene_launcher(self):
+        with patch.object(run_scene, "run", return_value={"ok": False}) as launch:
+            mesh_viewer.run(automation_client.AutomationClient(), dsl="skull.dsl")
+        self.assertEqual("mesh-viewer", launch.call_args.kwargs["scene"])
+        self.assertEqual(["ixdar.model=skull.dsl"], launch.call_args.kwargs["property"])
 
     def test_every_cli_scene_launch_is_headless(self):
-        with patch.object(mesh_viewer, "launch_classpath", return_value="/cp"):
-            command = mesh_viewer._java_command("skull.dsl", "")
+        with patch.object(run_scene, "launch_classpath", return_value="/cp"):
+            command = run_scene._java_command("mesh-viewer", [], "", "")
         self.assertIn("-Dixdar.headless=true", command)
         self.assertLess(command.index("-Dixdar.headless=true"), command.index("ixdar.canvas.IxdarWindow"))
         package = os.path.dirname(mesh_viewer.__file__)
@@ -1441,12 +1443,13 @@ class CliTest(unittest.TestCase):
         self.assertEqual(0, exit_code)
 
     @patch("urllib.request.urlopen")
-    def test_shutdown_command_posts_request(self, urlopen):
-        urlopen.return_value = FakeResponse({"ok": True, "accepted": True})
-        # A URL no scene record names has no pid to wait on, so the command reports the
-        # acknowledgement alone.
-        exit_code = ixdar_cli.main(["--base-url", "http://127.0.0.1:47950", "shutdown"])
-        self.assertEqual(0, exit_code)
+    def test_stop_scene_rejects_invalid_or_conflicting_targets(self, urlopen):
+        for args in (["stop-scene", "0"], ["stop-scene", "-1"],
+                     ["stop-scene", "7001", "--all"], ["--pid", "7001", "stop-scene", "--all"],
+                     ["--base-url", "http://127.0.0.1:47950", "stop-scene", "--all"]):
+            with self.subTest(args=args), patch("sys.stdout", io.StringIO()):
+                self.assertNotEqual(0, ixdar_cli.main(args))
+                urlopen.assert_not_called()
 
     @patch("urllib.request.urlopen")
     def test_probe_returns_health_state_screenshot(self, urlopen):
@@ -2088,7 +2091,7 @@ class SceneLimitTest(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = make_checkout(directory.name)
-        for module in (automation_client, launch_entry, scene_host):
+        for module in (automation_client, launch_entry, scene_host, run_scene):
             patcher = patch.object(module, "checkout_root", return_value=self.root)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -2170,15 +2173,15 @@ class SceneLimitTest(unittest.TestCase):
         self.assertEqual(1, popen.call_count)
         return result
 
-    def shutdown(self, *arguments) -> tuple[int, dict]:
-        """Run ``ixdar-cli shutdown`` with no target against the fakes.
+    def stop_all(self, *arguments) -> tuple[int, dict]:
+        """Run ``ixdar-cli stop-scene --all`` against the fakes.
 
-        :param arguments: Extra arguments after ``shutdown``.
+        :param arguments: Extra arguments after ``stop-scene --all``.
         :return: ``(exitCode, report)``.
         """
         output = io.StringIO()
         with patch("urllib.request.urlopen", side_effect=self.answer), patch("sys.stdout", output):
-            exit_code = ixdar_cli.main(["shutdown", *arguments])
+            exit_code = ixdar_cli.main(["stop-scene", "--all", *arguments])
         return exit_code, json.loads(output.getvalue())
 
     def test_a_second_keep_alive_scene_is_refused_naming_the_first(self):
@@ -2191,9 +2194,9 @@ class SceneLimitTest(unittest.TestCase):
         self.assertEqual(4, exit_code)
         refusal = json.loads(output.getvalue())
         self.assertIn(f"pid={first['pid']}", refusal["error"])
-        self.assertIn("ixdar-cli shutdown", refusal["error"])
+        self.assertIn("ixdar-cli stop-scene", refusal["error"])
 
-        exit_code, report = self.shutdown()
+        exit_code, report = self.stop_all()
         self.assertEqual(0, exit_code)
         self.assertEqual([first["pid"]], [entry["pid"] for entry in report["stopped"]])
         self.assertEqual({}, self.record(first["pid"]))
@@ -2213,7 +2216,7 @@ class SceneLimitTest(unittest.TestCase):
         self.assertIn(f"pid={live.pid}", json.loads(output.getvalue())["error"])
 
     def test_the_eng30_sweep_leaves_no_scene_alive(self):
-        # ENG-30's sweep: keep-alive launches with `shutdown` in between. Seed the state that
+        # ENG-30's sweep: keep-alive launches with `stop-scene <PID>` in between. Seed the state that
         # leaked: two live scenes, one of which ignores request-exit, so the old shutdown
         # refused to pick one and exited 4 while both stayed up.
         launched = [self.keep_alive_run("quad-layout")["pid"]]
@@ -2222,7 +2225,7 @@ class SceneLimitTest(unittest.TestCase):
         self.publish(stray, "quad-layout")
         self.hung.add(stray.pid)
         launched.append(stray.pid)
-        exit_code, report = self.shutdown("--timeout", "0.5")
+        exit_code, report = self.stop_all("--timeout", "0.5")
         self.assertEqual(0, exit_code, report)
         by_pid = {entry["pid"]: entry for entry in report["stopped"]}
         self.assertEqual(sorted(launched), sorted(by_pid))
@@ -2233,7 +2236,7 @@ class SceneLimitTest(unittest.TestCase):
 
         for scene in ("bolt", "fertility", "crawfish"):
             launched.append(self.keep_alive_run(scene)["pid"])
-            self.assertEqual(0, self.shutdown("--timeout", "5")[0])
+            self.assertEqual(0, self.stop_all("--timeout", "5")[0])
 
         for process in self.scenes.values():
             process.wait(timeout=5)
@@ -2247,7 +2250,7 @@ class SceneLimitTest(unittest.TestCase):
         automation_client.register_launch(starting.pid, "crawfish", headless=True)
         with self.assertRaisesRegex(automation_client.SceneResolutionError, f"pid={starting.pid}"):
             automation_client.refuse_second_scene("run-scene")
-        exit_code, report = self.shutdown("--timeout", "5")
+        exit_code, report = self.stop_all("--timeout", "5")
         self.assertEqual(0, exit_code, report)
         self.assertEqual("still starting, so sent SIGTERM", report["stopped"][0]["note"])
         self.assertFalse(automation_client.process_alive(starting.pid))
@@ -2262,7 +2265,7 @@ class SceneLimitTest(unittest.TestCase):
         other_root = make_checkout(os.path.join(self.root, "tmp", "other-worktree"))
         elsewhere = self.spawn_scene()
         self.publish(elsewhere, "crawfish", root=other_root)
-        exit_code, report = self.shutdown("--timeout", "5")
+        exit_code, report = self.stop_all("--timeout", "5")
         self.assertEqual(0, exit_code, report)
         self.assertEqual([cli_window.pid], [entry["pid"] for entry in report["stopped"]])
         self.assertIn(f"pid={f5_window.pid}", report["leftRunning"][0])
@@ -2487,11 +2490,98 @@ class SceneHostTest(unittest.TestCase):
         self.assertEqual((self.HOST, port, f"{self.REMOTE_ROOT}/tmp/automation/{port}.pid"),
                          (record["host"], record["port"], record["remotePidFile"]))
 
-        exit_code, report = self.cli("shutdown", "--timeout", "5")
+        exit_code, report = self.cli("stop-scene", "--all", "--timeout", "5")
         self.assertEqual(0, exit_code, report)
         self.assertTrue(report["stopped"][0]["exited"])
         self.assertEqual([], os.listdir(automation_client.records_directory(self.root)))
         self.assertTrue(self.pulls(), "what the scene wrote is copied back once it is gone")
+
+    def test_linked_checkout_fails_closed_on_missing_or_mismatched_settings(self):
+        home = Path(self.root)
+        config = home / ".config/ixd/machine.json"
+        config.parent.mkdir(parents=True)
+        config.write_text(json.dumps({"sceneHost": self.HOST}))
+        checkout = home / ".ixd/worktrees/example"
+        setting = checkout / scene_host.SCENE_HOST_FILE
+        setting.parent.mkdir(parents=True)
+        with patch.object(Path, "home", return_value=home):
+            for wrong in (None, {"host": "other", "directory": "ixd-scenes/example"},
+                          {"host": self.HOST, "directory": "ixd-scenes/other"}):
+                if wrong:
+                    setting.write_text(json.dumps(wrong))
+                with self.assertRaises(scene_host.SceneHostError):
+                    scene_host.scene_host(str(checkout))
+
+    def test_supervisor_pid_resolves_the_remote_profile_without_changing_the_stop_target(self):
+        scene = self.remote_session()
+        scene["outputs"] = [str(Path(self.root, "tmp", "report-%p.html"))]
+        write_scene_record(self.root, scene)
+        client = FakeHealthClient(ready_after=0)
+        process = self.sessions[scene["port"]]
+        with patch.object(scene_host.SceneHost, "ssh", return_value="12345"):
+            run_scene._await_scene(client, process, str(Path(self.root, "log")), "", 5)
+        record = automation_client.resolve_target(pid=scene["pid"])
+        self.assertEqual(12345, record["jvmPid"])
+        self.assertTrue(record["outputs"][0].endswith("report-12345.html"))
+
+    def test_bare_stop_scene_ignores_f5_and_is_harmless_when_repeated(self):
+        viewer = self.remote_session()
+        window = dict(self.remote_session(), launcher="", headless=False)
+        write_scene_record(self.root, window)
+        for expected in ([viewer["pid"]], []):
+            code, report = self.cli("stop-scene")
+            self.assertEqual(0, code, report)
+            self.assertEqual(expected, [row["pid"] for row in report["stopped"]])
+            self.assertTrue(automation_client.process_alive(window["pid"]))
+
+    def test_stop_scene_requires_one_session_and_repeating_a_pid_stop_spares_the_other(self):
+        first, second = self.remote_session(), self.remote_session()
+        code, report = self.cli("stop-scene")
+        self.assertNotEqual(0, code)
+        self.assertIn("stop-scene <PID>", report["error"])
+        for scene in (first, second):
+            self.assertIn(f"pid={scene['pid']}", " ".join(report["scenes"]))
+        self.assertFalse(self.requests)
+        for count in (1, 0):
+            code, report = self.cli("stop-scene", str(first["pid"]))
+            self.assertEqual(0, code, report)
+            self.assertEqual(count, len(report["stopped"]))
+        self.assertTrue(automation_client.process_alive(second["pid"]))
+
+    def test_verification_can_only_resolve_and_stop_its_own_session(self):
+        viewer = self.remote_session()
+        verify = dict(self.remote_session(), launcher="ixdar-cli:check")
+        write_scene_record(self.root, verify)
+        self.assertEqual(viewer["pid"], automation_client.resolve_target()["pid"])
+        with patch.object(automation_client, "VERIFICATION", "check"), \
+                patch.object(stop_scene, "CLI_LAUNCHER", verify["launcher"]), \
+                patch.object(automation_client, "CLI_LAUNCHER", verify["launcher"]):
+            self.assertEqual(verify["pid"], automation_client.resolve_target()["pid"])
+            self.assertEqual(0, self.cli("stop-scene", "--all")[0])
+        self.assertTrue(automation_client.process_alive(viewer["pid"]))
+
+    def test_capture_refreshes_only_after_a_transitive_source_changes(self):
+        self.remote_session()
+        folder = Path(self.root, "tmp")
+        (folder / "part").mkdir()
+        model = folder / "candidate.dsl"
+        model.write_text("from part.shape import *")
+        nested = folder / "part" / "shape.dsl"
+        nested.write_text('paint = material(glsl="ink.glsl")')
+        shader = folder / "ink.glsl"
+        shader.write_text('#include "common.glsl"')
+        include = folder / "common.glsl"
+        include.write_text("red")
+        self.assertEqual(0, self.cli("model", "--path", str(model))[0])
+        for file in (None, nested, shader, include):
+            if file:
+                file.write_text(file.read_text() + " ")
+            self.assertEqual(0, self.cli("screenshot")[0])
+            self.assertEqual(2 if file else 1, len(self.requests))
+            if file:
+                self.assertTrue(self.requests[0].full_url.endswith("/scene/model"))
+        self.assertIn("--exclude=*.dsl", self.pulls()[-1])
+        self.assertIn("--exclude=*.glsl", self.pulls()[-1])
 
     def test_an_unreachable_host_refuses_and_runs_nothing_locally(self):
         self.reachable = False
@@ -2529,8 +2619,8 @@ class SceneHostTest(unittest.TestCase):
     @unittest.skipIf(os.name == "nt", "a Windows SIGTERM is TerminateProcess, so no session outlives it")
     def test_a_remote_scene_that_outlives_shutdown_is_killed_on_its_host(self):
         record = self.remote_session(hung=True)
-        with patch.object(shutdown_scene, "TERM_WAIT_SECONDS", 0.5):
-            exit_code, report = self.cli("shutdown", "--timeout", "0.5")
+        with patch.object(stop_scene, "TERM_WAIT_SECONDS", 0.5):
+            exit_code, report = self.cli("stop-scene", "--all", "--timeout", "0.5")
         self.assertEqual(0, exit_code, report)
         self.assertTrue(report["stopped"][0]["killed"])
         kills = [run["command"] for run in self.runs
@@ -2613,7 +2703,8 @@ class SceneHostTest(unittest.TestCase):
         with open(os.path.join(self.root, "tmp", "kept.png"), "w", encoding="utf-8") as handle:
             handle.write("local")
         os.utime(os.path.join(self.root, "tmp", "kept.png"), (2000, 2000))
-        remote = {"tmp/shot.png": (10, 1500), "tmp/kept.png": (9, 1500),
+        remote = {"tmp/deleted.dsl": (10, 1500), "tmp/older.glsl": (8, 1500),
+                  "tmp/shot.png": (10, 1500), "tmp/kept.png": (9, 1500),
                   "tmp/automation/1.pid": (2, 1500)}
         commands, names = self.tar_copy(remote, lambda host: host.pull())
         self.assertEqual(["tmp/shot.png"], names)

@@ -19,7 +19,7 @@ repository) is shipped under the host copy's ``external/`` folder, keyed by its 
 The host is a macOS machine: the classpath carries the ``macos-aarch64`` profile's LWJGL natives
 (and no MKL, so the solver falls back to Accelerate or EJML there) and the JVM gets
 ``-XstartOnFirstThread``. Headless scenes need no GUI session; ``launchctl asuser``, which a
-windowed one would need, requires root, so windowed scenes stay local.
+windowed one would need, requires root, so remote checkouts refuse windowed launches.
 """
 
 import hashlib
@@ -34,6 +34,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 
 from .build_state import BUILD_OUTPUTS, CLASSPATH_FILE, REPO_DIR, RESOURCES_INPUT
 from .checkout import MODULE_DIRECTORY, POM_FILE, checkout_root, run_maven
@@ -322,7 +323,12 @@ class SceneHost:
         :param root: Checkout root; empty uses :func:`checkout_root`.
         :return: The host, ready to map paths without asking it anything.
         """
-        return cls(record["host"], record["remoteDirectory"], root or checkout_root(),
+        root = root or checkout_root()
+        if Path(root).parent.name == "worktrees":
+            configured = scene_host(root)
+            if not configured or (record["host"], record["remoteDirectory"]) != (configured.host, configured.directory):
+                raise SceneHostError("The session does not match this checkout's scene host. Check tmp/scene-host.json.")
+        return cls(record["host"], record["remoteDirectory"], root,
                    record["remoteHome"], record["remoteDataRoot"])
 
     def ssh_command(self, script: str, *arguments: str, compress: bool = False) -> list[str]:
@@ -401,8 +407,9 @@ class SceneHost:
         if not paths:
             return
         started = time.monotonic()
+        sources = any(path.endswith((".dsl", ".glsl")) for path in paths)
         if use_rsync():
-            self.rsync(*(["--delete"] if delete else []), *(["--size-only"] if size_only else []),
+            self.rsync(*(["--checksum"] if sources else []), *(["--delete"] if delete else []), *(["--size-only"] if size_only else []),
                        *rsync_filters(paths), base + os.sep, f"{self.host}:{remote_base}/")
             print(f"  rsync to {remote_base} in {time.monotonic() - started:.1f} s", file=sys.stderr)
             return
@@ -415,7 +422,7 @@ class SceneHost:
         changed = [name for name, (size, _mtime) in local.items()
                    if name not in remote or remote[name][0] != size]
         touched = [name for name, (size, mtime) in local.items() if not size_only
-                   and name in remote and remote[name][0] == size and remote[name][1] != mtime]
+                   and name in remote and remote[name][0] == size and (sources or remote[name][1] != mtime)]
         if touched:
             changed += self.ssh(REMOTE_RECONCILE, remote_base, stdin="".join(
                 f"{_md5(os.path.join(base, name))}\t{local[name][1]}\t{name}\n"
@@ -452,13 +459,15 @@ class SceneHost:
         :raises SceneHostError: When the copy fails.
         """
         if use_rsync():
-            self.rsync("--update", f"--exclude={PULL_EXCLUDED}", *rsync_filters(paths),
+            self.rsync("--update", f"--exclude={PULL_EXCLUDED}", "--exclude=*.dsl", "--exclude=*.glsl",
+                       "--exclude=/tmp/scene-host.json", *rsync_filters(paths),
                        f"{self.host}:{self.remote_root}/", self.root + os.sep)
             return
         remote = self.remote_listing(self.remote_root, [path.replace(os.sep, "/") for path in paths])
         local = local_listing(self.root, paths)
         wanted = [name for name, (size, mtime) in remote.items()
                   if not ("/" + name).startswith(PULL_EXCLUDED)
+                  and not name.lower().endswith((".dsl", ".glsl")) and name != "tmp/scene-host.json"
                   and (name not in local or mtime > local[name][1]
                        or (mtime == local[name][1] and size != local[name][0]))]
         if not wanted:
@@ -513,6 +522,10 @@ class SceneHost:
             jars.append(entry)
         return jars
 
+    def source_copy(self, path: str) -> bool:
+        """Sources in sibling projects need a private mirror even below the default data root."""
+        return path.lower().endswith((".dsl", ".glsl")) and not _under(path, self.root)
+
     def remote_path(self, path: str) -> str:
         """Map one absolute local path onto the host, or refuse a path the host has no copy of.
 
@@ -524,6 +537,8 @@ class SceneHost:
         :raises SceneHostError: When the path is outside the checkout, the jars and the data root
             and names nothing here that could be shipped.
         """
+        if self.source_copy(path):
+            return posixpath.join(self.remote_root, EXTERNAL_DIRECTORY, external_relative(path))
         for local, remote in ((self.root, self.remote_root),
                               (LOCAL_JARS_DIRECTORY, self.remote_jars),
                               (local_data_root(), self.remote_data_root)):
@@ -543,8 +558,8 @@ class SceneHost:
         :return: True when it lies outside the checkout, the jars and the data root and exists.
         """
         return (os.path.isabs(path) and os.path.exists(path)
-                and not any(_under(path, root) for root in (self.root, LOCAL_JARS_DIRECTORY,
-                                                            local_data_root())))
+                and (self.source_copy(path) or not any(_under(path, root) for root in (
+                    self.root, LOCAL_JARS_DIRECTORY, local_data_root()))))
 
     def send_external(self, paths: list[str]) -> None:
         """Copy files from outside every mapped root to the host copy's ``external/`` folder.
@@ -763,6 +778,17 @@ class SceneHost:
             return [payload]
         return []
 
+    def remove_missing(self, files):
+        """Remove vanished inputs only from this scene's private mirror."""
+        stale = []
+        for path in files:
+            if not os.path.exists(path):
+                name = posixpath.relpath(self.remote_path(path), self.remote_root)
+                if not name.startswith("../") and "\n" not in name and name.endswith((".dsl", ".glsl")):
+                    stale.append(name)
+        if stale:
+            self.ssh(REMOTE_DELETE, self.remote_root, stdin="".join(name + "\n" for name in stale))
+
     def push(self, paths: list[str]) -> None:
         """Copy local files a route is about to read to the host: checkout files to its copy of the
         checkout, files outside every mapped root to ``external/``; the jars and the data root are
@@ -798,19 +824,21 @@ def scene_host(root: str = "") -> SceneHost | None:
     """
     root = root or checkout_root()
     path = os.path.join(root, SCENE_HOST_FILE)
-    if not os.path.exists(path):
-        return None
+    linked = Path(root).parent.name == "worktrees" and Path(root).parent.parent.name in (".ixd", ".claude")
+    machine = Path.home() / ".config" / "ixd" / "machine.json"
     try:
-        with open(path, encoding="utf-8") as handle:
-            setting = json.load(handle)
+        expected = json.loads(machine.read_text(encoding="utf-8")).get("sceneHost") if linked and machine.exists() else None
+        if not os.path.exists(path) and not expected:
+            return None
+        setting = json.loads(Path(path).read_text(encoding="utf-8"))
         host = setting["host"].strip()
-    except (OSError, ValueError, KeyError, AttributeError) as unreadable:
-        raise SceneHostError(f"{path} names no scene host ({unreadable}); fix it or delete it to "
-                             "run scenes locally") from unreadable
-    if not host:
-        raise SceneHostError(f"{path} names no scene host; fix it or delete it to run scenes locally")
-    directory = setting.get("directory") or posixpath.join(DEFAULT_REMOTE_PARENT,
-                                                           os.path.basename(root))
+        directory = posixpath.join(DEFAULT_REMOTE_PARENT, os.path.basename(root))
+        if not host or (expected and host != expected) or setting.get("directory", None if linked else directory) != directory:
+            raise ValueError("unexpected host or checkout directory")
+    except (OSError, ValueError, KeyError, AttributeError, TypeError) as error:
+        raise SceneHostError(f"Check {path} against ixd setup --scene-host ({error}). No scene started.") from error
+    if os.environ.get("IXDAR_VERIFICATION"):
+        directory += "/.verification"
     return SceneHost(host, directory, root)
 
 
