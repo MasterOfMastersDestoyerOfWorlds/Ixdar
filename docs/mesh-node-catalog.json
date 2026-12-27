@@ -6391,6 +6391,12 @@
           "portType": "STRING",
           "description": "A GLSL file the mesh viewer draws the material with, such as lib/glsl/stone.glsl, found like an import: beside the DSL file, in a folder above, or in Ixdar\u0027s bundled dsl/. The GLSL itself also works, as a string. It defines `void surface(vec3 position, vec3 normal, int label, inout Surface s)`, which changes s.baseColor, s.metallic, s.roughness and s.normal from what the number inputs say; `label \u003d\u003d LABEL_rim` is true on faces labelled or tagged rim: label is the smallest of the names the function mentions that covers the face, else -1. Helpers come from library files it includes, found the same way: `#include \"lib/glsl/fractal.glsl\"` (fractal, fractalRelief), noise.glsl (noise, noiseRelief), hammer.glsl (dentRelief, round hammer blows) and raised.glsl (raised, a relief\u0027s slope as a normal); a film can keep its own beside its .dsl. Saving the file or one it includes updates a running viewer. Optionally define vec3 studioLighting(Surface s, StudioLight light) for Studio display RGB. light.key and light.sky include cast shadows. light.position and light.normal are in model space. light.pixel and light.background supply framebuffer coordinates and palette color. A GLB still holds the number inputs\u0027 look, not the GLSL\u0027s.",
           "defaultValue": ""
+        },
+        {
+          "name": "material",
+          "portType": "MATERIAL",
+          "description": "Omit geometry to define a reusable material. Pass its .material output here to reuse the entire finish in place of the appearance inputs. Label and selection still choose the faces to paint.",
+          "defaultValue": null
         }
       ],
       "outputs": [
@@ -6398,6 +6404,11 @@
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
           "description": "Input/output: the same mesh, its picked faces now carrying the material; labels and every other slot pass through."
+        },
+        {
+          "name": "material",
+          "portType": "MATERIAL",
+          "description": "Omit geometry to define a reusable material. Pass its .material output here to reuse the entire finish in place of the appearance inputs. Label and selection still choose the faces to paint."
         }
       ],
       "description": "Shades the faces of any geometry picked by a label or a selection with one named physically based material (a shader: base colour, metallic, roughness, a bump or normal map from noise, anisotropy, subsurface, transmission) that export_mesh writes as a glTF PBR material, so many parts can share one steel, skin or wood."

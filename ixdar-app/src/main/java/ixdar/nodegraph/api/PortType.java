@@ -2,6 +2,7 @@ package ixdar.nodegraph.api;
 
 import ixdar.nodegraph.field.FloatCurveKernel;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.bundle.MaterialData;
 import ixdar.geometry.mesh.data.bundle.ShapeDeltas;
 import ixdar.geometry.mesh.data.paths.query.SurfaceCreases;
 import ixdar.geometry.mesh.data.paths.geodesic.SurfaceMetric;
@@ -24,6 +25,7 @@ import ixdar.nodegraph.field.Vector3Value;
 public enum PortType {
     /** Mesh plus named attribute slots: the one geometry type. */
     GEOMETRY_BUNDLE(GeometryBundle.class),
+    MATERIAL(MaterialData.class),
     SHAPE_DELTAS(ShapeDeltas.class),
     FLOAT(Number.class),
     INT(Integer.class),

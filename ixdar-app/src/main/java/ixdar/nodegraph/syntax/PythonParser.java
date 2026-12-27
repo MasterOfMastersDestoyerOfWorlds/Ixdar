@@ -360,8 +360,9 @@ public class PythonParser {
                     while (current.type != TokenType.RBRACKET) {
                         Token start = current;
                         Object value = parseValue();
-                        if (!(value instanceof NodeReference) && !(start.type == TokenType.IDENTIFIER
-                                && scopeParameterTypes != null && "GEOMETRY_BUNDLE".equals(scopeParameterTypes.get(value)))) {
+                        if (!(value instanceof NodeReference ref) || scopeParameterTypes != null
+                                && scopeParameterTypes.containsKey(ref.nodeId)
+                                && !"GEOMETRY_BUNDLE".equals(scopeParameterTypes.get(ref.nodeId))) {
                             throw new RuntimeException(LINE + start.line + ": items[" + items.size()
                                     + "] must reference a geometry bundle");
                         }
@@ -478,7 +479,7 @@ public class PythonParser {
                 return arithmetic.parameter(id, scopeParameterTypes.get(id));
             }
             if (scopeNodeTypes.containsKey(id)) {
-                return new Operand(id, null, null, scopeNodeTypes.get(id));
+                return arithmetic.reference(new NodeReference(id, RESULT_PORT), scopeNodeTypes.get(id));
             }
             return new Operand(id, Kind.OTHER, "the name '" + id + "'");
         }

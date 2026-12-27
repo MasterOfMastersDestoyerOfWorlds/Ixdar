@@ -313,19 +313,6 @@ public final class GroupLibrary {
                     : GroupBuilder.IN_FUNCTION + scope.type + "': node '";
             throw new RuntimeException(where + ref.nodeId + WAS_REFERENCED_BEFORE_IT_WAS_EVALUATED);
         }
-        if (raw instanceof String bareId && scope.node instanceof NodeGroup call) {
-            if (isParameter(call, bareId)) {
-                sources.put(key, scope);
-                ports.put(key, bareId);
-                return;
-            }
-            GraphNodeContext source = declaredBefore(scope, bareId, before);
-            if (source != null) {
-                sources.put(key, source);
-                ports.put(key, NodeGraphRuntime.RESULT);
-                return;
-            }
-        }
         sources.put(key, raw);
         ports.remove(key);
     }

@@ -95,6 +95,36 @@ class GeometryListTest {
     }
 
     @Test
+    void reusableMaterialRespectsTagsAndSelection() throws Exception {
+        GeometryBundle pair = evaluate("""
+                def coat(rail: GEOMETRY_BUNDLE, finish: MATERIAL) -> GEOMETRY_BUNDLE:
+                    painted = set_material(geometry=rail, material=finish, label="rail")
+                    return(geometry=painted.geometry)
+                end
+                stock = cube()
+                rail = tag_geometry(geometry=stock.mesh, tags="rail")
+                moved = transform_geometry(geometry=rail.geometry, translation=<2,0,0>)
+                frame = join_geometry(items=[stock.mesh, moved.geometry])
+                stone = set_material(geometry=frame.geometry, name="stone")
+                iron = set_material(name="wrought", metallic=0.8, base_color=<0.3,0.4,0.5>)
+                mixed = coat(rail=stone.geometry, finish=iron.material)
+                result = set_material(geometry=mixed.geometry, material=iron.material, selection=false)
+                """);
+        var faces = MaterialSet.faceMaterialOf(pair);
+        var finishes = MaterialSet.materialsOf(pair);
+        assertEquals(2, finishes.length);
+        assertEquals(0.8f, finishes[1].metallicFactor);
+        assertEquals(0.3f, finishes[1].baseColorFactor[0]);
+        for (int face = 0; face < 12; face++) assertEquals(face / 6, faces.get(face));
+    }
+
+    @Test
+    void materialRejectsMeshInput() {
+        assertThrows(IllegalArgumentException.class, () -> evaluate(CUBE
+                + "result = set_material(geometry=c.mesh, material=c.mesh)"));
+    }
+
+    @Test
     void fractionalAnchorTracksTransformedBounds() throws Exception {
         String source = """
                 from penrose._placement import bounds_anchor
