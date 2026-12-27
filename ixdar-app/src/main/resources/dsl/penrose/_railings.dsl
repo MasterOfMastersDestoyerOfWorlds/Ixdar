@@ -1,24 +1,24 @@
 from _materials import inkFinish, wallFinish, slateFinish, sandFinish
 
 def ironwork() -> GEOMETRY_BUNDLE:
-    part0 = transform_geometry(geometry=cylinder(segments=12).mesh, translation=<-0.5, 0.32, 0>, scale=<0.019, 0.64, 0.019>)
-    part1 = transform_geometry(geometry=cylinder(segments=12).mesh, translation=<0, 0.32, 0>, scale=<0.019, 0.64, 0.019>)
-    part2 = transform_geometry(geometry=cylinder(segments=12).mesh, translation=<0.5, 0.32, 0>, scale=<0.019, 0.64, 0.019>)
-    part3 = transform_geometry(geometry=cube().mesh, translation=<0, 0.28, 0>, scale=<1.019, 0.026, 0.026>)
-    part4 = transform_geometry(geometry=cube().mesh, translation=<0, 0.61, 0>, scale=<1.019, 0.026, 0.026>)
-    part5 = transform_geometry(geometry=uv_sphere(segments=10, rings=6).mesh, translation=<0, 0.667, 0>, scale=<0.047, 0.053, 0.047>)
-    part6 = transform_geometry(geometry=uv_sphere(segments=8, rings=6).mesh, translation=<0.5, 0.688, 0>, scale=<0.055, 0.084, 0.071>)
+    posts = join_geometry(items=[
+        transform_geometry(geometry=cylinder(segments=12).mesh, translation=<-0.5 + i * 0.5, 0.32, 0>, scale=<0.019, 0.64, 0.019>).geometry for i in range(3)
+    ])
     joined = join_geometry(items=[
-        part6.geometry, part0.geometry, part1.geometry, part2.geometry, part3.geometry,
-        part4.geometry, part5.geometry,
+        transform_geometry(geometry=uv_sphere(segments=8, rings=6).mesh, translation=<0.5, 0.688, 0>, scale=<0.055, 0.084, 0.071>).geometry,
+        posts.geometry,
+        transform_geometry(geometry=cube().mesh, translation=<0, 0.28, 0>, scale=<1.019, 0.026, 0.026>).geometry,
+        transform_geometry(geometry=cube().mesh, translation=<0, 0.61, 0>, scale=<1.019, 0.026, 0.026>).geometry,
+        transform_geometry(geometry=uv_sphere(segments=10, rings=6).mesh, translation=<0, 0.667, 0>, scale=<0.047, 0.053, 0.047>).geometry,
     ])
     return(geometry=set_material(material=inkFinish().material, geometry=joined.geometry).geometry)
 end
 
 def rail() -> GEOMETRY_BUNDLE:
-    part0 = transform_geometry(geometry=ironwork().geometry, translation=<-0.25, 0, 0>, scale=<0.5, 1, 1>)
-    part1 = transform_geometry(geometry=ironwork().geometry, translation=<0.25, 0, 0>, scale=<0.5, 1, 1>)
-    joined = join_geometry(items=[part0.geometry, part1.geometry])
+    joined = join_geometry(items=[
+        transform_geometry(geometry=ironwork().geometry, translation=<-0.25, 0, 0>, scale=<0.5, 1, 1>).geometry,
+        transform_geometry(geometry=ironwork().geometry, translation=<0.25, 0, 0>, scale=<0.5, 1, 1>).geometry,
+    ])
     return(geometry=joined.geometry)
 end
 

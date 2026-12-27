@@ -1,3 +1,4 @@
+from _path import stairPath
 from _placement import bounds_anchor
 from _materials import trimFinish, sandFinish, shadeFinish, wallFinish
 from _openings import reveal, window, slit, casement
@@ -6,16 +7,14 @@ from _railings import rail, ironwork, crossrail
 # Level slab with a projecting nose and a vertical riser. The railing never pitches.
 def tread() -> GEOMETRY_BUNDLE:
     trimBlock = set_material(geometry=cube().mesh, material=trimFinish().material)
-    part0 = transform_geometry(geometry=trimBlock.geometry, translation=<0, -0.097, -1.21>, scale=<1, 0.19, 0.25>)
-    part1 = transform_geometry(geometry=trimBlock.geometry, translation=<0, -0.097, 1.21>, scale=<1, 0.19, 0.25>)
-    part2 = set_material(material=sandFinish().material, geometry=transform_geometry(geometry=cube().mesh, translation=<0, -0.061, 0>, scale=<1, 0.122, 2.6>).geometry)
-    part3 = set_material(material=shadeFinish().material, geometry=transform_geometry(geometry=cube().mesh, translation=<-0.496, -0.15, 0>, scale=<0.018, 0.086, 2.6>).geometry)
-    part4 = transform_geometry(geometry=trimBlock.geometry, translation=<-0.48, -0.017, 0>, scale=<0.052, 0.039, 2.616>)
-    part5 = transform_geometry(geometry=rail().geometry, translation=<0, 0, -1.235>)
-    part6 = transform_geometry(geometry=rail().geometry, translation=<0, 0, 1.235>)
     joined = join_geometry(items=[
-        part0.geometry, part1.geometry, part2.geometry, part3.geometry, part4.geometry,
-        part5.geometry, part6.geometry,
+        transform_geometry(geometry=trimBlock.geometry, translation=<0, -0.097, -1.21>, scale=<1, 0.19, 0.25>).geometry,
+        transform_geometry(geometry=trimBlock.geometry, translation=<0, -0.097, 1.21>, scale=<1, 0.19, 0.25>).geometry,
+        set_material(material=sandFinish().material, geometry=transform_geometry(geometry=cube().mesh, translation=<0, -0.061, 0>, scale=<1, 0.122, 2.6>).geometry).geometry,
+        set_material(material=shadeFinish().material, geometry=transform_geometry(geometry=cube().mesh, translation=<-0.496, -0.15, 0>, scale=<0.018, 0.086, 2.6>).geometry).geometry,
+        transform_geometry(geometry=trimBlock.geometry, translation=<-0.48, -0.017, 0>, scale=<0.052, 0.039, 2.616>).geometry,
+        transform_geometry(geometry=rail().geometry, translation=<0, 0, -1.235>).geometry,
+        transform_geometry(geometry=rail().geometry, translation=<0, 0, 1.235>).geometry,
     ])
     return(geometry=joined.geometry)
 end
@@ -60,101 +59,119 @@ def turnSlab3() -> GEOMETRY_BUNDLE:
     return(geometry=treadTop.geometry)
 end
 
-def winders() -> GEOMETRY_BUNDLE:
-    part0 = transform_geometry(geometry=turnSlab0().geometry, translation=<0, -0.105, 0>)
-    part1 = transform_geometry(geometry=ironwork().geometry, translation=<-0.6175, -0.105, -1.235>, scale=<1.24, 1, 1>)
-    part2 = transform_geometry(geometry=turnSlab1().geometry, translation=<0, -0.035, 0>)
-    part3 = transform_geometry(geometry=ironwork().geometry, translation=<0.6175, -0.035, -1.235>, scale=<1.24, 1, 1>)
-    part4 = transform_geometry(geometry=turnSlab2().geometry, translation=<0, 0.035, 0>)
-    part5 = transform_geometry(geometry=ironwork().geometry, translation=<1.235, 0.035, -0.6175>, rotation=<0, -1.5708, 0>, scale=<1.24, 1, 1>)
-    part6 = transform_geometry(geometry=turnSlab3().geometry, translation=<0, 0.105, 0>)
-    part7 = transform_geometry(geometry=ironwork().geometry, translation=<1.235, 0.105, 0.6175>, rotation=<0, -1.5708, 0>, scale=<1.24, 1, 1>)
+def winders(riseScale: FLOAT) -> GEOMETRY_BUNDLE:
     joined = join_geometry(items=[
-        part0.geometry, part1.geometry, part2.geometry, part3.geometry, part4.geometry,
-        part5.geometry, part6.geometry, part7.geometry,
+        transform_geometry(geometry=turnSlab0().geometry, translation=<0, -0.105 * riseScale, 0>).geometry,
+        transform_geometry(geometry=ironwork().geometry, translation=<-0.6175, -0.105 * riseScale, -1.235>, scale=<1.24, 1, 1>).geometry,
+        transform_geometry(geometry=turnSlab1().geometry, translation=<0, -0.035 * riseScale, 0>).geometry,
+        transform_geometry(geometry=ironwork().geometry, translation=<0.6175, -0.035 * riseScale, -1.235>, scale=<1.24, 1, 1>).geometry,
+        transform_geometry(geometry=turnSlab2().geometry, translation=<0, 0.035 * riseScale, 0>).geometry,
+        transform_geometry(geometry=ironwork().geometry, translation=<1.235, 0.035 * riseScale, -0.6175>, rotation=<0, -1.5708, 0>, scale=<1.24, 1, 1>).geometry,
+        transform_geometry(geometry=turnSlab3().geometry, translation=<0, 0.105 * riseScale, 0>).geometry,
+        transform_geometry(geometry=ironwork().geometry, translation=<1.235, 0.105 * riseScale, 0.6175>, rotation=<0, -1.5708, 0>, scale=<1.24, 1, 1>).geometry,
     ])
     return(geometry=joined.geometry)
 end
 
+# Keep the arcade datum fixed while the support follows its tread.
+def support(stock: GEOMETRY_BUNDLE, deck: VECTOR3, width: FLOAT, depth: FLOAT, shift: VECTOR3 = <0, 0, 0>, base: FLOAT = -1.8575, gap: FLOAT = 0.1075) -> GEOMETRY_BUNDLE:
+    location = separate_xyz(vector=deck)
+    height = location.y - gap - base
+    block = transform_geometry(geometry=stock, translation=<location.x, base + height / 2, location.z> + shift, scale=<width, height, depth>)
+    return(geometry=block.geometry)
+end
+
 # Four straight treads per flight. Each near turn fans around its inner post.
-def paradox() -> GEOMETRY_BUNDLE:
+def paradox(riseScale: FLOAT = 1) -> GEOMETRY_BUNDLE:
+    path = stairPath(riseScale=riseScale)
+    back2Opening = path.back2 + <0.271, -1.623, 2.398>
+    back3Opening = path.back3 + <-0.349, -1.623, 2.398>
+    back4Opening = path.back4 + <-0.969, -1.623, 2.398>
+    east2Opening = path.east2 + <1.31, -1.89, 0>
+    east3Opening = path.east3 + <1.31, -1.89, 0>
+    east4Opening = path.east4 + <1.31, -1.89, 0>
+    nearRightFrontOpening = path.nearRight + <-0.37, -2.18, 1.31>
+    nearRightSideOpening = path.nearRight + <1.31, -2.015, 0>
+    front2Opening = path.front2 + <0.10325, -2.092, 1.31>
+    front4Opening = path.front4 + <0.15425, -1.214, 1.31>
+
     wallCoat = wallFinish()
-    wallBlock = set_material(geometry=cube().mesh, material=wallFinish().material)
+    wallBlock = set_material(geometry=cube().mesh, material=wallCoat.material)
     sandBlock = set_material(geometry=cube().mesh, material=sandFinish().material)
     trimBlock = set_material(geometry=cube().mesh, material=trimFinish().material)
-    part0 = transform_geometry(geometry=tread().geometry, translation=<-5.33408, 0.86, -7.2>, scale=<3.36816, 1, 1>)
-    part1 = transform_geometry(geometry=wallBlock.geometry, translation=<-5.33408, -0.5525, -7.2>, scale=<3.36816, 2.61, 2.6>)
-    part2 = transform_geometry(geometry=tread().geometry, translation=<-2.325, 1.01, -7.2>, scale=<2.65, 1, 1>)
-    part3 = set_material(material=wallCoat.material, geometry=reveal(wall=transform_geometry(geometry=cube().mesh, translation=<-2.054, -0.4775, -6.655>, scale=<2.03, 2.76, 3.69>).geometry, center=<-2.054, -0.613, -4.802>, size=<1.1712, 2.0155, 0.65>).geometry)
-    part4 = transform_geometry(geometry=tread().geometry, translation=<0.325, 1.16, -7.2>, scale=<2.65, 1, 1>)
-    part5 = set_material(material=wallCoat.material, geometry=reveal(wall=transform_geometry(geometry=cube().mesh, translation=<-0.024, -0.4025, -6.655>, scale=<2.03, 2.91, 3.69>).geometry, center=<-0.024, -0.463, -4.802>, size=<1.1712, 2.0155, 0.65>).geometry)
-    part6 = transform_geometry(geometry=tread().geometry, translation=<2.975, 1.31, -7.2>, scale=<2.65, 1, 1>)
-    part7 = set_material(material=wallCoat.material, geometry=reveal(wall=transform_geometry(geometry=cube().mesh, translation=<2.006, -0.3275, -6.655>, scale=<2.03, 3.06, 3.69>).geometry, center=<2.006, -0.313, -4.802>, size=<1.1712, 2.0155, 0.65>).geometry)
-    part8 = transform_geometry(geometry=wallBlock.geometry, translation=<5.6, -0.2, -7.2>, scale=<2.6, 3.18, 2.6>)
-    part9 = transform_geometry(geometry=sandBlock.geometry, translation=<5.6, 1.4, -7.2>, scale=<2.6, 0.12, 2.6>)
-    part10 = transform_geometry(geometry=rail().geometry, translation=<6.835, 1.46, -7.2>, rotation=<0, -1.5708, 0>, scale=<2.5, 1, 1>)
-    part11 = transform_geometry(geometry=rail().geometry, translation=<5.6, 1.46, -8.435>, rotation=<0, 0, 0>, scale=<2.5, 1, 1>)
-    part12 = transform_geometry(geometry=tread().geometry, translation=<5.6, 1.62, -4.5625>, rotation=<0, -1.5708, 0>, scale=<2.675, 1, 1>)
-    part13 = transform_geometry(geometry=wallBlock.geometry, translation=<5.6, -0.1725, -4.5625>, scale=<2.6, 3.37, 2.675>)
-    part14 = transform_geometry(geometry=tread().geometry, translation=<5.6, 1.78, -1.8875>, rotation=<0, -1.5708, 0>, scale=<2.675, 1, 1>)
-    part15 = set_material(material=wallCoat.material, geometry=reveal(wall=transform_geometry(geometry=cube().mesh, translation=<5.6, -0.0925, -1.8875>, scale=<2.6, 3.53, 2.675>).geometry, center=<6.91, -0.11, -1.8875>, size=<0.65, 0.4654, 1.177>).geometry)
-    part16 = transform_geometry(geometry=tread().geometry, translation=<5.6, 1.94, 0.7875>, rotation=<0, -1.5708, 0>, scale=<2.675, 1, 1>)
-    part17 = set_material(material=wallCoat.material, geometry=reveal(wall=transform_geometry(geometry=cube().mesh, translation=<5.6, -0.0125, 0.7875>, scale=<2.6, 3.69, 2.675>).geometry, center=<6.91, 0.05, 0.7875>, size=<0.65, 0.4654, 1.177>).geometry)
-    part18 = transform_geometry(geometry=tread().geometry, translation=<5.6, 2.1, 3.4625>, rotation=<0, -1.5708, 0>, scale=<2.675, 1, 1>)
-    part19 = set_material(material=wallCoat.material, geometry=reveal(wall=transform_geometry(geometry=cube().mesh, translation=<5.6, 0.0675, 3.4625>, scale=<2.6, 3.85, 2.675>).geometry, center=<6.91, 0.21, 3.4625>, size=<0.65, 1.9865, 1.056>).geometry)
-    part20 = set_material(material=wallCoat.material, geometry=reveal(wall=reveal(wall=transform_geometry(geometry=cube().mesh, translation=<5.6, 0.115, 6.1>, scale=<2.6, 3.91, 2.6>).geometry, center=<5.23, 0.08, 7.41>, size=<1.239, 1.697, 0.65>).geometry, center=<6.91, 0.245, 6.1>, size=<0.65, 1.58, 1.03776>).geometry)
-    part21 = transform_geometry(geometry=winders().geometry, translation=<5.6, 2.26, 6.1>, rotation=<0, -1.5708, 0>)
-    part22 = transform_geometry(geometry=tread().geometry, translation=<3.38125, 2.47, 6.1>, rotation=<0, 3.14159, 0>, scale=<1.8375, 1, 1>)
-    part23 = transform_geometry(geometry=wallBlock.geometry, translation=<3.38125, 0.2525, 6.1>, scale=<1.8375, 4.22, 2.6>)
-    part24 = transform_geometry(geometry=tread().geometry, translation=<1.54375, 2.74, 6.1>, rotation=<0, 3.14159, 0>, scale=<1.8375, 1, 1>)
-    part25 = set_material(material=wallCoat.material, geometry=reveal(wall=transform_geometry(geometry=cube().mesh, translation=<1.54375, 0.3875, 6.1>, scale=<1.8375, 4.49, 2.6>).geometry, center=<1.647, 0.648, 7.41>, size=<1.2864, 2.2765, 0.65>).geometry)
-    part26 = transform_geometry(geometry=tread().geometry, translation=<-0.29375, 3.01, 6.1>, rotation=<0, 3.14159, 0>, scale=<1.8375, 1, 1>)
-    part27 = transform_geometry(geometry=wallBlock.geometry, translation=<-0.29375, 0.5225, 6.1>, scale=<1.8375, 4.76, 2.6>)
-    part28 = transform_geometry(geometry=tread().geometry, translation=<-2.13125, 3.28, 6.1>, rotation=<0, 3.14159, 0>, scale=<1.8375, 1, 1>)
-    part29 = set_material(material=wallCoat.material, geometry=reveal(wall=transform_geometry(geometry=cube().mesh, translation=<-2.13125, 0.6575, 6.1>, scale=<1.8375, 5.03, 2.6>).geometry, center=<-1.977, 2.066, 7.41>, size=<1.276, 0.45824, 0.65>).geometry)
-    part30 = transform_geometry(geometry=wallBlock.geometry, translation=<-4.35, 0.715, 6.1>, scale=<2.6, 5.11, 2.6>)
-    part31 = transform_geometry(geometry=winders().geometry, translation=<-4.35, 3.46, 6.1>, rotation=<0, 3.14159, 0>)
-    part32 = transform_geometry(geometry=tread().geometry, translation=<-4.35, 3.59, 4.13025>, rotation=<0, 1.5708, 0>, scale=<1.33949, 1, 1>)
-    part33 = transform_geometry(geometry=wallBlock.geometry, translation=<-4.35, 0.8125, 4.13025>, scale=<2.6, 5.34, 1.33949>)
-    part34 = transform_geometry(geometry=tread().geometry, translation=<-4.35, 3.65, 2.79076>, rotation=<0, 1.5708, 0>, scale=<1.33949, 1, 1>)
-    part35 = transform_geometry(geometry=wallBlock.geometry, translation=<-4.35, 0.8425, 2.79076>, scale=<2.6, 5.4, 1.33949>)
-    part36 = transform_geometry(geometry=tread().geometry, translation=<-4.35, 3.71, 1.45127>, rotation=<0, 1.5708, 0>, scale=<1.33949, 1, 1>)
-    part37 = transform_geometry(geometry=wallBlock.geometry, translation=<-4.35, 0.8725, 1.45127>, scale=<2.6, 5.46, 1.33949>)
-    part38 = transform_geometry(geometry=tread().geometry, translation=<-4.35, 3.77, 0.11178>, rotation=<0, 1.5708, 0>, scale=<1.33949, 1, 1>)
-    part39 = transform_geometry(geometry=wallBlock.geometry, translation=<-4.35, 0.9025, 0.11178>, scale=<2.6, 5.52, 1.33949>)
-    part40 = transform_geometry(geometry=wallBlock.geometry, translation=<-4.35, -0.47, -4.52898>, scale=<2.6, 2.57, 2.74204>)
-    part41 = transform_geometry(geometry=wallBlock.geometry, translation=<-4.35, 1, -1.85796>, scale=<2.59, 5.58, 2.59>)
-    part42 = transform_geometry(geometry=sandBlock.geometry, translation=<-4.35, 3.8, -1.85796>, scale=<2.6, 0.12, 2.6>)
-    part43 = transform_geometry(geometry=rail().geometry, translation=<-5.585, 3.86, -1.85796>, rotation=<0, 1.5708, 0>, scale=<2.49, 1, 1>)
-    part44 = transform_geometry(geometry=rail().geometry, translation=<-4.35, 3.86, -3.09296>, scale=<2.49, 1, 1>)
-    part45 = transform_geometry(geometry=window().geometry, translation=<-2.054, -0.613, -4.802>, scale=<1.22, 1.39, 1>)
-    part46 = transform_geometry(geometry=window().geometry, translation=<-0.024, -0.463, -4.802>, scale=<1.22, 1.39, 1>)
-    part47 = transform_geometry(geometry=window().geometry, translation=<2.006, -0.313, -4.802>, scale=<1.22, 1.39, 1>)
-    part48 = transform_geometry(geometry=slit().geometry, translation=<6.91, -0.11, -1.8875>, rotation=<0, 1.5708, 0>, scale=<1.07, 1.3, 1>)
-    part49 = transform_geometry(geometry=slit().geometry, translation=<6.91, 0.05, 0.7875>, rotation=<0, 1.5708, 0>, scale=<1.07, 1.3, 1>)
-    part50 = transform_geometry(geometry=window().geometry, translation=<6.91, 0.21, 3.4625>, rotation=<0, 1.5708, 0>, scale=<1.1, 1.37, 1>)
-    part51 = transform_geometry(geometry=casement().geometry, translation=<5.23, 0.08, 7.41>, scale=<1.29, 1.17, 1>)
-    part52 = transform_geometry(geometry=casement().geometry, translation=<6.91, 0.245, 6.1>, rotation=<0, 1.5708, 0>, scale=<1.081, 1.09, 1>)
-    part53 = transform_geometry(geometry=window().geometry, translation=<1.647, 0.648, 7.41>, scale=<1.34, 1.57, 1>)
-    part54 = transform_geometry(geometry=slit().geometry, translation=<-1.977, 2.066, 7.41>, scale=<1.16, 1.28, 1>)
-    part55 = transform_geometry(geometry=trimBlock.geometry, translation=<-2.054, 0.856, -5.356>, scale=<2.03, 0.117, 1.13>)
-    part56 = transform_geometry(geometry=trimBlock.geometry, translation=<-0.024, 1.006, -5.356>, scale=<2.03, 0.117, 1.13>)
-    part57 = transform_geometry(geometry=trimBlock.geometry, translation=<2.006, 1.156, -5.356>, scale=<2.03, 0.117, 1.13>)
-    part58 = transform_geometry(geometry=wallBlock.geometry, translation=<3.64, -0.3275, -6.655>, scale=<1.32, 3.06, 3.69>)
-    part59 = transform_geometry(geometry=wallBlock.geometry, translation=<-3.36, -0.4775, -7.2>, scale=<0.588, 2.76, 2.6>)
+    back1Deck = transform_geometry(geometry=tread().geometry, translation=path.back1, scale=<path.firstRun, 1, 1>)
+    back1Wall = support(stock=wallBlock.geometry, deck=path.back1, width=path.firstRun, depth=2.6)
+    back2Deck = transform_geometry(geometry=tread().geometry, translation=path.back2, scale=<path.backRun, 1, 1>)
+    back2Wall = set_material(material=wallCoat.material, geometry=reveal(wall=support(stock=cube().mesh, deck=path.back2, width=2.03, depth=3.69, shift=<0.271, 0, 0.545>).geometry, center=back2Opening, size=<1.1712, 2.0155, 0.65>).geometry)
+    back3Deck = transform_geometry(geometry=tread().geometry, translation=path.back3, scale=<path.backRun, 1, 1>)
+    back3Wall = set_material(material=wallCoat.material, geometry=reveal(wall=support(stock=cube().mesh, deck=path.back3, width=2.03, depth=3.69, shift=<-0.349, 0, 0.545>).geometry, center=back3Opening, size=<1.1712, 2.0155, 0.65>).geometry)
+    back4Deck = transform_geometry(geometry=tread().geometry, translation=path.back4, scale=<path.backRun, 1, 1>)
+    back4Wall = set_material(material=wallCoat.material, geometry=reveal(wall=support(stock=cube().mesh, deck=path.back4, width=2.03, depth=3.69, shift=<-0.969, 0, 0.545>).geometry, center=back4Opening, size=<1.1712, 2.0155, 0.65>).geometry)
+    bellWall = support(stock=wallBlock.geometry, deck=path.bell, width=2.6, depth=2.6, base=-1.79, gap=0.07)
+    bellDeck = transform_geometry(geometry=sandBlock.geometry, translation=path.bell + <0, -0.06, 0>, scale=<2.6, 0.12, 2.6>)
+    bellEndRail = transform_geometry(geometry=rail().geometry, translation=path.bell + <1.235, 0, 0>, rotation=<0, -1.5708, 0>, scale=<2.5, 1, 1>)
+    bellSideRail = transform_geometry(geometry=rail().geometry, translation=path.bell + <0, 0, -1.235>, rotation=<0, 0, 0>, scale=<2.5, 1, 1>)
+    east1Deck = transform_geometry(geometry=tread().geometry, translation=path.east1, rotation=<0, -1.5708, 0>, scale=<path.eastRun, 1, 1>)
+    east1Wall = support(stock=wallBlock.geometry, deck=path.east1, width=2.6, depth=path.eastRun)
+    east2Deck = transform_geometry(geometry=tread().geometry, translation=path.east2, rotation=<0, -1.5708, 0>, scale=<path.eastRun, 1, 1>)
+    east2Wall = set_material(material=wallCoat.material, geometry=reveal(wall=support(stock=cube().mesh, deck=path.east2, width=2.6, depth=path.eastRun).geometry, center=east2Opening, size=<0.65, 0.4654, 1.177>).geometry)
+    east3Deck = transform_geometry(geometry=tread().geometry, translation=path.east3, rotation=<0, -1.5708, 0>, scale=<path.eastRun, 1, 1>)
+    east3Wall = set_material(material=wallCoat.material, geometry=reveal(wall=support(stock=cube().mesh, deck=path.east3, width=2.6, depth=path.eastRun).geometry, center=east3Opening, size=<0.65, 0.4654, 1.177>).geometry)
+    east4Deck = transform_geometry(geometry=tread().geometry, translation=path.east4, rotation=<0, -1.5708, 0>, scale=<path.eastRun, 1, 1>)
+    east4Wall = set_material(material=wallCoat.material, geometry=reveal(wall=support(stock=cube().mesh, deck=path.east4, width=2.6, depth=path.eastRun).geometry, center=east4Opening, size=<0.65, 1.9865, 1.056>).geometry)
+    nearRightWall = set_material(material=wallCoat.material, geometry=reveal(wall=reveal(wall=support(stock=cube().mesh, deck=path.nearRight, width=2.6, depth=2.6, base=-1.84, gap=0.19).geometry, center=nearRightFrontOpening, size=<1.239, 1.697, 0.65>).geometry, center=nearRightSideOpening, size=<0.65, 1.58, 1.03776>).geometry)
+    nearRightDeck = transform_geometry(geometry=winders(riseScale=riseScale).geometry, translation=path.nearRight, rotation=<0, -1.5708, 0>)
+    front1Deck = transform_geometry(geometry=tread().geometry, translation=path.front1, rotation=<0, 3.14159, 0>, scale=<path.frontRun, 1, 1>)
+    front1Wall = support(stock=wallBlock.geometry, deck=path.front1, width=path.frontRun, depth=2.6)
+    front2Deck = transform_geometry(geometry=tread().geometry, translation=path.front2, rotation=<0, 3.14159, 0>, scale=<path.frontRun, 1, 1>)
+    front2Wall = set_material(material=wallCoat.material, geometry=reveal(wall=support(stock=cube().mesh, deck=path.front2, width=path.frontRun, depth=2.6).geometry, center=front2Opening, size=<1.2864, 2.2765, 0.65>).geometry)
+    front3Deck = transform_geometry(geometry=tread().geometry, translation=path.front3, rotation=<0, 3.14159, 0>, scale=<path.frontRun, 1, 1>)
+    front3Wall = support(stock=wallBlock.geometry, deck=path.front3, width=path.frontRun, depth=2.6)
+    front4Deck = transform_geometry(geometry=tread().geometry, translation=path.front4, rotation=<0, 3.14159, 0>, scale=<path.frontRun, 1, 1>)
+    front4Wall = set_material(material=wallCoat.material, geometry=reveal(wall=support(stock=cube().mesh, deck=path.front4, width=path.frontRun, depth=2.6).geometry, center=front4Opening, size=<1.276, 0.45824, 0.65>).geometry)
+    nearLeftWall = support(stock=wallBlock.geometry, deck=path.nearLeft, width=2.6, depth=2.6, base=-1.84, gap=0.19)
+    nearLeftDeck = transform_geometry(geometry=winders(riseScale=riseScale).geometry, translation=path.nearLeft, rotation=<0, 3.14159, 0>)
+    west1Deck = transform_geometry(geometry=tread().geometry, translation=path.west1, rotation=<0, 1.5708, 0>, scale=<path.westRun, 1, 1>)
+    west1Wall = support(stock=wallBlock.geometry, deck=path.west1, width=2.6, depth=path.westRun)
+    west2Deck = transform_geometry(geometry=tread().geometry, translation=path.west2, rotation=<0, 1.5708, 0>, scale=<path.westRun, 1, 1>)
+    west2Wall = support(stock=wallBlock.geometry, deck=path.west2, width=2.6, depth=path.westRun)
+    west3Deck = transform_geometry(geometry=tread().geometry, translation=path.west3, rotation=<0, 1.5708, 0>, scale=<path.westRun, 1, 1>)
+    west3Wall = support(stock=wallBlock.geometry, deck=path.west3, width=2.6, depth=path.westRun)
+    west4Deck = transform_geometry(geometry=tread().geometry, translation=path.west4, rotation=<0, 1.5708, 0>, scale=<path.westRun, 1, 1>)
+    west4Wall = support(stock=wallBlock.geometry, deck=path.west4, width=2.6, depth=path.westRun)
+    back1Bridge = support(stock=wallBlock.geometry, deck=path.bridge, width=2.6, depth=path.depthGap - 2.6, base=-1.755, gap=0.045)
+    seamWall = support(stock=wallBlock.geometry, deck=path.seam, width=2.59, depth=2.59, base=-1.79, gap=0.07)
+    seamDeck = transform_geometry(geometry=sandBlock.geometry, translation=path.seam + <0, -0.06, 0>, scale=<2.6, 0.12, 2.6>)
+    seamSideRail = transform_geometry(geometry=rail().geometry, translation=path.seam + <-1.235, 0, 0>, rotation=<0, 1.5708, 0>, scale=<2.49, 1, 1>)
+    seamEndRail = transform_geometry(geometry=rail().geometry, translation=path.seam + <0, 0, -1.235>, scale=<2.49, 1, 1>)
+    back2OpeningFrame = transform_geometry(geometry=window().geometry, translation=back2Opening, scale=<1.22, 1.39, 1>)
+    back3OpeningFrame = transform_geometry(geometry=window().geometry, translation=back3Opening, scale=<1.22, 1.39, 1>)
+    back4OpeningFrame = transform_geometry(geometry=window().geometry, translation=back4Opening, scale=<1.22, 1.39, 1>)
+    east2OpeningFrame = transform_geometry(geometry=slit().geometry, translation=east2Opening, rotation=<0, 1.5708, 0>, scale=<1.07, 1.3, 1>)
+    east3OpeningFrame = transform_geometry(geometry=slit().geometry, translation=east3Opening, rotation=<0, 1.5708, 0>, scale=<1.07, 1.3, 1>)
+    east4OpeningFrame = transform_geometry(geometry=window().geometry, translation=east4Opening, rotation=<0, 1.5708, 0>, scale=<1.1, 1.37, 1>)
+    nearRightFrontOpeningFrame = transform_geometry(geometry=casement().geometry, translation=nearRightFrontOpening, scale=<1.29, 1.17, 1>)
+    nearRightSideOpeningFrame = transform_geometry(geometry=casement().geometry, translation=nearRightSideOpening, rotation=<0, 1.5708, 0>, scale=<1.081, 1.09, 1>)
+    front2OpeningFrame = transform_geometry(geometry=window().geometry, translation=front2Opening, scale=<1.34, 1.57, 1>)
+    front4OpeningFrame = transform_geometry(geometry=slit().geometry, translation=front4Opening, scale=<1.16, 1.28, 1>)
+    back2Trim = transform_geometry(geometry=trimBlock.geometry, translation=back2Opening + <0, 1.469, -0.554>, scale=<2.03, 0.117, 1.13>)
+    back3Trim = transform_geometry(geometry=trimBlock.geometry, translation=back3Opening + <0, 1.469, -0.554>, scale=<2.03, 0.117, 1.13>)
+    back4Trim = transform_geometry(geometry=trimBlock.geometry, translation=back4Opening + <0, 1.469, -0.554>, scale=<2.03, 0.117, 1.13>)
+    back4Return = support(stock=wallBlock.geometry, deck=path.back4, width=1.32, depth=3.69, shift=<0.665, 0, 0.545>)
+    back2Return = support(stock=wallBlock.geometry, deck=path.back2, width=0.588, depth=2.6, shift=<-1.035, 0, 0>)
     joined = join_geometry(items=[
-        part56.geometry, part57.geometry, part58.geometry, part59.geometry, part0.geometry,
-        part1.geometry, part2.geometry, part3.geometry, part4.geometry, part5.geometry,
-        part6.geometry, part7.geometry, part8.geometry, part9.geometry, part10.geometry,
-        part11.geometry, part12.geometry, part13.geometry, part14.geometry, part15.geometry,
-        part16.geometry, part17.geometry, part18.geometry, part19.geometry, part20.geometry,
-        part21.geometry, part22.geometry, part23.geometry, part24.geometry, part25.geometry,
-        part26.geometry, part27.geometry, part28.geometry, part29.geometry, part30.geometry,
-        part31.geometry, part32.geometry, part33.geometry, part34.geometry, part35.geometry,
-        part36.geometry, part37.geometry, part38.geometry, part39.geometry, part40.geometry,
-        part41.geometry, part42.geometry, part43.geometry, part44.geometry, part45.geometry,
-        part46.geometry, part47.geometry, part48.geometry, part49.geometry, part50.geometry,
-        part51.geometry, part52.geometry, part53.geometry, part54.geometry, part55.geometry,
+        back3Trim.geometry, back4Trim.geometry, back4Return.geometry, back2Return.geometry, back1Deck.geometry,
+        back1Wall.geometry, back2Deck.geometry, back2Wall.geometry, back3Deck.geometry, back3Wall.geometry,
+        back4Deck.geometry, back4Wall.geometry, bellWall.geometry, bellDeck.geometry, bellEndRail.geometry,
+        bellSideRail.geometry, east1Deck.geometry, east1Wall.geometry, east2Deck.geometry, east2Wall.geometry,
+        east3Deck.geometry, east3Wall.geometry, east4Deck.geometry, east4Wall.geometry, nearRightWall.geometry,
+        nearRightDeck.geometry, front1Deck.geometry, front1Wall.geometry, front2Deck.geometry, front2Wall.geometry,
+        front3Deck.geometry, front3Wall.geometry, front4Deck.geometry, front4Wall.geometry, nearLeftWall.geometry,
+        nearLeftDeck.geometry, west1Deck.geometry, west1Wall.geometry, west2Deck.geometry, west2Wall.geometry,
+        west3Deck.geometry, west3Wall.geometry, west4Deck.geometry, west4Wall.geometry, back1Bridge.geometry,
+        seamWall.geometry, seamDeck.geometry, seamSideRail.geometry, seamEndRail.geometry, back2OpeningFrame.geometry,
+        back3OpeningFrame.geometry, back4OpeningFrame.geometry, east2OpeningFrame.geometry, east3OpeningFrame.geometry, east4OpeningFrame.geometry,
+        nearRightFrontOpeningFrame.geometry, nearRightSideOpeningFrame.geometry, front2OpeningFrame.geometry, front4OpeningFrame.geometry, back2Trim.geometry,
     ])
     return(geometry=joined.geometry)
 end

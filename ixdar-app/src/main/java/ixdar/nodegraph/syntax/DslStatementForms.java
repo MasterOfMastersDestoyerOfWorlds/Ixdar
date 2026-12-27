@@ -41,7 +41,9 @@ public final class DslStatementForms {
                 "Evaluate a geometry reference or inline call for each index starting at zero. Counts must be"
                         + " constant nonnegative integers. A source file can expand up to 4096 iterations in total.",
                 "row = join_geometry(items=[cube(size=i + 1).mesh for i in range(4)])",
-                "Only range(count) is supported. The index is local and must be a fresh name."));
+                "Prefer comprehensions for regular rows and inline single-use calls in items lists."
+                        + " Keep distinct placements named when other nodes reference them."
+                        + " Only range(count) is supported. The index is local and must be a fresh name."));
         forms.add(form("assignment", "id = node_type(port=value, ...)",
                 "Runs a registered node or a group and names the result; later statements read its outputs as id.port.",
                 "wall = ashlar_wall(width=22.0, cycles=10)",

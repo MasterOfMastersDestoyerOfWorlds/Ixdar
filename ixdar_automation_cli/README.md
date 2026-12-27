@@ -97,6 +97,8 @@ uv run ixdar-cli gen-docs --check  # CI/pre-commit drift gate
 | [`collection-list`](#collection-list) | List model collections and their members with keep flags. |
 | [`collection-reject`](#collection-reject) | Mark one collection member as rejected and rewrite its manifest. |
 | [`coverage-report`](#coverage-report) | Merge JaCoCo exec files and report the code they never executed. |
+| [`dsl-format`](#dsl-format) | Format a DSL file, directory or stdin (-). Default output is formatted source. |
+| [`dsl-lint`](#dsl-lint) | Report DSL diagnostics as JSON. Errors fail verification and modelling warnings are advisory. |
 | [`dsl-optimize`](#dsl-optimize) | Batch-optimize mesh DSL parameters against a reference OBJ. |
 | [`duplication-report`](#duplication-report) | Report duplicated code ranked by how much repetition factoring it out would remove. |
 | [`gen-docs`](#gen-docs) | Regenerate the CLAUDE.md command list, the CLI README and the dsl-modelling skill from the code. |
@@ -1024,6 +1026,26 @@ Merge JaCoCo exec files and report the code they never executed.
 - `--package-filter` — Dotted package prefix the summary is restricted to.
 - `--top` — How many partly-covered classes to detail with their never-entered methods.
 - `--out-dir` — Directory for the generated XML and browsable HTML report.
+
+### `dsl-format`
+
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/dsl_style.py#L32)
+
+Format a DSL file, directory or stdin (-). Default output is formatted source.
+
+- `path` — File, directory or - for stdin.
+- `--write` — Update files whose formatting differs.
+- `--check` — Exit nonzero for differences without writing.
+
+### `dsl-lint`
+
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/dsl_style.py#L64)
+
+Report DSL diagnostics as JSON. Errors fail verification and modelling warnings are advisory.
+
+- `path` — A .dsl file, directory or - for stdin.
+- `--check` — Include format differences as errors.
+- `--changed` — Check tracked edits against HEAD and new DSL files in this checkout.
 
 ### `dsl-optimize`
 

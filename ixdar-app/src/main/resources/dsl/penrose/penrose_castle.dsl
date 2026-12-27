@@ -9,18 +9,19 @@ from _stairs import descent, paradox
 from _water import outpour
 
 def outerStairs() -> GEOMETRY_BUNDLE:
-    part0 = transform_geometry(geometry=descent().geometry, translation=<8.1, -8.21, 5.474>)
-    part1 = transform_geometry(geometry=apprentice().geometry, translation=<8.915, -8.51, 6.132>, rotation=<0, 1.055, 0>, scale=<0.904, 0.904, 0.904>)
-    joined = join_geometry(items=[part0.geometry, part1.geometry])
+    joined = join_geometry(items=[
+        transform_geometry(geometry=descent().geometry, translation=<8.1, -8.21, 5.474>).geometry,
+        transform_geometry(geometry=apprentice().geometry, translation=<8.915, -8.51, 6.132>, rotation=<0, 1.055, 0>, scale=<0.904, 0.904, 0.904>).geometry,
+    ])
     return(geometry=joined.geometry)
 end
 
-def procession() -> GEOMETRY_BUNDLE:
-    part0 = paradox()
-    part1 = upstream()
-    part2 = downstream()
-    part3 = transform_geometry(geometry=outpour().geometry, translation=<6.75395, 3.3719, 6.32729>)
-    joined = join_geometry(items=[part0.geometry, part1.geometry, part2.geometry, part3.geometry])
+def procession(riseScale: FLOAT = 1) -> GEOMETRY_BUNDLE:
+    stairs = paradox(riseScale=riseScale)
+    inner = upstream(riseScale=riseScale)
+    outer = downstream(riseScale=riseScale)
+    spill = transform_geometry(geometry=outpour().geometry, translation=outer.overflow)
+    joined = join_geometry(items=[stairs.geometry, inner.geometry, outer.geometry, spill.geometry])
     return(geometry=joined.geometry)
 end
 
