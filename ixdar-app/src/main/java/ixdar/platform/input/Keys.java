@@ -10,23 +10,23 @@ import java.util.Map;
 public enum Keys {
 
     // https://github.com/Templarian/MaterialDesign, Apache License 2.0.
-    ENTER(257, 0xE100, "enter"),
-    LEFT_SHIFT(340, Codes.SHIFT_GLYPH, Codes.SHIFT),
-    LEFT_CONTROL(341, Codes.CTRL_GLYPH, Codes.CTRL),
-    ESCAPE(256, 0xE103, "esc"),
-    BACKSPACE(259, 0xE104, "backspace"),
-    DELETE(261, 0xE105, "del"),
-    TAB(258, 0xE107, "tab"),
-    LEFT_ALT(342, Codes.ALT_GLYPH, Codes.ALT),
-    UP(265, 0xE109, "up"),
-    DOWN(264, 0xE10A, "down"),
-    LEFT(263, 0xE10B, "left"),
-    RIGHT(262, 0xE10C, "right"),
+    ENTER(257, 0xE100, "enter", 13),
+    LEFT_SHIFT(340, Codes.SHIFT_GLYPH, Codes.SHIFT, 16),
+    LEFT_CONTROL(341, Codes.CTRL_GLYPH, Codes.CTRL, 17),
+    ESCAPE(256, 0xE103, "esc", 27),
+    BACKSPACE(259, 0xE104, "backspace", 8),
+    DELETE(261, 0xE105, "del", 46),
+    TAB(258, 0xE107, "tab", 9),
+    LEFT_ALT(342, Codes.ALT_GLYPH, Codes.ALT, 18),
+    UP(265, 0xE109, "up", 38),
+    DOWN(264, 0xE10A, "down", 40),
+    LEFT(263, 0xE10B, "left", 37),
+    RIGHT(262, 0xE10C, "right", 39),
     SPACE(32, 0xE110, "space"),
     RIGHT_SHIFT(344, Codes.SHIFT_GLYPH, Codes.SHIFT),
     RIGHT_CONTROL(345, Codes.CTRL_GLYPH, Codes.CTRL),
     RIGHT_ALT(346, Codes.ALT_GLYPH, Codes.ALT),
-    LEFT_SUPER(343, Codes.NO_GLYPH, Codes.SUPER),
+    LEFT_SUPER(343, Codes.NO_GLYPH, Codes.SUPER, 91),
     RIGHT_SUPER(347, Codes.NO_GLYPH, Codes.SUPER),
 
     A('A'),
@@ -65,13 +65,13 @@ public enum Keys {
     DIGIT_7('7'),
     DIGIT_8('8'),
     DIGIT_9('9'),
-    MINUS('-'),
-    EQUAL('='),
-    COMMA(','),
-    PERIOD('.'),
-    LEFT_BRACKET('['),
-    RIGHT_BRACKET(']'),
-    GRAVE(96, Codes.KEYCAP_GLYPHS_START + '~', "~"),
+    MINUS('-', 189),
+    EQUAL('=', 187),
+    COMMA(',', 188),
+    PERIOD('.', 190),
+    LEFT_BRACKET('[', 219),
+    RIGHT_BRACKET(']', 221),
+    GRAVE(96, Codes.KEYCAP_GLYPHS_START + '~', "~", 192),
 
     CLICK(Codes.NO_KEY_CODE, 0xE10D, "click"),
     DRAG(Codes.NO_KEY_CODE, 0xE10E, "drag"),
@@ -91,11 +91,15 @@ public enum Keys {
     public static final int NO_KEY_CODE = Codes.NO_KEY_CODE;
 
     private static final Map<Integer, Keys> BY_KEY_CODE = new HashMap<>();
+    private static final Map<Integer, Integer> GLFW_BY_BROWSER_CODE = new HashMap<>();
 
     static {
         for (Keys key : values()) {
             if (key.keyCode != NO_KEY_CODE) {
                 BY_KEY_CODE.putIfAbsent(key.keyCode, key);
+            }
+            if (key.browserCode != NO_KEY_CODE) {
+                GLFW_BY_BROWSER_CODE.put(key.browserCode, key.keyCode);
             }
         }
     }
@@ -109,12 +113,23 @@ public enum Keys {
     /** The key's name in text, such as {@code esc} or {@code A}. */
     public final String label;
 
+    private final int browserCode;
+
     Keys(char printable) {
-        this(printable, Codes.KEYCAP_GLYPHS_START + printable, String.valueOf(printable));
+        this(printable, Codes.NO_KEY_CODE);
+    }
+
+    Keys(char printable, int browserCode) {
+        this(printable, Codes.KEYCAP_GLYPHS_START + printable, String.valueOf(printable), browserCode);
     }
 
     Keys(int keyCode, int glyph, String label) {
+        this(keyCode, glyph, label, Codes.NO_KEY_CODE);
+    }
+
+    Keys(int keyCode, int glyph, String label, int browserCode) {
         this.keyCode = keyCode;
+        this.browserCode = browserCode;
         this.glyph = (char) glyph;
         this.label = label;
     }
@@ -127,6 +142,16 @@ public enum Keys {
      */
     public static Keys of(int keyCode) {
         return BY_KEY_CODE.get(keyCode);
+    }
+
+    /**
+     * Translates browser key codes that differ from GLFW codes.
+     *
+     * @param browserCode the keyboard event's keyCode
+     * @return the GLFW code, or the original code when no translation is defined
+     */
+    public static int fromBrowserCode(int browserCode) {
+        return GLFW_BY_BROWSER_CODE.getOrDefault(browserCode, browserCode);
     }
 
     /** What the constants are built from: an enum's constants come before its own fields. */

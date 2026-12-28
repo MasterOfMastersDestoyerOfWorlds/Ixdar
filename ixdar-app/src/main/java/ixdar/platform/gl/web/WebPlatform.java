@@ -38,12 +38,15 @@ import ixdar.platform.file.TextFile;
 import ixdar.platform.gl.DecodedImage;
 import ixdar.platform.gl.IxBuffer;
 import ixdar.platform.Platform;
+import ixdar.platform.input.KeyActions;
+import ixdar.platform.input.KeyNames;
 import ixdar.platform.input.Keys;
 import ixdar.platform.json.JsonValue;
 
 public class WebPlatform implements Platform {
     public static final String SRC_MAIN_RESOURCES = "src/main/resources/";
     public static final String SRC_MAIN_RESOURCES_2 = "./src/main/resources/";
+
     private static KeyCallback sKeyCallback;
     private static CharCallback sCharCallback;
 
@@ -135,12 +138,18 @@ public class WebPlatform implements Platform {
             WebPlatformHelper.keysInstalled = true;
             Window.current().getDocument().addEventListener("keydown", (EventListener<KeyboardEvent>) e -> {
                 if (sKeyCallback != null) {
-                    sKeyCallback.onKey(e.getKeyCode(), 0, Keys.ACTION_PRESS, 0);
+                    int mods = (e.isShiftKey() ? KeyNames.MOD_SHIFT : 0) | (e.isCtrlKey() ? KeyNames.MOD_CONTROL : 0)
+                            | (e.isAltKey() ? KeyNames.MOD_ALT : 0) | (e.isMetaKey() ? KeyNames.MOD_SUPER : 0);
+                    int consumedBefore = KeyActions.keysConsumed;
+                    sKeyCallback.onKey(Keys.fromBrowserCode(e.getKeyCode()), 0, Keys.ACTION_PRESS, mods);
+                    if (e.isCtrlKey() && KeyActions.keysConsumed > consumedBefore) {
+                        e.preventDefault();
+                    }
                 }
             });
             Window.current().getDocument().addEventListener("keyup", (EventListener<KeyboardEvent>) e -> {
                 if (sKeyCallback != null) {
-                    sKeyCallback.onKey(e.getKeyCode(), 0, Keys.ACTION_RELEASE, 0);
+                    sKeyCallback.onKey(Keys.fromBrowserCode(e.getKeyCode()), 0, Keys.ACTION_RELEASE, 0);
                 }
             });
             Window.current().getDocument().addEventListener("keypress", (EventListener<KeyboardEvent>) e -> {
@@ -284,6 +293,16 @@ public class WebPlatform implements Platform {
     @JSBody(params = { "json" }, script = "try { return JSON.parse(json); } catch (e) { return null; }")
     private static native JsRoot parseJsonRoot(String json);
 
+    /**
+     * Whether a JSON property was written: one left out reads as {@code undefined}, which passes a
+     * Java {@code != null} test and fails on the next read.
+     *
+     * @param value the property as read
+     * @return false for {@code undefined} and {@code null}
+     */
+    @JSBody(params = { "value" }, script = "return value !== undefined && value !== null;")
+    private static native boolean present(JSObject value);
+
     /** {@inheritDoc}. */
     @Override
     public JsonValue parseJson(String json) {
@@ -324,7 +343,7 @@ public class WebPlatform implements Platform {
         }
         FontAtlasDTO dto = new FontAtlasDTO();
         FontAtlasDTO.AtlasInfo ai = new FontAtlasDTO.AtlasInfo();
-        if (js.getAtlas() != null) {
+        if (present(js.getAtlas())) {
             ai.type = js.getAtlas().getType();
             ai.distanceRange = js.getAtlas().getDistanceRange();
             ai.distanceRangeMiddle = js.getAtlas().getDistanceRangeMiddle();
@@ -335,7 +354,7 @@ public class WebPlatform implements Platform {
         }
         dto.atlas = ai;
         FontAtlasDTO.Metrics m = new FontAtlasDTO.Metrics();
-        if (js.getMetrics() != null) {
+        if (present(js.getMetrics())) {
             m.emSize = js.getMetrics().getEmSize();
             m.lineHeight = js.getMetrics().getLineHeight();
             m.ascender = js.getMetrics().getAscender();
@@ -352,7 +371,7 @@ public class WebPlatform implements Platform {
                 FontAtlasDTO.GlyphEntry g = new FontAtlasDTO.GlyphEntry();
                 g.unicode = s.getUnicode();
                 g.advance = s.getAdvance();
-                if (s.getPlaneBounds() != null) {
+                if (present(s.getPlaneBounds())) {
                     FontAtlasDTO.Rect pr = new FontAtlasDTO.Rect();
                     pr.left = s.getPlaneBounds().getLeft();
                     pr.bottom = s.getPlaneBounds().getBottom();
@@ -360,7 +379,7 @@ public class WebPlatform implements Platform {
                     pr.top = s.getPlaneBounds().getTop();
                     g.planeBounds = pr;
                 }
-                if (s.getAtlasBounds() != null) {
+                if (present(s.getAtlasBounds())) {
                     FontAtlasDTO.Rect ar = new FontAtlasDTO.Rect();
                     ar.left = s.getAtlasBounds().getLeft();
                     ar.bottom = s.getAtlasBounds().getBottom();

@@ -18,6 +18,16 @@ class KeyNamesTest {
     private static final String CTRL_SHIFT_S = "ctrl+shift+S";
 
     @Test
+    void translatesBrowserCodesThatOverlapGlfwPunctuation() {
+        assertEquals(Keys.LEFT_SUPER.keyCode, Keys.fromBrowserCode(91));
+        assertEquals(Keys.LEFT_BRACKET.keyCode, Keys.fromBrowserCode(219));
+        assertEquals(Keys.DELETE.keyCode, Keys.fromBrowserCode(46));
+        assertEquals(Keys.PERIOD.keyCode, Keys.fromBrowserCode(190));
+        assertEquals(Keys.E.keyCode, Keys.fromBrowserCode('E'));
+        assertEquals(Keys.NO_KEY_CODE, Keys.fromBrowserCode(Keys.NO_KEY_CODE));
+    }
+
+    @Test
     void resolvesNamedKeysCaseInsensitively() {
         assertEquals(Keys.ESCAPE.keyCode, KeyNames.keyCode("ESCAPE"));
         assertEquals(Keys.GRAVE.keyCode, KeyNames.keyCode("grave"));
