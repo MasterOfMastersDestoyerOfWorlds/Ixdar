@@ -134,6 +134,23 @@ def collect_probe(host: SceneHost, remote_report: str, report: str) -> None:
         output.write(data)
 
 
+def exercise_shortcut(client, key, read_hits):
+    """Observe the tool transition through the same keyboard route used by run-scene."""
+    before = client.call("tools")
+    startup = read_hits()
+    response = client.call("key", key=key)
+    after = client.call("tools")
+    return {
+        "key": key,
+        "before": before["activeTool"],
+        "after": after["activeTool"],
+        "sceneClass": after["sceneClass"],
+        "consumed": response.get("consumed", False),
+        "startup": sorted(startup),
+        "during": sorted(read_hits() - startup),
+    }
+
+
 def strip_jsonc(text: str) -> str:
     """Turn the JSONC that VS Code accepts into JSON that ``json.loads`` accepts.
 
@@ -376,7 +393,7 @@ def launch(
     :param skip_build: Launch the classes on disk even if stale; by default the build state decides, as for run-scene.
     :param keep_alive: Leave the scene running instead of shutting it down; stop it with ``ixdar-cli stop-scene <pid>``.
     :param window: Open the entry in a real desktop window instead: the JVM is detached and keeps its automation port, and the command returns at once with its pid and port (screenshot it with ``--pid``; stop it with ``ixdar-cli stop-scene <pid>``).
-    :param probe_changes: Request file for the changed-method probe (``ixd wt done`` writes it): the run records which changed methods it entered into the report the request names. The payload's ``modelPath`` is the model file the scene loaded, empty for a scene that loads none.
+    :param probe_changes: Request file for the changed-method probe from ``ixd wt done``. For entries with ``ixdInteraction``, send its key after startup and report the active tool and probe hits before and after input. The screenshot follows the key. The payload's ``modelPath`` is the model file the scene loaded, empty for a scene that loads none.
     """
     root = checkout_root()
     workspace = workspace_root()
@@ -450,6 +467,19 @@ def launch(
                                     else "scene did not become ready within timeout")
             if status["ready"]:
                 payload["modelPath"] = client.call("health").get("modelPath", "")
+                if probe_changes and "ixdInteraction" in configuration:
+                    def read_hits():
+                        if host:
+                            rows = host.ssh('cat "$1"', remote_report).splitlines()
+                        else:
+                            with open(probe_changes, encoding="utf-8") as request:
+                                destination = next(row.split("\t", 1)[1].strip() for row in request
+                                                   if row.startswith("report\t"))
+                            with open(destination, encoding="utf-8") as local:
+                                rows = local.read().splitlines()
+                        return {int(row.split("\t")[1]) for row in rows if row.startswith("entered\t")}
+
+                    payload["interaction"] = exercise_shortcut(client, configuration["ixdInteraction"]["key"], read_hits)
             if status["ready"] and screenshot:
                 payload["screenshot"] = client.call("screenshot", path=os.path.abspath(screenshot))
             if profiler_argument:

@@ -772,6 +772,31 @@ class LaunchEntryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no launch entry matches"):
             launch_entry.find_configuration(configurations, "Nonexistent")
 
+    def test_shortcut_observes_tools_on_both_sides_of_normal_key_dispatch(self):
+        client = unittest.mock.Mock()
+        client.call.side_effect = [
+            {"activeTool": "orbit"},
+            {"consumed": True},
+            {"sceneClass": "MeshNodeViewerScene", "activeTool": "mesh-review"},
+        ]
+        hits = iter([{3, 1}, {1, 3, 6, 7}])
+        evidence = launch_entry.exercise_shortcut(client, "CTRL+P", lambda: next(hits))
+        self.assertEqual([unittest.mock.call("tools"), unittest.mock.call("key", key="CTRL+P"),
+                          unittest.mock.call("tools")], client.call.call_args_list)
+        self.assertEqual({"before": "orbit", "after": "mesh-review", "sceneClass": "MeshNodeViewerScene",
+                          "key": "CTRL+P", "consumed": True, "startup": [1, 3], "during": [6, 7]}, evidence)
+
+    def test_shortcut_does_not_infer_success_from_a_claimed_key(self):
+        client = unittest.mock.Mock()
+        state = {"activeTool": "orbit", "sceneClass": "MeshNodeViewerScene"}
+        for consumed in (True, False):
+            with self.subTest(consumed=consumed):
+                client.call.side_effect = [state, {"consumed": consumed, "activeTool": "other"}, state]
+                evidence = launch_entry.exercise_shortcut(client, "X", set)
+                self.assertEqual(evidence["before"], evidence["after"])
+                self.assertEqual(consumed, evidence["consumed"])
+                self.assertEqual([], evidence["during"])
+
     def test_launch_command_keeps_the_entry_s_vm_args_and_adds_the_port_headless(self):
         with tempfile.TemporaryDirectory() as directory:
             root = self._checkout(directory)

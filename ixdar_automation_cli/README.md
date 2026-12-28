@@ -1087,7 +1087,7 @@ Install a global ixdar-cli wrapper into ~/.local/bin (ixdar-cli.cmd on Windows).
 
 ### `launch`
 
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/launch_entry.py#L343)
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/launch_entry.py#L360)
 
 Run a .vscode/launch.json entry headless, then report its first log lines and a screenshot.
 
@@ -1100,7 +1100,7 @@ Run a .vscode/launch.json entry headless, then report its first log lines and a 
 - `--skip-build` — Launch the classes on disk even if stale; by default the build state decides, as for run-scene.
 - `--keep-alive` — Leave the scene running instead of shutting it down; stop it with ``ixdar-cli stop-scene <pid>``.
 - `--window` — Open the entry in a real desktop window instead: the JVM is detached and keeps its automation port, and the command returns at once with its pid and port (screenshot it with ``--pid``; stop it with ``ixdar-cli stop-scene <pid>``).
-- `--probe-changes` — Request file for the changed-method probe (``ixd wt done`` writes it): the run records which changed methods it entered into the report the request names. The payload's ``modelPath`` is the model file the scene loaded, empty for a scene that loads none.
+- `--probe-changes` — Request file for the changed-method probe from ``ixd wt done``. For entries with ``ixdInteraction``, send its key after startup and report the active tool and probe hits before and after input. The screenshot follows the key. The payload's ``modelPath`` is the model file the scene loaded, empty for a scene that loads none.
 
 ### `link-profiler`
 
