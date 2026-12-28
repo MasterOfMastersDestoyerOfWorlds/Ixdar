@@ -82,7 +82,7 @@ def _command_source_link(command: CliCommand) -> str:
     :param command: the registry command whose decorated function is being documented
     :return: a markdown link to the defining module and line, or an empty string if unresolvable
     """
-    source_file = inspect.getsourcefile(command.function)
+    source_file = inspect.getsourcefile(inspect.unwrap(command.function))
     if not source_file:
         return ""
     try:

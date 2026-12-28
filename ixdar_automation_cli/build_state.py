@@ -7,11 +7,15 @@ are relative to a checkout root, so the decision reads any checkout's tree, and 
 its own ``target/`` and so its own stamp.
 """
 
+import fnmatch
 import json
 import os
 import shutil
 import sys
 import time
+from functools import cache, wraps
+
+from filelock import FileLock, Timeout
 
 from .checkout import MODULE_DIRECTORY, POM_FILE, checkout_root, run_maven
 
@@ -35,6 +39,39 @@ BUILD_RESOURCES = "resources only"
 BUILD_INCREMENTAL = "incremental compile"
 BUILD_CLEAN = "clean compile"
 BUILD_REASON_NAMES = 3
+LEGACY_CAPTURE = "*.dsl.????????-????-????-????-????????????.png"
+
+
+def review_artifact(path: str) -> bool:
+    """Review files live beside the model but are never launch inputs."""
+    name = os.path.basename(path)
+    return (
+        name.endswith((".dslnotes", ".dslnotes.lock", ".dslnotes.png"))
+        or fnmatch.fnmatchcase(name, LEGACY_CAPTURE)
+        or fnmatch.fnmatchcase(name, ".review*.tmp")
+    )
+
+
+@cache
+def _checkout_lock(root: str) -> FileLock:
+    """Keep the lock outside Maven's clean targets and reuse it for nested ensure_build calls."""
+    return FileLock(os.path.join(root, "tmp", "ixdar-launch.lock"), timeout=0)
+
+
+def exclusive_launch(function):
+    """Reserve the checkout before checking for a live JVM, through registration of its PID."""
+
+    @wraps(function)
+    def guarded(*args, **kwargs):
+        try:
+            with _checkout_lock(REPO_DIR):
+                return function(*args, **kwargs)
+        except Timeout as error:
+            raise ValueError(
+                f"A build or launch is already in progress in {REPO_DIR}. Wait for it to finish."
+            ) from error
+
+    return guarded
 
 
 def sync_resources() -> list[str]:
@@ -49,6 +86,8 @@ def sync_resources() -> list[str]:
     copied: list[str] = []
     for directory, _subdirectories, files in os.walk(RESOURCES_DIR):
         for filename in files:
+            if review_artifact(filename):
+                continue
             source = os.path.join(directory, filename)
             relative = os.path.relpath(source, RESOURCES_DIR)
             target = os.path.join(CLASSES_DIR, relative)
@@ -75,6 +114,8 @@ def build_inputs(root: str) -> dict[str, int]:
     for tree in (ANNOTATIONS_INPUT, SOURCES_INPUT, RESOURCES_INPUT):
         for directory, _subdirectories, files in os.walk(os.path.join(root, tree)):
             for filename in files:
+                if tree == RESOURCES_INPUT and review_artifact(filename):
+                    continue
                 path = os.path.join(directory, filename)
                 inputs[os.path.relpath(path, root)] = os.stat(path).st_mtime_ns
     return inputs
@@ -123,7 +164,11 @@ def build_decision(root: str, inputs: dict[str, int]) -> tuple[str, str]:
     if missing:
         return BUILD_CLEAN, f"{missing[0]} missing"
     changed = sorted(path for path, mtime in inputs.items() if recorded.get(path) != mtime)
-    removed = sorted(path for path in recorded if path not in inputs)
+    # Older stamps included local review data. Removing it must not cause a clean rebuild.
+    removed = sorted(
+        path for path in recorded
+        if path not in inputs and not (path.startswith(RESOURCES_INPUT + os.sep) and review_artifact(path))
+    )
     poms = [path for path in changed + removed if path in POM_INPUTS]
     if poms:
         return BUILD_CLEAN, f"pom changed: {', '.join(poms)}"
@@ -142,6 +187,7 @@ def build_decision(root: str, inputs: dict[str, int]) -> tuple[str, str]:
     return BUILD_CURRENT, f"no input changed since the last build at {built}"
 
 
+@exclusive_launch
 def ensure_build(skip_build: bool) -> list[str]:
     """Bring the checkout's classes up to date as :func:`build_decision` says, then make sure the
     classpath file exists.

@@ -230,23 +230,24 @@ def launched_scenes(root: str = "") -> list[dict]:
     return [record for record in live_scenes(root) if record.get("launcher") == CLI_LAUNCHER]
 
 
-def refuse_second_scene(command: str, root: str = "") -> None:
-    """Refuse to launch a scene while ixdar-cli already has one alive in this checkout.
+def refuse_second_scene(command: str, root: str = "", *, headless: bool = True) -> None:
+    """Allow one CLI window and one headless scene per checkout.
 
     A second scene beside a ``--keep-alive`` one is how scenes piled up until the machine ran out
     of memory.
 
     :param command: The launching command, named in the refusal.
+    :param headless: Whether the requested scene is off-screen.
     :param root: Checkout root; empty uses :func:`checkout_root`.
     :raises SceneResolutionError: Naming each live scene's pid and the command that stops them.
     """
-    scenes = launched_scenes(root)
+    scenes = [record for record in launched_scenes(root) if record.get("headless") in (None, headless)]
     if not scenes:
         return
     raise SceneResolutionError(
         f"{command} refuses to start a second scene while this checkout has a live one: "
         + "; ".join(describe_scene(record) for record in scenes)
-        + ("; stop it with `ixdar-cli stop-scene`" if len(scenes) == 1
+        + (f"; stop it with `ixdar-cli stop-scene {scenes[0]['pid']}`" if len(scenes) == 1
            else "; use `ixdar-cli stop-scene <PID>` or `ixdar-cli stop-scene --all`"), scenes)
 
 

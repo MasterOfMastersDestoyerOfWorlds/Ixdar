@@ -43,6 +43,7 @@ from ..build_state import (
     REPO_DIR,
     SOURCES_DIR,
     ensure_build,
+    exclusive_launch,
     launch_classpath,
 )
 from ..cli_registry import CliCommandResult, cli_command
@@ -480,6 +481,7 @@ def _mesh_summary(client: AutomationClient, mesh_name: str) -> dict:
     return {"name": mesh_name or "scene default", "vertices": vertices, "faces": faces}
 
 
+@exclusive_launch
 def run(
     scene: str,
     property: list[str] | None = None,
@@ -504,7 +506,7 @@ def run(
     """Build, launch, observe and shut down a scene on a port it picks for itself.
 
     :return: Summary dict: outcome, scene, mesh, port, base URL, screenshot and log excerpts.
-    :raises SceneResolutionError: When this checkout already has a live scene.
+    :raises SceneResolutionError: When this checkout already has a live headless scene.
     :raises SceneHostError: When the checkout's scene host is unreachable or refuses a step.
     :raises ValueError: When ``heap`` is not one of :data:`HEAP_SIZES`.
     """
@@ -641,9 +643,8 @@ def run_scene(
     The scene binds a free port of its own and publishes it in its own ``tmp/automation/<pid>.json``
     record under this checkout, so parallel scenes never collide; while it is the checkout's one
     headless scene, no other command needs a ``--base-url``.
-    The record is written the moment the JVM starts, so it refuses to start while a scene
-    ixdar-cli launched in this checkout is still alive, naming its pid; ``ixdar-cli stop-scene --all``
-    stops them all.
+    A window can stay open alongside one headless scene. A second headless launch is refused
+    from the moment the first JVM starts. Use ``ixdar-cli stop-scene <PID>`` to stop just that scene.
     A persistent viewer refreshes imported DSL files and GLSL on the next capture.
     Every run is profiled with async-profiler into its own ``tmp/profiles/<scene>-<time>-<pid>.html``,
     named in the output as ``profile``; a run that shuts its scene down ends with that capture's

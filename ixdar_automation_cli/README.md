@@ -1221,7 +1221,7 @@ Compare mesh viewer canonical fingerprint to a reference OBJ (same algorithm as 
 
 ### `run-scene`
 
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/run_scene.py#L617)
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/run_scene.py#L619)
 
 Build, launch, profile, wait for, optionally screenshot, then shut down a scene.
 
@@ -1308,7 +1308,7 @@ Run a sculpt DSL and print each stroke_sculpt layer's report: per stroke its rad
 
 ### `teavm-build`
 
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/teavm_build.py#L137)
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/teavm_build.py#L138)
 
 Package the TeaVM web bundle on a JDK 25, failing on any TeaVM [ERROR] or a stub classes.js.
 

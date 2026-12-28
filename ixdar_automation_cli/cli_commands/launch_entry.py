@@ -32,7 +32,7 @@ from ..automation_client import (
     AutomationClient,
     refuse_second_scene,
 )
-from ..build_state import ANNOTATIONS_CLASSES, CLASSES_DIR, CLASSPATH_FILE, IXDAR_APP_DIR, ensure_build
+from ..build_state import ANNOTATIONS_CLASSES, CLASSES_DIR, CLASSPATH_FILE, IXDAR_APP_DIR, ensure_build, exclusive_launch
 from ..checkout import checkout_root, workspace_root
 from ..cli_registry import CliCommandResult, CliOption, cli_command
 from ..run_logs import next_log_path, point_latest
@@ -341,6 +341,7 @@ def working_directory(configuration: dict, root: str, checkout: str = "") -> str
 
 
 @cli_command(name="launch")
+@exclusive_launch
 def launch(
     entry: Annotated[str, CliOption(positional=True)] = "",
     list_entries: bool = False,
@@ -363,8 +364,8 @@ def launch(
     included, whose root is ``${workspaceFolder}``; the app is built and run from the Ixdar checkout
     (from a film worktree, the Ixdar worktree of the same name when there is one, else this CLI's).
     A ``--window`` run stays on this desktop even when the checkout has a remote scene host.
-    Like run-scene it records the JVM in ``tmp/automation/`` the moment it starts and refuses while
-    a scene ixdar-cli launched in this checkout is still alive.
+    Like run-scene it records the JVM in ``tmp/automation/`` the moment it starts. Each checkout
+    supports one CLI window and one headless scene at the same time.
 
     :param entry: Launch entry name, exact or a unique substring (see --list-entries).
     :param list_entries: List the launch entry names and exit.
@@ -392,7 +393,7 @@ def launch(
         raise ValueError(
             f"launch entry {configuration.get('name', '')!r} is a {configuration.get('type', 'non-java')!r} entry "
             f"with no mainClass, not an Ixdar scene; ixdar-cli launch runs java entries only")
-    refuse_second_scene("launch", root)
+    refuse_second_scene("launch", root, headless=not window)
     host = None if window else scene_host(root)
     if host:
         host.prepare()

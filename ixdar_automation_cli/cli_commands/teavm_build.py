@@ -27,7 +27,7 @@ import subprocess
 import sys
 import time
 
-from ..build_state import IXDAR_APP_DIR, REPO_DIR
+from ..build_state import IXDAR_APP_DIR, REPO_DIR, exclusive_launch
 from ..checkout import run_maven
 from ..cli_registry import CliCommandResult, cli_command
 
@@ -68,6 +68,7 @@ def teavm_environment() -> dict:
     return environment
 
 
+@exclusive_launch
 def run(hugo: bool = False) -> dict:
     """Install the annotations, package the bundle, judge it, and optionally rebuild the site.
 

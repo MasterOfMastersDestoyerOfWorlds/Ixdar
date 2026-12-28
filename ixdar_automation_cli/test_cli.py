@@ -385,6 +385,47 @@ class SceneLifecycleTest(unittest.TestCase):
             self.assertEqual([os.path.join("dsl", "fresh.dsl")], copied)
             self.assertTrue(os.path.exists(os.path.join(classes, "fresh.dsl")))
 
+    def test_review_files_never_invalidate_a_build_or_sync_to_classes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            resources = root / build_state.RESOURCES_INPUT
+            resources.mkdir(parents=True)
+            for output in build_state.BUILD_OUTPUTS:
+                (root / output).mkdir(parents=True)
+            (resources / "texture.png").touch()
+            baseline = build_state.build_inputs(directory)
+            legacy = dict(baseline)
+            for name in ("skull.dslnotes", "skull.dslnotes.lock", "skull.dsl.id.dslnotes.png", ".review123.tmp",
+                         "skull.dsl.01234567-0123-0123-0123-0123456789ab.png"):
+                (resources / name).touch()
+                legacy[str(Path(build_state.RESOURCES_INPUT) / name)] = 1
+            self.assertEqual(baseline, build_state.build_inputs(directory))
+            with patch.object(build_state, "RESOURCES_DIR", str(resources)), \
+                    patch.object(build_state, "CLASSES_DIR", str(root / build_state.BUILD_OUTPUTS[0])):
+                self.assertEqual(["texture.png"], build_state.sync_resources())
+            (root / build_state.BUILD_STAMP).write_text(json.dumps({"inputs": legacy}))
+            self.assertEqual(build_state.BUILD_CURRENT, build_state.build_decision(directory, baseline)[0])
+            (resources / "texture.png").unlink()
+            self.assertEqual(build_state.BUILD_CLEAN,
+                             build_state.build_decision(directory, build_state.build_inputs(directory))[0])
+
+    def test_launch_lock_excludes_another_process_and_allows_nested_build(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(build_state, "REPO_DIR", directory):
+            command = [sys.executable, "-c", """
+from ixdar_automation_cli import build_state
+import sys
+build_state.REPO_DIR = sys.argv[1]
+build_state.exclusive_launch(lambda: None)()
+""", directory]
+            with build_state._checkout_lock(directory):
+                build_state.exclusive_launch(lambda: None)()
+                busy = subprocess.run(command, capture_output=True, text=True)
+                self.assertNotEqual(0, busy.returncode)
+                self.assertIn("already in progress", busy.stderr)
+                with tempfile.TemporaryDirectory() as other:
+                    subprocess.run(command[:-1] + [other], check=True)
+            subprocess.run(command, check=True)
+
     def test_build_decision_covers_every_build_state(self):
         # Each case is a fake checkout: a built tree whose stamp recorded its inputs, then one
         # change. No Maven runs; the decision reads only paths, mtimes and the stamp.
@@ -2082,7 +2123,7 @@ REAL_POPEN = subprocess.Popen
 
 class SceneLimitTest(unittest.TestCase):
     """Scenes cannot pile up: the checkout's ``tmp/automation`` records list every scene pid
-    ixdar-cli started, a second launch refuses while one is alive, and shutdown stops them all.
+    ixdar-cli started, with one window and one headless scene allowed at the same time.
 
     The scene JVMs are ``sleep`` processes standing in for them, launched for real so the kill
     path acts on live pids; a reaper thread waits on each so a stopped one does not linger as a
@@ -2185,6 +2226,20 @@ class SceneLimitTest(unittest.TestCase):
         with patch("urllib.request.urlopen", side_effect=self.answer), patch("sys.stdout", output):
             exit_code = ixdar_cli.main(["stop-scene", "--all", *arguments])
         return exit_code, json.loads(output.getvalue())
+
+    def test_headless_review_preserves_the_window_and_limits_each_mode(self):
+        window = self.spawn_scene()
+        self.publish(window, "mesh-viewer", headless=False)
+        run = self.keep_alive_run("mesh-viewer")
+        self.assertTrue(run["ok"])
+        self.assertEqual(run["pid"], automation_client.resolve_target()["pid"])
+        for headless, pid in ((True, run["pid"]), (False, window.pid)):
+            with self.assertRaisesRegex(automation_client.SceneResolutionError, f"stop-scene {pid}"):
+                automation_client.refuse_second_scene("launch", headless=headless)
+        with patch("urllib.request.urlopen", side_effect=self.answer), patch("sys.stdout", io.StringIO()):
+            self.assertEqual(0, ixdar_cli.main(["stop-scene", str(run["pid"])]))
+        self.assertTrue(automation_client.process_alive(window.pid))
+        automation_client.refuse_second_scene("run-scene")
 
     def test_a_second_keep_alive_scene_is_refused_naming_the_first(self):
         first = self.keep_alive_run("quad-layout")
