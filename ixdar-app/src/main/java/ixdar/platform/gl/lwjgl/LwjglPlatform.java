@@ -4,6 +4,15 @@ import static org.lwjgl.glfw.GLFW.glfwGetWindowSize;
 import static org.lwjgl.glfw.GLFW.GLFW_CURSOR;
 import static org.lwjgl.glfw.GLFW.GLFW_CURSOR_DISABLED;
 import static org.lwjgl.glfw.GLFW.GLFW_CURSOR_NORMAL;
+import static org.lwjgl.glfw.GLFW.GLFW_HAND_CURSOR;
+import static org.lwjgl.glfw.GLFW.GLFW_IBEAM_CURSOR;
+import static org.lwjgl.glfw.GLFW.GLFW_RESIZE_EW_CURSOR;
+import static org.lwjgl.glfw.GLFW.GLFW_RESIZE_NS_CURSOR;
+import static org.lwjgl.glfw.GLFW.glfwCreateStandardCursor;
+import static org.lwjgl.glfw.GLFW.glfwDestroyCursor;
+import static org.lwjgl.glfw.GLFW.glfwPollEvents;
+import static org.lwjgl.glfw.GLFW.glfwSetCursor;
+import static org.lwjgl.system.MemoryUtil.NULL;
 import static org.lwjgl.glfw.GLFW.GLFW_RAW_MOUSE_MOTION;
 import static org.lwjgl.glfw.GLFW.GLFW_TRUE;
 import static org.lwjgl.glfw.GLFW.glfwRawMouseMotionSupported;
@@ -29,6 +38,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
@@ -70,12 +80,15 @@ import ixdar.platform.file.TextFile;
 import ixdar.platform.gl.DecodedImage;
 import ixdar.platform.gl.IxBuffer;
 
-public class LwjglPlatform implements Platform {
+public class LwjglPlatform implements Platform, AutoCloseable {
     public static final String SRC = "src/";
 
     public static final double NANOS_PER_SECOND = 1e9;
     private static final ConcurrentLinkedQueue<Runnable> INPUT_QUEUE = new ConcurrentLinkedQueue<>();
 
+    private final EnumMap<CursorShape, Long> cursors = new EnumMap<>(CursorShape.class);
+    private volatile CursorShape requestedShape = CursorShape.DEFAULT;
+    private CursorShape appliedShape = CursorShape.DEFAULT;
     private final long window;
     private final DesktopCholeskyBackend choleskyBackend = new DesktopCholeskyBackend();
     private final OrToolsIntegerProgramBackend integerProgramBackend = new OrToolsIntegerProgramBackend();
@@ -94,7 +107,38 @@ public class LwjglPlatform implements Platform {
         this.window = window;
     }
 
-    /** {@inheritDoc}. */
+    @Override
+    public void setCursorShape(CursorShape shape) {
+        requestedShape = shape;
+    }
+
+    /** Apply render-thread requests on the GLFW event thread, which owns native cursors. */
+    public void pollEvents() {
+        glfwPollEvents();
+        CursorShape shape = requestedShape;
+        if (shape != appliedShape) {
+            long cursor = cursors.computeIfAbsent(shape, key -> switch (key) {
+            case DEFAULT -> NULL;
+            case RESIZE_EW -> glfwCreateStandardCursor(GLFW_RESIZE_EW_CURSOR);
+            case RESIZE_NS -> glfwCreateStandardCursor(GLFW_RESIZE_NS_CURSOR);
+            case TEXT -> glfwCreateStandardCursor(GLFW_IBEAM_CURSOR);
+            case HAND -> glfwCreateStandardCursor(GLFW_HAND_CURSOR);
+            });
+            glfwSetCursor(window, cursor);
+            appliedShape = shape;
+        }
+    }
+
+    @Override
+    public void close() {
+        for (long cursor : cursors.values()) {
+            if (cursor != NULL) {
+                glfwDestroyCursor(cursor);
+            }
+        }
+        cursors.clear();
+    }
+
     @Override
     public IxBuffer allocateFloats(int capacity) {
         return new DefaultBuffer(capacity);
@@ -283,6 +327,13 @@ public class LwjglPlatform implements Platform {
     @Override
     public boolean fileExists(String path) {
         return path != null && !path.isEmpty() && Files.isReadable(Paths.get(path));
+    }
+
+    @Override
+    public void withLocalFile(String path, LocalFileAction action) throws IOException {
+        if (fileExists(path)) {
+            action.run(path);
+        }
     }
 
     /** {@inheritDoc}. */

@@ -21,6 +21,7 @@ import ixdar.graphics.cameras.Camera3D;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.GL;
 import ixdar.platform.Platform;
+import ixdar.platform.Platform.CursorShape;
 import ixdar.input.MouseTrap;
 import ixdar.input.PointerDispatcher;
 import ixdar.platform.input.PointerRegion;
@@ -68,6 +69,7 @@ class PointerRegionPressTest {
     private GL suiteGl;
 
     private boolean leftHeld;
+    private CursorShape shape;
 
     private final RecordingRegion region = new RecordingRegion();
 
@@ -99,7 +101,12 @@ class PointerRegionPressTest {
                                     : method.getReturnType() == boolean.class ? false : null;
                     }
                 });
-        Platforms.init(new HeadlessPlatform(WINDOW_WIDTH, WINDOW_HEIGHT), mouseGl);
+        Platforms.init(new HeadlessPlatform(WINDOW_WIDTH, WINDOW_HEIGHT) {
+            @Override
+            public void setCursorShape(CursorShape requested) {
+                shape = requested;
+            }
+        }, mouseGl);
         pointer = PointerDispatcher.forPlatform(STAND_IN_PLATFORM_ID);
         pointer.subscribe(
                 new Bounds(REGION_LEFT, 0, WINDOW_WIDTH - REGION_LEFT, WINDOW_HEIGHT, "REGION"),
@@ -177,6 +184,24 @@ class PointerRegionPressTest {
         click(OUTSIDE_X);
         assertEquals(RELEASE_AS_CLICK, tool.events.get(tool.events.size() - 1),
                 "a press the tool took and did not move is a click");
+    }
+
+    @Test
+    void dragKeepsThePressCursorUntilReleaseAndLeavingTheToolRestoresDefault() {
+        tool.taking = true;
+        pointer.moveOrDrag(orbit, 0L, OUTSIDE_X, MIDDLE_Y);
+        pointer.paintUpdate(orbit, 1);
+        assertEquals(CursorShape.RESIZE_EW, shape);
+        pointer.mouseButton(orbit, MOUSE_BUTTON_LEFT, ACTION_PRESS, 0);
+        pointer.mouseDragged(orbit, OUTSIDE_X - DRAG_STEP, MIDDLE_Y);
+        pointer.paintUpdate(orbit, 1);
+        assertEquals(CursorShape.RESIZE_EW, shape);
+        pointer.mouseButton(orbit, MOUSE_BUTTON_LEFT, ACTION_RELEASE, 0);
+        pointer.paintUpdate(orbit, 1);
+        assertEquals(CursorShape.TEXT, shape);
+        orbit.canvas.activeTool = null;
+        pointer.paintUpdate(orbit, 1);
+        assertEquals(CursorShape.DEFAULT, shape);
     }
 
     private void click(float windowX) {
@@ -261,6 +286,11 @@ class PointerRegionPressTest {
 
         @Override
         public void addControls(List<ControlHint> controls) {
+        }
+
+        @Override
+        public CursorShape cursorShape(float x, float y) {
+            return x >= OUTSIDE_X ? CursorShape.RESIZE_EW : CursorShape.TEXT;
         }
 
         @Override

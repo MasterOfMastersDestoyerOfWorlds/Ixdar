@@ -62,7 +62,10 @@ public abstract class ShaderProgram {
 
     public int ID = -1;
 
-    /** What the driver said against the sources compiled last; empty when they linked. */
+    /**
+     * What the driver said against the sources compiled last; empty when they
+     * linked.
+     */
     public String compileLog = "";
 
     /** Whether any version of the sources has linked, so {@link #ID} can draw. */
@@ -147,17 +150,18 @@ public abstract class ShaderProgram {
     }
 
     /**
-     * A program whose fragment shader is a shared file with more source joined into it, so several
-     * programs can differ in one part of one shader.
+     * A program whose fragment shader is a shared file with more source joined into
+     * it, so several programs can differ in one part of one shader.
      *
      * @param vertexShaderLocation   vertex GLSL resource path
      * @param fragmentShaderLocation fragment GLSL resource path
      * @param vao                    vertex array object owned by this program
      * @param vbo                    vertex buffer object owned by this program
      * @param strideFloats           number of floats per vertex
-     * @param useBuffer              {@code true} to allocate the streaming staging buffer
-     * @param fragmentJoin           turns the fragment file's text into the text to compile, run
-     *                               again whenever either changes
+     * @param useBuffer              {@code true} to allocate the streaming staging
+     *                               buffer
+     * @param fragmentJoin           turns the fragment file's text into the text to
+     *                               compile, run again whenever either changes
      * @throws UnsupportedEncodingException on shader source encoding error
      * @throws IOException                  on shader source I/O error
      */
@@ -501,8 +505,8 @@ public abstract class ShaderProgram {
     }
 
     /**
-     * Join the fragment file with its other part again, after that part changed, and relink; a
-     * failure keeps the program and the source that linked before.
+     * Join the fragment file with its other part again, after that part changed,
+     * and relink; a failure keeps the program and the source that linked before.
      *
      * @return whether the new source linked; {@link #compileLog} says why not
      */
@@ -1144,6 +1148,10 @@ public abstract class ShaderProgram {
 
     public static enum ShaderType {
         TextureSDF(SDFShader.class, FONT_VS, "sdf.fs"),
+
+        ColorWheel(SDFShader.class, FONT_VS, "color_wheel.fs"),
+
+        TextureRGBA(SDFShader.class, FONT_VS, "texture_rgba.fs"),
 
         LineSDF(SDFShader.class, FONT_VS, "sdf_line.fs"),
 

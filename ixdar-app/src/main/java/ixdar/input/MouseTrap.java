@@ -14,6 +14,7 @@ import ixdar.graphics.cameras.Camera;
 import ixdar.graphics.cameras.CameraController;
 import ixdar.gui.ui.text.HyperString;
 import ixdar.platform.AutomationBackend;
+import ixdar.platform.Platform.CursorShape;
 import ixdar.platform.Platforms;
 import ixdar.platform.input.Keys;
 import ixdar.platform.input.MouseButtons;
@@ -121,6 +122,20 @@ public class MouseTrap {
      * @param y vertical scroll delta, 1.0 per wheel notch, fractions from a trackpad
      */
     public void scrollCallback(double y) {
+        scrollCallback(0, y);
+    }
+
+    /**
+     * Offer both axes to the active tool before queuing unconsumed movement.
+     * @param x horizontal scroll delta, positive toward the left
+     * @param y vertical scroll delta, positive away from the user
+     */
+    public void scrollCallback(double x, double y) {
+        if (active && canvas != null && canvas.activeTool != null
+                && canvas.activeTool.onScroll(normalizedPosX, normalizedPosY, x, y)) {
+            return;
+        }
+        queuedScrollDeltaX += x;
         if (canvas != null) {
             Platforms.init(canvas.platform.getPlatformID());
         }
@@ -130,18 +145,6 @@ public class MouseTrap {
         queuedScrollDelta += y;
         timeLastScroll = System.currentTimeMillis();
         recordAbstractAction("mouse_scroll", "delta", y);
-    }
-
-    /**
-     * The platform's two-axis scroll: queue the horizontal delta in {@link #queuedScrollDeltaX},
-     * then the vertical one through {@link #scrollCallback(double)}.
-     *
-     * @param x horizontal scroll delta, positive toward the left, fractions from a trackpad
-     * @param y vertical scroll delta, positive away from the user
-     */
-    public void scrollCallback(double x, double y) {
-        queuedScrollDeltaX += x;
-        scrollCallback(y);
     }
 
     /**
@@ -306,6 +309,13 @@ public class MouseTrap {
      * @param shiftMod speed multiplier (unused; the controller's keys take it)
      */
     public void paintUpdate(float shiftMod) {
+        PointerDispatcher pointer = PointerDispatcher.current();
+        CursorShape shape = CursorShape.DEFAULT;
+        if (active && canvas != null && canvas.activeTool != null && pointer.pressHolder == null) {
+            shape = pointer.toolHoldsPress && pointer.pressTool == canvas.activeTool
+                    ? pointer.pressShape : canvas.activeTool.cursorShape(normalizedPosX, normalizedPosY);
+        }
+        Platforms.get().setCursorShape(shape);
         if (!active) {
             return;
         }

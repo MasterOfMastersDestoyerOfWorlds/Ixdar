@@ -1,4 +1,4 @@
-"""Build the key and mouse glyph atlas the control hints draw: res/keyglyphs.png and .json.
+"""Build the key, mouse and action glyph atlas: res/keyglyphs.png and .json.
 
 The glyphs are drawn here as outlines in the text font's em, written to a small OpenType font
 and handed to msdf-atlas-gen with the settings opensans.json was built with, so Font draws them
@@ -15,7 +15,7 @@ Run from the Ixdar checkout:
     uv run --with fonttools --with skia-pathops python tools/build_key_glyphs.py \
         --atlas-gen ~/Code/msdf-atlas-gen/build/bin/msdf-atlas-gen
 
-The code points must match ixdar.graphics.render.text.KeyGlyphs.
+The code points must match ixdar.platform.input.Keys and ixdar.graphics.render.text.Font.
 """
 
 import argparse
@@ -57,10 +57,16 @@ NAMED = [
     "home",
 ]
 KEYCAP_START = 0xE200
+ACTION_START = 0xE300
+ACTION_ICONS = ["reply", "pencil", "delete", "eye"]
 KEYCAP_CHARS = [chr(c) for c in range(33, 127) if not ("a" <= chr(c) <= "z")]
 
 # Material Design Icons code points in the Nerd Font.
 MDI = {
+    "eye": 0xF0208,
+    "reply": 0xF045A,
+    "pencil": 0xF03EB,
+    "delete": 0xF01B4,
     "keyboard_return": 0xF0311,
     "apple_keyboard_shift": 0xF0636,
     "backspace_outline": 0xF0B5C,
@@ -297,7 +303,11 @@ def build_glyphs(text_font, icon_font):
     keycaps = {
         KEYCAP_START + ord(ch): text_keycap(text_font, ch, CHAR_SCALE) for ch in KEYCAP_CHARS
     }
-    return {**named, **keycaps}
+    actions = {
+        ACTION_START + i: (fitted(icon_font, MDI[name], 0.88, 0.5, CAP_HEIGHT / 2), 1.0)
+        for i, name in enumerate(ACTION_ICONS)
+    }
+    return {**named, **keycaps, **actions}
 
 
 def write_font(glyphs, out):

@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaFieldAccess;
+import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchCondition;
@@ -27,6 +28,8 @@ import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 
 import ixdar.nodegraph.runtime.GraphNodeContext;
+import ixdar.scenes.Scene;
+import ixdar.tools.Tool;
 
 /**
  * ARCHITECTURE.md's package boundaries as ArchUnit rules, failing the unit run on a wrong-layer
@@ -57,6 +60,45 @@ class LayerRulesTest {
             "ixdar.tools.ring.RingTool.readyCreases",
             "ixdar.tools.ring.RingTool.adoptGraphRings",
             "ixdar.tools.ring.RingTool.readyGeodesics");
+
+    @Test
+    void toolsLiveInToolsPackages() {
+        classes().that().areAssignableTo(Tool.class).should().resideInAPackage(TOOLS).check(MAIN);
+    }
+
+    @Test
+    void inputDispatchDoesNotDependOnMeshReview() {
+        noClasses().that().resideInAnyPackage("ixdar.input..", "ixdar.automation.endpoints.input..",
+                "ixdar.platform..", "ixdar.scenes.model..", "ixdar.canvas..")
+                .should().dependOnClassesThat().resideInAPackage("ixdar.tools.review..").check(MAIN);
+    }
+
+    @Test
+    void concreteSceneDependenciesStayInsideScenes() throws IOException {
+        int prefixLength = "ixdar.".length();
+        Set<String> dependencies = new TreeSet<>();
+        for (JavaClass owner : MAIN) {
+            if (JavaClass.Predicates.resideInAPackage(SCENES).test(owner)
+                    || owner.getName().equals("ixdar.annotations.scene.SceneRegistry_Scenes")) {
+                continue;
+            }
+            for (var dependency : owner.getDirectDependenciesFromSelf()) {
+                JavaClass target = dependency.getTargetClass();
+                if (target.isAssignableTo(Scene.class) && !target.getModifiers().contains(JavaModifier.ABSTRACT)) {
+                    String caller = owner.getName().split("\\$")[0];
+                    dependencies.add(caller.substring(prefixLength) + " -> " + target.getName().substring(prefixLength));
+                }
+            }
+        }
+        Path baseline = Path.of("test", "unit", "architecture", "concrete-scene-dependencies.txt");
+        assertEquals(new TreeSet<>(Files.readAllLines(baseline)), dependencies,
+                "Keep concrete scenes inside ixdar.scenes. Remove migrated dependencies from the baseline.");
+    }
+
+    @Test
+    void scenesLiveInScenesPackages() {
+        classes().that().areAssignableTo(Scene.class).should().resideInAPackage(SCENES).check(MAIN);
+    }
 
     @Test
     void bundleLayerDoesNotDependOnFileFormats() throws IOException {

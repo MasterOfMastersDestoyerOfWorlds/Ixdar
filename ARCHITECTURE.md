@@ -154,7 +154,7 @@ commas between test names, never `+`.
 - **ixdar.automation.endpoints.scene**: Scene-level control: `/scene/model` switches the active model scene's model and waits for the recompute to finish.
 - **ixdar.automation.endpoints.ui**: View observation and posing: screenshots (single and multiview), orbit and projection get/set (paired classes sharing a path, differing by HTTP method), and the full UI state dump.
 - **ixdar.automation.endpoints.ui.tools**: Endpoints that list the scene's tools and fire their control rows.
-- **ixdar.canvas**: Bootstrap layer. `IxdarWindow` (desktop main: GL on a dedicated render thread, GLFW polling on the main thread, headless mode via `ixdar.headless`), `WebLauncher` (TeaVM main) and `CanvasSceneMap` (the scene registry plus the hand-registered `ixdar-canvas` id).
+- **ixdar.canvas**: Bootstrap layer. `IxdarWindow` (desktop main: GL on a dedicated render thread, GLFW polling on the main thread, headless mode via `ixdar.headless`) and `WebLauncher` (TeaVM main). The scene package owns canvas lookup and scene construction.
 - **ixdar.devtools**: Build-time exporters and developer command lines (named apart from the edit-tool `tools`). `ExportAutomationRoutes` and `SpliceArchitectureDoc` run every compile; `ValidateDsl` and `PatchDecomposerCLI` run by hand.
 - **ixdar.game.trade**: The blood trade game: `TradeGame` ties a level's map, companies, route network and economy together and decides the level's outcome.
 - **ixdar.game.trade.economy**: The lap economy: companies, their loops and offers, merit-order markets, tuning rules and settlement.
@@ -295,6 +295,7 @@ commas between test names, never `+`.
 - **ixdar.tools.knot**: The TSP editor's knot tools, each a `KnotTool` (the shared knot hover and selection behind the merged `Tool`): free inspection, map editing and diagnostic overlays over the editor's knots.
 - **ixdar.tools.orbit**: `OrbitTool`: the look-only tool every model scene opens with; the mouse orbits, pans and zooms the camera and nothing is edited.
 - **ixdar.tools.regions**: Ring regions of the `ring-tool` editing scene: `RegionLayer` shows the regions `RingRegions` builds and colours from the ring tool's rings, with their part names as labels, and `RingRegionTool` (the region tool) selects regions by click and Shift+click and extracts them.
+- **ixdar.tools.review**: Mesh review, linked source statements, notes and screenshot annotation.
 - **ixdar.tools.ring**: The ring tool of the `ring-tool` editing scene: `RingTool` previews, drafts and confirms rings from authored anchors, `RingToolState` is its undoable snapshot, and `RingDslWriter` appends each ring to the working .dsl graph as one statement.
 - **ixdar.tools.sculpt**: The mesh viewer's stroke-sculpt tool: `StrokeSculptTool` draws weighted strokes on the live view into the sculpt's one `stroke_sculpt` pass with undo and redo, and saves it as a DSL statement plus its SVG; `SculptPass` is that pass, the tool's item and the unit its snapshots share.
 - **ixdar.tools.trade**: Trade-game route tools on the merged `Tool`: `PipeTool`, `GrowTool` and `CollapseTool`, sharing `TradeRouteTool`'s layer steps, selection and undo.

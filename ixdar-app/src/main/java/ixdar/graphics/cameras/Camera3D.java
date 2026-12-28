@@ -71,6 +71,9 @@ public class Camera3D implements Camera, CameraController {
      */
     public final Matrix4f projection = new Matrix4f();
 
+    /** Orbit centre in normalized device coordinates. */
+    public final Vector2f projectionCenter = new Vector2f();
+
     /**
      * Answers whether text anchored at a world point is seen: the surface a scene draws through
      * this camera, else bare projection, which hides nothing.
@@ -458,6 +461,19 @@ public class Camera3D implements Camera, CameraController {
     }
 
     /**
+     * Centre the orbit in the visible rectangle and fit a sphere to its shorter side.
+     * @param bounds visible area in framebuffer coordinates
+     * @param width framebuffer width
+     * @param height framebuffer height
+     * @return limiting span relative to the full projection height
+     */
+    public float frameBounds(Bounds bounds, float width, float height) {
+        projectionCenter.set((2 * bounds.offsetX + bounds.viewWidth) / width - 1,
+                (2 * bounds.offsetY + bounds.viewHeight) / height - 1);
+        return Math.min(bounds.viewWidth, bounds.viewHeight) / height;
+    }
+
+    /**
      * Width over height of the framebuffer the 3D viewport covers, the aspect its projection uses.
      *
      * @return the aspect ratio, or 1 before the framebuffer has a size
@@ -495,9 +511,14 @@ public class Camera3D implements Camera, CameraController {
         if (orthographic) {
             float halfHeight = position.distance(target) * (float) Math.tan(Math.toRadians(fov / 2.0));
             float halfWidth = halfHeight * aspect;
-            return projection.identity().ortho(-halfWidth, halfWidth, -halfHeight, halfHeight, near, far);
+            projection.identity().ortho(-halfWidth, halfWidth, -halfHeight, halfHeight, near, far);
+        } else {
+            projection.identity().perspective((float) Math.toRadians((float) fov), aspect, near, far);
         }
-        return projection.identity().perspective((float) Math.toRadians((float) fov), aspect, near, far);
+        if (projectionCenter.x != 0 || projectionCenter.y != 0) {
+            projection.translateLocal(projectionCenter.x, projectionCenter.y, 0);
+        }
+        return projection;
     }
 
     /**

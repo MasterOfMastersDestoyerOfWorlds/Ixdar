@@ -61,9 +61,18 @@ public final class PixelImage {
      * @return the frame at the framebuffer's size
      */
     public static PixelImage ofFramebuffer() {
-        int width = Platforms.get().getFrameBufferWidth();
-        int height = Platforms.get().getFrameBufferHeight();
-        int[] read = Platforms.gl().readPixels(0, 0, width, height, Platforms.gl().RGBA(),
+        return ofFramebuffer(Platforms.get().getFrameBufferWidth(), Platforms.get().getFrameBufferHeight());
+    }
+
+    /**
+     * Read a rectangle anchored at the upper left without changing the camera projection.
+     * @param width visible columns
+     * @param height visible rows
+     * @return opaque pixels in top-down order
+     */
+    public static PixelImage ofFramebuffer(int width, int height) {
+        int bottom = Platforms.get().getFrameBufferHeight() - height;
+        int[] read = Platforms.gl().readPixels(0, bottom, width, height, Platforms.gl().RGBA(),
                 Platforms.gl().UNSIGNED_BYTE(), width * height * Integer.BYTES);
         PixelImage image = new PixelImage(width, height);
         for (int y = 0; y < height; y++) {

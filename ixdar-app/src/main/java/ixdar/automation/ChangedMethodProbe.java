@@ -257,6 +257,7 @@ public final class ChangedMethodProbe implements ClassFileTransformer {
 
     /**
      * Prepend a call to {@link #hit} to each probed method of a class as it loads.
+     * Resolve stack maps from resources first to avoid recursively loading the class being transformed.
      *
      * @param loader the defining loader, whose resources resolve the class hierarchy for stack maps
      * @param className the internal class name
@@ -273,8 +274,8 @@ public final class ChangedMethodProbe implements ClassFileTransformer {
             return null;
         }
         try {
-            ClassHierarchyResolver resolver = ClassHierarchyResolver.defaultResolver()
-                    .orElse(ClassHierarchyResolver.ofResourceParsing(loader));
+            ClassHierarchyResolver resolver = ClassHierarchyResolver.ofResourceParsing(loader)
+                    .orElse(ClassHierarchyResolver.defaultResolver());
             ClassFile classFile = ClassFile.of(ClassFile.ClassHierarchyResolverOption.of(resolver));
             ClassTransform insert = (builder, element) -> {
                 Integer probe = element instanceof MethodModel method

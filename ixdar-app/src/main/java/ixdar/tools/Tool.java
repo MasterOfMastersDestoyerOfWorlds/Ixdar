@@ -5,6 +5,8 @@ import java.util.List;
 
 import ixdar.graphics.cameras.Camera2D;
 import ixdar.gui.ui.text.HyperString;
+import ixdar.gui.ui.text.TextBox;
+import ixdar.platform.Platform.CursorShape;
 import ixdar.platform.input.KeyNames;
 import ixdar.input.PointerDispatcher;
 import ixdar.scenes.Scene;
@@ -91,6 +93,36 @@ public abstract class Tool {
      * @param controls the scene's control list, rebuilt whenever the active tool changes
      */
     public abstract void addControls(List<ControlHint> controls);
+
+    /**
+     * Identify the tool's current typing destination.
+     * @return the focused field, or null for normal scene input
+     */
+    public TextBox focusedTextBox() {
+        return null;
+    }
+
+    /**
+     * Offer a key to the tool before the global bindings.
+     * @param code platform key
+     * @param mods held modifiers
+     * @return whether the tool consumed the key
+     */
+    public boolean onKey(int code, int mods) {
+        return false;
+    }
+
+    /**
+     * Offer unrounded scroll deltas to the tool before camera movement.
+     * @param x pointer x
+     * @param y pointer y
+     * @param deltaX horizontal movement
+     * @param deltaY vertical movement
+     * @return whether the tool consumed the movement
+     */
+    public boolean onScroll(float x, float y, double deltaX, double deltaY) {
+        return false;
+    }
 
     /**
      * The edits undo and redo step through; a tool with undo narrows the type to its snapshots.
@@ -279,6 +311,16 @@ public abstract class Tool {
      */
     public boolean onClick(float x, float y) {
         return false;
+    }
+
+    /**
+     * Choose the pointer over a tool control before a drag begins.
+     * @param x framebuffer x
+     * @param y framebuffer y
+     * @return the requested shape, normally the platform default
+     */
+    public CursorShape cursorShape(float x, float y) {
+        return CursorShape.DEFAULT;
     }
 
     /**

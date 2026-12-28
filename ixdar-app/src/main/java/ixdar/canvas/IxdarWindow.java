@@ -17,7 +17,6 @@ import static org.lwjgl.glfw.GLFW.glfwGetWindowContentScale;
 import static org.lwjgl.glfw.GLFW.glfwGetWindowSize;
 import static org.lwjgl.glfw.GLFW.glfwInit;
 import static org.lwjgl.glfw.GLFW.glfwMakeContextCurrent;
-import static org.lwjgl.glfw.GLFW.glfwPollEvents;
 import static org.lwjgl.glfw.GLFW.glfwSetErrorCallback;
 import static org.lwjgl.glfw.GLFW.glfwSetWindowIcon;
 import static org.lwjgl.glfw.GLFW.glfwSetWindowPos;
@@ -55,6 +54,7 @@ import ixdar.platform.Platforms;
 import ixdar.platform.gl.headless.HeadlessPlatform;
 import ixdar.platform.gl.lwjgl.LwjglGL;
 import ixdar.platform.gl.lwjgl.LwjglPlatform;
+import ixdar.scenes.CanvasSceneMap;
 import ixdar.scenes.Scene;
 
 public class IxdarWindow {
@@ -85,6 +85,7 @@ public class IxdarWindow {
     private static volatile Scene canvas;
     private static int windowWidth;
     private static int windowHeight;
+    private LwjglPlatform desktop;
 
     /**
      * Desktop entry point: pick the canvas id from {@code args[0]} (default
@@ -183,9 +184,13 @@ public class IxdarWindow {
     public void runGLFW() throws UnsupportedEncodingException, IOException, InterruptedException {
 
         init();
-        loop();
-        if (canvas != null) {
-            canvas.shutdown();
+        try {
+            loop();
+            if (canvas != null) {
+                canvas.shutdown();
+            }
+        } finally {
+            desktop.close();
         }
 
         glfwFreeCallbacks(window);
@@ -212,7 +217,8 @@ public class IxdarWindow {
             throw new RuntimeException("Failed to create the GLFW window");
 
         System.out.println("Window Create Time: " + (Clock.time() - startTime));
-        Platforms.init(new LwjglPlatform(window), new LwjglGL());
+        desktop = new LwjglPlatform(window);
+        Platforms.init(desktop, new LwjglGL());
         CholeskyBackend.preloadAsync();
 
         glfwSetWindowSizeCallback(window, (long windowID, int width, int height) -> {
@@ -299,7 +305,7 @@ public class IxdarWindow {
         });
         renderThread.start();
         while (!glfwWindowShouldClose(window)) {
-            glfwPollEvents();
+            desktop.pollEvents();
             Thread.sleep(POLL_INTERVAL_MS);
         }
         renderThread.join();

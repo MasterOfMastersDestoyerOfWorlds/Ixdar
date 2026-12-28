@@ -14,8 +14,7 @@ import ixdar.annotations.geometry.GeometryRegistry_Geometries;
 
 import ixdar.platform.Compat;
 import ixdar.geometry.tsp.input.PointCollection;
-import ixdar.graphics.render.color.ColorLerp;
-import ixdar.gui.Pane;
+import ixdar.gui.ui.text.TextBox;
 import ixdar.gui.terminal.commands.TerminalCommand;
 import ixdar.gui.ui.text.HyperString;
 import ixdar.platform.file.TextFile;
@@ -28,11 +27,9 @@ import ixdar.scenes.main.Toggle;
  * tokenises and dispatches input lines through the matching {@link TerminalCommand},
  * and shows the scrollable history plus current prompt as its pane's rows.
  */
-public class Terminal extends Pane {
+public class Terminal extends TextBox {
 
     public static final String VIEW_TERMINAL = "TERMINAL";
-
-    public static final float INSTRUCT_FLASH_RADS_PER_SECOND = 3f;
 
     public static ArrayList<TerminalOption> commandList;
     public static HashMap<String, TerminalOption> commandMap = new HashMap<>();
@@ -72,7 +69,6 @@ public class Terminal extends Pane {
             }
         }
     }
-    public HyperString history;
     public String directory;
 
     public TextFile loadedFile;
@@ -83,8 +79,6 @@ public class Terminal extends Pane {
     ArrayList<String> commandHistory;
     String storedCommandLine;
     int commandHistoryIdx;
-    String commandLine;
-    String commandLineInstruct;
     String[] nextLogicalCommand;
     private int nextLogicalCommandIdx;
 
@@ -121,8 +115,6 @@ public class Terminal extends Pane {
 
     private void initState() {
         storedCommandLine = "";
-        commandLine = "";
-        commandLineInstruct = "";
         nextLogicalCommand = new String[] {};
         nextLogicalCommandIdx = 0;
         history = new HyperString();
@@ -142,33 +134,19 @@ public class Terminal extends Pane {
      */
     public void keyPress(int key, int mods, boolean controlMask) {
         if (key == Keys.BACKSPACE.keyCode) {
-            if (controlMask) {
-                commandLine = Compat.stripTrailing(commandLine);
-                int lastSpace = commandLine.lastIndexOf(" ");
-                if (lastSpace == -1) {
-                    commandLine = "";
-                } else {
-                    commandLine = Compat.stripTrailing(commandLine.substring(0, lastSpace));
-                }
-            } else {
-                int back = commandLine.length() - 1;
-                if (back < 0) {
-                    return;
-                }
-                commandLine = commandLine.substring(0, back);
-            }
+            backspace(controlMask);
             return;
         }
-        if (key == Keys.BACKSPACE.keyCode) {
+        if (key == Keys.UP.keyCode) {
             int nextCommand = commandHistoryIdx + 1;
             if (nextCommand >= commandHistory.size()) {
                 return;
             }
             if (commandHistoryIdx == -1) {
-                storedCommandLine = commandLine;
+                storedCommandLine = value;
             }
             commandHistoryIdx = nextCommand;
-            commandLine = commandHistory.get(nextCommand);
+            value = commandHistory.get(nextCommand);
             return;
         } else if (key == Keys.DOWN.keyCode) {
             int prevCommand = commandHistoryIdx - 1;
@@ -176,16 +154,16 @@ public class Terminal extends Pane {
                 return;
             }
             if (prevCommand == -1) {
-                commandLine = storedCommandLine;
+                value = storedCommandLine;
             } else {
-                commandLine = commandHistory.get(prevCommand);
+                value = commandHistory.get(prevCommand);
             }
             commandHistoryIdx = prevCommand;
             return;
         }
         if (key == Keys.ENTER.keyCode) {
-            String entered = commandLine;
-            commandLine = "";
+            String entered = value;
+            value = "";
             scrollBox.scrollToEndPending = true;
             history.addLine(entered);
             if (!Compat.isBlank(entered)) {
@@ -196,19 +174,19 @@ public class Terminal extends Pane {
             return;
         }
         if (key == Keys.SPACE.keyCode) {
-            commandLine += " ";
+            append(" ");
             return;
         }
         if (key == Keys.TAB.keyCode) {
-            if (Compat.isBlank(commandLine) && nextLogicalCommand.length > 0) {
-                commandLine = nextLogicalCommand[nextLogicalCommandIdx];
+            if (Compat.isBlank(value) && nextLogicalCommand.length > 0) {
+                value = nextLogicalCommand[nextLogicalCommandIdx];
                 nextLogicalCommandIdx = (nextLogicalCommandIdx + 1) % nextLogicalCommand.length;
                 return;
             } else {
                 for (int i = 0; i < nextLogicalCommand.length; i++) {
-                    if (nextLogicalCommand[i].equals(commandLine)) {
+                    if (nextLogicalCommand[i].equals(value)) {
                         nextLogicalCommandIdx = (i + 1) % nextLogicalCommand.length;
-                        commandLine = nextLogicalCommand[nextLogicalCommandIdx];
+                        value = nextLogicalCommand[nextLogicalCommandIdx];
                         nextLogicalCommandIdx = (i + 1) % nextLogicalCommand.length;
                         break;
                     }
@@ -229,7 +207,7 @@ public class Terminal extends Pane {
             return;
         }
         commandHistoryIdx = -1;
-        commandLine += typedCharacter;
+        append(typedCharacter);
     }
 
     /**
@@ -286,40 +264,19 @@ public class Terminal extends Pane {
     }
 
     /**
-     * {@link #history} plus the current command line, or its instruction placeholder while empty;
-     * the box scrolls to the prompt after each Enter.
-     *
-     * @return the terminal's rows, wrapped to its width
-     */
-    @Override
-    public HyperString rows() {
-        HyperString commandHyperString = new HyperString();
-        commandHyperString.addHyperString(history);
-        commandHyperString.newLine();
-        if (commandLine.isEmpty()) {
-            commandHyperString.addWord(commandLineInstruct,
-                    ColorLerp.flashColor(scene.palette.mutedText, INSTRUCT_FLASH_RADS_PER_SECOND));
-        } else {
-            commandHyperString.addWord(commandLine);
-        }
-        commandHyperString.wrap();
-        return commandHyperString;
-    }
-
-    /**
      * Set the instruction placeholder shown in the prompt area when the command line is empty.
      *
-     * @param instruction text rendered as a hint in the theme's muted text, its alpha pulsing
+     * @param instruction text rendered as a hint in the theme's muted text
      */
     public void instruct(String instruction) {
-        this.commandLineInstruct = instruction;
+        placeholder = instruction;
     }
 
     /**
      * Clear any active prompt-area instruction set by {@link #instruct(String)}.
      */
     public void clearInstruct() {
-        this.commandLineInstruct = "";
+        placeholder = "";
     }
 
     /**

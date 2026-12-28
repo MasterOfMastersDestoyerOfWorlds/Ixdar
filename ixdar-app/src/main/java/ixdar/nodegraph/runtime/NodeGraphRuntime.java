@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -148,6 +149,8 @@ public class NodeGraphRuntime {
      * nothing is released after its last reader.
      */
     public boolean keepIntermediates;
+    public boolean trackOrigins;
+    private final FaceContributions contributions = new FaceContributions();
 
     /** Overrides by node path, then by port (or {@code port.x}). */
     private final Map<String, Map<String, Object>> overridesByPath = new HashMap<>();
@@ -202,6 +205,15 @@ public class NodeGraphRuntime {
         this.program = program;
         this.groups.putAll(groups);
         reset();
+    }
+
+    /**
+     * Find the operations contributing to the evaluated faces.
+     * @param mesh evaluated surface
+     * @return face IDs per operation, empty when tracking is unavailable
+     */
+    public Map<GraphNodeContext, BitSet> faceContributions(MeshTopology mesh) {
+        return contributions.surfaces.getOrDefault(mesh, Map.of());
     }
 
     /**
@@ -557,6 +569,8 @@ public class NodeGraphRuntime {
      */
     public void reset() {
         revision++;
+        contributions.active.clear();
+        contributions.surfaces.clear();
         root = new GraphNodeContext();
         root.graphInputs = graphInputs;
         root.folder = folder;
@@ -885,6 +899,9 @@ public class NodeGraphRuntime {
                 record.node.evaluate(record);
                 AutoTagHook.applyIfApplicable(record.node, record, id);
                 AutoTagHook.tagStatementObject(record, root);
+                if (trackOrigins) {
+                    contributions.record(record);
+                }
                 if (!keepIntermediates) {
                     record.node.freeIntermediates(record);
                 }

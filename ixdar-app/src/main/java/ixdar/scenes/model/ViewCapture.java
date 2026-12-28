@@ -31,8 +31,8 @@ import ixdar.platform.Platforms;
 import ixdar.platform.json.JsonValue;
 
 /**
- * One saved view of a model scene: the drawn frame as a PNG on disk and the clipboard, with the
- * camera, the model and the parts on screen by pixel share in its text and a JSON sidecar.
+ * One captured frame. The scene can store it with its own evidence, otherwise the standard
+ * screenshot includes the camera and parts on screen in its text and a JSON sidecar.
  */
 public final class ViewCapture {
 
@@ -92,21 +92,36 @@ public final class ViewCapture {
 
     /** The scene the view is of. */
     public final ModelScene scene;
+    public int width;
+    public int height;
+    public PixelImage image;
+    public String result;
 
     /** Active face of {@link #pickedMesh} under every pixel, rows from the bottom; empty when none. */
-    public final int[] faceIndexByPixel;
+    public int[] faceIndexByPixel;
 
     /** The surface the face-id pass drew, whose faces {@link #faceIndexByPixel} indexes. */
-    public final MeshTopology pickedMesh;
+    public MeshTopology pickedMesh;
 
     /**
-     * Run the face-id pass of the frame about to be drawn. Call it on the cleared frame before the
-     * scene draws, which it leaves cleared, so the frame shows no trace of it.
+     * Queue the crop without touching the framebuffer on the input thread.
      *
      * @param scene the scene whose current view is saved
+     * @param requestedWidth width from the left edge, zero for full width
+     * @param requestedHeight height from the top edge, zero for full height
      */
-    public ViewCapture(ModelScene scene) {
+    public ViewCapture(ModelScene scene, int requestedWidth, int requestedHeight) {
         this.scene = scene;
+        width = requestedWidth;
+        height = requestedHeight;
+    }
+
+    /** Resolve the crop and run the face-id pass on the cleared frame before the scene draws. */
+    public void begin() {
+        int frameWidth = Platforms.get().getFrameBufferWidth();
+        int frameHeight = Platforms.get().getFrameBufferHeight();
+        width = width > 0 ? Math.min(frameWidth, width) : frameWidth;
+        height = height > 0 ? Math.min(frameHeight, height) : frameHeight;
         HalfEdgeMeshRuntime runtime = scene.surfaceRuntime();
         MeshTopology surface = scene.halfEdgeSurface();
         if (runtime == null || surface == null || surface.faceCount() == 0) {
@@ -119,7 +134,15 @@ public final class ViewCapture {
         }
         pickedMesh = runtime.pickMesh;
         scene.camera.resetView();
-        faceIndexByPixel = runtime.faceIndexImage(scene.camera);
+        int[] faces = runtime.faceIndexImage(scene.camera);
+        if (faces.length == 0 || width == frameWidth && height == frameHeight) {
+            faceIndexByPixel = faces;
+        } else {
+            faceIndexByPixel = new int[width * height];
+            for (int row = 0; row < height; row++) {
+                System.arraycopy(faces, (frameHeight - height + row) * frameWidth, faceIndexByPixel, row * width, width);
+            }
+        }
     }
 
     /**
@@ -130,7 +153,11 @@ public final class ViewCapture {
      * @throws IOException when the PNG or the sidecar cannot be written
      */
     public String finish() throws IOException {
-        PixelImage image = PixelImage.ofFramebuffer();
+        image = PixelImage.ofFramebuffer(width, height);
+        scene.saveView(this);
+        if (result != null) {
+            return result;
+        }
         Path folder = MeshLoader.checkoutRoot().resolve(FOLDER);
         Files.createDirectories(folder);
         String name = "view-" + LocalDateTime.now().format(STAMP);
@@ -236,12 +263,23 @@ public final class ViewCapture {
                         "height", GltfJson.number(image.height)),
                 "recreate", GltfJson.text("ixdar-cli run-scene --scene " + scene.sceneId + " --mesh \""
                         + model + "\" --keep-alive; ixdar-cli orbit-set --view \"" + sidecar + "\"")));
-        byte[] encoded = PngWriter.toBytes(image, Map.of(VIEW_TEXT_KEY, view,
+        saveImage(png, Map.of(VIEW_TEXT_KEY, view,
                 COMMENT_TEXT_KEY, scene.sceneId + " " + model + " " + camera));
-        Files.write(png, encoded);
         Files.write(sidecar, view.getBytes(StandardCharsets.UTF_8));
+        return result;
+    }
+
+    /**
+     * Write the frame once and pass those same bytes to the clipboard.
+     * @param png destination file
+     * @param text optional PNG text fields
+     * @throws IOException if the image cannot be written
+     */
+    public void saveImage(Path png, Map<String, String> text) throws IOException {
+        byte[] encoded = PngWriter.toBytes(image, text);
+        Files.write(png, encoded);
         String refusal = Platforms.get().copyImageToClipboard(image, encoded);
-        return "saved the view to " + png + (refusal.isEmpty() ? ", on the clipboard"
+        result = "saved the view to " + png + (refusal.isEmpty() ? ", on the clipboard"
                 : "; not on the clipboard: " + refusal);
     }
 

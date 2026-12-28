@@ -1,6 +1,7 @@
 package ixdar.tools;
 
 import ixdar.gui.ui.actions.Action;
+import ixdar.platform.input.KeyNames;
 import ixdar.platform.input.Keys;
 
 /**
@@ -165,6 +166,18 @@ public final class ControlHint {
         }
         return (controlHeld ? Keys.LEFT_CONTROL.glyph + "+" : "") + (shiftHeld ? Keys.LEFT_SHIFT.glyph + "+" : "")
                 + key.glyph;
+    }
+
+    /**
+     * Match the same actionable chord in tool and scene dispatch.
+     * @param code platform key
+     * @param mods held modifiers
+     * @return whether this binding handles the key
+     */
+    public boolean matches(int code, int mods) {
+        return action != null && code != Keys.NO_KEY_CODE && key.keyCode == code
+                && controlHeld == ((mods & KeyNames.MOD_CONTROL) != 0)
+                && (!shiftHeld || (mods & KeyNames.MOD_SHIFT) != 0);
     }
 
     /**

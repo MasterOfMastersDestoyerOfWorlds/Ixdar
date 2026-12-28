@@ -22,7 +22,7 @@ import ixdar.annotations.scene.SceneDrawable;
 import ixdar.automation.endpoints.mesh.Fingerprint;
 import ixdar.automation.endpoints.ui.Screenshot;
 import ixdar.automation.endpoints.ui.State;
-import ixdar.canvas.CanvasSceneMap;
+import ixdar.scenes.CanvasSceneMap;
 import ixdar.canvas.IxdarWindow;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;

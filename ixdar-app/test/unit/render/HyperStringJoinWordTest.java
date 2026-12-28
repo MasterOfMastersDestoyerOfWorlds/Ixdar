@@ -11,6 +11,7 @@ import ixdar.graphics.cameras.Camera2D;
 import ixdar.gui.ui.Drawing;
 import ixdar.gui.ui.text.HyperString;
 import ixdar.gui.ui.text.HyperWord;
+import ixdar.gui.ui.text.TextBox;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.GL;
@@ -52,6 +53,24 @@ class HyperStringJoinWordTest {
     @AfterEach
     void restoreSuiteGl() {
         Platforms.init(suitePlatform, suiteGl);
+    }
+
+    @Test
+    void caretPlacementUsesTheLastGlyphButRespectsATypedSpace() {
+        TextBox input = new TextBox("test", () -> true, null);
+        input.focused = true;
+        input.append("abc");
+        HyperString row = input.rows();
+        layOut(row, VIEW_HEIGHT);
+        HyperWord word = row.words.getFirst();
+        HyperWord caret = row.words.getLast();
+        assertEquals(word.y, caret.y, EXACT);
+        assertEquals(word.x + word.drawnWidth - caret.drawnWidth, caret.glyphX(), EXACT);
+        assertEquals(word.y + ROW * TextBox.CARET_RISE, caret.glyphY(), EXACT);
+        input.append(" ");
+        row = input.rows();
+        layOut(row, VIEW_HEIGHT);
+        assertEquals(row.words.getFirst().drawnWidth, row.words.getLast().glyphX(), EXACT);
     }
 
     @Test

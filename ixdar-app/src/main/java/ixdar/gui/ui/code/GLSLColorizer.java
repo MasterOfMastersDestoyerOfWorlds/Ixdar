@@ -67,6 +67,18 @@ public final class GLSLColorizer {
         while (i < n) {
             char c = codeLine.charAt(i);
 
+            if (c == '#') {
+                int start = i++;
+                while (i < n && Character.isLetter(codeLine.charAt(i))) {
+                    i++;
+                }
+                out.add(new ColorText<String>(codeLine.substring(start, i), palette.accent));
+                continue;
+            }
+            if (codeLine.startsWith("//", i)) {
+                out.add(new ColorText<String>(codeLine.substring(i), palette.mutedText));
+                break;
+            }
             if (Character.isWhitespace(c)) {
                 int start = i;
                 while (i < n && Character.isWhitespace(codeLine.charAt(i)))

@@ -58,7 +58,14 @@ public final class FaceLabels {
             vertexTags.putAll(tags);
         }
         for (String tag : new ArrayList<>(vertexTags.keySet())) {
-            if (vertexTags.get(tag).length != mesh.vertexCount()) {
+            boolean[] maskByVertex = vertexTags.get(tag);
+            if (maskByVertex.length != mesh.vertexCount() && maskByVertex.length == mesh.vertexIdBound()) {
+                boolean[] dense = new boolean[mesh.vertexCount()];
+                for (int index = 0; index < dense.length; index++) {
+                    dense[index] = maskByVertex[mesh.vertexIdAt(index)];
+                }
+                vertexTags.put(tag, dense);
+            } else if (maskByVertex.length != mesh.vertexCount()) {
                 vertexTags.remove(tag);
                 misfitTags.add(tag);
                 continue;

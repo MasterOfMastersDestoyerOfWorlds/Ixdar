@@ -11,6 +11,7 @@ import java.util.function.Predicate;
 import ixdar.graphics.cameras.Bounds;
 import ixdar.graphics.cameras.CameraController;
 import ixdar.platform.Clock;
+import ixdar.platform.Platform.CursorShape;
 import ixdar.platform.Platforms;
 import ixdar.platform.input.KeyNames;
 import ixdar.platform.input.PointerRegion;
@@ -58,6 +59,7 @@ public class PointerDispatcher {
 
     /** Whether {@link #pressTool} took the press's drag, so the trap never saw the press. */
     public boolean toolHoldsPress;
+    public CursorShape pressShape = CursorShape.DEFAULT;
 
     /**
      * The dispatcher for one platform, created on first use.
@@ -163,6 +165,8 @@ public class PointerDispatcher {
             toolHoldsPress = pressTool != null
                     && pressTool.onPress(trap.normalizedPosX, trap.normalizedPosY, mods);
             if (region != null || toolHoldsPress) {
+                pressShape = toolHoldsPress ? pressTool.cursorShape(trap.normalizedPosX, trap.normalizedPosY)
+                        : CursorShape.DEFAULT;
                 pressHolder = region;
                 pressWindowX = trap.lastX;
                 pressWindowY = trap.lastY;

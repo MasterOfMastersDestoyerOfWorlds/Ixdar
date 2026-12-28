@@ -456,19 +456,18 @@ public class RingScene extends MeshNodeViewerScene {
         List<String> shown = super.viewerOutputs(run, resolvedNode, finalPort);
         boolean haveMetric = false;
         boolean haveCreases = false;
-        for (int index = run.root.declared.size() - 1; index >= 0; index--) {
-            GraphNodeContext ring = run.root.declared.get(index);
+        for (GraphNodeContext ring : run.topLevelStatements().reversed()) {
             if (!RingDslWriter.METRIC_RING_NODES.contains(ring.type)) {
                 continue;
             }
-            if (!haveMetric && ring.inputSources.get(SplineRingNode.METRIC.name) instanceof GraphNodeContext source
-                    && source.node instanceof SurfaceMetricNode) {
-                shown.add(source.nodeAssignmentId() + NodeGraphRuntime.PORT_SEPARATOR + SurfaceMetricNode.METRIC.name);
+            GraphNodeContext metric = ring.inputSource(SplineRingNode.METRIC.name, SurfaceMetricNode.METRIC);
+            if (!haveMetric && metric != null) {
+                shown.add(metric.nodeAssignmentId() + NodeGraphRuntime.PORT_SEPARATOR + SurfaceMetricNode.METRIC.name);
                 haveMetric = true;
             }
-            if (!haveCreases && ring.inputSources.get(SplineRingNode.CREASES.name) instanceof GraphNodeContext source
-                    && source.node instanceof SurfaceCreasesNode) {
-                shown.add(source.nodeAssignmentId() + NodeGraphRuntime.PORT_SEPARATOR + SurfaceCreasesNode.CREASES.name);
+            GraphNodeContext creases = ring.inputSource(SplineRingNode.CREASES.name, SurfaceCreasesNode.CREASES);
+            if (!haveCreases && creases != null) {
+                shown.add(creases.nodeAssignmentId() + NodeGraphRuntime.PORT_SEPARATOR + SurfaceCreasesNode.CREASES.name);
                 haveCreases = true;
             }
             if (haveMetric && haveCreases) {

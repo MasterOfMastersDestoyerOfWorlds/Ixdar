@@ -132,6 +132,14 @@ public class PythonLexer {
         }
     }
 
+    /**
+     * Preserve source spelling when a token's value was decoded.
+     * @return exclusive input offset of the last token
+     */
+    public int position() {
+        return pos;
+    }
+
     private Token token(TokenType type, String value, int tokenLine) {
         previous = type;
         return new Token(type, value, tokenLine, tokenColumn);

@@ -19,9 +19,9 @@ import ixdar.gui.terminal.Terminal;
 import ixdar.platform.AutomationBackend;
 import ixdar.platform.Platforms;
 import ixdar.platform.input.KeyActions;
-import ixdar.platform.input.KeyNames;
 import ixdar.platform.input.Keys;
 import ixdar.scenes.Scene;
+import ixdar.gui.ui.text.TextBox;
 import ixdar.scenes.main.Toggle;
 import ixdar.tools.ControlHint;
 import ixdar.tools.Tool;
@@ -106,6 +106,10 @@ public class KeyGuy {
         if (KeyActions.ShiftMask.keyPressed(pressedKeys)) {
             shiftMask = true;
         }
+        if (canvas != null && canvas.activeTool != null && canvas.activeTool.onKey(key, mods)) {
+            pressedKeys.remove(key);
+            return;
+        }
         boolean terminalWasFocused = Toggle.IsTerminalFocused.value;
         if (firstPress) {
             handleSceneKeys(key, mods);
@@ -132,13 +136,9 @@ public class KeyGuy {
         if (terminalOwnsKey(key)) {
             return;
         }
-        boolean control = (mods & KeyNames.MOD_CONTROL) != 0;
         for (List<ControlHint> section : canvas.controls) {
             for (ControlHint hint : section) {
-                boolean modifierHeld = hint.controlHeld == control
-                        && (!hint.shiftHeld || (mods & KeyNames.MOD_SHIFT) != 0);
-                if (hint.key.keyCode == key && key != Keys.NO_KEY_CODE && hint.action != null
-                        && modifierHeld) {
+                if (hint.matches(key, mods)) {
                     fire(hint);
                     KeyActions.markKeyConsumed();
                     lastRepeatMillis = System.currentTimeMillis();
@@ -247,6 +247,14 @@ public class KeyGuy {
     }
 
     /**
+     * Resolve the same typing destination for physical and automated input.
+     * @return the focused tool field, or null for normal scene input
+     */
+    public TextBox focusedTextBox() {
+        return canvas == null || canvas.activeTool == null ? null : canvas.activeTool.focusedTextBox();
+    }
+
+    /**
      * Platform char-event entry point: when terminal focus is on, forwards typed
      * characters into {@link Terminal#current}.
      *
@@ -254,6 +262,11 @@ public class KeyGuy {
      * @param codepoint Unicode code point of typed character
      */
     public void charCallback(long window, int codepoint) {
+        TextBox field = focusedTextBox();
+        if (field != null) {
+            field.append(new String(Character.toChars(codepoint)));
+            return;
+        }
         Platforms.init(canvas.platform.getPlatformID());
         String currentText = "" + (char) codepoint;
         recordAbstractAction("char_input", "text", currentText, "codepoint", codepoint);

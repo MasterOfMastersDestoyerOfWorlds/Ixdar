@@ -191,9 +191,29 @@ public class HyperString {
      */
     public void addWord(String word, Color c, Action hoverAction, Action clearHover, Action clickAction) {
         for (String w : word.split(" ")) {
-            strMap.computeIfPresent(lines - 1, (key, val) -> val + w + " ");
-            words.add(new HyperWord(w + " ", c, hoverAction, clearHover, clickAction, font));
+            addWordExact(w + " ", c, hoverAction, clearHover, clickAction);
         }
+    }
+
+    /**
+     * Append a single word preserving all whitespace without adding a trailing space.
+     * @param text characters including any typed spaces
+     * @param color text colour
+     * @param hover action on hover
+     * @param clear action on leaving
+     * @param click optional click action
+     */
+    public void addWordExact(String text, Color color, Action hover, Action clear, Action click) {
+        addWordExact(new HyperWord(text, color, hover, clear, click, font));
+    }
+
+    /**
+     * Append an already measured word without changing its whitespace or placement.
+     * @param word measured text
+     */
+    public void addWordExact(HyperWord word) {
+        strMap.computeIfPresent(lines - 1, (key, val) -> val + word.charSequence);
+        words.add(word);
     }
 
     /**

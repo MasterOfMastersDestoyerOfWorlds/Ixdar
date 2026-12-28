@@ -331,7 +331,8 @@ public class Font {
             atlas.sdfTexture.setLayer(layer);
             for (HyperWord part : parts) {
                 atlas.sdfTexture.setWordBorder(part.borderColor, part.borderPixels);
-                float baselineY = part.y + ascenderPx * scale * BASELINE_OFFSET_RATIO;
+                float originX = part.glyphX();
+                float baselineY = part.glyphY() + ascenderPx * scale * BASELINE_OFFSET_RATIO;
                 float penEm = 0f;
                 int prevCodePoint = -1;
                 for (HyperChar hyperChar : part.text) {
@@ -351,7 +352,7 @@ public class Font {
                     float width = (g.planeRight - g.planeLeft) * emPx;
                     float glyphHeight = (g.planeTop - g.planeBottom) * emPx;
                     if (width > 0 && glyphHeight > 0 && atlas.glyphs.get(ch) == g) {
-                        atlas.sdfTexture.drawRegionNoSetup(part.x + (penEm + g.planeLeft) * emPx,
+                        atlas.sdfTexture.drawRegionNoSetup(originX + (penEm + g.planeLeft) * emPx,
                                 baselineY + g.planeBottom * emPx, width, glyphHeight,
                                 g.x, g.y, g.width, g.height, part.color, camera);
                     }

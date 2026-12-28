@@ -23,6 +23,7 @@ windowed one would need, requires root, so remote checkouts refuse windowed laun
 """
 
 import hashlib
+import glob
 import json
 import os
 import posixpath
@@ -673,6 +674,12 @@ class SceneHost:
             if _under(value, self.root):
                 inputs.append(os.path.relpath(value, self.root))
                 inputs.extend(os.path.relpath(asset, self.root) for asset in snapshot_assets(value))
+                if value.endswith(".dsl"):
+                    sidecar = os.path.splitext(value)[0] + ".dslnotes"
+                    if os.path.isfile(sidecar):
+                        inputs.append(os.path.relpath(sidecar, self.root))
+                        for image in glob.glob(glob.escape(value) + ".*.png"):
+                            inputs.append(os.path.relpath(image, self.root))
             elif self.external(value):
                 externals.append(value)
                 externals.extend(snapshot_assets(value))

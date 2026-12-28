@@ -4,6 +4,11 @@ public enum SpecialGlyphs {
     COLOR_TRACKER(16, 16, 0, 0, 0.47f, 0.00108f, -0.288f, 0.456f,
             0.592f);
 
+    public static final String REPLY = "\uE300";
+    public static final String EDIT = "\uE301";
+    public static final String DELETE = "\uE302";
+    public static final String EYE = "\uE303";
+
     private static final int PUA_START = 0xE000;
     public Glyph glyph;
     private final char value;

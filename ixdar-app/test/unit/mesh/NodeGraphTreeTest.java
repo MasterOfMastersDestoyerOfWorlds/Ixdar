@@ -76,6 +76,31 @@ class NodeGraphTreeTest {
     private static final int CUBE_CORNERS = 8;
 
     @Test
+    void producerLookupRequiresTheConnectedOutputAndIgnoresLiterals() {
+        GraphNodeContext producer = new GraphNodeContext();
+        producer.node = new FloatMathNode();
+        GraphNodeContext consumer = new GraphNodeContext();
+        consumer.input(TOP, producer, FloatMathNode.RESULT.name);
+        assertEquals(producer, consumer.inputSource(TOP, FloatMathNode.RESULT));
+        consumer.input(TOP, producer, FIRST);
+        assertNull(consumer.inputSource(TOP, FloatMathNode.RESULT));
+        consumer.input(TOP, 1f);
+        assertNull(consumer.inputSource(TOP));
+    }
+
+    @Test
+    void contributorWalkDeduplicatesSharedInputsAndOnlyExpandsGroupsWhenRequested() {
+        GraphNodeContext consumer = new GraphNodeContext();
+        GraphNodeContext producer = new GraphNodeContext();
+        GraphNodeContext body = new GraphNodeContext();
+        producer.declared.add(body);
+        consumer.input(FIRST, producer, FloatMathNode.RESULT.name);
+        consumer.input(SECOND, producer, FloatMathNode.RESULT.name);
+        assertEquals(List.of(consumer, producer), consumer.contributors(false));
+        assertEquals(List.of(consumer, producer, body), consumer.contributors(true));
+    }
+
+    @Test
     void treeRecordsEveryNodeOfATwoLevelNestedGroup() throws Exception {
         NodeGraphRuntime runtime = run(NESTED, Map.of());
         List<String> paths = new ArrayList<>();

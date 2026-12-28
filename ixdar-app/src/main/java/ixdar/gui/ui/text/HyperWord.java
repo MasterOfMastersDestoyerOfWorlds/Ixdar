@@ -151,6 +151,22 @@ public class HyperWord {
     }
 
     /**
+     * Locate the first glyph independently of the word's hit box.
+     * @return horizontal origin in pixels
+     */
+    public float glyphX() {
+        return x;
+    }
+
+    /**
+     * Locate the glyphs without shifting the row used for scrolling.
+     * @return vertical origin in pixels
+     */
+    public float glyphY() {
+        return y;
+    }
+
+    /**
      * Replace the font and, if this is a dynamic word, re-measure its width.
      *
      * @param font new font

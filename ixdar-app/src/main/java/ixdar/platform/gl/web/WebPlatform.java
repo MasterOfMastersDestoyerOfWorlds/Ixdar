@@ -54,6 +54,7 @@ public class WebPlatform implements Platform {
     private static final Map<String, List<Consumer<String>>> PENDING_SHADER_LOAD_CALLBACKS = new HashMap<>();
 
     private HTMLCanvasElement canvas;
+    private CursorShape cursorShape = CursorShape.DEFAULT;
     private WebGL gl;
     private String currentCanvasId;
 
@@ -281,6 +282,20 @@ public class WebPlatform implements Platform {
         switch (mode) {
         case CAPTURED -> requestPointerLock(canvas);
         case NORMAL -> exitPointerLock();
+        }
+    }
+
+    @Override
+    public void setCursorShape(CursorShape shape) {
+        if (canvas != null && shape != cursorShape) {
+            canvas.getStyle().setProperty("cursor", switch (shape) {
+            case DEFAULT -> "";
+            case RESIZE_EW -> "ew-resize";
+            case RESIZE_NS -> "ns-resize";
+            case TEXT -> "text";
+            case HAND -> "pointer";
+            });
+            cursorShape = shape;
         }
     }
 

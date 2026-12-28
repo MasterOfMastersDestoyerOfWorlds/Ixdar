@@ -164,8 +164,8 @@ public abstract class ModelScene extends Scene {
     /** The palette worn before a paper look swapped in the paper one, restored when it goes. */
     public Palette paletteBeforeLook;
 
-    /** Whether ctrl+P asked to save the view, taken up at the start of the next frame. */
-    public volatile boolean viewSaveRequested;
+    /** A request waiting for the next cleared frame. */
+    public volatile ViewCapture requestedView;
 
     /** The view being saved this frame, its face-id pass done, written once the frame is drawn. */
     public ViewCapture viewBeingSaved;
@@ -361,9 +361,10 @@ public abstract class ModelScene extends Scene {
             }
         }
         runtime.setSolidColor(palette.surface.toVector4f());
-        if (viewSaveRequested) {
-            viewSaveRequested = false;
-            viewBeingSaved = new ViewCapture(this);
+        if (requestedView != null) {
+            viewBeingSaved = requestedView;
+            requestedView = null;
+            viewBeingSaved.begin();
         }
         if (activeTool.replacesView()) {
             activeTool.drawView();
@@ -371,6 +372,14 @@ public abstract class ModelScene extends Scene {
             renderScene();
         }
         super.drawScene();
+    }
+
+    /**
+     * Give the scene a chance to store this frame with its own evidence.
+     * @param capture the drawn frame, saved normally unless the scene calls {@link ViewCapture#saveImage}
+     * @throws IOException when a scene cannot store the image
+     */
+    public void saveView(ViewCapture capture) throws IOException {
     }
 
     /**
@@ -451,6 +460,7 @@ public abstract class ModelScene extends Scene {
      */
     @Override
     public void drawUI() {
+        activeTool.drawOverlay(camera2D, 2);
         super.drawUI();
         if (!activeTool.replacesView()) {
             drawSceneOverlayText();
@@ -1107,7 +1117,7 @@ public abstract class ModelScene extends Scene {
         }
         controls.add(new ControlHint(SAVE_VIEW_ACTION, Keys.P, true,
                 "save the view: PNG under tmp/screenshots, clipboard, camera and parts on screen",
-                () -> viewSaveRequested = true));
+                () -> requestedView = new ViewCapture(this, 0, 0)));
         controls.add(new ControlHint("toggle-menu", Keys.I, true, "menu", () -> sceneModelMenu.toggle()));
         controls.add(new ControlHint("escape", Keys.ESCAPE, escapeDescription(), this::escapePressed));
         super.setControls(controls);

@@ -193,6 +193,28 @@ public class GraphNodeContext implements NodeContext {
     }
 
     /**
+     * Find the record directly wired to an input, independent of evaluation and output release.
+     *
+     * @param port input port name
+     * @return the source record, or null for a literal or an unwired input
+     */
+    public GraphNodeContext inputSource(String port) {
+        return inputSources.get(port) instanceof GraphNodeContext source ? source : null;
+    }
+
+    /**
+     * Resolve a wire only when its producer declares the requested output.
+     * @param port input port name
+     * @param output expected output declaration
+     * @return the connected producer or null for any other wiring
+     */
+    public GraphNodeContext inputSource(String port, OutputPort output) {
+        GraphNodeContext source = inputSource(port);
+        return source != null && source.node != null && output.name.equals(inputSourcePorts.get(port))
+                && source.node.outputs().contains(output) ? source : null;
+    }
+
+    /**
      * Sets the DSL left-hand-side variable name of the node about to evaluate.
      *
      * @param id LHS identifier (e.g. {@code "thumb_attach"}); may be null
@@ -417,6 +439,54 @@ public class GraphNodeContext implements NodeContext {
     }
 
     /**
+     * Walk incoming wires and group bodies once even when several ports share a source.
+     * @param includeGroups expand group bodies and consumers in enclosing groups
+     * @return contributing statements in traversal order
+     */
+    public List<GraphNodeContext> contributors(boolean includeGroups) {
+        List<GraphNodeContext> queue = new ArrayList<>();
+        Set<GraphNodeContext> seen = new HashSet<>();
+        queue.add(this);
+        seen.add(this);
+        for (int index = 0; index < queue.size(); index++) {
+            GraphNodeContext statement = queue.get(index);
+            for (String port : statement.inputSources.keySet()) {
+                GraphNodeContext source = statement.inputSource(port);
+                if (source != null && seen.add(source)) {
+                    queue.add(source);
+                }
+            }
+            if (!includeGroups) {
+                continue;
+            }
+            for (GraphNodeContext child : statement.declared) {
+                if (seen.add(child)) {
+                    queue.add(child);
+                }
+            }
+        }
+        if (!includeGroups) {
+            return queue;
+        }
+        for (GraphNodeContext scope = this; scope.parent != null; scope = scope.parent) {
+            Set<GraphNodeContext> branch = new HashSet<>();
+            branch.add(scope);
+            for (GraphNodeContext sibling : scope.parent.declared) {
+                if (sibling.inputSources.values().stream().anyMatch(branch::contains)) {
+                    branch.add(sibling);
+                    if (seen.add(sibling)) {
+                        queue.add(sibling);
+                    }
+                }
+            }
+            if (seen.add(scope.parent)) {
+                queue.add(scope.parent);
+            }
+        }
+        return queue;
+    }
+
+    /**
      * The statement this one's chain of single-source steps starts from: while a statement reads
      * exactly one other statement of its own scope, step back to that one.
      *
@@ -427,8 +497,9 @@ public class GraphNodeContext implements NodeContext {
         int scopeSize = parent == null ? 0 : parent.declared.size();
         for (int step = 0; step < scopeSize; step++) {
             List<GraphNodeContext> sources = new ArrayList<>();
-            for (Object source : base.inputSources.values()) {
-                if (source instanceof GraphNodeContext from && from.parent == parent && !sources.contains(from)) {
+            for (String port : base.inputSources.keySet()) {
+                GraphNodeContext from = base.inputSource(port);
+                if (from != null && from.parent == parent && !sources.contains(from)) {
                     sources.add(from);
                 }
             }

@@ -208,7 +208,16 @@ public class SDFLine extends ShaderDrawable {
      * @param dashed {@code true} to use the dashed-line shader on next draw
      */
     public void setStroke(float lineWidth, boolean dashed) {
-        this.lineWidth = Math.max(lineWidth, Drawing.MIN_THICKNESS / MIN_THICKNESS_DIVISOR);
+        setScaledStroke(Math.max(lineWidth, Drawing.MIN_THICKNESS / MIN_THICKNESS_DIVISOR), dashed);
+    }
+
+    /**
+     * Preserve subpixel widths when shrinking a drawing with its background image.
+     * @param lineWidth positive scaled stroke width
+     * @param dashed whether to draw dashes
+     */
+    public void setScaledStroke(float lineWidth, boolean dashed) {
+        this.lineWidth = lineWidth;
         this.dashed = dashed;
         edgeDist = DEFAULT_EDGE_DIST;
         setShader();

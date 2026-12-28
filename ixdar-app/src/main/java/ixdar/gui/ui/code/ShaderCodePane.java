@@ -16,7 +16,6 @@ import ixdar.graphics.render.sdf.ShaderDrawable.Quad;
 import ixdar.graphics.render.shaders.ShaderProgram;
 import ixdar.graphics.render.text.ColorText;
 import ixdar.gui.ui.Drawing;
-import ixdar.gui.ui.menu.MenuScrollBox;
 import ixdar.gui.ui.text.HyperString;
 import ixdar.gui.ui.code.glsl.GLSLExpressionParser;
 import ixdar.gui.ui.code.glsl.GLSLParseText;
@@ -29,18 +28,13 @@ import ixdar.platform.input.PointerRegion;
  * Renders shader source code into a scrollable pane area using HyperString.
  * Owns its HyperString buffer and a scroll subscription bound.
  */
-public class ShaderCodePane implements PointerRegion {
+public class ShaderCodePane extends CodePane implements PointerRegion {
     public static final float CROSSHAIR_LINE_WIDTH = 2f;
     public static final float CROSSHAIR_SIZE_PX = 20f;
 
 
     public static final String DEFAULT_VIEW_RIGHT = "RIGHT_CODE";
 
-    /**
-     * The box the code lines scroll in, the right half of the framebuffer while the code is shown;
-     * its bounds are the pane's view.
-     */
-    public final MenuScrollBox codeBox;
 
     private final HyperString codeText;
     private final ArrayList<String> displayedLines = new ArrayList<>();
@@ -50,13 +44,10 @@ public class ShaderCodePane implements PointerRegion {
     private final ShaderProgram targetShader;
     private final String title;
     private Bounds parentBounds;
-    private boolean showCode;
     private HyperString showCodeButton;
 
     private final ShaderDrawable uniformProvider;
-    private Scene canvas;
 
-    private int hoverLineIndex = -1;
     private int clickedLineIndex = -1;
     private ShaderBranchInjector shaderBranchInjector;
 
@@ -83,19 +74,16 @@ public class ShaderCodePane implements PointerRegion {
             String title,
             ShaderDrawable provider, Camera2D camera, Scene canvas) {
 
-        this.canvas = canvas;
+        super(DEFAULT_VIEW_RIGHT, canvas, GLSLColorizer::colorize);
         parentBounds.setUpdateCallback(
                 b -> b.update(0, 0,
                         showCode ? Platforms.get().getFrameBufferWidth() / 2 : Platforms.get().getFrameBufferWidth(),
                         Platforms.get().getFrameBufferHeight()));
         this.parentBounds = parentBounds;
-        this.codeText = new HyperString();
+        this.codeText = codeBox.text;
         this.targetShader = shader != null ? shader : provider.getShader();
         this.title = title != null ? title : "Shader";
         this.uniformProvider = provider;
-        showCode = true;
-        codeBox = new MenuScrollBox(DEFAULT_VIEW_RIGHT, () -> showCode && canvas.active);
-        codeBox.text = codeText;
         Bounds paneBounds = codeBox.bounds;
         paneBounds.setUpdateCallback(b -> b.update(
                 Platforms.get().getFrameBufferWidth() / 2,
@@ -146,37 +134,7 @@ public class ShaderCodePane implements PointerRegion {
             for (String ln : fs.split("\n")) {
                 final int idx = gIndex;
                 final boolean isAssignment = GLSLExpressionParser.isAssignmentLine(ln);
-                codeText.addDynamicWord(() -> {
-                    ColorText<?> dyn = new ColorText<>("");
-                    dyn.resetText();
-                    boolean isClicked = (idx == clickedLineIndex);
-                    boolean isHoverPulse = (isAssignment && (idx == hoverLineIndex) && (idx != clickedLineIndex));
-                    Palette drawPalette = canvas.palette;
-                    for (var t : GLSLColorizer.colorize(ln, drawPalette)) {
-                        int k = 0;
-                        for (String w : t.text) {
-                            Color highlight = drawPalette.highlight;
-                            if (isClicked) {
-                                dyn.addWord(w, highlight);
-                            } else if (isHoverPulse) {
-                                dyn.addWord(w, drawPalette.hovered(highlight));
-                            } else {
-                                dyn.addWord(w, t.color.get(Math.min(k, t.color.size() - 1)));
-                            }
-                            k++;
-                        }
-                    }
-                    return dyn;
-                }, palette.text,
-                        () -> {
-                            if (isAssignment)
-                                hoverLineIndex = idx;
-                        },
-                        () -> {
-                            if (hoverLineIndex == idx)
-                                hoverLineIndex = -1;
-                        },
-                        isAssignment ? () -> onLineClicked(idx) : null);
+                addSource(idx, ln, () -> idx == clickedLineIndex, isAssignment ? () -> onLineClicked(idx) : null);
                 if (isAssignment) {
                     codeText.addWord("  ", palette.text, () -> {
                         hoverLineIndex = idx;

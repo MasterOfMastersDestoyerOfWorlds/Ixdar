@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 
 import com.google.gson.Gson;
 
+import ixdar.graphics.render.text.SpecialGlyphs;
 import ixdar.graphics.render.text.FontAtlasDTO;
 import ixdar.platform.input.Keys;
 import ixdar.tools.ControlHint;
@@ -58,6 +59,9 @@ class KeyGlyphsTest {
         Set<Integer> held = new HashSet<>();
         for (FontAtlasDTO.GlyphEntry glyph : atlas.glyphs) {
             held.add(glyph.unicode);
+        }
+        for (String action : new String[]{SpecialGlyphs.EYE, SpecialGlyphs.REPLY, SpecialGlyphs.EDIT, SpecialGlyphs.DELETE}) {
+            assertTrue(held.contains(action.codePointAt(0)), action);
         }
         for (Keys key : Keys.values()) {
             if (key.glyph != 0) {

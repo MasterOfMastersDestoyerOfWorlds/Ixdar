@@ -42,6 +42,8 @@ import ixdar.platform.Platforms;
 import ixdar.platform.gl.GL;
 import ixdar.platform.input.Keys;
 import ixdar.scenes.model.ModelScene;
+import ixdar.scenes.model.ViewCapture;
+import ixdar.tools.review.MeshReview;
 import ixdar.tools.ControlHint;
 import ixdar.tools.sculpt.StrokeSculptTool;
 
@@ -96,6 +98,7 @@ public class MeshNodeViewerScene extends ModelScene {
     /** The material under the cursor as the overlay names it, empty over none. */
     public String materialReadout = "";
 
+    private MeshReview review;
     private final Matrix4f readoutView = new Matrix4f();
     private int readoutCursorX = Integer.MIN_VALUE;
     private int readoutCursorY = Integer.MIN_VALUE;
@@ -341,6 +344,29 @@ public class MeshNodeViewerScene extends ModelScene {
             });
         } catch (Exception e) {
             throw new IllegalStateException("Failed to load OBJ: " + objResource, e);
+        }
+    }
+
+    @Override
+    public void saveView(ViewCapture capture) throws IOException {
+        if (halfEdgeSurface() == null) {
+            return;
+        }
+        Platforms.get().withLocalFile(workingDslPath(), path -> {
+            MeshReview session = review;
+            if (session == null) {
+                session = new MeshReview(this, path, source -> showGraph(source, modelCollection.overrides),
+                        () -> review = null);
+            }
+            session.start(capture);
+            review = session;
+        });
+    }
+
+    @Override
+    public void drawUI() {
+        if (viewBeingSaved == null) {
+            super.drawUI();
         }
     }
 
@@ -857,6 +883,9 @@ public class MeshNodeViewerScene extends ModelScene {
      */
     @Override
     public void drawSceneOverlayText() {
+        if (review != null) {
+            return;
+        }
         drawRefusals();
         HalfEdgeMeshRuntime runtime = surfaceRuntime();
         if (runtime == null || !runtime.materials.authored) {
@@ -1109,6 +1138,7 @@ public class MeshNodeViewerScene extends ModelScene {
                 ? modelCollection.overrides : modelCollection.overridesFor(current));
         overrides.putAll(extraOverrides);
         run.releaseAfterLastReader(viewerOutputs(run, resolvedNode, finalPort));
+        run.trackOrigins = review != null;
         Object result = run.executeGraphResult(resolvedNode, finalPort, overrides);
         run.logTimings(TIMING_PREFIX);
         return result;

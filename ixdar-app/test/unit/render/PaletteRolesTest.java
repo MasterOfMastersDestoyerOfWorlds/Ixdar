@@ -45,6 +45,20 @@ public class PaletteRolesTest {
         return found;
     }
 
+    /** A single colour role belongs to every palette, never to the registry or a static field. */
+    @Test
+    public void colourRolesBelongToPaletteInstances() {
+        for (Class<?> owner : List.of(Palettes.class, Palette.class)) {
+            for (Field field : owner.getDeclaredFields()) {
+                if (Color.class.isAssignableFrom(field.getType())) {
+                    assertTrue(owner == Palette.class && !Modifier.isStatic(field.getModifiers())
+                            && Modifier.isPublic(field.getModifiers()),
+                            field + " must use an existing palette role or be a public instance role set on every palette");
+                }
+            }
+        }
+    }
+
     /**
      * No palette leaves a field unset or a cycle empty.
      *
@@ -96,6 +110,10 @@ public class PaletteRolesTest {
     @Test
     public void everyPalettesTextReadsOnItsBackground() throws IllegalAccessException {
         for (Palette palette : declaredPalettes()) {
+            assertTrue(contrast(palette.background, palette.warning) >= TEXT_ROLE_CONTRAST,
+                    palette.name + " review marker glyph");
+            assertTrue(contrast(palette.warning, palette.panel) >= TEXT_ROLE_CONTRAST,
+                    palette.name + " review marker on panel");
             for (Color ground : new Color[] { palette.background, palette.panel }) {
                 assertTrue(contrast(palette.text, ground) >= TEXT_CONTRAST, palette.name + " text");
                 assertTrue(contrast(palette.mutedText, ground) >= MUTED_TEXT_CONTRAST,

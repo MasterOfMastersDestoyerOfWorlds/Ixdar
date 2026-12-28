@@ -112,6 +112,12 @@ public interface Platform {
     void setCursorMode(CursorMode mode);
 
     /**
+     * Request a pointer shape independently of pointer capture.
+     * @param shape cursor for the current window or canvas
+     */
+    void setCursorShape(CursorShape shape);
+
+    /**
      * Parse an MSDF font-atlas JSON document. Desktop uses Gson; web uses native
      * {@code JSON.parse} bridged through TeaVM.
      *
@@ -204,6 +210,26 @@ public interface Platform {
      * @return {@code true} when the file exists and is readable
      */
     boolean fileExists(String path);
+
+    /** Work requiring a local file rather than a packaged resource. */
+    @FunctionalInterface
+    interface LocalFileAction {
+        /**
+         * Use the readable local file.
+         * @param path local path
+         * @throws IOException on an I/O failure
+         */
+        void run(String path) throws IOException;
+    }
+
+    /**
+     * Invoke an action synchronously on platforms with access to the named local file.
+     * @param path candidate file
+     * @param action work requiring filesystem access
+     * @throws IOException if the action fails
+     */
+    default void withLocalFile(String path, LocalFileAction action) throws IOException {
+    }
 
     /**
      * Asynchronously load a shader source from the {@code glsl/} resource folder.
@@ -431,6 +457,8 @@ public interface Platform {
     void processInputQueue();
 
     enum CursorMode { NORMAL, CAPTURED }
+
+    enum CursorShape { DEFAULT, RESIZE_EW, RESIZE_NS, TEXT, HAND }
 
     interface KeyCallback {
         /**

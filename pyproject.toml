@@ -14,6 +14,7 @@ dependencies = [
 ]
 
 [project.scripts]
+ixdar-notes = "ixdar_automation_cli.notes:main"
 ixdar-cli = "ixdar_automation_cli.ixdar_cli:cli"
 
 [tool.setuptools]

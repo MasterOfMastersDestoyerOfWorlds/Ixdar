@@ -3,21 +3,19 @@ package ixdar.canvas;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.lang.reflect.InvocationTargetException;
-import java.util.function.Supplier;
 import org.teavm.jso.browser.Window;
 
 import org.teavm.jso.JSBody;
 import org.teavm.jso.dom.html.HTMLCanvasElement;
 import org.teavm.jso.dom.html.HTMLDocument;
 
-import ixdar.annotations.scene.SceneDrawable;
 import ixdar.platform.Clock;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.GL;
 import ixdar.platform.gl.web.WebGL;
 import ixdar.platform.gl.web.WebPlatform;
 import ixdar.scenes.Scene;
-import ixdar.scenes.mesh.MeshNodeViewerScene;
+import ixdar.scenes.CanvasSceneMap;
 
 public final class WebLauncher {
     public static final String PRECISION_MEDIUMP_FLOAT_N = "precision mediump float;\n";
@@ -85,27 +83,8 @@ public final class WebLauncher {
             canvas.setHeight(h);
             Platforms.get().setFrameBufferSize(w, h);
 
-            Scene canvas3d;
-            String dataObj = canvas.getAttribute("data-obj");
-            String dataDsl = canvas.getAttribute("data-dsl");
-            if (dataObj != null && !dataObj.isEmpty()) {
-                Platforms.get().log("OBJ viewer: " + dataObj);
-                canvas3d = MeshNodeViewerScene.forObj(dataObj);
-            } else if (dataDsl != null && !dataDsl.isEmpty()) {
-                String dataNode = canvas.getAttribute("data-node");
-                String dataPort = canvas.getAttribute("data-port");
-                if (dataNode == null || dataNode.isEmpty()) dataNode = "output";
-                if (dataPort == null || dataPort.isEmpty()) dataPort = "geometry";
-                Platforms.get().log("DSL viewer: " + dataDsl + " node=" + dataNode + " port=" + dataPort);
-                canvas3d = new MeshNodeViewerScene(dataDsl, dataNode, dataPort);
-            } else {
-                Supplier<? extends SceneDrawable> cs = CanvasSceneMap.MAP.get(canvasId);
-                if (cs == null) {
-                    Platforms.get().log("Scene not found for " + canvasId);
-                }
-                canvas3d = (Scene) cs.get();
-            }
-
+            Scene canvas3d = CanvasSceneMap.create(canvasId, canvas.getAttribute("data-obj"),
+                    canvas.getAttribute("data-dsl"), canvas.getAttribute("data-node"), canvas.getAttribute("data-port"));
             canvas3d.show();
             canvasElements[i] = canvas;
             canvas3dScenes[i] = canvas3d;

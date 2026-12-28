@@ -8,6 +8,7 @@ import org.joml.Vector4f;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import ixdar.graphics.cameras.Bounds;
 import ixdar.graphics.cameras.Camera3D;
 
 /**
@@ -42,6 +43,24 @@ class CameraProjectionTest {
         Vector4f orthographic = clip(true, onTargetPlane);
         assertEquals(perspective.x / perspective.w, orthographic.x / orthographic.w, NDC_TOLERANCE);
         assertEquals(perspective.y / perspective.w, orthographic.y / orthographic.w, NDC_TOLERANCE);
+    }
+
+    @Test
+    void framedTargetStaysAtTheVisibleCentreThroughOrbitAndProjectionChanges() {
+        Bounds visible = new Bounds(0, 40, 620, 960, "scene");
+        float aspect = camera.frameBounds(visible, 1000, 1000);
+        assertEquals(0.62f, aspect, NDC_TOLERANCE);
+        camera.frame(new Vector3f(1, 2, 3), 1, Camera3D.DEFAULT_FRAME_PADDING, aspect);
+        for (boolean orthographic : new boolean[]{false, true}) {
+            camera.setOrbit(camera.azimuth + AZIMUTH, ELEVATION, camera.distance);
+            Vector4f point = clip(orthographic, camera.target);
+            assertEquals(-0.38f, point.x / point.w, NDC_TOLERANCE);
+            assertEquals(0.04f, point.y / point.w, NDC_TOLERANCE);
+        }
+        camera.projectionCenter.zero();
+        Vector4f restored = clip(false, camera.target);
+        assertEquals(0, restored.x / restored.w, NDC_TOLERANCE);
+        assertEquals(0, restored.y / restored.w, NDC_TOLERANCE);
     }
 
     @Test
