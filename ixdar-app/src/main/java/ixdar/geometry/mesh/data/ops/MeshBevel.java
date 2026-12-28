@@ -11,8 +11,8 @@ import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 
 /**
- * Chamfers or rounds the sharp edges of a polygon mesh over primitive arrays: each fan of faces at a vertex pulls its corner back
- * from the bevelled edges, the edges become strips of quads and the vertices where strips meet get a cap polygon.
+ * Bevels sharp edges with quad strips. Three rounded strips bound a cubic triangular patch because fanning their
+ * nonplanar boundary can invert triangles.
  */
 public final class MeshBevel {
     public static final int PAIR_SHIFT = 32;
@@ -104,11 +104,7 @@ public final class MeshBevel {
             cornerVertex[corner] = fanVertex[fan];
         }
         for (int face = 0; face < faceCount; face++) {
-            int[] ring = new int[inSizes[face]];
-            for (int slot = 0; slot < ring.length; slot++) {
-                ring[slot] = cornerVertex[topology.faceStart[face] + slot];
-            }
-            addFace(ring, face);
+            addFace(Arrays.copyOfRange(cornerVertex, topology.faceStart[face], topology.faceStart[face + 1]), face);
         }
         int pathStride = segments + 1;
         int[] pathOrigin = new int[bevelledEdges * 2];
@@ -131,11 +127,17 @@ public final class MeshBevel {
                 long key = ((long) low << PAIR_SHIFT) | high;
                 int[] shared = curveInterior.get(key);
                 if (shared == null && segments > 1) {
+                    Vector3f control = in.at(inCorners[curveCorner[side]]);
+                    Vector3f edge = in.at(inCorners[curveCorner[1 - side]]).sub(control);
+                    if (edge.lengthSquared() > 0f) {
+                        Vector3f middle = positions.at(low).lerp(positions.at(high), 0.5f);
+                        control.fma(middle.sub(control).dot(edge) / edge.lengthSquared(), edge);
+                    }
                     shared = new int[segments - 1];
                     for (int step = 1; step < segments; step++) {
                         float t = (float) step / segments;
                         Vector3f at = positions.at(low).mul((1f - t) * (1f - t))
-                                .fma(2f * t * (1f - t), in.at(inCorners[curveCorner[side]])).fma(t * t, positions.at(high));
+                                .fma(2f * t * (1f - t), control).fma(t * t, positions.at(high));
                         shared[step - 1] = positions.append(at);
                         setSource(shared[step - 1], sourceVertex[low]);
                     }
@@ -165,7 +167,35 @@ public final class MeshBevel {
         }
         int[][] caps = BevelCaps.rings(pathOrigin, pathData, paths, pathStride, vertexCount);
         for (int vertex = 0; vertex < vertexCount; vertex++) {
-            if (caps[vertex] != null) {
+            if (segments > 1 && caps[vertex] != null && caps[vertex].length == 3 * segments) {
+                int[] ring = caps[vertex];
+                int[] previous = Arrays.copyOf(ring, segments + 1);
+                int middle = segments / 2;
+                float t = (float) middle / segments;
+                Vector3f chord = positions.at(ring[0]).lerp(positions.at(ring[segments]), t);
+                Vector3f bend = positions.at(ring[middle]).sub(chord).div(middle * (segments - middle));
+                Vector3f lift = in.at(vertex).mul(3f).sub(positions.at(ring[0])).sub(positions.at(ring[segments]))
+                        .sub(positions.at(ring[2 * segments])).div(segments * segments * segments);
+                for (int row = 1; row <= segments; row++) {
+                    int rowWidth = segments - row;
+                    int[] current = new int[rowWidth + 1];
+                    current[0] = ring[ring.length - row];
+                    current[rowWidth] = ring[segments + row];
+                    for (int column = 1; column < rowWidth; column++) {
+                        Vector3f point = positions.at(current[0]).lerp(positions.at(current[rowWidth]), (float) column / rowWidth);
+                        int product = column * (rowWidth - column);
+                        current[column] = positions.append(point.fma(product, bend).fma(product * row, lift));
+                        setSource(current[column], vertex);
+                    }
+                    for (int column = 0; column <= rowWidth; column++) {
+                        addFace(new int[] {previous[column], previous[column + 1], current[column]}, vertexFace[vertex]);
+                        if (column < rowWidth) {
+                            addFace(new int[] {previous[column + 1], current[column + 1], current[column]}, vertexFace[vertex]);
+                        }
+                    }
+                    previous = current;
+                }
+            } else if (caps[vertex] != null) {
                 addFace(caps[vertex], vertexFace[vertex]);
             }
         }

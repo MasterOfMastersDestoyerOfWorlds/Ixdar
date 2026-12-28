@@ -8,11 +8,14 @@ import java.util.Arrays;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
+import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.ops.MeshBevel;
+import ixdar.geometry.mesh.data.ops.MeshTopologyAnalysis;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.quadlayout.extraction.ExtractedQuadMesh;
+import ixdar.nodegraph.runtime.NodeGraphRuntime;
 
 /**
  * {@code bevel} on a hand-built unit cube and on a flat strip: the cube's twelve edges become strips and its eight corners caps, the
@@ -21,6 +24,8 @@ import ixdar.geometry.mesh.quadlayout.extraction.ExtractedQuadMesh;
 class MeshBevelTest {
 
     private static final float WIDTH = 0.1f;
+    private static final float ROOF_WIDTH = 0.31f;
+    private static final int ROOF_SEGMENTS = 6;
 
     private static final float RIGHT_ANGLE = 30f;
 
@@ -64,7 +69,7 @@ class MeshBevelTest {
         assertEquals(CUBE_FACES + CUBE_EDGES + CUBE_CORNERS, bevel.faceSizes.length, "faces, strips and caps");
         assertEquals(CUBE_CORNERS * 3, bevel.positions.size(), "each of the 24 face corners became a vertex");
         MeshBevel rounded = bevelled(cube(), CUBE_QUADS, WIDTH, 2, RIGHT_ANGLE);
-        assertEquals(CUBE_FACES + CUBE_EDGES * 2 + CUBE_CORNERS, rounded.faceSizes.length, "two quads across each edge");
+        assertEquals(CUBE_FACES + CUBE_EDGES * 2 + CUBE_CORNERS * 4, rounded.faceSizes.length, "four triangles per rounded corner");
         for (MeshBevel result : new MeshBevel[] {bevel, rounded}) {
             int cornerTotal = Arrays.stream(result.faceSizes).sum();
             assertEquals(EULER_CHARACTERISTIC, result.positions.size() - cornerTotal / 2 + result.faceSizes.length, "a sphere topology");
@@ -166,6 +171,52 @@ class MeshBevelTest {
                         + bevel.sourceFace[face] + " does, " + outputNormal + " against " + sourceNormal);
             }
         }
+    }
+
+    @Test
+    void penroseRoofHasClosedOutwardTrianglesEvenAtRoundedCorners() {
+        PackedPoints points = cube();
+        for (int vertex = 0; vertex < points.size(); vertex++) {
+            Vector3f point = points.at(vertex).mul(0.5f);
+            points.set(vertex, point.x, point.y, point.z);
+        }
+        MeshBevel roof = bevelled(points, CUBE_QUADS, ROOF_WIDTH, ROOF_SEGMENTS, RIGHT_ANGLE);
+        HalfEdgeMesh mesh = HalfEdgeMeshOps.bulkAllocateMixed(roof.positions, roof.faceSizes, roof.faceCorners);
+        for (int edge = 0; edge < mesh.edgeCount(); edge++) {
+            assertTrue(!mesh.isBoundaryEdge(edge), "open roof edge " + edge);
+        }
+        int start = 0;
+        int inward = 0;
+        for (int size : roof.faceSizes) {
+            Vector3f anchor = roof.positions.at(roof.faceCorners[start]);
+            for (int step = 1; step < size - 1; step++) {
+                Vector3f first = roof.positions.at(roof.faceCorners[start + step]).sub(anchor);
+                Vector3f second = roof.positions.at(roof.faceCorners[start + step + 1]).sub(anchor);
+                Vector3f normal = first.cross(second);
+                assertTrue(normal.length() > TOLERANCE, "collapsed triangle");
+                if (normal.dot(anchor) <= 0f) {
+                    inward++;
+                }
+            }
+            start += size;
+        }
+        assertEquals(0, inward, "triangles facing the cube centre");
+    }
+
+    @Test
+    void scaledVaultCapHasNoFolds() throws Exception {
+        var graph = NodeGraphRuntime.fromSource("""
+                rounded = bevel(geometry=cube().mesh, width=0.31, segments=6)
+                cap = transform_geometry(geometry=rounded.geometry, translation=<0, -0.095, 0>, scale=<2.98, 1.67, 3.14>)
+                """);
+        GeometryBundle cap = (GeometryBundle) graph.executeGraphResult("cap", "geometry");
+        MeshTopologyAnalysis analysis = new MeshTopologyAnalysis();
+        analysis.analyze(cap.mesh());
+        assertEquals(1, analysis.shellCount);
+        assertEquals(0, analysis.boundaryEdgeCount);
+        assertEquals(0, analysis.nonManifoldEdgeCount);
+        assertEquals(0, analysis.inwardShellCount());
+        assertEquals(0, analysis.foldedFaceCount());
     }
 
     private static PackedPoints cube() {
