@@ -38,6 +38,7 @@ from pathlib import Path
 
 from .build_state import BUILD_OUTPUTS, CLASSPATH_FILE, REPO_DIR, RESOURCES_INPUT
 from .checkout import MODULE_DIRECTORY, POM_FILE, checkout_root, run_maven
+from .cli_commands.sculpt_dsl import snapshot_assets
 
 SCENE_HOST_FILE = os.path.join("tmp", "scene-host.json")
 DEFAULT_REMOTE_PARENT = "ixd-scenes"
@@ -671,8 +672,10 @@ class SceneHost:
                 continue
             if _under(value, self.root):
                 inputs.append(os.path.relpath(value, self.root))
+                inputs.extend(os.path.relpath(asset, self.root) for asset in snapshot_assets(value))
             elif self.external(value):
                 externals.append(value)
+                externals.extend(snapshot_assets(value))
         return inputs, externals
 
     def ship(self, command: list[str], cwd: str = "") -> list[str]:
@@ -797,6 +800,7 @@ class SceneHost:
         :param paths: Absolute local paths.
         :raises SceneHostError: When the copy fails.
         """
+        paths = [*paths, *(asset for path in paths for asset in snapshot_assets(path))]
         existing = [os.path.relpath(path, self.root) for path in paths
                     if _under(path, self.root) and os.path.exists(path)]
         self.send(self.root, existing, self.remote_root)

@@ -7415,7 +7415,7 @@
           "description": "Torus centred at the origin, tube encircling the Y axis. Closed, genus 1, so V - E + F \u003d 0."
         }
       ],
-      "description": "Generates a torus: a closed genus-1 surface with a fully regular face grid, no poles and no boundary, optionally triangulated."
+      "description": "Generates a torus, a circular tube bent into a closed ring. The genus-1 surface has a regular face grid, no poles and no boundary. Optionally triangulated."
     },
     {
       "id": "trace_outline",

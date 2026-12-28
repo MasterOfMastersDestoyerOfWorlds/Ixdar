@@ -1269,7 +1269,7 @@ Convert a stroke-sculpt DSL and its SVGs, in place, to strokes that carry their 
 
 ### `sculpt-snapshot`
 
-[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/sculpt_snapshot.py#L31)
+[↑ Contents](#contents) · [link to code](../ixdar_automation_cli/cli_commands/sculpt_snapshot.py#L29)
 
 Copy a sculpt DSL and every file its nodes read into the next tmp/rounds/round<NN>/, the copy's paths pointing at the copies.
 

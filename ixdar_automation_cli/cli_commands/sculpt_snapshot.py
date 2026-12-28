@@ -6,7 +6,7 @@ that point back at the live layers (``svg="dsl/skull/jaw.svg"``, ``load_mesh(pat
 hold a second DSL (``base.dsl``). This command copies the one sculpt DSL and every file its nodes
 name (stroke_sculpt and silhouette_hull ``svg``, load_mesh ``path``), with the ``.strokes`` sidecar
 sculpt-sync keeps beside a stroke_sculpt SVG, into the round directory and
-points the copied DSL at those copies by absolute path, so the round evaluates from any checkout
+points the copied DSL at those copies by filename, so the round evaluates from any checkout
 without touching the live files.
 
 Usage:
@@ -20,10 +20,8 @@ from pathlib import Path
 
 from ..checkout import checkout_root, dsl_path
 from ..cli_registry import CliCommandResult, cli_command
-from .sculpt_dsl import FILE_ARGUMENTS, dsl_nodes, resolve_resource, unquoted
+from .sculpt_dsl import FILE_ARGUMENTS, ROUND_DIRECTORY, SIDECAR_SUFFIX, dsl_nodes, resolve_resource, unquoted
 
-ROUND_DIRECTORY = re.compile(r"^round(\d+)$")
-SIDECAR_SUFFIX = ".strokes"
 SIDECAR_NODES = {"stroke_sculpt"}
 SYNCED_MARK = "data-pts="
 
@@ -34,17 +32,16 @@ def sculpt_snapshot(dsl: str, rounds: str = "tmp/rounds", number: int = 0) -> Cl
 
     The round holds exactly one .dsl (the sculpt's own name) and each svg= / path= file under its own
     name, a stroke_sculpt SVG's .strokes sidecar beside it; two different files with one name are
-    refused, and so is a synced SVG whose sidecar is missing. The copied DSL names them by absolute path,
-    so it evaluates anywhere (``model --path``, ``mesh-dsl --name``, a judge's run) and
-    ``sculpt-animate --rounds`` replays it.
+    refused, and so is a synced SVG whose sidecar is missing. The copied DSL references files by
+    name relative to its own folder, so the entire round can move together.
 
     :param dsl: Sculpt DSL file, absolute or relative to the checkout.
     :param rounds: Directory holding the round<NN>/ snapshots.
     :param number: Round number to write; default one past the highest existing.
     """
     root = str(checkout_root())
-    source_dsl = resolve_resource(dsl, root)
-    rounds_dir = rounds if os.path.isabs(rounds) else os.path.join(root, rounds)
+    source_dsl = resolve_resource(dsl_path(dsl), root)
+    rounds_dir = os.path.join(root, os.path.normpath(dsl_path(rounds)))
     os.makedirs(rounds_dir, exist_ok=True)
     existing = [int(match.group(1)) for name in os.listdir(rounds_dir) if (match := ROUND_DIRECTORY.match(name))]
     number = number or (max(existing, default=0) + 1)
@@ -52,14 +49,15 @@ def sculpt_snapshot(dsl: str, rounds: str = "tmp/rounds", number: int = 0) -> Cl
     if os.path.exists(snapshot):
         return CliCommandResult(payload={"ok": False, "error": f"{snapshot} exists; pass another --number"},
                                 exit_code=2)
-    lines = open(source_dsl, encoding="utf-8").read().splitlines()
+    lines = Path(source_dsl).read_text(encoding="utf-8").splitlines()
     copies: dict[str, str] = {}
     for node in dsl_nodes(lines):
         argument = FILE_ARGUMENTS.get(node["type"])
         if not argument or argument not in node["arguments"]:
             continue
         written = unquoted(node["arguments"][argument])
-        source = resolve_resource(written, root)
+        beside_dsl = os.path.join(os.path.dirname(source_dsl), dsl_path(written))
+        source = beside_dsl if os.path.isfile(beside_dsl) else resolve_resource(dsl_path(written), root)
         # A stroke layer is its SVG plus the sidecar sculpt-sync keeps beside it, which the node reads
         # from the SVG's own folder: the copy needs both, or a synced SVG refuses to load.
         sidecar = os.path.splitext(source)[0] + SIDECAR_SUFFIX
@@ -69,8 +67,13 @@ def sculpt_snapshot(dsl: str, rounds: str = "tmp/rounds", number: int = 0) -> Cl
                 return CliCommandResult(payload={"ok": False, "error": f"two files named {name}: {copies[name]} and "
                                                  f"{file}"}, exit_code=2)
             copies[name] = file
-        target = os.path.abspath(os.path.join(snapshot, os.path.basename(source)))
-        lines[node["line"]] = lines[node["line"]].replace(f'{argument}="{written}"', f'{argument}="{dsl_path(target)}"', 1)
+        target = os.path.basename(source)
+        lines[node["line"]] = re.sub(
+            rf'(\b{argument}\s*=\s*)"{re.escape(written)}"',
+            lambda match: f'{match[1]}"{target}"',
+            lines[node["line"]],
+            count=1,
+        )
     os.makedirs(snapshot)
     for name, source in copies.items():
         shutil.copy2(source, os.path.join(snapshot, name))

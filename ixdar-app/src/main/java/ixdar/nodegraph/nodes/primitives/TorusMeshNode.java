@@ -59,8 +59,8 @@ public class TorusMeshNode implements MeshNode {
 
     @Override
     public String description() {
-        return "Generates a torus: a closed genus-1 surface with a fully regular face grid,"
-                + " no poles and no boundary, optionally triangulated.";
+        return "Generates a torus, a circular tube bent into a closed ring. The genus-1 surface"
+                + " has a regular face grid, no poles and no boundary. Optionally triangulated.";
     }
 
     @Override

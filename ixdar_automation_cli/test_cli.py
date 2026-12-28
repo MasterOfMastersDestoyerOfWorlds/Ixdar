@@ -1051,7 +1051,8 @@ class SculptSnapshotTest(unittest.TestCase):
             snapshot = payload["snapshot"]
             self.assertEqual(sorted(payload["files"] + ["skull.dsl"]), sorted(os.listdir(snapshot)))
             copied = Path(payload["dsl"]).read_text(encoding="utf-8")
-            self.assertIn(f'svg="{os.path.join(snapshot, "skull.svg")}"'.replace("\\", "/"), copied)
+            self.assertIn('svg="skull.svg"', copied)
+            self.assertIn('path="base.ply"', copied)
 
     def test_the_copied_dsl_names_files_with_forward_slashes_on_windows_style_paths(self):
         # tmp\rounds\round01\ read as DSL escapes is \r and a tab-less mangling: the copy must hold no backslash.
@@ -1069,7 +1070,27 @@ class SculptSnapshotTest(unittest.TestCase):
             self.assertTrue(payload["ok"], payload)
             copied = Path(payload["dsl"]).read_text(encoding="utf-8")
             self.assertNotIn("\\", copied)
-            self.assertIn('svg="', copied)
+            snapshot = Path(directory).resolve() / "tmp" / "trounds" / "rounds" / "round01"
+            self.assertEqual(snapshot, Path(payload["snapshot"]))
+            for argument, name in (("svg", "skull.svg"), ("path", "base.ply")):
+                self.assertIn(f'{argument}="{name}"', copied)
+                self.assertTrue((snapshot / name).is_file())
+
+    def test_snapshot_resolves_the_layer_next_to_its_dsl(self):
+        from ixdar_automation_cli.cli_commands import sculpt_snapshot
+        with tempfile.TemporaryDirectory() as directory, \
+                patch.object(sculpt_snapshot, "checkout_root", return_value=Path(make_checkout(directory))):
+            root = Path(directory).resolve()
+            layer = root / "model" / "layers"
+            layer.mkdir(parents=True)
+            (layer / "detail.svg").write_text("<svg/>", encoding="utf-8")
+            (root / "model" / "detail.dsl").write_text(
+                'sculpt = stroke_sculpt(svg = "layers/detail.svg")\n', encoding="utf-8"
+            )
+            payload = sculpt_snapshot.sculpt_snapshot(dsl=r"model\detail.dsl").payload
+            copied = Path(payload["dsl"])
+            self.assertIn('svg = "detail.svg"', copied.read_text(encoding="utf-8"))
+            self.assertEqual("<svg/>", copied.with_name("detail.svg").read_text(encoding="utf-8"))
 
     def test_a_synced_svg_without_its_sidecar_is_refused(self):
         from ixdar_automation_cli.cli_commands import sculpt_snapshot
@@ -2767,6 +2788,23 @@ class SceneHostTest(unittest.TestCase):
         commands, names = self.tar_copy(remote, lambda host: host.pull())
         self.assertEqual(["tmp/shot.png"], names)
         self.assertEqual(["tar", "-xf", "-"], commands[-1])
+
+    def test_snapshot_launch_and_model_switch_ship_only_the_rounds_referenced_assets(self):
+        host = scene_host.SceneHost(self.HOST, self.DIRECTORY, self.root, self.REMOTE_HOME,
+                                    self.REMOTE_HOME + "/data")
+        folder = Path(self.root, "tmp", "round01")
+        folder.mkdir(parents=True)
+        model = folder / "head.dsl"
+        model.write_text('base = load_mesh(path="base.ply")\nhead = stroke_sculpt(svg="head.svg")\n',
+                         encoding="utf-8")
+        for name in ("base.ply", "head.svg", "head.strokes", "unrelated.svg"):
+            (folder / name).touch()
+        expected = [os.path.relpath(folder / name, self.root)
+                    for name in ("head.dsl", "base.ply", "head.svg", "head.strokes")]
+        self.assertEqual((expected, []), host.input_paths([f"-Dixdar.model={model}"]))
+        with patch.object(host, "send") as send:
+            host.push([str(model)])
+            send.assert_called_once_with(self.root, expected, host.remote_root)
 
     def test_a_file_outside_every_root_maps_under_external(self):
         host = scene_host.SceneHost(self.HOST, self.DIRECTORY, self.root, self.REMOTE_HOME,
