@@ -187,6 +187,7 @@ public class PointerDispatcher {
                     trap.camera.getNormalizePosY(heldCursorWindowY), click);
             return;
         }
+        boolean consumed = false;
         if (button == MOUSE_BUTTON_LEFT && action == ACTION_RELEASE && pressTool != null) {
             Tool tool = pressTool;
             pressTool = null;
@@ -196,15 +197,16 @@ public class PointerDispatcher {
                         trap.lastY - pressWindowY) <= MouseTrap.CLICK_DRAG_THRESHOLD_PX);
                 return;
             }
-            boolean click = trap.heldPressPosition != null && trap.heldPressPosition.distance(trap.lastX,
-                    trap.lastY) <= MouseTrap.CLICK_DRAG_THRESHOLD_PX;
-            if (tool.onRelease(trap.normalizedPosX, trap.normalizedPosY, click)) {
-                trap.trackPress(button, action);
-                trap.mouseReleased();
-                return;
-            }
+            boolean click = !trap.heldPressDragged && trap.heldPressPosition != null
+                    && trap.heldPressPosition.distance(trap.lastX, trap.lastY) <= MouseTrap.CLICK_DRAG_THRESHOLD_PX;
+            consumed = tool.onRelease(trap.normalizedPosX, trap.normalizedPosY, click);
         }
+        boolean finishedDrag = button == MOUSE_BUTTON_LEFT && action == ACTION_RELEASE && trap.heldPressDragged;
         trap.trackPress(button, action);
+        if (consumed || finishedDrag) {
+            trap.mouseReleased();
+            return;
+        }
         trap.mouseButton(button, action, mods);
     }
 
@@ -219,7 +221,6 @@ public class PointerDispatcher {
      */
     public void moveOrDrag(MouseTrap trap, long window, float x, float y) {
         if (pressHolder == null && !toolHoldsPress) {
-            trap.trackDrag(x, y);
             trap.moveOrDrag(window, x, y);
         } else {
             mouseDragged(trap, x, y);

@@ -27,6 +27,7 @@ import ixdar.geometry.mesh.data.paths.spline.SurfaceWaypoints;
 import ixdar.graphics.cameras.Camera2D;
 import ixdar.graphics.cameras.Camera3D;
 import ixdar.platform.Platforms;
+import ixdar.platform.input.KeyNames;
 import ixdar.platform.gl.GL;
 import ixdar.platform.Platform;
 import ixdar.input.CanvasScroll;
@@ -175,6 +176,43 @@ class RingCameraDragHoverTest {
         release(orbit);
         frame();
         assertFalse(scene.cameraMoving(), "the release brings the hover back");
+    }
+
+    @Test
+    void reversingAnOrbitThroughTheClickThresholdRestoresThePoseWithoutClicking() {
+        scene.switchTool(scene.orbitTool);
+        camera.setOrbit(0f, 0f, camera.distance);
+        for (int pass = 0; pass < 2; pass++) {
+            if (pass == 1) {
+                camera.pointerPressed(START_X, MIDDLE_Y, KeyNames.MOD_SHIFT);
+                camera.pointerDragged(START_X, MIDDLE_Y, START_X + DRAG_STEP, MIDDLE_Y);
+                camera.wheelScrolled(1);
+            }
+            for (float start : new float[] {START_X, START_X + DRAG_STEP + 0.5f}) {
+                for (boolean horizontal : new boolean[] {true, false}) {
+                    pointer.moveOrDrag(orbit, 0L, start, MIDDLE_Y);
+                    press(orbit);
+                    Vector3f target = new Vector3f(camera.orbitTarget);
+                    float distance = camera.distance;
+                    float azimuth = camera.azimuth;
+                    float elevation = camera.elevation;
+                    for (float offset : new float[] {CLICK_WOBBLE, DRAG_STEP, CLICK_WOBBLE, 0f}) {
+                        pointer.moveOrDrag(orbit, 0L, start + (horizontal ? offset : 0f),
+                                MIDDLE_Y + (horizontal ? 0f : offset));
+                        assertEquals(target, camera.orbitTarget);
+                        assertEquals(distance, camera.distance);
+                        if (offset == DRAG_STEP) {
+                            assertNotEquals(horizontal ? azimuth : elevation,
+                                    horizontal ? camera.azimuth : camera.elevation);
+                        }
+                    }
+                    release(orbit);
+                    assertEquals(azimuth, camera.azimuth, 1e-6f);
+                    assertEquals(elevation, camera.elevation, 1e-6f);
+                    assertEquals(0L, scene.lastEmptyClickMillis);
+                }
+            }
+        }
     }
 
     @Test

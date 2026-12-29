@@ -52,6 +52,9 @@ public class MouseTrap {
     /** Whether the held left press has moved past {@link #CLICK_DRAG_THRESHOLD_PX}; kept until release. */
     public boolean heldPressDragged;
 
+    /** The first drag includes travel inside the click threshold. Later samples keep subpixel precision. */
+    public final Vector2f dragOrigin = new Vector2f();
+
     /** Frames until the wheel zoom counts as over; see {@link #isZooming()}. */
     public int zoomSettleFramesLeft;
 
@@ -190,7 +193,7 @@ public class MouseTrap {
             return;
         }
         heldPressDragged = false;
-        heldPressPosition = action == ACTION_PRESS && active ? new Vector2f(lastX, lastY) : null;
+        heldPressPosition = action == ACTION_PRESS && active ? new Vector2f(dragOrigin) : null;
     }
 
     /**
@@ -201,7 +204,8 @@ public class MouseTrap {
      * @param y cursor y in window pixels
      */
     public void trackDrag(float x, float y) {
-        if (heldPressPosition != null && heldPressPosition.distance(x, y) > CLICK_DRAG_THRESHOLD_PX) {
+        if (!heldPressDragged && heldPressPosition != null
+                && heldPressPosition.distance(x, y) > CLICK_DRAG_THRESHOLD_PX) {
             heldPressDragged = true;
         }
     }
@@ -242,6 +246,7 @@ public class MouseTrap {
         dropHoverLockOnMotion(x, y);
         int previousX = lastX;
         int previousY = lastY;
+        dragOrigin.set(x, y);
         normalizedPosX = camera.getNormalizePosX(x);
         normalizedPosY = camera.getNormalizePosY(y);
         lastX = (int) x;
@@ -272,8 +277,9 @@ public class MouseTrap {
         }
         dropHoverLockOnMotion(x, y);
         if (controller != null) {
-            controller.pointerDragged(lastX, lastY, x, y);
+            controller.pointerDragged(dragOrigin.x, dragOrigin.y, x, y);
         }
+        dragOrigin.set(x, y);
         normalizedPosX = camera.getNormalizePosX(x);
         normalizedPosY = camera.getNormalizePosY(y);
         lastX = (int) x;
@@ -444,7 +450,12 @@ public class MouseTrap {
             return;
         }
         boolean leftDown = Platforms.gl().getMouseButton(window, MouseButtons.MOUSE_BUTTON_LEFT);
-        if (leftDown && pressPosition != null && pressPosition.distance(x, y) > CLICK_DRAG_THRESHOLD_PX) {
+        boolean wasDragging = heldPressDragged;
+        trackDrag(x, y);
+        if (leftDown && pressPosition != null && heldPressDragged) {
+            if (!wasDragging) {
+                dragOrigin.set(heldPressPosition);
+            }
             mouseDragged(x, y);
         } else {
             mousePos(x, y);
