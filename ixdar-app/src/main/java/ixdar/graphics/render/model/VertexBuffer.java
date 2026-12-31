@@ -1,7 +1,7 @@
 package ixdar.graphics.render.model;
 
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 
 /**
  * One vertex array with its vertex buffer and optional element buffer. Zero handles mean
@@ -40,7 +40,7 @@ public final class VertexBuffer {
         if (vertices.length == 0) {
             return;
         }
-        GL gl = Platforms.gl();
+        Gl gl = Platforms.gl();
         vao = gl.genVertexArrays();
         vbo = gl.genBuffers();
         gl.bindVertexArray(vao);
@@ -74,7 +74,7 @@ public final class VertexBuffer {
         if (vao == 0) {
             return;
         }
-        GL gl = Platforms.gl();
+        Gl gl = Platforms.gl();
         gl.bindVertexArray(vao);
         if (ebo == 0) {
             ebo = gl.genBuffers();
@@ -86,7 +86,7 @@ public final class VertexBuffer {
 
     /** Free the buffers and zero every handle and count. */
     public void delete() {
-        GL gl = Platforms.gl();
+        Gl gl = Platforms.gl();
         if (vao != 0) {
             gl.deleteVertexArrays(vao);
         }

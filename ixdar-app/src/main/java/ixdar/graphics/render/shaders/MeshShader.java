@@ -5,7 +5,7 @@ import java.io.UnsupportedEncodingException;
 import java.util.function.UnaryOperator;
 
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 
 public class MeshShader extends ShaderProgram {
     public static final int VERTEX_STRIDE_FLOATS = 8;
@@ -49,7 +49,7 @@ public class MeshShader extends ShaderProgram {
     @Override
     public void init() {
         super.init();
-        GL gl = Platforms.gl();
+        Gl gl = Platforms.gl();
         vao.bind();
         vbo.bind(gl.ARRAY_BUFFER());
 

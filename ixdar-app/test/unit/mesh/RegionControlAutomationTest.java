@@ -43,7 +43,7 @@ import ixdar.gui.terminal.commands.RingDeleteCommand;
 import ixdar.gui.terminal.commands.SelectCommand;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.platform.input.Keys;
 import ixdar.scenes.Scene;
 import ixdar.scenes.main.Toggle;
@@ -125,7 +125,7 @@ class RegionControlAutomationTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     private Scene runtimeCanvasBefore;
 
@@ -162,8 +162,8 @@ class RegionControlAutomationTest {
     void installScene() {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
-        GL quietGl = (GL) Proxy.newProxyInstance(GL.class.getClassLoader(),
-                new Class<?>[] {GL.class}, (proxy, method, arguments) -> {
+        Gl quietGl = (Gl) Proxy.newProxyInstance(Gl.class.getClassLoader(),
+                new Class<?>[] {Gl.class}, (proxy, method, arguments) -> {
                     if (GET_PLATFORM_ID.equals(method.getName())) {
                         return STAND_IN_PLATFORM_ID;
                     }

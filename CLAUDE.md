@@ -96,7 +96,7 @@ When the user names a method or target, optimize that one. State a bigger opport
 
 # Scenes and visual debugging
 
-An interactive view is a scene: a class extending `Scene` (or `Canvas3D`) annotated `@SceneAnnotation(id = "...")` and registered by the annotation processor. The entry point is `ixdar.canvas.IxdarWindow <id>`, and every scene id has a `.vscode/launch.json` entry for F5. Scaffold a new scene with `ixdar-cli new-scene` rather than hand-writing the boilerplate.
+An interactive view is a scene: a class extending `Scene` (or `Canvas3D`) annotated `@SceneAnnotation(id = "...")` and registered by the annotation processor. The entry point is `ixdar.platform.gl.lwjgl.IxdarWindow <id>`, and every scene id has a `.vscode/launch.json` entry for F5. Scaffold a new scene with `ixdar-cli new-scene` rather than hand-writing the boilerplate.
 
 To see a render, use `ixdar-cli run-scene --scene <id>` and nothing else: no hand-rolled `java`, `mvn exec:java` or health-poll loops. It builds, launches headless, waits for `sceneReady`, screenshots and shuts the JVM down. Never pass a port and never sleep waiting for a scene: each scene the CLI starts is recorded with its pid and port in `tmp/automation/<pid>.json`, every command reads it, `--keep-alive` returns once the scene is ready, `run-scene` and `launch` refuse while the checkout already has a live scene (naming its pid). Use `ixdar-cli stop-scene` to stop the sole CLI scene. It does nothing when none are running. If several are running, use `ixdar-cli stop-scene <PID>` to select one or `ixdar-cli stop-scene --all` to stop them all. The command waits for the selected processes to exit. `ixdar-cli launch "<entry>"` runs a launch entry the way F5 does. Both write the scene's output to the next free `tmp/logs/<scene>-<mesh or entry>-<n>.log` of the checkout they run in, print that path first and return it as `log`; `tmp/logs/latest-<scene>.log` is always the newest run. `ixdar-cli multiview` composites eight views into one PNG with `viewOrder` naming the cells. Then `Read` the PNG.
 
@@ -104,7 +104,7 @@ Do not write a per-scene renderer or a bespoke visualizer: the runtime already d
 
 # Web build (TeaVM)
 
-`./tools/teavm-build.sh` packages the browser bundle and fails the build itself when TeaVM emits a stub `classes.js`; the full log is `ixdar-app/target/teavm-build.log`. Everything reachable from `ixdar.canvas.WebLauncher` must stay inside TeaVM's class library: no `Files.readString`/`writeString` (use `readAllBytes` and `write` with `StandardCharsets.UTF_8`), no `Arrays.compare` on arrays, and no Gson or other reflection on the web path (parse with `Platforms.get().parseJson`). A `[ERROR] ... was not found` line names the missing method; the class to change is usually one step up the call graph.
+`./tools/teavm-build.sh` packages the browser bundle and fails the build itself when TeaVM emits a stub `classes.js`; the full log is `ixdar-app/target/teavm-build.log`. Everything reachable from `ixdar.platform.gl.web.WebLauncher` must stay inside TeaVM's class library: no `Files.readString`/`writeString` (use `readAllBytes` and `write` with `StandardCharsets.UTF_8`), no `Arrays.compare` on arrays, and no Gson or other reflection on the web path (parse with `Platforms.get().parseJson`). A `[ERROR] ... was not found` line names the missing method; the class to change is usually one step up the call graph.
 
 # Automation
 

@@ -1,7 +1,7 @@
 package ixdar.geometry.tsp.shell;
 
 import ixdar.gui.terminal.TerminalParseException;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 
 public class Range {
     public static final String RANGE_SEPARATOR = "-";
@@ -88,7 +88,7 @@ public class Range {
      * @param p point whose {@code getID()} is checked
      * @return {@code true} when the ID lies in the interval (in either direction)
      */
-    public boolean hasPoint(PointND p) {
+    public boolean hasPoint(PointNd p) {
         if (reversed) {
             if (p.getID() <= startIdx && p.getID() >= endIdx) {
                 return true;

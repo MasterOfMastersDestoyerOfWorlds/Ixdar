@@ -4,7 +4,7 @@ import java.io.IOException;
 
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -12,7 +12,7 @@ import ixdar.annotations.automation.RouteParamType;
 import ixdar.automation.AutomationEndpoint;
 import ixdar.input.MouseTrap;
 
-@AutomationRouteAnnotation(path = "input/scroll", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "input/scroll", method = ApiMethod.POST)
 public class InjectScroll extends AutomationEndpoint implements AutomationRoute {
     public static final String DELTA = "delta";
     public static final String DELTA_X = "deltaX";

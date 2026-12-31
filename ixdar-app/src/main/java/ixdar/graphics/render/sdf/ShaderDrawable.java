@@ -13,9 +13,9 @@ import ixdar.graphics.cameras.Camera;
 import ixdar.graphics.render.Texture;
 import ixdar.graphics.render.color.Color;
 import ixdar.graphics.render.shaders.ShaderProgram;
-import ixdar.glsl.GLSLParseText;
+import ixdar.glsl.GlslParseText;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.platform.gl.IxBuffer;
 import ixdar.platform.Platform;
 import ixdar.scenes.Scene;
@@ -42,7 +42,7 @@ public abstract class ShaderDrawable {
 
     public float texWidth;
 
-    protected GL gl = Platforms.gl();
+    protected Gl gl = Platforms.gl();
     protected Camera camera;
 
     protected float drawX;
@@ -193,35 +193,35 @@ public abstract class ShaderDrawable {
      *
      * @return map keyed by uniform name with rendered text and value tuples
      */
-    public Map<String, GLSLParseText> getUniformMap() {
-        Map<String, GLSLParseText> map = new HashMap<>();
+    public Map<String, GlslParseText> getUniformMap() {
+        Map<String, GlslParseText> map = new HashMap<>();
         Map<String, Object> uniformMap = shader.uniformMap;
         for (String key : uniformMap.keySet()) {
             Object value = uniformMap.get(key);
             if (value instanceof Float) {
                 Float f = (Float) value;
-                GLSLParseText.put(map, key, f);
+                GlslParseText.put(map, key, f);
             } else if (value instanceof Boolean) {
                 Boolean b = (Boolean) value;
 
-                map.put(key, new GLSLParseText(b ? "tru" : "false", Scene.activePalette().success,
+                map.put(key, new GlslParseText(b ? "tru" : "false", Scene.activePalette().success,
                         new Vector4f(b ? 1f : 0f, 0f, 0f, 0f), 1, key));
             } else if (value instanceof Vector2f) {
                 Vector2f vec2 = (Vector2f) value;
-                GLSLParseText.put(map, key, vec2.x, vec2.y);
+                GlslParseText.put(map, key, vec2.x, vec2.y);
             } else if (value instanceof Vector3f) {
                 Vector3f vec3 = (Vector3f) value;
-                GLSLParseText.put(map, key, vec3.x, vec3.y, vec3.z);
+                GlslParseText.put(map, key, vec3.x, vec3.y, vec3.z);
             } else if (value instanceof Vector4f) {
                 Vector4f vec4 = (Vector4f) value;
-                GLSLParseText.put(map, key, vec4.x, vec4.y, vec4.z, vec4.w);
+                GlslParseText.put(map, key, vec4.x, vec4.y, vec4.z, vec4.w);
             } else if (value instanceof FloatBuffer) {
 
             } else if (value instanceof Matrix4f) {
 
             } else if (value instanceof Texture) {
                 Texture texture = (Texture) value;
-                map.put(key, new GLSLParseText(texture.toString(), key));
+                map.put(key, new GlslParseText(texture.toString(), key));
             }
 
         }

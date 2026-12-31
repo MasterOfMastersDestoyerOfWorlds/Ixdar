@@ -17,7 +17,7 @@ public class WebBuffer implements IxBuffer {
      */
     public WebBuffer(int capacity) {
         this.capacity = capacity;
-        fb = Float32Array.create(capacity);
+        fb = new Float32Array(capacity);
         remaining = capacity;
     }
 

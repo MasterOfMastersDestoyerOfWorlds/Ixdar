@@ -2,7 +2,6 @@ package ixdar.automation;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,11 +21,12 @@ import ixdar.annotations.scene.SceneDrawable;
 import ixdar.automation.endpoints.mesh.Fingerprint;
 import ixdar.automation.endpoints.ui.Screenshot;
 import ixdar.automation.endpoints.ui.State;
-import ixdar.scenes.CanvasSceneMap;
-import ixdar.canvas.IxdarWindow;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.platform.LaunchProperties;
+import ixdar.platform.Platforms;
+import ixdar.platform.gl.lwjgl.IxdarWindow;
+import ixdar.scenes.CanvasSceneMap;
 import ixdar.scenes.Scene;
 import ixdar.scenes.model.ModelScene;
 
@@ -113,7 +113,7 @@ public final class Snapshot {
         if (out == null || entries.isEmpty()) {
             throw new IllegalArgumentException("usage: Snapshot --out DIR [--screenshot] ENTRY...");
         }
-        Files.createDirectories(out);
+        Platforms.files().local().createDirectories(out);
         IxdarWindow.installHeadlessPlatform();
         AutomationRuntime runtime = AutomationRuntime.get();
         runtime.serveHttp = false;
@@ -191,7 +191,7 @@ public final class Snapshot {
                 snapshot.addProperty(AutomationEndpoint.OK, false);
                 snapshot.addProperty(AutomationEndpoint.ERROR, chain.toString());
             }
-            Files.write(out.resolve(slug + ".json"),
+            Platforms.files().local().write(out.resolve(slug + ".json"),
                     (PRETTY_GSON.toJson(snapshot) + "\n").getBytes(StandardCharsets.UTF_8));
         }
         if (current != null) {

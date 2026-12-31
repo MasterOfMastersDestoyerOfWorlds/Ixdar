@@ -7,7 +7,7 @@ import java.util.List;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -23,7 +23,7 @@ import ixdar.tools.Tool;
  * or clicking its row in the controls menu does, switching to the tool first as its switch key
  * would.
  */
-@AutomationRouteAnnotation(path = "ui/tools/control", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "ui/tools/control", method = ApiMethod.POST)
 public class FireControl extends AutomationEndpoint implements AutomationRoute {
 
     public static final String TOOL = "tool";

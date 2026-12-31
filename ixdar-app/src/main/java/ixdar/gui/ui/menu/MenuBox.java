@@ -12,7 +12,7 @@ import ixdar.graphics.cameras.Camera;
 import ixdar.graphics.cameras.Camera2D;
 import ixdar.graphics.render.color.ColorBox;
 import ixdar.graphics.render.color.Palette;
-import ixdar.graphics.render.sdf.SDFTexture;
+import ixdar.graphics.render.sdf.SdfTexture;
 import ixdar.gui.ui.text.HyperWord;
 import ixdar.scenes.Scene;
 import ixdar.platform.Platforms;
@@ -50,7 +50,7 @@ public class MenuBox implements PointerRegion {
      */
     public final MenuScrollBox itemBox;
 
-    public SDFTexture logo;
+    public SdfTexture logo;
 
     int hoverItem = -1;
     float scale = 2f;
@@ -72,7 +72,7 @@ public class MenuBox implements PointerRegion {
      */
     public MenuBox(Scene owner) {
         this.owner = owner;
-        logo = new SDFTexture("decal_sdf.png", true);
+        logo = new SdfTexture("decal_sdf.png", true);
         boundingBox = new ColorBox();
         debugMenu = new Menu.MainMenu();
         gameMenu = new GameMenu(debugMenu);

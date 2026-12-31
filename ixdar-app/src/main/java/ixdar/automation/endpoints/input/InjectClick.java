@@ -8,7 +8,7 @@ import java.util.List;
 
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -21,7 +21,7 @@ import ixdar.input.MouseTrap;
 import ixdar.input.PointerDispatcher;
 import ixdar.platform.input.KeyNames;
 
-@AutomationRouteAnnotation(path = "input/click", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "input/click", method = ApiMethod.POST)
 public class InjectClick extends AutomationEndpoint implements AutomationRoute {
     public static final String X = "x";
     public static final String Y = "y";

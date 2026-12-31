@@ -1,14 +1,15 @@
 package ixdar.geometry.mesh.data.io;
 
 import java.io.BufferedReader;
-import java.io.FileReader;
 import java.io.IOException;
 import java.io.StringReader;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 
 import ixdar.geometry.mesh.data.fields.crossfield.CrossField;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
+import ixdar.platform.Platforms;
 
 /**
  * Reads .ndf cross-field files into a {@link CrossField}. Only the solver-output arrays are
@@ -50,7 +51,7 @@ public final class CrossFieldLoader {
      * @return populated CrossField (only solver-output fields)
      */
     public static CrossField load(String ndfPath, HalfEdgeMesh mesh) throws IOException {
-        try (BufferedReader reader = new BufferedReader(new FileReader(ndfPath))) {
+        try (BufferedReader reader = Platforms.files().local().newBufferedReader(Path.of(ndfPath))) {
             StringBuilder sb = new StringBuilder();
             String line;
             while ((line = reader.readLine()) != null) {

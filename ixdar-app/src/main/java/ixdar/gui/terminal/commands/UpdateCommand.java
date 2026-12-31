@@ -1,5 +1,7 @@
 package ixdar.gui.terminal.commands;
 
+import java.io.IOException;
+
 import ixdar.annotations.command.CommandAnnotation;
 import ixdar.annotations.command.OptionList;
 import ixdar.annotations.command.Subsystem;
@@ -50,7 +52,12 @@ public class UpdateCommand extends TerminalCommand {
             double oldLength = pointSetPath.tsp.getLength();
             double newLength = ans.getLength();
             if (oldLength > newLength || force) {
-                PointSetPath.appendAns(pointSetPath.file, ans);
+                try {
+                    PointSetPath.appendAns(pointSetPath.file, ans);
+                } catch (IOException failure) {
+                    terminal.error(failure.getMessage());
+                    return null;
+                }
                 pointSetPath.tsp = ans;
                 terminal.history.addLine(oldLength + "New Shortest Tour Found", palette.success);
             }

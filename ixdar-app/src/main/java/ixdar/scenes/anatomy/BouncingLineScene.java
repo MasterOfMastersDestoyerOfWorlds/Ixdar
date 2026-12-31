@@ -3,8 +3,8 @@ package ixdar.scenes.anatomy;
 import ixdar.annotations.scene.SceneAnnotation;
 import ixdar.geometry.tsp.knot.Knot;
 import ixdar.geometry.tsp.knot.Segment;
-import ixdar.geometry.tsp.points.PointND;
-import ixdar.geometry.tsp.points.PointND.Double;
+import ixdar.geometry.tsp.points.PointNd;
+import ixdar.geometry.tsp.points.PointNd.Double;
 import ixdar.graphics.render.color.Color;
 import ixdar.graphics.render.shaders.ShaderProgram.ShaderType;
 import ixdar.gui.ui.Drawing;
@@ -45,8 +45,8 @@ public class BouncingLineScene extends Scene {
     @Override
     public void initPoints() {
         super.initPoints();
-        point1 = new PointND.Double(point1X, point1Y);
-        point2 = new PointND.Double(point2X, point2Y);
+        point1 = new PointNd.Double(point1X, point1Y);
+        point2 = new PointNd.Double(point2X, point2Y);
         shell.add(point1);
         shell.add(point2);
     }
@@ -136,13 +136,13 @@ public class BouncingLineScene extends Scene {
         }
 
         if (knot1 != null && knot1.p != null) {
-            if (knot1.p instanceof PointND.Double) {
-                ((PointND.Double) knot1.p).setLocation(point1X, point1Y);
+            if (knot1.p instanceof PointNd.Double) {
+                ((PointNd.Double) knot1.p).setLocation(point1X, point1Y);
             }
         }
         if (knot2 != null && knot2.p != null) {
-            if (knot2.p instanceof PointND.Double) {
-                ((PointND.Double) knot2.p).setLocation(point2X, point2Y);
+            if (knot2.p instanceof PointNd.Double) {
+                ((PointNd.Double) knot2.p).setLocation(point2X, point2Y);
             }
         }
         if (lineSegment != null) {

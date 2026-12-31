@@ -16,7 +16,7 @@ import org.apache.commons.math3.linear.RealMatrix;
 import org.apache.commons.math3.linear.RealVector;
 import org.apache.commons.math3.linear.SingularValueDecomposition;
 
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 import ixdar.geometry.tsp.points.PointSet;
 
 /**
@@ -26,14 +26,14 @@ public class DistanceMatrix {
     public static final double EPSILON = 0.0001;
 
     private double[][] matrix;
-    private ArrayList<PointND> points;
+    private ArrayList<PointNd> points;
     private HashMap<Integer, Integer> lookup = new HashMap<Integer, Integer>();
     private double maxDist = 0;
     private double minDist = Double.MAX_VALUE;
     private double zero = 0;
-    private PointND.Double centroid;
+    private PointNd.Double centroid;
     private double[] centroidDist;
-    private PointND.Double nSphereCenter;
+    private PointNd.Double nSphereCenter;
     private double nSphereRadius = -1;
 
     /**
@@ -45,8 +45,8 @@ public class DistanceMatrix {
      */
     public DistanceMatrix(PointSet pointset) {
         matrix = new double[pointset.size()][pointset.size()];
-        points = new ArrayList<PointND>();
-        for (PointND p : pointset) {
+        points = new ArrayList<PointNd>();
+        for (PointNd p : pointset) {
             points.add(p);
         }
         for (int i = 0; i < matrix.length; i++) {
@@ -73,10 +73,10 @@ public class DistanceMatrix {
      */
     public DistanceMatrix(PointSet ps, DistanceMatrix d) {
         matrix = new double[ps.size()][ps.size()];
-        points = new ArrayList<PointND>();
+        points = new ArrayList<PointNd>();
         this.zero = d.zero;
         this.maxDist = d.maxDist;
-        for (PointND p : ps) {
+        for (PointNd p : ps) {
             points.add(p);
         }
         for (int i = 0; i < matrix.length; i++) {
@@ -93,7 +93,7 @@ public class DistanceMatrix {
      *
      * @return the n-sphere center, or {@code null} if not yet computed
      */
-    public PointND.Double getnSphereCenter() {
+    public PointNd.Double getnSphereCenter() {
         return nSphereCenter;
     }
 
@@ -102,7 +102,7 @@ public class DistanceMatrix {
      *
      * @param nSphereCenter the new center to store
      */
-    public void setnSphereCenter(PointND.Double nSphereCenter) {
+    public void setnSphereCenter(PointNd.Double nSphereCenter) {
         this.nSphereCenter = nSphereCenter;
     }
 
@@ -129,7 +129,7 @@ public class DistanceMatrix {
      *
      * @return the points stored in the distance matrix
      */
-    public ArrayList<PointND> getPoints() {
+    public ArrayList<PointNd> getPoints() {
         return points;
     }
 
@@ -176,7 +176,7 @@ public class DistanceMatrix {
      * @param j second point (looked up by id)
      * @return the distance
      */
-    public double getDistance(PointND i, PointND j) {
+    public double getDistance(PointNd i, PointNd j) {
         Integer ai = lookup.get(i.getID());
         Integer aj = lookup.get(j.getID());
         if (ai == null || aj == null) {
@@ -191,7 +191,7 @@ public class DistanceMatrix {
      * @param p point whose row total is computed
      * @return the row sum, or {@code 0} when {@code p} is not in this matrix
      */
-    public double sumDistances(PointND p) {
+    public double sumDistances(PointNd p) {
         Integer idx = lookup.get(p.getID());
         if (idx == null) {
             return 0.0;
@@ -210,7 +210,7 @@ public class DistanceMatrix {
      * @param p point whose row total is computed
      * @return the off-diagonal row sum, or {@code 0} when {@code p} is not in this matrix
      */
-    public double sumAngles(PointND p) {
+    public double sumAngles(PointNd p) {
         Integer idx = lookup.get(p.getID());
         if (idx == null) {
             return 0.0;
@@ -234,7 +234,7 @@ public class DistanceMatrix {
      * @param last endpoint that the dummy connects to with zero distance
      * @return A new distance matrix with the dummy node added on
      */
-    public PointND addDummyNode(int ID, PointND first, PointND last) {
+    public PointNd addDummyNode(int ID, PointNd first, PointNd last) {
         double[][] temp = new double[matrix.length + 1][matrix.length + 1];
         int startIndex = points.indexOf(first);
         int endIndex = points.indexOf(last);
@@ -263,7 +263,7 @@ public class DistanceMatrix {
         }
         maxDist = maxDist + zero;
 
-        PointND dummy = new PointND.Double();
+        PointNd dummy = new PointNd.Double();
         if (ID >= 0) {
             dummy.setID(ID);
         }
@@ -344,9 +344,9 @@ public class DistanceMatrix {
                 coords[row.length + j] = row[j].getImaginary();
             }
             if (i < this.getPoints().size()) {
-                ps.add(new PointND.Double(this.getPoints().get(i).getID(), coords));
+                ps.add(new PointNd.Double(this.getPoints().get(i).getID(), coords));
             } else {
-                ps.add(new PointND.Double(coords));
+                ps.add(new PointNd.Double(coords));
             }
         }
         this.checkPointSet(ps);
@@ -357,8 +357,8 @@ public class DistanceMatrix {
 
     private void checkPointSet(PointSet ps) {
 
-        for (PointND p : ps) {
-            for (PointND p2 : ps) {
+        for (PointNd p : ps) {
+            for (PointNd p2 : ps) {
                 if (!p.isCentroid() && !p.equals(p2)) {
                     double trueDist = this.getDistance(p, p2);
                     double converted = p.distance(p2);
@@ -375,7 +375,7 @@ public class DistanceMatrix {
      *
      * @return the centroid of the points represented in the distance matrix
      */
-    public PointND findCentroid() {
+    public PointNd findCentroid() {
         PointSet ps = this.toPointSet();
 
         return findCentroid(ps);
@@ -388,8 +388,8 @@ public class DistanceMatrix {
      * @param ps the point set whose coordinates are averaged
      * @return the centroid point
      */
-    public PointND findCentroid(PointSet ps) {
-        this.centroid = new PointND.Double(ps);
+    public PointNd findCentroid(PointSet ps) {
+        this.centroid = new PointNd.Double(ps);
         this.centroid.setCentroid();
         this.centroidDist = new double[matrix.length];
         for (int i = 0; i < matrix.length; i++) {
@@ -410,7 +410,7 @@ public class DistanceMatrix {
      *
      * @return the n-sphere center; also caches it in {@link #getnSphereCenter()}
      */
-    public PointND findNSphereCenter() {
+    public PointNd findNSphereCenter() {
         PointSet ps = this.toPointSet();
         return findNSphereCenter(ps);
 
@@ -424,7 +424,7 @@ public class DistanceMatrix {
      * @param ps points lying on the desired n-sphere
      * @return the n-sphere center
      */
-    public PointND findNSphereCenter(PointSet ps) {
+    public PointNd findNSphereCenter(PointSet ps) {
         int numPoints = ps.size();
         int dim = ps.getMaxDim();
 
@@ -457,11 +457,11 @@ public class DistanceMatrix {
             ans[i] = x.getEntry(i - 1) / 2;
         }
 
-        this.nSphereCenter = new PointND.Double(ans);
+        this.nSphereCenter = new PointNd.Double(ans);
         this.nSphereCenter.setNSphereCenter();
         this.nSphereRadius = this.nSphereCenter.distance(ps.get(0));
 
-        for (PointND p : ps) {
+        for (PointNd p : ps) {
             assert Math.abs(p.distance(nSphereCenter) - nSphereRadius) < EPSILON;
         }
 
@@ -547,7 +547,7 @@ public class DistanceMatrix {
     }
 
     /**
-     * Zero offset added by {@link #addDummyNode(int, PointND, PointND)} so that genuine
+     * Zero offset added by {@link #addDummyNode(int, PointNd, PointNd)} so that genuine
      * (non-dummy) edges remain orderable below dummy edges in TSP-style algorithms.
      *
      * @return the current zero offset (initially {@code 0})

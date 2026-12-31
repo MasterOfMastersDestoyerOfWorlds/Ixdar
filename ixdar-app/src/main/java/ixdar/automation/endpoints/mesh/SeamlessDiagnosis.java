@@ -6,7 +6,7 @@ import java.util.List;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -20,7 +20,7 @@ import ixdar.scenes.QuadLayoutScene;
  * Serves the seamless solver's singular-system diagnosis and, on request, marks the offending
  * vertices in the scene so they can be found by eye.
  */
-@AutomationRouteAnnotation(path = "/mesh/seamless/diagnosis", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "/mesh/seamless/diagnosis", method = ApiMethod.POST)
 public class SeamlessDiagnosis extends AutomationEndpoint implements AutomationRoute {
 
     public static final String HIGHLIGHT = "highlight";

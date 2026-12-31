@@ -3,7 +3,6 @@ package ixdar.nodegraph.nodes.modifier;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -15,8 +14,8 @@ import org.joml.Vector3f;
 import ixdar.annotations.meshnode.MeshNodeAnnotation;
 import ixdar.annotations.meshnode.NodeCategory;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
-import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.bundle.ShapeDeltas;
+import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.api.InputPort;
 import ixdar.nodegraph.api.MeshNode;
@@ -25,6 +24,7 @@ import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
 import ixdar.nodegraph.field.FieldBroadcast;
 import ixdar.nodegraph.field.Vector3Field;
+import ixdar.platform.Platforms;
 
 /** Blend sparse rest-space targets in name order, retaining only one packed sample per authored row. */
 @MeshNodeAnnotation(id = "mix_shape_deltas", category = NodeCategory.MODIFIERS)
@@ -94,7 +94,7 @@ public final class MixShapeDeltasNode implements MeshNode {
                 throw new IllegalArgumentException(ERROR + "choose either targets or path");
             }
             try {
-                text = new String(Files.readAllBytes(MeshLoader.resolve(ctx, path)), StandardCharsets.UTF_8);
+                text = new String(Platforms.files().readAllBytes(MeshLoader.resolve(ctx, path)), StandardCharsets.UTF_8);
             } catch (IOException error) {
                 throw new UncheckedIOException(error);
             }

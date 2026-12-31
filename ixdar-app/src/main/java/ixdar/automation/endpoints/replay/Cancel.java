@@ -4,13 +4,13 @@ import java.io.IOException;
 
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
 import ixdar.automation.AutomationEndpoint;
 
-@AutomationRouteAnnotation(path = "replay/cancel", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "replay/cancel", method = ApiMethod.POST)
 public class Cancel extends AutomationEndpoint implements AutomationRoute {
     /**
      * {@code POST /replay/cancel}: signal the active replay to abort at the next

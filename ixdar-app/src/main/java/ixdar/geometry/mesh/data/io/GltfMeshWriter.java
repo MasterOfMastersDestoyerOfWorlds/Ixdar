@@ -11,7 +11,6 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -58,9 +57,9 @@ public final class GltfMeshWriter {
         byte[] bytes = glb(geometry);
         Path parent = file.toAbsolutePath().getParent();
         if (parent != null) {
-            Files.createDirectories(parent);
+            Platforms.files().local().createDirectories(parent);
         }
-        Files.write(file, bytes);
+        Platforms.files().local().write(file, bytes);
         if (geometry.labels != null) {
             geometry.labels.unbakedFunctions.forEach((material, function) -> Platforms.get().log(
                     "[export] " + file.getFileName() + ": material '" + material + "' is missing what " + function

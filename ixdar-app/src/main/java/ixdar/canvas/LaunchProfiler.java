@@ -1,16 +1,16 @@
 package ixdar.canvas;
 
-import java.io.File;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
 
-import ixdar.automation.AutomationPortFile;
 import one.profiler.AsyncProfiler;
+
+import ixdar.automation.AutomationPortFile;
+import ixdar.platform.Platforms;
 
 /**
  * Profiles a desktop launch from inside the app with async-profiler's Java API, so launch entries
@@ -67,14 +67,14 @@ public final class LaunchProfiler {
      */
     public static void startUnlessAttached() {
         Path root = AutomationPortFile.checkoutRoot();
-        File linked = root.resolve(LINKED_LIBRARY).toFile();
-        Source source = decide(ManagementFactory.getRuntimeMXBean().getInputArguments(), linked.exists());
+        Path linked = root.resolve(LINKED_LIBRARY);
+        Source source = decide(ManagementFactory.getRuntimeMXBean().getInputArguments(), Platforms.files().exists(linked));
         if (source == Source.AGENT_ALREADY_LOADED) {
             return;
         }
         AsyncProfiler profiler;
         try {
-            profiler = source == Source.LINKED_LIBRARY ? AsyncProfiler.getInstance(linked.getAbsolutePath())
+            profiler = source == Source.LINKED_LIBRARY ? AsyncProfiler.getInstance(linked.toAbsolutePath().toString())
                     : AsyncProfiler.getInstance();
             profiler.execute("start,event=cpu");
         } catch (LinkageError | RuntimeException | IOException unavailable) {
@@ -86,7 +86,7 @@ public final class LaunchProfiler {
                 + ProcessHandle.current().pid() + ".html");
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             try {
-                Files.createDirectories(capture.getParent());
+                Platforms.files().local().createDirectories(capture.getParent());
                 profiler.execute("stop,file=" + capture);
             } catch (IOException | RuntimeException failed) {
                 System.err.println(LOG_PREFIX + "could not write " + capture + ": " + failed);

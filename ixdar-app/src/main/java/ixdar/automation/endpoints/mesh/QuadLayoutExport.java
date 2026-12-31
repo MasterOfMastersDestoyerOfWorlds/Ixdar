@@ -1,12 +1,11 @@
 package ixdar.automation.endpoints.mesh;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -20,6 +19,7 @@ import ixdar.geometry.mesh.quadlayout.QuadLayout;
 import ixdar.geometry.mesh.quadlayout.embedding.model.EmbeddedPatch;
 import ixdar.nodegraph.nodes.quadlayout.QuadLayoutNode;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
+import ixdar.platform.Platforms;
 import ixdar.scenes.QuadLayoutScene;
 import ixdar.scenes.model.ModelScene;
 
@@ -27,7 +27,7 @@ import ixdar.scenes.model.ModelScene;
  * Writes the quad-layout scene's finished layout to a {@code .glb}: the extracted quad mesh, or
  * every patch's quad grid on the surface, so a program outside Ixdar can take the layout away.
  */
-@AutomationRouteAnnotation(path = "/mesh/quad-layout/export", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "/mesh/quad-layout/export", method = ApiMethod.POST)
 public class QuadLayoutExport extends AutomationEndpoint implements AutomationRoute {
 
     public static final String PATH = "path";
@@ -95,7 +95,7 @@ public class QuadLayoutExport extends AutomationEndpoint implements AutomationRo
                 JsonObject result = success();
                 result.addProperty(PATH, file.toAbsolutePath().toString());
                 result.addProperty(GEOMETRY, geometry);
-                result.addProperty("bytes", Files.size(file));
+                result.addProperty("bytes", Platforms.files().local().size(file));
                 result.addProperty("vertex_count", written.vertexCount());
                 result.addProperty("triangle_count", written.triangleCount());
                 result.addProperty("quad_count", layout.quads == null ? 0 : layout.quads.mesh().faceCount());

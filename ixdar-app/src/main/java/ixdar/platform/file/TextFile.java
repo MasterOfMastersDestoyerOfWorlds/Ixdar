@@ -1,7 +1,10 @@
 package ixdar.platform.file;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Objects;
+
+import ixdar.platform.Platforms;
 
 public class TextFile {
     public final String path;
@@ -29,14 +32,15 @@ public class TextFile {
     }
 
     /**
-     * Convenience constructor that concatenates two strings into the path
-     * (used by {@link FileManagement#getTempFile} to build {@code "temp" + ".ix"}).
-     *
-     * @param string path prefix
-     * @param string2 path suffix
+     * Persist only the new line and update the in-memory buffer on success.
+     * @param line text without a trailing line break
+     * @throws IOException if the platform cannot append the line
      */
-    public TextFile(String string, String string2) {
-        path = string + string2;
+    public void appendLine(String line) throws IOException {
+        TextFile addition = new TextFile(path);
+        addition.getLines().add(line);
+        Platforms.get().writeTextFile(addition, true);
+        getLines().add(line);
     }
 
     /**

@@ -21,10 +21,10 @@ import ixdar.game.trade.map.Road;
 import ixdar.game.trade.routes.Leg;
 import ixdar.graphics.render.color.Color;
 import ixdar.graphics.render.color.Palette;
-import ixdar.graphics.render.sdf.SDFCircle;
-import ixdar.graphics.render.sdf.SDFLane;
-import ixdar.graphics.render.sdf.SDFLine;
-import ixdar.graphics.render.sdf.SDFRoundedRect;
+import ixdar.graphics.render.sdf.SdfCircle;
+import ixdar.graphics.render.sdf.SdfLane;
+import ixdar.graphics.render.sdf.SdfLine;
+import ixdar.graphics.render.sdf.SdfRoundedRect;
 import ixdar.graphics.render.text.Font;
 import ixdar.gui.ui.Drawing;
 import ixdar.gui.ui.text.HyperString;
@@ -63,10 +63,10 @@ public class PathRenderer {
     private static final float LUMA_BLUE = 0.0722f;
     private static final float JOINT_MATCH_PIXELS = 0.01f;
 
-    private final SDFLane lane = new SDFLane();
-    private final SDFLine line = new SDFLine();
-    private final SDFCircle circle = new SDFCircle();
-    private final SDFRoundedRect box = new SDFRoundedRect();
+    private final SdfLane lane = new SdfLane();
+    private final SdfLine line = new SdfLine();
+    private final SdfCircle circle = new SdfCircle();
+    private final SdfRoundedRect box = new SdfRoundedRect();
 
     /**
      * Rivers along cell sides, roads through cell centres, then each bridge along the road it carries.

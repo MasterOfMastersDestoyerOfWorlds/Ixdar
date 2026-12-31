@@ -11,15 +11,15 @@ import ixdar.annotations.tool.ToolAnnotation;
 import ixdar.nodegraph.runtime.GraphNodeContext;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.nodegraph.runtime.NodeGroup;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 import ixdar.geometry.tsp.points.PointSet;
 import ixdar.graphics.cameras.Camera2D;
 import ixdar.graphics.render.color.Color;
 import ixdar.graphics.render.color.Palette;
-import ixdar.graphics.render.sdf.SDFBezier;
-import ixdar.graphics.render.sdf.SDFCircle;
-import ixdar.graphics.render.sdf.SDFLine;
-import ixdar.graphics.render.sdf.SDFRoundedRect;
+import ixdar.graphics.render.sdf.SdfBezier;
+import ixdar.graphics.render.sdf.SdfCircle;
+import ixdar.graphics.render.sdf.SdfLine;
+import ixdar.graphics.render.sdf.SdfRoundedRect;
 import ixdar.graphics.render.text.Font;
 import ixdar.gui.ui.Drawing;
 import ixdar.gui.ui.text.HyperString;
@@ -101,10 +101,10 @@ public class DslGraphView extends Tool {
      */
     public final CanvasScroll scroll;
 
-    public final SDFRoundedRect box = new SDFRoundedRect();
-    public final SDFBezier curve = new SDFBezier();
-    public final SDFLine line = new SDFLine();
-    public final SDFCircle port = new SDFCircle();
+    public final SdfRoundedRect box = new SdfRoundedRect();
+    public final SdfBezier curve = new SdfBezier();
+    public final SdfLine line = new SdfLine();
+    public final SdfCircle port = new SdfCircle();
 
     /** One single-line string per {@link DslGraphLayout#textString}, in its role's color. */
     public final ArrayList<HyperString> texts = new ArrayList<>();
@@ -119,8 +119,8 @@ public class DslGraphView extends Tool {
     public DslGraphView(ModelScene scene) {
         this.scene = scene;
         PointSet bounds = new PointSet();
-        bounds.add(new PointND.Double(0.0, 0.0));
-        bounds.add(new PointND.Double(1.0, 1.0));
+        bounds.add(new PointNd.Double(0.0, 0.0));
+        bounds.add(new PointNd.Double(1.0, 1.0));
         camera = new Camera2D(Platforms.get().getFrameBufferWidth(), Platforms.get().getFrameBufferHeight(),
                 1.0f, 0.0f, 0.0f, bounds);
         camera.initCamera(scene.webViews, Scene.DEFAULT_VIEW);
@@ -350,8 +350,8 @@ public class DslGraphView extends Tool {
         rebuild();
         if (newRun) {
             PointSet bounds = new PointSet();
-            bounds.add(new PointND.Double(layout.minX, layout.minY));
-            bounds.add(new PointND.Double(layout.maxX, layout.maxY));
+            bounds.add(new PointNd.Double(layout.minX, layout.minY));
+            bounds.add(new PointNd.Double(layout.maxX, layout.maxY));
             camera.ps = bounds;
             frameAll();
         }

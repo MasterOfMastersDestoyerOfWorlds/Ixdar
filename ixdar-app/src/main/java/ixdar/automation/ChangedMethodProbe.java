@@ -20,9 +20,7 @@ import java.lang.constant.MethodTypeDesc;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -32,6 +30,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
+
+import ixdar.platform.Platforms;
 
 /**
  * Java agent recording which methods of a change a run enters, so {@code ixd wt done} can refuse a
@@ -87,7 +87,7 @@ public final class ChangedMethodProbe implements ClassFileTransformer {
     public static void premain(String arguments, Instrumentation instrumentation) throws IOException {
         List<Path> classDirectories = new ArrayList<>();
         Map<String, Set<Integer>> changedLines = new HashMap<>();
-        for (String row : Files.readAllLines(Path.of(arguments), StandardCharsets.UTF_8)) {
+        for (String row : Platforms.files().local().readAllLines(Path.of(arguments))) {
             String[] fields = row.split(FIELD_SEPARATOR);
             if (fields[0].equals(REQUEST_REPORT)) {
                 report = Path.of(fields[1]);
@@ -108,17 +108,17 @@ public final class ChangedMethodProbe implements ClassFileTransformer {
         List<String> sources = new ArrayList<>();
         List<MethodModel> methods = new ArrayList<>();
         for (Path directory : classDirectories) {
-            if (!Files.isDirectory(directory)) {
+            if (!Platforms.files().isDirectory(directory)) {
                 continue;
             }
-            try (Stream<Path> walk = Files.walk(directory)) {
+            try (Stream<Path> walk = Platforms.files().local().walk(directory)) {
                 for (Path classFile : walk.filter(path -> path.toString().endsWith(CLASS_SUFFIX)).toList()) {
                     String relative = directory.relativize(classFile).toString().replace('\\', '/');
                     String packagePath = relative.substring(0, Math.max(0, relative.lastIndexOf('/')));
                     if (!changedPackages.contains(packagePath)) {
                         continue;
                     }
-                    ClassModel model = ClassFile.of().parse(Files.readAllBytes(classFile));
+                    ClassModel model = ClassFile.of().parse(Platforms.files().readAllBytes(classFile));
                     Optional<SourceFileAttribute> sourceFile = model.findAttribute(Attributes.sourceFile());
                     String source = (packagePath.isEmpty() ? "" : packagePath + "/")
                             + sourceFile.map(attribute -> attribute.sourceFile().stringValue()).orElse("");
@@ -203,8 +203,8 @@ public final class ChangedMethodProbe implements ClassFileTransformer {
             }
         }
         entered = new boolean[probes];
-        Files.createDirectories(report.toAbsolutePath().getParent());
-        Files.write(report, text.toString().getBytes(StandardCharsets.UTF_8));
+        Platforms.files().local().createDirectories(report.toAbsolutePath().getParent());
+        Platforms.files().local().write(report, text.toString().getBytes(StandardCharsets.UTF_8));
         instrumentation.addTransformer(new ChangedMethodProbe());
     }
 
@@ -235,7 +235,7 @@ public final class ChangedMethodProbe implements ClassFileTransformer {
      */
     public static void append(String row) {
         try {
-            Files.write(report, row.getBytes(StandardCharsets.UTF_8), StandardOpenOption.APPEND);
+            Platforms.files().local().append(report, row.getBytes(StandardCharsets.UTF_8));
         } catch (IOException lost) {
             throw new UncheckedIOException(lost);
         }

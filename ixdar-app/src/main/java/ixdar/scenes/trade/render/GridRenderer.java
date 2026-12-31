@@ -10,8 +10,8 @@ import ixdar.game.trade.map.City;
 import ixdar.game.trade.map.TradeMap;
 import ixdar.graphics.render.color.Color;
 import ixdar.graphics.render.color.Palette;
-import ixdar.graphics.render.sdf.SDFLine;
-import ixdar.graphics.render.sdf.SDFPolygon;
+import ixdar.graphics.render.sdf.SdfLine;
+import ixdar.graphics.render.sdf.SdfPolygon;
 import ixdar.scenes.trade.MapMode;
 import ixdar.scenes.trade.TradeScene;
 
@@ -31,8 +31,8 @@ public class GridRenderer {
     private final ArrayList<int[]> sides = new ArrayList<>();
     /** The market nearest each cell, or null beyond range. */
     private final City[] nearestCity;
-    private final SDFLine line = new SDFLine();
-    private final SDFPolygon cellFill = new SDFPolygon();
+    private final SdfLine line = new SdfLine();
+    private final SdfPolygon cellFill = new SdfPolygon();
 
     /**
      * Index a map's sides and each cell's nearest market.

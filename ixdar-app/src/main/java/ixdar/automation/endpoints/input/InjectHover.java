@@ -4,7 +4,7 @@ import java.io.IOException;
 
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -17,7 +17,7 @@ import ixdar.automation.endpoints.ring.Pick;
 import ixdar.input.MouseTrap;
 import ixdar.scenes.mesh.MeshNodeViewerScene;
 
-@AutomationRouteAnnotation(path = "input/hover", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "input/hover", method = ApiMethod.POST)
 public class InjectHover extends AutomationEndpoint implements AutomationRoute {
     public static final String X = "x";
     public static final String Y = "y";

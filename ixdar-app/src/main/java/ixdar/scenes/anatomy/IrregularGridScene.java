@@ -8,7 +8,7 @@ import ixdar.annotations.command.Subsystem;
 import ixdar.annotations.scene.SceneAnnotation;
 import ixdar.geometry.grid2d.IrregularQuadLayoutGenerator;
 import ixdar.geometry.grid2d.IrregularQuadGrid;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 import ixdar.geometry.tsp.shell.Shell;
 import ixdar.platform.Clock;
 import ixdar.gui.ui.Drawing;
@@ -124,10 +124,10 @@ public class IrregularGridScene extends Scene {
         }
         Shell camShell = new Shell();
         for (Vector2f point : grid.anchorPoints()) {
-            camShell.add(new PointND.Double(point.x, point.y));
+            camShell.add(new PointNd.Double(point.x, point.y));
         }
         for (Vector2f point : grid.dualPoints()) {
-            camShell.add(new PointND.Double(point.x, point.y));
+            camShell.add(new PointNd.Double(point.x, point.y));
         }
         camera2D.ps = camShell.toPointSet();
         camera2D.calculateCameraTransform(camera2D.ps);

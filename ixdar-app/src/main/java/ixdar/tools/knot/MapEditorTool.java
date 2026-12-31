@@ -11,7 +11,7 @@ import ixdar.geometry.tsp.knot.Knot;
 import ixdar.geometry.tsp.knot.Segment;
 import ixdar.geometry.grid2d.Grid;
 import ixdar.geometry.tsp.input.PointCollection;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 import ixdar.graphics.cameras.Camera2D;
 import ixdar.graphics.render.color.Color;
 import ixdar.gui.terminal.Terminal;
@@ -203,7 +203,7 @@ public class MapEditorTool extends KnotTool {
         if (displayKP == null) {
             h.addWord(editor.grid.toCoordString(editor));
         } else {
-            PointND coordPoint = (displayKP).p;
+            PointNd coordPoint = (displayKP).p;
             h.addWord(coordPoint.toCoordString());
         }
         h.wrap();

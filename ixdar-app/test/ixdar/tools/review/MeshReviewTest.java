@@ -23,7 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import ixdar.graphics.cameras.Camera3D;
 import ixdar.graphics.render.color.Palettes;
-import ixdar.glsl.GLSLColorizer;
+import ixdar.glsl.GlslColorizer;
 import ixdar.gui.ui.code.DslColorizer;
 import ixdar.tools.ControlHint;
 
@@ -71,8 +71,8 @@ class MeshReviewTest {
     void dslCallsLiteralsAndCommentsHaveSeparateColours() {
         var palette = Palettes.DARK;
         var tokens = DslColorizer.colorize("def part(x=1) # example", palette);
-        assertEquals(palette.accent, GLSLColorizer.colorize("#version 300 es", palette).getFirst().color.getFirst());
-        assertEquals(palette.text, GLSLColorizer.colorize("def", palette).getFirst().color.getFirst());
+        assertEquals(palette.accent, GlslColorizer.colorize("#version 300 es", palette).getFirst().color.getFirst());
+        assertEquals(palette.text, GlslColorizer.colorize("def", palette).getFirst().color.getFirst());
         assertEquals(palette.accent, tokens.getFirst().color.getFirst());
         assertTrue(tokens.stream().anyMatch(token -> token.color.contains(palette.success)));
         assertTrue(tokens.stream().anyMatch(token -> token.color.contains(palette.headingText)));

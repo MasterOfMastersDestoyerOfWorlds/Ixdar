@@ -29,7 +29,7 @@ public @interface AutomationRouteAnnotation {
     /**
      * HTTP method this route accepts.
      *
-     * @return verb to match; defaults to {@link APIMethod#POST}
+     * @return verb to match; defaults to {@link ApiMethod#POST}
      */
-    APIMethod method() default APIMethod.POST;
+    ApiMethod method() default ApiMethod.POST;
 }

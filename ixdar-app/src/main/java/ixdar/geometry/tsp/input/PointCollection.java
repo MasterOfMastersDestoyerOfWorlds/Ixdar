@@ -5,11 +5,11 @@ import java.util.ArrayList;
 import ixdar.annotations.command.TerminalOption;
 import ixdar.gui.terminal.TerminalParseException;
 import ixdar.geometry.tsp.FileStringable;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 
 /**
  * Contract for any geometry the {@code add} terminal command can drop into a knot file: parses
- * itself from CLI arguments, expands to concrete {@link PointND} instances, and round-trips
+ * itself from CLI arguments, expands to concrete {@link PointNd} instances, and round-trips
  * through the {@code .ix} file format.
  *
  * <p>Implementations advertise their CLI shorthand via {@link #shortName()} and
@@ -22,11 +22,11 @@ public interface PointCollection extends FileStringable, TerminalOption {
      * after construction (and after parsing) to produce the points actually
      * inserted into the active point set.
      *
-     * @return freshly built list of points; primitives like {@link PointND}
+     * @return freshly built list of points; primitives like {@link PointNd}
      *         return a singleton list of {@code this}, while shapes such as
      *         {@link Circle} or {@link Line} return their sampled vertices
      */
-    public abstract ArrayList<PointND> realizePoints();
+    public abstract ArrayList<PointNd> realizePoints();
 
     /**
      * Minimum number of CLI arguments the parser accepts before falling back to

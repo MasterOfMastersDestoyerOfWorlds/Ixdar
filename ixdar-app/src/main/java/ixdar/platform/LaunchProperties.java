@@ -17,8 +17,6 @@ public final class LaunchProperties {
 
     public static final String DATA_ROOT = "ixdar.data.root";
 
-    public static final String ASSET_REPO_ROOT = "ixdar.asset.repo.root";
-
     public static final String HEADLESS = "ixdar.headless";
 
     public static final String HEADLESS_SIZE = "ixdar.headless.size";
@@ -86,16 +84,6 @@ public final class LaunchProperties {
      */
     public static String dataRoot() {
         return System.getProperty(DATA_ROOT);
-    }
-
-    /**
-     * The IxdarAssets checkout root, set on the launch command line ahead of the
-     * {@code IXDAR_ASSET_REPO_ROOT} variable.
-     *
-     * @return {@value #ASSET_REPO_ROOT}, or {@code null} when unset
-     */
-    public static String assetRepoRoot() {
-        return System.getProperty(ASSET_REPO_ROOT);
     }
 
     /**

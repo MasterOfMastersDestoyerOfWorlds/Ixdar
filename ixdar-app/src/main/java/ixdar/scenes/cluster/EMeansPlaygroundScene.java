@@ -7,14 +7,14 @@ import java.util.Locale;
 import org.joml.Vector2f;
 
 import ixdar.annotations.scene.SceneAnnotation;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 import ixdar.geometry.tsp.points.PointSet;
 import ixdar.graphics.cameras.Camera2D;
 import ixdar.graphics.render.color.Color;
 import ixdar.graphics.render.color.Palette;
-import ixdar.graphics.render.sdf.SDFCircle;
-import ixdar.graphics.render.sdf.SDFLine;
-import ixdar.graphics.render.sdf.SDFRoundedRect;
+import ixdar.graphics.render.sdf.SdfCircle;
+import ixdar.graphics.render.sdf.SdfLine;
+import ixdar.graphics.render.sdf.SdfRoundedRect;
 import ixdar.gui.ui.Drawing;
 import ixdar.gui.ui.menu.MenuBox;
 import ixdar.gui.ui.text.HyperString;
@@ -125,9 +125,9 @@ public class EMeansPlaygroundScene extends Scene {
 
     private double[] trainPoints = new double[0];
     private double[] testPoints = new double[0];
-    private final SDFCircle dot = new SDFCircle();
-    private final SDFLine line = new SDFLine();
-    private final SDFRoundedRect backdrop = new SDFRoundedRect();
+    private final SdfCircle dot = new SdfCircle();
+    private final SdfLine line = new SdfLine();
+    private final SdfRoundedRect backdrop = new SdfRoundedRect();
     private final ArrayList<HyperString> labels = new ArrayList<>();
     private final ArrayList<Vector2f> labelPositions = new ArrayList<>();
 
@@ -139,8 +139,8 @@ public class EMeansPlaygroundScene extends Scene {
         float right = CHART_RIGHT + CANVAS_MARGIN;
         float top = PANEL_HALF + CANVAS_MARGIN + TITLE_LIFT;
         PointSet bounds = new PointSet();
-        bounds.add(new PointND.Double(left, bottom));
-        bounds.add(new PointND.Double(right, top));
+        bounds.add(new PointNd.Double(left, bottom));
+        bounds.add(new PointNd.Double(right, top));
         canvas = new Camera2D(Platforms.get().getFrameBufferWidth(), Platforms.get().getFrameBufferHeight(),
                 1.0f, 0.0f, 0.0f, bounds);
         canvas.initCamera(webViews, DEFAULT_VIEW);

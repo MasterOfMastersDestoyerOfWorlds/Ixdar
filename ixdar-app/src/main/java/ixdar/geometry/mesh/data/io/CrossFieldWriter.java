@@ -1,12 +1,13 @@
 package ixdar.geometry.mesh.data.io;
 
 import java.io.BufferedWriter;
-import java.io.FileWriter;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.Locale;
 
 import ixdar.geometry.mesh.data.fields.crossfield.CrossField;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
+import ixdar.platform.Platforms;
 
 /**
  * Emit a {@link CrossField} in the .ndf format consumed by {@link CrossFieldLoader}: INI-style
@@ -52,7 +53,7 @@ public final class CrossFieldWriter {
             throw new IllegalArgumentException("periodJump length " + field.periodJump.length
                     + " != mesh edges " + mesh.edgeCount());
         }
-        try (BufferedWriter w = new BufferedWriter(new FileWriter(ndfPath))) {
+        try (BufferedWriter w = Platforms.files().local().newBufferedWriter(Path.of(ndfPath))) {
             w.write("[Comments]" + NL);
             w.write(NL);
 

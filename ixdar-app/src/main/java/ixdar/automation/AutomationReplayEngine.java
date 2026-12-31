@@ -1,7 +1,6 @@
 package ixdar.automation;
 
-import java.io.File;
-import java.io.FileReader;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -12,6 +11,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import ixdar.geometry.mesh.data.io.MeshLoader;
+import ixdar.platform.Platforms;
 
 
 public class AutomationReplayEngine {
@@ -105,8 +105,8 @@ public class AutomationReplayEngine {
 
     private void runReplay(String filePath, ReplayMode mode) {
         try {
-            File file = MeshLoader.resolve(filePath).toFile();
-            JsonObject root = GSON.fromJson(new FileReader(file), JsonObject.class);
+            Path file = MeshLoader.resolve(filePath);
+            JsonObject root = GSON.fromJson(Platforms.files().local().readString(file), JsonObject.class);
             JsonArray source = mode == ReplayMode.RAW ? root.getAsJsonArray("rawEvents")
                     : root.getAsJsonArray("abstractActions");
             List<JsonObject> events = new ArrayList<>();

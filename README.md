@@ -16,12 +16,11 @@
 
 ## Development Setup
 
-Large 3D assets are intentionally kept outside this git repository.
+Maven packages music and sound effects from the external IxdarAssets checkout.
 
 Set the environment variable `IXDAR_ASSET_REPO_ROOT` to your local asset repo folder:
 
 - Windows (PowerShell): `$env:IXDAR_ASSET_REPO_ROOT = "C:\\Code\\IxdarAssets"`
-- Example test model path used by the model-load scene: `C:\\Code\\IxdarAssets\\Hand.obj`
 
 ## Preface
 

@@ -19,7 +19,7 @@ import org.junit.jupiter.api.Test;
 import ixdar.graphics.cameras.Bounds;
 import ixdar.graphics.cameras.Camera3D;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.platform.Platform;
 import ixdar.platform.Platform.CursorShape;
 import ixdar.input.MouseTrap;
@@ -66,7 +66,7 @@ class PointerRegionPressTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     private boolean leftHeld;
     private CursorShape shape;
@@ -89,8 +89,8 @@ class PointerRegionPressTest {
     void installRegionAndTool() {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
-        GL mouseGl = (GL) Proxy.newProxyInstance(GL.class.getClassLoader(),
-                new Class<?>[] {GL.class}, (proxy, method, arguments) -> {
+        Gl mouseGl = (Gl) Proxy.newProxyInstance(Gl.class.getClassLoader(),
+                new Class<?>[] {Gl.class}, (proxy, method, arguments) -> {
                     switch (method.getName()) {
                         case GET_PLATFORM_ID:
                             return STAND_IN_PLATFORM_ID;

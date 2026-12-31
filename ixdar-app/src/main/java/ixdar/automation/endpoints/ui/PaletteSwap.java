@@ -3,7 +3,7 @@ package ixdar.automation.endpoints.ui;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -17,7 +17,7 @@ import ixdar.scenes.Scene;
  * Palettes, or to one by name, so a script can screenshot every scene in every
  * look.
  */
-@AutomationRouteAnnotation(path = "ui/paletteswap", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "ui/paletteswap", method = ApiMethod.POST)
 public class PaletteSwap extends AutomationEndpoint implements AutomationRoute {
     public static final String NAME = "name";
     public static final String PALETTE = "palette";

@@ -7,9 +7,8 @@ import ixdar.annotations.command.OptionList;
 import ixdar.annotations.geometry.Geometry;
 import ixdar.annotations.geometry.GeometryAnnotation;
 import ixdar.gui.terminal.TerminalParseException;
-import ixdar.platform.file.FileManagement;
 import ixdar.geometry.tsp.PointSetPath;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 
 /**
  * Reference to another {@code .ix} file's point set, exposed on the terminal
@@ -24,7 +23,7 @@ public class Ix implements Geometry, PointCollection {
     public static OptionList opts = new OptionList("i", cmd, IXDAR, "load", "ld");
 
     String fileName;
-    ArrayList<PointND> points;
+    ArrayList<PointNd> points;
 
     /**
      * Default reference: loads the {@code djbouti.ix} sample file when realized.
@@ -39,7 +38,7 @@ public class Ix implements Geometry, PointCollection {
      * @param fileName name of the {@code .ix} file this reference points at
      * @param points points already loaded from {@code fileName}
      */
-    public Ix(String fileName, ArrayList<PointND> points) {
+    public Ix(String fileName, ArrayList<PointNd> points) {
         this.fileName = fileName;
         this.points = points;
     }
@@ -53,7 +52,7 @@ public class Ix implements Geometry, PointCollection {
      * @throws TerminalParseException if the file cannot be located or read
      * @return points loaded from the referenced file
      */
-    public static ArrayList<PointND> parse(String[] args, int startIdx) throws TerminalParseException {
+    public static ArrayList<PointNd> parse(String[] args, int startIdx) throws TerminalParseException {
         PointSetPath retTup = parseFull(args, startIdx);
         return retTup.ps;
     }
@@ -68,7 +67,7 @@ public class Ix implements Geometry, PointCollection {
      * @return loaded point-set-and-path tuple
      */
     public static PointSetPath parseFull(String[] args, int startIdx) throws TerminalParseException {
-        String loadFile = FileManagement.getTestFile(args[startIdx]);
+        String loadFile = PointSetPath.solutionPath(args[startIdx]).toString();
         try{
         PointSetPath retTup = PointSetPath.importFromFile(loadFile);
 
@@ -125,7 +124,7 @@ public class Ix implements Geometry, PointCollection {
      * @return the previously imported points (not a copy)
      */
     @Override
-    public ArrayList<PointND> realizePoints() {
+    public ArrayList<PointNd> realizePoints() {
         return points;
     }
 

@@ -61,6 +61,76 @@ class LayerRulesTest {
             "ixdar.tools.ring.RingTool.adoptGraphRings",
             "ixdar.tools.ring.RingTool.readyGeodesics");
 
+    private static final Path BASELINES = Path.of("test", "unit", "architecture");
+
+    private static final String FILE_PACKAGE = "ixdar.platform.file";
+
+    private static final Set<String> FILE_TYPES = Set.of(
+            "java.io.File", "java.io.FileReader", "java.io.FileWriter", "java.io.FileInputStream",
+            "java.io.FileOutputStream", "java.io.RandomAccessFile", "java.nio.channels.FileChannel",
+            "java.nio.channels.AsynchronousFileChannel", "java.util.zip.ZipFile", "java.util.jar.JarFile");
+
+    private static final Set<String> RESOURCE_READS = Set.of("getResource", "getResources", "getResourceAsStream",
+            "getSystemResource", "getSystemResources", "getSystemResourceAsStream", "resources");
+
+    @Test
+    void platformAccessIsIsolatedAndDeprecatedApisAreForbidden() {
+        Set<String> violations = new TreeSet<>();
+        for (JavaClass owner : MAIN) {
+            boolean outside = !owner.getPackageName().startsWith("ixdar.platform.")
+                    && !owner.getPackageName().equals("ixdar.platform");
+            for (var dependency : owner.getDirectDependenciesFromSelf()) {
+                JavaClass type = dependency.getTargetClass();
+                String name = type.getName();
+                boolean restricted = outside && (name.startsWith("org.teavm.") || name.startsWith("org.lwjgl.")
+                        || FILE_TYPES.contains(name) || name.startsWith("java.nio.file.") && !name.equals("java.nio.file.Path"));
+                if (restricted || type.isAnnotatedWith(Deprecated.class)) {
+                    violations.add(dependency.getDescription());
+                }
+            }
+            for (var access : owner.getAccessesFromSelf()) {
+                var target = access.getTarget();
+                JavaClass type = target.getOwner();
+                boolean resource = outside && (RESOURCE_READS.contains(target.getName())
+                        && (type.isEquivalentTo(Class.class) || type.isAssignableTo(ClassLoader.class)
+                                || type.isEquivalentTo(Module.class))
+                        || type.isEquivalentTo(Path.class) && (target.getName().equals("toRealPath")
+                                || target.getName().equals("register")));
+                if (resource || target.resolveMember().filter(member -> member.isAnnotatedWith(Deprecated.class)).isPresent()) {
+                    violations.add(access.getDescription());
+                }
+            }
+        }
+        assertEquals(Set.of(), violations, "Use Platform or a supported API");
+    }
+
+    @Test
+    void fileAccessUsesTheSelectedBackend() {
+        Set<String> bypasses = new TreeSet<>();
+        for (JavaClass owner : MAIN) {
+            if (owner.getPackageName().equals(FILE_PACKAGE)) {
+                for (var method : owner.getMethods()) {
+                    if (method.getModifiers().containsAll(Set.of(JavaModifier.PUBLIC, JavaModifier.STATIC))) {
+                        bypasses.add(method.getFullName());
+                    }
+                }
+            }
+            if (owner.getName().equals("ixdar.platform.Platforms")
+                    || owner.getName().equals("ixdar.platform.gl.lwjgl.LwjglPlatform")
+                    || owner.getName().equals("ixdar.platform.gl.web.WebPlatform")
+                    || owner.getPackageName().equals(FILE_PACKAGE)) {
+                continue;
+            }
+            for (var field : owner.getFieldAccessesFromSelf()) {
+                if (field.getTargetOwner().getPackageName().equals(FILE_PACKAGE)
+                        && field.getTargetOwner().isAssignableTo(ixdar.platform.file.PlatformFiles.class)) {
+                    bypasses.add(field.getDescription());
+                }
+            }
+        }
+        assertEquals(Set.of(), bypasses, "Select storage through Platforms.files()");
+    }
+
     @Test
     void toolsLiveInToolsPackages() {
         classes().that().areAssignableTo(Tool.class).should().resideInAPackage(TOOLS).check(MAIN);
@@ -90,7 +160,7 @@ class LayerRulesTest {
                 }
             }
         }
-        Path baseline = Path.of("test", "unit", "architecture", "concrete-scene-dependencies.txt");
+        Path baseline = BASELINES.resolve("concrete-scene-dependencies.txt");
         assertEquals(new TreeSet<>(Files.readAllLines(baseline)), dependencies,
                 "Keep concrete scenes inside ixdar.scenes. Remove migrated dependencies from the baseline.");
     }

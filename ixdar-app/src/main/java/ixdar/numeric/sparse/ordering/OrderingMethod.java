@@ -21,7 +21,7 @@ public enum OrderingMethod {
 
     /**
      * Approximate Minimum Degree (Amestoy, Davis, Duff), via the SuiteSparse
-     * {@link AMDOrdering} port. Greedy elimination of the lowest-degree variable
+     * {@link AmdOrdering} port. Greedy elimination of the lowest-degree variable
      * at each step, with approximate degree updates via quotient-graph element
      * absorption. <strong>The default</strong> fill-reducing ordering for sparse
      * Cholesky on our mesh Laplacians — typically reduces nnz(L) by 2-3× over RCM.

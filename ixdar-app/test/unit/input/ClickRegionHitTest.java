@@ -18,7 +18,7 @@ import ixdar.input.MouseTrap;
 import ixdar.input.PointerDispatcher;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.platform.gl.headless.HeadlessPlatform;
 import ixdar.platform.input.PointerRegion;
 
@@ -56,7 +56,7 @@ class ClickRegionHitTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     private final CountsClicks preview = new CountsClicks();
 
@@ -74,8 +74,8 @@ class ClickRegionHitTest {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
         Platform scaled = new HeadlessPlatform(WINDOW_WIDTH, WINDOW_HEIGHT, (float) FRAMEBUFFER_WIDTH / WINDOW_WIDTH);
-        GL mouseGl = (GL) Proxy.newProxyInstance(GL.class.getClassLoader(),
-                new Class<?>[] {GL.class}, (proxy, method, arguments) -> {
+        Gl mouseGl = (Gl) Proxy.newProxyInstance(Gl.class.getClassLoader(),
+                new Class<?>[] {Gl.class}, (proxy, method, arguments) -> {
                     if (GET_PLATFORM_ID.equals(method.getName())) {
                         return STAND_IN_PLATFORM_ID;
                     }

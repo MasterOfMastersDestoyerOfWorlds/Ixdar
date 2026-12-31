@@ -16,7 +16,7 @@ import ixdar.game.trade.map.TradeMap;
 import ixdar.game.trade.routes.RouteOperation.Kind;
 import ixdar.geometry.tsp.knot.Knot;
 import ixdar.geometry.tsp.knot.Segment;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 import ixdar.geometry.tsp.shell.DistanceMatrix;
 import ixdar.geometry.tsp.shell.Shell;
 import ixdar.tools.EditHistory;
@@ -336,10 +336,10 @@ public class RouteNetwork {
         operations.addAll(state.operations());
         Shell shell = new Shell();
         knots = new Knot[map.places.size()];
-        ArrayList<PointND> points = new ArrayList<>();
+        ArrayList<PointNd> points = new ArrayList<>();
         for (Place place : map.places) {
             Vector2f at = map.grid.dualPoints().get(place.cell);
-            PointND.Float point = new PointND.Float(at.x, at.y);
+            PointNd.Float point = new PointNd.Float(at.x, at.y);
             point.setID(place.index);
             shell.add(point);
             points.add(point);
@@ -349,7 +349,7 @@ public class RouteNetwork {
         }
         shell.distanceMatrix = new DistanceMatrix(shell.toPointSet());
         double[][] matrix = shell.distanceMatrix.getMatrix();
-        ArrayList<PointND> ordered = shell.distanceMatrix.getPoints();
+        ArrayList<PointNd> ordered = shell.distanceMatrix.getPoints();
         for (int i = 0; i < ordered.size(); i++) {
             for (int j = 0; j < ordered.size(); j++) {
                 matrix[i][j] = table.cost(map.places.get(ordered.get(i).getID()),

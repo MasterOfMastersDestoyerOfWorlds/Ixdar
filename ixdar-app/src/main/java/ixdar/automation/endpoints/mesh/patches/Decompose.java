@@ -1,28 +1,23 @@
 package ixdar.automation.endpoints.mesh.patches;
 
-import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
 
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
 import ixdar.annotations.automation.RouteParamType;
 import ixdar.automation.AutomationEndpoint;
-
-import ixdar.devtools.PatchDecomposerCLI;
-
+import ixdar.devtools.PatchDecomposerCli;
 import ixdar.geometry.mesh.data.analysis.segmentation.PatchDecomposition;
-
-import ixdar.geometry.mesh.data.io.MeshLoader;
-
 import ixdar.geometry.mesh.data.analysis.segmentation.SemanticPatchDecomposer;
-
+import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 
-@AutomationRouteAnnotation(path = "/mesh/patches/decompose", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "/mesh/patches/decompose", method = ApiMethod.POST)
 public class Decompose extends AutomationEndpoint implements AutomationRoute {
     public static final String PATH = "path";
     public static final String RESOLUTION = "resolution";
@@ -34,16 +29,16 @@ public class Decompose extends AutomationEndpoint implements AutomationRoute {
         int resolution = body.has(RESOLUTION)
                 ? body.get(RESOLUTION).getAsInt()
                 : DEFAULT_VOXEL_RESOLUTION;
-        File f = resolvePath(path);
+        Path f = resolvePath(path);
         if (f == null) {
             return failure("File not found: " + path);
         }
-        MeshTopology mesh = MeshLoader.load(f.getAbsolutePath());
+        MeshTopology mesh = MeshLoader.load(f.toAbsolutePath().toString());
         PatchDecomposition decomposition = SemanticPatchDecomposer
                 .decompose(
                         mesh,
                         resolution);
-        return PatchDecomposerCLI.decompositionToJson(decomposition);
+        return PatchDecomposerCli.decompositionToJson(decomposition);
     }
 
     @Override

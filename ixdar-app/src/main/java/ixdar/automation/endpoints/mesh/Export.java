@@ -1,26 +1,26 @@
 package ixdar.automation.endpoints.mesh;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
 import ixdar.annotations.automation.RouteParamType;
+import ixdar.automation.AutomationEndpoint;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.io.GltfMeshWriter;
-import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.io.MeshExport;
+import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.io.PlyMeshWriter;
 import ixdar.nodegraph.nodes.data.ExportMeshNode;
-import ixdar.automation.AutomationEndpoint;
+import ixdar.platform.Platforms;
 import ixdar.scenes.mesh.MeshNodeViewerScene;
 
-@AutomationRouteAnnotation(path = "/mesh/export", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "/mesh/export", method = ApiMethod.POST)
 public class Export extends AutomationEndpoint implements AutomationRoute {
     public static final String PATH = "path";
     public static final String FORMAT = "format";
@@ -91,7 +91,7 @@ public class Export extends AutomationEndpoint implements AutomationRoute {
         JsonObject result = success();
         result.addProperty(PATH, file.toAbsolutePath().toString());
         result.addProperty(FORMAT, format);
-        result.addProperty("bytes", Files.size(file));
+        result.addProperty("bytes", Platforms.files().local().size(file));
         result.addProperty("vertex_count", written.vertexCount());
         result.addProperty("triangle_count", written.triangleCount());
         result.addProperty("has_uv", written.cornerU != null);

@@ -4,14 +4,14 @@ import java.io.IOException;
 
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
 import ixdar.automation.AutomationEndpoint;
 import ixdar.input.MouseTrap;
 
-@AutomationRouteAnnotation(path = "input/hover/clear", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "input/hover/clear", method = ApiMethod.POST)
 public class HoverClear extends AutomationEndpoint implements AutomationRoute {
     /**
      * {@code POST /input/hover/clear}: release any persistent hover lock previously set on the

@@ -1,7 +1,6 @@
 package ixdar.models;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -12,6 +11,7 @@ import java.util.stream.Stream;
 
 import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.platform.LaunchProperties;
+import ixdar.platform.Platforms;
 
 /**
  * A scene's list of selectable models, scanned from a directory: the quad-layout input meshes
@@ -66,13 +66,13 @@ public final class ModelCatalog {
      * @return the catalog, empty when the corpus is absent
      */
     public static ModelCatalog quadLayout(Path root) {
-        Path scanRoot = Files.isDirectory(root)
+        Path scanRoot = Platforms.files().isDirectory(root)
                 ? root
                 : Path.of(MeshLoader.MODULE_DIRECTORY, root.toString());
         List<ModelChoice> found = new ArrayList<>();
-        if (Files.isDirectory(scanRoot)) {
-            try (Stream<Path> stream = Files.walk(scanRoot)) {
-                stream.filter(Files::isRegularFile)
+        if (Platforms.files().isDirectory(scanRoot)) {
+            try (Stream<Path> stream = Platforms.files().local().walk(scanRoot)) {
+                stream.filter(Platforms.files()::isRegularFile)
                     .filter(path -> path.getFileName().toString().endsWith(IN_TRI_SUFFIX))
                     .forEach(path -> {
                         Path bare = root.resolve(scanRoot.relativize(path));
@@ -99,7 +99,7 @@ public final class ModelCatalog {
      * @return the catalog, empty when the directory is absent
      */
     public static ModelCatalog staging(Path root) {
-        if (!Files.isDirectory(root.resolve(DSL_DIR)) && !Files.isDirectory(root.resolve(OBJ_DIR))) {
+        if (!Platforms.files().isDirectory(root.resolve(DSL_DIR)) && !Platforms.files().isDirectory(root.resolve(OBJ_DIR))) {
             return directory(root);
         }
         List<ModelChoice> found = new ArrayList<>();
@@ -149,9 +149,9 @@ public final class ModelCatalog {
      */
     public static ModelCatalog directory(Path root) {
         List<ModelChoice> found = new ArrayList<>();
-        if (Files.isDirectory(root)) {
-            try (Stream<Path> stream = Files.walk(root)) {
-                stream.filter(Files::isRegularFile)
+        if (Platforms.files().isDirectory(root)) {
+            try (Stream<Path> stream = Platforms.files().local().walk(root)) {
+                stream.filter(Platforms.files()::isRegularFile)
                     .filter(path -> MeshLoader.isSupported(path.getFileName().toString()))
                     .forEach(path -> found.add(new ModelChoice(
                             root.relativize(path).toString().replace('\\', '/'),
@@ -174,9 +174,9 @@ public final class ModelCatalog {
     public static ModelCollection collection(Path directory) {
         Path absolute = directory.toAbsolutePath();
         List<Path> files = new ArrayList<>();
-        if (Files.isDirectory(absolute)) {
-            try (Stream<Path> stream = Files.list(absolute)) {
-                stream.filter(Files::isRegularFile)
+        if (Platforms.files().isDirectory(absolute)) {
+            try (Stream<Path> stream = Platforms.files().local().list(absolute)) {
+                stream.filter(Platforms.files()::isRegularFile)
                     .filter(path -> {
                         String fileName = path.getFileName().toString();
                         return MeshLoader.isSupported(fileName) || (fileName.endsWith(DSL_EXTENSION)
@@ -228,7 +228,7 @@ public final class ModelCatalog {
      */
     public static Path repoDslRoot() {
         Path inWorkingDirectory = Path.of(DSL_RESOURCE_DIRECTORY);
-        Path root = Files.isDirectory(inWorkingDirectory) ? inWorkingDirectory
+        Path root = Platforms.files().isDirectory(inWorkingDirectory) ? inWorkingDirectory
                 : Path.of(MeshLoader.MODULE_DIRECTORY, DSL_RESOURCE_DIRECTORY);
         return root.toAbsolutePath();
     }
@@ -242,11 +242,11 @@ public final class ModelCatalog {
      */
     public static String trackedDslFile(String resourceName) {
         Path inWorkingDirectory = Path.of(DSL_RESOURCE_DIRECTORY, resourceName);
-        if (Files.exists(inWorkingDirectory)) {
+        if (Platforms.files().exists(inWorkingDirectory)) {
             return inWorkingDirectory.toString();
         }
         Path inModule = Path.of(MeshLoader.MODULE_DIRECTORY, DSL_RESOURCE_DIRECTORY, resourceName);
-        return Files.exists(inModule) ? inModule.toString() : null;
+        return Platforms.files().exists(inModule) ? inModule.toString() : null;
     }
 
     /**
@@ -277,7 +277,7 @@ public final class ModelCatalog {
      */
     public static ModelChoice launchChoice(String token, ModelCatalog catalog) {
         Path directory = Path.of(token);
-        if (Files.isDirectory(directory)) {
+        if (Platforms.files().isDirectory(directory)) {
             Path absolute = directory.toAbsolutePath();
             return new ModelChoice(absolute.getFileName().toString(), absolute.toString(),
                     ModelChoice.Kind.COLLECTION);
@@ -288,8 +288,8 @@ public final class ModelCatalog {
         }
         Path file = Path.of(token);
         // An absolute path cannot sit below the module directory; on Windows joining one throws.
-        if (!Files.exists(file) && !file.isAbsolute()
-                && Files.exists(Path.of(MeshLoader.MODULE_DIRECTORY, token))) {
+        if (!Platforms.files().exists(file) && !file.isAbsolute()
+                && Platforms.files().exists(Path.of(MeshLoader.MODULE_DIRECTORY, token))) {
             file = Path.of(MeshLoader.MODULE_DIRECTORY, token);
         }
         ModelChoice.Kind kind = token.endsWith(DSL_EXTENSION) ? ModelChoice.Kind.DSL
@@ -419,11 +419,11 @@ public final class ModelCatalog {
      */
     private static void collect(Path dir, String extension, ModelChoice.Kind kind, String prefix,
             List<ModelChoice> found) {
-        if (!Files.isDirectory(dir)) {
+        if (!Platforms.files().isDirectory(dir)) {
             return;
         }
-        try (Stream<Path> stream = Files.walk(dir)) {
-            stream.filter(Files::isRegularFile)
+        try (Stream<Path> stream = Platforms.files().local().walk(dir)) {
+            stream.filter(Platforms.files()::isRegularFile)
                 .filter(path -> path.getFileName().toString().toLowerCase().endsWith(extension))
                 .forEach(path -> found.add(new ModelChoice(
                         prefix + ": " + dir.relativize(path).toString().replace('\\', '/'),
@@ -444,7 +444,7 @@ public final class ModelCatalog {
     private static Path realPathOf(String path) {
         Path file = Path.of(path);
         try {
-            return file.toRealPath();
+            return Platforms.files().local().realPath(file);
         } catch (IOException unresolvable) {
             return file.toAbsolutePath().normalize();
         }

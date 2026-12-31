@@ -1,7 +1,6 @@
 package ixdar.tools.review;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 
 import ixdar.graphics.render.Texture;
@@ -14,7 +13,7 @@ final class ReviewImage extends ShaderDrawable {
     public final Texture texture;
 
     ReviewImage(Path path) throws IOException {
-        DecodedImage decoded = Platforms.get().decodeImage(Files.readAllBytes(path));
+        DecodedImage decoded = Platforms.get().decodeImage(Platforms.files().readAllBytes(path));
         if (decoded == null) {
             throw new IOException("Unreadable capture " + path.getFileName());
         }

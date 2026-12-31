@@ -15,7 +15,7 @@ import ixdar.graphics.cameras.Camera3D;
 import ixdar.gui.ui.ErrorToasts;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.platform.input.Keys;
 import ixdar.input.MouseTrap;
 import ixdar.scenes.ring.RingScene;
@@ -41,7 +41,7 @@ class RefusalToastTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     /**
      * Pair the suite's platform with a GL that does nothing, since the scene's graph tool builds

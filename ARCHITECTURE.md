@@ -92,6 +92,15 @@ commas between test names, never `+`.
 
 ### Platform and licensing
 
+- Keep LWJGL, TeaVM, filesystem operations and classpath reads inside `ixdar.platform`.
+  A `Path` may cross that boundary as a value. Route reads and file watching through the platform.
+  Use Platforms.files() for bundled resources and file probes. Request local() only for operations
+  that require disk access. Web canvases have bundled resources and asynchronous loading.
+  JVM tools can use local storage before window initialization. PointSetPath owns .ix naming and parsing. Platform owns the last-opened file cache.
+  Use supported APIs in every package, including platform implementations.
+- LayerRulesTest rejects direct dependencies on these APIs and deprecated types and members.
+  It checks production bytecode, including calls made from platform implementations for deprecations.
+
 - Web displays results rather than computing them: PDEs, matrix solves, and booleans stay off it.
   TeaVM runs with `strict=false` and `stopOnErrors=false`, so a platform violation is a silent
   runtime stub in the browser, not a build failure.
@@ -139,7 +148,7 @@ commas between test names, never `+`.
 - **ixdar.annotations.meshnode**: The mesh-node annotation and its registry processor.
 - **ixdar.annotations.scene**: Scene registration: `@SceneAnnotation` over `SceneDrawable`, whose `initGL`/`paintGL` default to throwing rather than being abstract; a scene missing an override compiles and fails at first frame.
 - **ixdar.annotations.tool**: Tool registration: `@ToolAnnotation` names a tool, its one public one-argument constructor names the scene type that hosts it, and `ToolRegistry` generates `ToolRegistry_Tools`, a factory per tool that builds it for its host.
-- **ixdar.audio**: OpenAL playback for desktop: `AudioSystem` singleton with WAV caching, music loop, SFX, and volume control. Reached only through `Platform.audio()`, which the browser platform answers with null, so OpenAL stays out of the web build. Observability accessors exist for automation assertions.
+- **ixdar.audio**: Audio playback interface exposed through `Platform.audio()`. The desktop OpenAL implementation lives in `ixdar.platform.gl.lwjgl`.
 - **ixdar.automation**: The loopback HTTP automation server that lets `ixdar-cli` and agents drive the editor, and `AutomationRuntime`, which owns it and marshals endpoint work onto the render thread. Desktop only: the browser platform's `Platform.automation()` answers null.
 - **ixdar.automation.documentation**: `AutomationRouteCatalog` builds the route manifest JSON that `ixdar.devtools.ExportAutomationRoutes` writes every compile; the checked-in `automation_routes.json` is the single source of truth for the Python CLI.
 - **ixdar.automation.endpoints**: The route classes, grouped by subject; `/health` and `/shutdown` sit at this root.
@@ -154,8 +163,8 @@ commas between test names, never `+`.
 - **ixdar.automation.endpoints.scene**: Scene-level control: `/scene/model` switches the active model scene's model and waits for the recompute to finish.
 - **ixdar.automation.endpoints.ui**: View observation and posing: screenshots (single and multiview), orbit and projection get/set (paired classes sharing a path, differing by HTTP method), and the full UI state dump.
 - **ixdar.automation.endpoints.ui.tools**: Endpoints that list the scene's tools and fire their control rows.
-- **ixdar.canvas**: Bootstrap layer. `IxdarWindow` (desktop main: GL on a dedicated render thread, GLFW polling on the main thread, headless mode via `ixdar.headless`) and `WebLauncher` (TeaVM main). The scene package owns canvas lookup and scene construction.
-- **ixdar.devtools**: Build-time exporters and developer command lines (named apart from the edit-tool `tools`). `ExportAutomationRoutes` and `SpliceArchitectureDoc` run every compile; `ValidateDsl` and `PatchDecomposerCLI` run by hand.
+- **ixdar.canvas**: Startup profiling for desktop and headless scenes.
+- **ixdar.devtools**: Build-time exporters and developer command lines (named apart from the edit-tool `tools`). `ExportAutomationRoutes` and `SpliceArchitectureDoc` run every compile; `ValidateDsl` and `PatchDecomposerCli` run by hand.
 - **ixdar.game.trade**: The blood trade game: `TradeGame` ties a level's map, companies, route network and economy together and decides the level's outcome.
 - **ixdar.game.trade.economy**: The lap economy: companies, their loops and offers, merit-order markets, tuning rules and settlement.
 - **ixdar.game.trade.level**: Trade levels: the `.ix` level files under `resources/trade/`, and the generator that builds a map from one.
@@ -174,7 +183,7 @@ commas between test names, never `+`.
 - **ixdar.geometry.mesh.data.bundle**: `GeometryBundle`, a mesh plus named slots, and the slot payloads nodes pass along with it: edge marks, rings, curves, corner UVs and materials. `SlotCarry` re-indexes slots across a topology change through the provenance layers the op recorded on its output mesh.
 - **ixdar.geometry.mesh.data.fields.crossfield**: Cross-field computation: per-face 4-direction fields, singularity detection, `NDirectionField` smoothing.
 - **ixdar.geometry.mesh.data.fields.crossfield.constraint**: Constraint sources pinning cross-field directions: boundary edges, sharp creases, principal curvature, and the gauge anchor.
-- **ixdar.geometry.mesh.data.io**: Mesh file loading (`MeshLoader` and formats). Desktop-only in practice: uses `java.nio.file`, which throws in the browser.
+- **ixdar.geometry.mesh.data.io**: Mesh parsers and writers. MeshLoader resolves local paths through the active platform.
 - **ixdar.geometry.mesh.data.labels**: Named labels on a mesh, each selected by surface points and re-resolved against the mesh's current elements whenever they change, so a label survives the edits that renumber them.
 - **ixdar.geometry.mesh.data.ops**: Representation-preserving mesh operations (delete vertices/edges, merge by distance, vertex offset). Each branches on the concrete mesh type and returns the input's kind.
 - **ixdar.geometry.mesh.data.patches**: Parametric surface patches: Bezier fitting, Coons and Charrot-Gregory evaluators, their handle construction and the reconstruction error of a fit.
@@ -202,17 +211,17 @@ commas between test names, never `+`.
 - **ixdar.geometry.tsp.cuts.engines**: `KnotEngine`: the growth/merge loop from singleton knots to one knot. Its design notes file documents known-incomplete behavior.
 - **ixdar.geometry.tsp.cuts.enums**: `Group` (left/right/none) and `RouteType`, whose opposite-route wiring is assigned in static initializers, not visible on the constants.
 - **ixdar.geometry.tsp.input**: The geometries the terminal `add` command and `.ix` files place as point batches: `Arc`, `Circle`, `Line`, `Triangle`, nested `Ix` loads and their `PointCollection` base, registered by `@GeometryAnnotation` under their option id.
-- **ixdar.geometry.tsp.knot**: The recursive knot structure (`Knot` is a circular route of knots bottoming out at points) plus undo/redo records for route planning. Fused to the 2D renderer: `Knot extends SDFCircle`, `Segment extends SDFLine`, both import `MainScene`.
-- **ixdar.geometry.tsp.points**: The TSP point primitives: `PointND` (cartesian and hex variants, drawn as SDF circles) and `PointSet`. Not TSP-free: `PointSet` imports knot and shell.
+- **ixdar.geometry.tsp.knot**: The recursive knot structure (`Knot` is a circular route of knots bottoming out at points) plus undo/redo records for route planning. Fused to the 2D renderer: `Knot extends SdfCircle`, `Segment extends SdfLine`, both import `MainScene`.
+- **ixdar.geometry.tsp.points**: The TSP point primitives: `PointNd` (cartesian and hex variants, drawn as SDF circles) and `PointSet`. Not TSP-free: `PointSet` imports knot and shell.
 - **ixdar.geometry.tsp.shell**: `Shell`: a point list that starts as a convex hull and merges toward a TSP path, with the cached `DistanceMatrix` (Apache commons-math eigendecomposition). Constructing a `Shell` eagerly builds a `KnotEngine`. `StringBuff` is the depth-tagged trace a `Shell` keeps.
 - **ixdar.geometry.volume**: Scalar volumes on regular lattices: `VoxelGrid` (the value a volume port carries, with its distance transform and total-variation denoising) and `MarchingTetrahedra` (its level set as a closed mesh).
 - **ixdar.glsl**: GLSL source loading, expression parsing, evaluation and GPU previews for the shader and material panes. The desktop and web builds use the same material files.
 - **ixdar.graphics**: Namespace root for `cameras` and `render`.
 - **ixdar.graphics.cameras**: `Camera2D` (pan/scale, zoom-to-fit) and `Camera3D` (first-person, or an orbit whose state it holds) behind a 2D-shaped `Camera` interface; several `Camera3D` methods throw. `CameraController` is how a camera answers drags, the wheel and held keys: `Camera2D` pans, `Camera3D` orbits, `FlyController` flies. `Bounds` is the viewport rectangle with a resize recalculator.
 - **ixdar.graphics.render**: Shared render primitives: `Clock` (process-global static time, frame deltas, oscillation; the animation driver for shaders) and `Texture` (supports a deferred placeholder mode filled in by async platform loading).
-- **ixdar.graphics.render.color**: `Color` interface with the named palette, `ColorRGB`, and animated lerps driven by the static `Clock`. `Palettes` holds every colour cycle drawn by id (patch, ring, region, heat-map ramp), and `RegionColouring` hands palette entries to graph nodes so neighbours never match.
-- **ixdar.graphics.render.model**: Mesh rendering runtimes: `HalfEdgeMeshRuntime` draws compiled meshes, `MeshOverlayRuntime` adds general overlays (lines, points, labels, markers), `QuadLayoutOverlay` adds the quad-layout pipeline's debug views, and `AssimpModelRuntime` renders loaded models.
-- **ixdar.graphics.render.sdf**: Signed-distance-field drawables, the editor's 2D drawing vocabulary: the `ShaderDrawable` base, `SDFLine` variants, `SDFCircle`, `SDFRoundedRect`, `SDFBezier`, `SDFUnion` and MSDF textures. Each draws geometry first, then colors, then the camera: `draw(..., Color, Camera)`.
+- **ixdar.graphics.render.color**: `Color` interface with the named palette, `ColorRgb`, and animated lerps driven by the static `Clock`. `Palettes` holds every colour cycle drawn by id (patch, ring, region, heat-map ramp), and `RegionColouring` hands palette entries to graph nodes so neighbours never match.
+- **ixdar.graphics.render.model**: Mesh rendering runtimes: `HalfEdgeMeshRuntime` draws compiled meshes, `MeshOverlayRuntime` adds general overlays (lines, points, labels, markers), and `QuadLayoutOverlay` adds the quad-layout pipeline's debug views.
+- **ixdar.graphics.render.sdf**: Signed-distance-field drawables, the editor's 2D drawing vocabulary: the `ShaderDrawable` base, `SdfLine` variants, `SdfCircle`, `SdfRoundedRect`, `SdfBezier`, `SdfUnion` and MSDF textures. Each draws geometry first, then colors, then the camera: `draw(..., Color, Camera)`.
 - **ixdar.graphics.render.shaders**: Shader compilation and GL object wrappers. `ShaderProgram.ShaderType` is the central registry mapping every logical shader to its class and `.vs`/`.fs` pair; subclasses differ mainly in vertex stride and attribute layout. Sources pass through `GlslSource` for the dialect rewrite.
 - **ixdar.graphics.render.text**: MSDF font atlas loading, glyphs and colored text runs, drawn for the rich-text model in `ixdar.gui.ui.text`. Each glyph is an SDF drawable. Private-Use-Area code points carry non-font glyphs.
 - **ixdar.gui**: Front-end container: `terminal` (text REPL), `ui` (drawn widgets), and `Pane`, the base of the text panes (terminal, info pane, toolbar) that owns their view id, background and drawing.
@@ -260,10 +269,10 @@ commas between test names, never `+`.
 - **ixdar.numeric.sparse.system**: The DOF-system state and the solve strategies decoupled from the stacks: `DofSystem` holds the canonical solution/frozen state plus assembly, energy, and write-back hooks; each outer loop (single solve, Newton, greedy rounding, lazy constraints, power iteration) is its own strategy class.
 - **ixdar.platform**: Portability root: `Platforms` is the process-global registry (`init`, `get()`, `gl()`, `switchTo` for multi-canvas web). `Toggle` is the app-wide feature-flag enum, here only because everything reaches for it.
 - **ixdar.platform.concurrent**: The fan-out/join seam: `WorkerPool` with a threaded desktop implementation and an inline web one. `ThreadWorkerPool` is deliberately the only class in the codebase naming `java.util.concurrent` executors; a second reference elsewhere breaks the web build.
-- **ixdar.platform.file**: File access helpers: `FileManagement` resolves solution and asset paths (the asset repo via `IXDAR_ASSET_REPO_ROOT`) and appends lines, delegating raw I/O to the `Platform`; `TextFile` is the logical file. The `.ix` format itself lives in `geometry/tsp`.
-- **ixdar.platform.gl**: The core portability seam: `GL` (the minimum GL surface, enum values as methods since numerics differ per backend) and `Platform` (windowing, assets, and the injection point for native backends: Cholesky, integer programs, mesh booleans). `IxBuffer` abstracts buffers.
+- **ixdar.platform.file**: Platform-selected storage for bundled resources, local files and logical text files.
+- **ixdar.platform.gl**: The core portability seam: `Gl` (the minimum GL surface, enum values as methods since numerics differ per backend) and `Platform` (windowing, assets, and the injection point for native backends: Cholesky, integer programs, mesh booleans). `IxBuffer` abstracts buffers.
 - **ixdar.platform.gl.headless**: CI/test implementation: an invisible GLFW window provides a real offscreen GL 3.3 core context. Works on macOS; Linux needs a display server such as Xvfb.
-- **ixdar.platform.gl.lwjgl**: Desktop implementation: GLFW window, real OpenGL, direct NIO buffers, `java.nio.file` I/O.
+- **ixdar.platform.gl.lwjgl**: Desktop implementation of the GLFW window loop, OpenGL, OpenAL playback and direct NIO buffers.
 - **ixdar.platform.gl.web**: TeaVM implementation: `WebGLRenderingContext` on an HTML canvas, async-only resource loading, `InlineWorkerPool`, `WebBuffer.flip()` a deliberate no-op.
 - **ixdar.platform.input**: Input devices: GLFW-numbered `Keys`, `KeyNames` (key specs, modifier bits), semantic `KeyActions` with the key-consumed count, `MouseButtons`, and the `PointerRegion` contract UI panes implement. Scene-level dispatch lives in `ixdar.input`.
 - **ixdar.platform.json**: The platform-neutral JSON tree `Platform.parseJson` returns. {@link ixdar.platform.json.JsonValue} is the only type callers touch; {@link ixdar.platform.json.GsonJsonTree} builds it for the desktop platforms, and the web platform builds the same shape from the browser's `JSON.parse`.

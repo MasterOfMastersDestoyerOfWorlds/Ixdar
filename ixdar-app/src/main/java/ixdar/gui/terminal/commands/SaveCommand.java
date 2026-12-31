@@ -1,17 +1,16 @@
 package ixdar.gui.terminal.commands;
 
-import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
 
+import ixdar.geometry.tsp.PointSetPath;
 import ixdar.annotations.command.CommandAnnotation;
 import ixdar.annotations.command.Subsystem;
 import ixdar.gui.terminal.Terminal;
-import ixdar.platform.file.FileManagement;
+import ixdar.platform.Platforms;
 
 @CommandAnnotation(id = "sv", acts = Subsystem.FILES)
 public class SaveCommand extends TerminalCommand {
-    public static final String IX = ".ix";
-
     public static String cmd = "sv";
 
     @Override
@@ -42,19 +41,12 @@ public class SaveCommand extends TerminalCommand {
     @Override
     public String[] run(String[] args, int startIdx, Terminal terminal) {
         String newFileName = args[startIdx];
-        if (newFileName.contains(IX)) {
-            newFileName = newFileName.split(IX)[0];
-        }
-        String firstPart = newFileName.split("_")[0];
-        File dirFile = new File(FileManagement.SOLUTIONS_FOLDER, firstPart);
-        if (!dirFile.exists()) {
-            dirFile.mkdir();
-        }
-        File newFile = new File(dirFile, newFileName + IX);
+        Path newFile = PointSetPath.solutionPath(newFileName);
         try {
-            newFile.createNewFile();
+            Platforms.files().createIfAbsent(newFile);
         } catch (IOException e) {
             terminal.error("could not save file: " + newFileName);
+            return null;
         }
 
         return new String[] { "ld " + newFileName };

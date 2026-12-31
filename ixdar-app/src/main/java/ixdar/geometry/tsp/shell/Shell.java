@@ -17,7 +17,7 @@ import ixdar.geometry.tsp.SegmentBalanceException;
 import ixdar.geometry.tsp.cuts.engines.KnotEngine;
 import ixdar.geometry.tsp.knot.Knot;
 import ixdar.geometry.tsp.knot.Segment;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 import ixdar.geometry.tsp.points.PointSet;
 import ixdar.graphics.render.color.Color;
 import ixdar.gui.ui.text.HyperString;
@@ -28,7 +28,7 @@ import ixdar.gui.ui.text.HyperString;
  * optimal tsp path and they lose their convex property
  */
 
-public class Shell extends LinkedList<PointND> {
+public class Shell extends LinkedList<PointNd> {
     public static final int MAX_KNOT_LAYERS = 30;
     public static final double IMPROVEMENT_EPSILON = 0.0000001;
     public static int failed = 0;
@@ -67,7 +67,7 @@ public class Shell extends LinkedList<PointND> {
      * @param points points to seed the shell with (in order)
      */
 
-    public Shell(PointND... points) {
+    public Shell(PointNd... points) {
         for (int i = 0; i < points.length; i++) {
             this.add(points[i]);
         }
@@ -96,7 +96,7 @@ public class Shell extends LinkedList<PointND> {
         this.distanceMatrix = distanceMatrix;
         int numPoints = distanceMatrix.size();
         for (int i = 0; i < numPoints; i++) {
-            PointND pnd = distanceMatrix.getPoints().get(i);
+            PointNd pnd = distanceMatrix.getPoints().get(i);
             Knot p = new Knot(pnd, this);
             pointMap.put(pnd.getID(), p);
         }
@@ -263,7 +263,7 @@ public class Shell extends LinkedList<PointND> {
      * @throws BalancerException propagated from {@link #tspSolve}
      * @return shell representing the open path from {@code first} to {@code last}
      */
-    public Shell solveBetweenEndpoints(PointND first, PointND last, Shell A, DistanceMatrix d)
+    public Shell solveBetweenEndpoints(PointNd first, PointNd last, Shell A, DistanceMatrix d)
             throws SegmentBalanceException, BalancerException {
         PointSet ps = new PointSet();
 
@@ -275,7 +275,7 @@ public class Shell extends LinkedList<PointND> {
         }
         ps.addAll(A);
         DistanceMatrix d1 = new DistanceMatrix(ps, d);
-        PointND dummy = d1.addDummyNode(-1, first, last);
+        PointNd dummy = d1.addDummyNode(-1, first, last);
         ps.add(dummy);
         Shell answer = new Shell();
         answer.add(first);
@@ -306,9 +306,9 @@ public class Shell extends LinkedList<PointND> {
         if (this.size() == 0) {
             return 0;
         }
-        PointND first = null, last = null;
+        PointNd first = null, last = null;
         double length = 0.0;
-        for (PointND p : this) {
+        for (PointNd p : this) {
             if (first == null) {
                 last = p;
                 first = p;
@@ -329,9 +329,9 @@ public class Shell extends LinkedList<PointND> {
      * @return summed pairwise distances along the open path
      */
     public double getLengthEndpoints() {
-        PointND first = null, last = null;
+        PointNd first = null, last = null;
         double length = 0.0;
-        for (PointND p : this) {
+        for (PointNd p : this) {
             if (first == null) {
                 last = p;
                 first = p;
@@ -352,8 +352,8 @@ public class Shell extends LinkedList<PointND> {
      * @return the sum of the distance from p to the prev point in the shell and the
      *         distance from p to the next point in the shell
      */
-    public double distanceToNeighbors(PointND p, DistanceMatrix d) {
-        PointND prevP = prevPoint(p), nextP = nextPoint(p);
+    public double distanceToNeighbors(PointNd p, DistanceMatrix d) {
+        PointNd prevP = prevPoint(p), nextP = nextPoint(p);
 
         return d.getDistance(p, prevP) + d.getDistance(p, nextP);
 
@@ -368,8 +368,8 @@ public class Shell extends LinkedList<PointND> {
      * @return the sum of the distance from the prev point in the shell to the next
      *         point in the shell
      */
-    public double distanceBetweenNeighbors(PointND p, DistanceMatrix d) {
-        PointND prevP = prevPoint(p), nextP = nextPoint(p);
+    public double distanceBetweenNeighbors(PointNd p, DistanceMatrix d) {
+        PointNd prevP = prevPoint(p), nextP = nextPoint(p);
 
         return d.getDistance(nextP, prevP);
 
@@ -381,7 +381,7 @@ public class Shell extends LinkedList<PointND> {
      * @param p reference point
      * @return the point that comes before p in the shell
      */
-    public PointND prevPoint(PointND p) {
+    public PointNd prevPoint(PointNd p) {
         int i = this.indexOf(p), before = 0;
         if (i == 0) {
             before = this.size() - 1;
@@ -397,7 +397,7 @@ public class Shell extends LinkedList<PointND> {
      * @param p reference point
      * @return the point that comes after p in the shell
      */
-    public PointND nextPoint(PointND p) {
+    public PointNd nextPoint(PointNd p) {
         int i = this.indexOf(p), after = 0;
         if (i == this.size() - 1) {
             after = 0;
@@ -412,12 +412,12 @@ public class Shell extends LinkedList<PointND> {
      * {@code ps} that has the same id.
      *
      * @param A template shell whose order and ids are copied
-     * @param ps source of the replacement {@link PointND} instances, indexed by id
+     * @param ps source of the replacement {@link PointNd} instances, indexed by id
      * @return shell with the same order as {@code A} but pointing at {@code ps}'s objects
      */
     public static Shell replaceByID(Shell A, PointSet ps) {
         Shell result = new Shell();
-        for (PointND p : A) {
+        for (PointNd p : A) {
             result.add(ps.getByID(p.getID()));
         }
         return result;
@@ -432,7 +432,7 @@ public class Shell extends LinkedList<PointND> {
      */
     public int getIndexByID(int idTarget) throws IdDoesNotExistException {
         int idx = 0;
-        for (PointND p : this) {
+        for (PointNd p : this) {
             if (p.getID() == idTarget) {
                 return idx;
             }
@@ -448,7 +448,7 @@ public class Shell extends LinkedList<PointND> {
      * @throws IdDoesNotExistException if no point in the shell has that id
      * @return the removed point
      */
-    public PointND removeByID(int idTarget) throws IdDoesNotExistException {
+    public PointNd removeByID(int idTarget) throws IdDoesNotExistException {
         int idx = getIndexByID(idTarget);
         return this.remove(idx);
     }
@@ -466,7 +466,7 @@ public class Shell extends LinkedList<PointND> {
         Shell before = new Shell(), after = new Shell();
 
         boolean isBeforePoint = true;
-        for (PointND p : this) {
+        for (PointNd p : this) {
             if (!ps.contains(p)) {
                 isBeforePoint = false;
             } else {
@@ -491,11 +491,11 @@ public class Shell extends LinkedList<PointND> {
      * @param p1 one endpoint of the edge to put at the seam
      * @param p2 the other endpoint of that edge
      */
-    public void rotateTo(PointND p1, PointND p2) {
+    public void rotateTo(PointNd p1, PointNd p2) {
         Shell before = new Shell(), after = new Shell();
 
         boolean isBeforePoint = true;
-        for (PointND p : this) {
+        for (PointNd p : this) {
             if ((p.equals(p1) && this.nextPoint(p).equals(p2)) || (p.equals(p2) && this.nextPoint(p).equals(p1))) {
                 isBeforePoint = false;
                 before.add(p);
@@ -519,7 +519,7 @@ public class Shell extends LinkedList<PointND> {
     public Shell copyShallow() {
         Shell copy = new Shell();
 
-        for (PointND q : this) {
+        for (PointNd q : this) {
             copy.add(q);
         }
         return copy;
@@ -534,7 +534,7 @@ public class Shell extends LinkedList<PointND> {
         PointSet ps = new PointSet();
         Shell currShell = this;
         while (currShell != null) {
-            for (PointND p : currShell) {
+            for (PointNd p : currShell) {
                 ps.add(p);
 
             }
@@ -557,9 +557,9 @@ public class Shell extends LinkedList<PointND> {
             if (other.size() != this.size()) {
                 return false;
             }
-            PointND otherFirst = other.getFirst();
+            PointNd otherFirst = other.getFirst();
             int startIndex = -1;
-            for (PointND p : this) {
+            for (PointNd p : this) {
                 if (p.equals(otherFirst)) {
                     startIndex = this.indexOf(p);
                     break;
@@ -587,7 +587,7 @@ public class Shell extends LinkedList<PointND> {
      */
     public Shell reverse() {
         Shell result = new Shell();
-        for (PointND p : this) {
+        for (PointNd p : this) {
             result.addFirst(p);
         }
         return result;
@@ -595,7 +595,7 @@ public class Shell extends LinkedList<PointND> {
 
     /**
      * Comma-separated rendering of the shell. Points with a real id print as their id, dummy
-     * points (id {@code -1}) fall back to their full {@link PointND#toString()}.
+     * points (id {@code -1}) fall back to their full {@link PointNd#toString()}.
      *
      * @return debug-friendly bracketed listing
      */
@@ -603,7 +603,7 @@ public class Shell extends LinkedList<PointND> {
     public String toString() {
         String str = "Shell[";
         for (int i = 0; i < this.size(); i++) {
-            PointND p = this.get(i);
+            PointNd p = this.get(i);
             if (p.getID() != -1) {
                 str += p.getID();
             } else {
@@ -649,7 +649,7 @@ public class Shell extends LinkedList<PointND> {
      * @return always {@code true}
      */
     @Override
-    public boolean add(PointND e) {
+    public boolean add(PointNd e) {
         super.add(e);
         return true;
 
@@ -662,7 +662,7 @@ public class Shell extends LinkedList<PointND> {
      * @return always {@code true}
      */
     @Override
-    public boolean addAll(Collection<? extends PointND> c) {
+    public boolean addAll(Collection<? extends PointNd> c) {
         super.addAll(c);
         return true;
     }
@@ -673,10 +673,10 @@ public class Shell extends LinkedList<PointND> {
      * @param c points to prepend
      * @return always {@code true}
      */
-    public boolean addAllFirst(Collection<? extends PointND> c) {
+    public boolean addAllFirst(Collection<? extends PointNd> c) {
         Object[] points = c.toArray();
         for (int i = points.length - 1; i >= 0; i--) {
-            this.addFirst((PointND) points[i]);
+            this.addFirst((PointNd) points[i]);
         }
         return true;
     }
@@ -687,7 +687,7 @@ public class Shell extends LinkedList<PointND> {
      * @param contained anchor point that must already be in the shell
      * @param insert point to insert directly after the anchor
      */
-    public void addAfter(PointND contained, PointND insert) {
+    public void addAfter(PointNd contained, PointNd insert) {
         super.add(this.indexOf(contained) + 1, insert);
     }
 
@@ -699,7 +699,7 @@ public class Shell extends LinkedList<PointND> {
      * @param contained current first or last point of the shell
      * @param insert point to splice in next to that endpoint
      */
-    public void addOutside(PointND contained, PointND insert) {
+    public void addOutside(PointNd contained, PointNd insert) {
         assert (this.getLast().equals(contained) || this.getFirst().equals(contained))
                 : insert.getID() + " " + contained.getID() + " " + this.toString();
         super.add(this.indexOf(contained) + 1, insert);
@@ -719,7 +719,7 @@ public class Shell extends LinkedList<PointND> {
      * @param connector the endpoint of {@code other} that should meet {@code contained}
      * @param other the shell to merge in
      */
-    public void addAllAtSegment(PointND contained, PointND connector, Shell other) {
+    public void addAllAtSegment(PointNd contained, PointNd connector, Shell other) {
         if (this.getLast().equals(contained)) {
             if (other.getLast().equals(connector)) {
                 Shell reverse = other.reverse();
@@ -743,7 +743,7 @@ public class Shell extends LinkedList<PointND> {
      * @param endpoint the first or last point of the shell
      * @return the opposite endpoint
      */
-    public PointND getOppositeOutside(PointND endpoint) {
+    public PointNd getOppositeOutside(PointNd endpoint) {
         assert (this.getLast().equals(endpoint) || this.getFirst().equals(endpoint)) : endpoint.getID();
         if (this.getLast().equals(endpoint)) {
             return this.getFirst();
@@ -758,7 +758,7 @@ public class Shell extends LinkedList<PointND> {
      * @param p point to check
      * @return {@code true} if {@code p} sits at either end
      */
-    public boolean isEndpoint(PointND p) {
+    public boolean isEndpoint(PointNd p) {
         return p.equals(this.getLast()) || p.equals(this.getFirst());
     }
 
@@ -769,7 +769,7 @@ public class Shell extends LinkedList<PointND> {
      * @return {@code true} if any point in the shell has that id
      */
     public boolean containsID(int id) {
-        for (PointND pointND : this) {
+        for (PointNd pointND : this) {
             if (pointND.getID() == id) {
                 return true;
             }
@@ -787,7 +787,7 @@ public class Shell extends LinkedList<PointND> {
     public boolean containsRange(Range r) {
         boolean hasStart = false;
         boolean hasEnd = false;
-        for (PointND pointND : this) {
+        for (PointNd pointND : this) {
             if (pointND.getID() == r.endIdx) {
                 hasEnd = true;
             }
@@ -805,7 +805,7 @@ public class Shell extends LinkedList<PointND> {
      * @param i base index
      * @return point at {@code (i + 1) mod size()}
      */
-    public PointND getNext(int i) {
+    public PointNd getNext(int i) {
         if (i + 1 >= this.size()) {
             return this.get(0);
         }
@@ -818,7 +818,7 @@ public class Shell extends LinkedList<PointND> {
      * @param i base index
      * @return point at {@code (i - 1 + size()) mod size()}
      */
-    public PointND getPrev(int i) {
+    public PointNd getPrev(int i) {
         if (i - 1 < 0) {
             return this.get(this.size() - 1);
         }
@@ -841,7 +841,7 @@ public class Shell extends LinkedList<PointND> {
         if (!containsID(idDest)) {
             throw new IdDoesNotExistException(idDest);
         }
-        ArrayList<PointND> p = this.removeAllInRange(idTarget);
+        ArrayList<PointNd> p = this.removeAllInRange(idTarget);
         int idxDest = this.getIndexByID(idDest);
         if (idTarget.reversed) {
             Collections.reverse(p);
@@ -867,7 +867,7 @@ public class Shell extends LinkedList<PointND> {
         if (!containsID(idDest)) {
             throw new IdDoesNotExistException(idDest);
         }
-        ArrayList<PointND> p = this.removeAllInRange(idTarget);
+        ArrayList<PointNd> p = this.removeAllInRange(idTarget);
         int idxDest = this.getIndexByID(idDest);
         this.addAll(idxDest, p);
     }
@@ -900,7 +900,7 @@ public class Shell extends LinkedList<PointND> {
                 && !((idxDest1 == 0 && idxDest2 == this.size()) || (idxDest2 == 0 && idxDest1 == this.size()))) {
             throw new IdsNotConcurrentException(idxDest1, idxDest2);
         }
-        ArrayList<PointND> p = this.removeAllInRange(idTarget);
+        ArrayList<PointNd> p = this.removeAllInRange(idTarget);
         idxDest1 = this.getIndexByID(idDest1);
         idxDest2 = this.getIndexByID(idDest2);
         if (idxDest1 == 0 && idxDest2 == this.size()) {
@@ -921,7 +921,7 @@ public class Shell extends LinkedList<PointND> {
      * @return {@code true} when a point with that id is present
      */
     public boolean hasPoint(int id) {
-        for (PointND p : this) {
+        for (PointNd p : this) {
             if (p.getID() == id) {
                 return true;
             }
@@ -937,7 +937,7 @@ public class Shell extends LinkedList<PointND> {
      * @param orgShell source shell to scan
      */
     public void addAllInRange(Range r, Shell orgShell) {
-        for (PointND p : orgShell) {
+        for (PointNd p : orgShell) {
             if (r.hasPoint(p)) {
                 this.add(p);
             }
@@ -951,9 +951,9 @@ public class Shell extends LinkedList<PointND> {
      * @param r id range used to filter points
      * @return new list of matching points
      */
-    public ArrayList<PointND> getAllInRange(Range r) {
-        ArrayList<PointND> points = new ArrayList<>();
-        for (PointND p : this) {
+    public ArrayList<PointNd> getAllInRange(Range r) {
+        ArrayList<PointNd> points = new ArrayList<>();
+        for (PointNd p : this) {
             if (r.hasPoint(p)) {
                 points.add(p);
             }
@@ -968,9 +968,9 @@ public class Shell extends LinkedList<PointND> {
      * @param r id range describing which points to extract
      * @return new list containing the removed points
      */
-    public ArrayList<PointND> removeAllInRange(Range r) {
-        ArrayList<PointND> points = new ArrayList<>();
-        for (PointND p : this) {
+    public ArrayList<PointNd> removeAllInRange(Range r) {
+        ArrayList<PointNd> points = new ArrayList<>();
+        for (PointNd p : this) {
             if (r.hasPoint(p)) {
                 points.add(p);
             }
@@ -987,21 +987,21 @@ public class Shell extends LinkedList<PointND> {
      *         {@code curr} between {@code currD} and {@code nextD}), or {@code null} when no
      *         such move exists
      */
-    public Pair<PointND, Pair<PointND, PointND>> isLocalMinima() {
+    public Pair<PointNd, Pair<PointNd, PointNd>> isLocalMinima() {
         for (int i = 0; i < this.size(); i++) {
-            PointND curr = this.get(i);
-            PointND next = this.getNext(i);
-            PointND prev = this.getPrev(i);
+            PointNd curr = this.get(i);
+            PointNd next = this.getNext(i);
+            PointNd prev = this.getPrev(i);
             double delta = next.distance(prev) - next.distance(curr) - prev.distance(curr);
             for (int j = 0; j < this.size(); j++) {
                 int nextJ = j + 1 >= this.size() ? 0 : j + 1;
                 if (i != j && i != nextJ) {
-                    PointND currD = this.get(j);
-                    PointND nextD = this.get(nextJ);
+                    PointNd currD = this.get(j);
+                    PointNd nextD = this.get(nextJ);
                     double delta2 = delta - currD.distance(nextD) + currD.distance(curr) + nextD.distance(curr);
                     if (delta2 < 0 && delta2 < -IMPROVEMENT_EPSILON) {
-                        return new Pair<PointND, Pair<PointND, PointND>>(curr,
-                                new Pair<PointND, PointND>(currD, nextD));
+                        return new Pair<PointNd, Pair<PointNd, PointNd>>(curr,
+                                new Pair<PointNd, PointNd>(currD, nextD));
                     }
                 }
             }
@@ -1011,7 +1011,7 @@ public class Shell extends LinkedList<PointND> {
 
     /**
      * Lazily build (and cache) one debug-tooltip {@link HyperString} per point in the shell.
-     * Each tooltip shows the point's id, the colour {@code c}, and {@link PointND#toString()}
+     * Each tooltip shows the point's id, the colour {@code c}, and {@link PointNd#toString()}
      * as the body text.
      *
      * @param c tooltip accent colour
@@ -1022,7 +1022,7 @@ public class Shell extends LinkedList<PointND> {
             return hyperStrings;
         }
         hyperStrings = new ArrayList<>();
-        for (PointND p : this) {
+        for (PointNd p : this) {
             HyperString number = new HyperString();
             HyperString pointInfo = new HyperString();
             pointInfo.addWord(p.toString());

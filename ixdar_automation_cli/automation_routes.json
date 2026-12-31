@@ -537,8 +537,8 @@
       "path": "/mesh/dsl",
       "method": "POST",
       "description": "Load and execute a DSL graph, a packaged one by name or any .dsl file by path, making its output geometry, or one node\u0027s, the active mesh.",
-      "sourceClass": "ixdar.automation.endpoints.mesh.dsl.LoadDSL",
-      "sourcePath": "ixdar-app/src/main/java/ixdar/automation/endpoints/mesh/dsl/LoadDSL.java",
+      "sourceClass": "ixdar.automation.endpoints.mesh.dsl.LoadDsl",
+      "sourcePath": "ixdar-app/src/main/java/ixdar/automation/endpoints/mesh/dsl/LoadDsl.java",
       "params": [
         {
           "name": "name",

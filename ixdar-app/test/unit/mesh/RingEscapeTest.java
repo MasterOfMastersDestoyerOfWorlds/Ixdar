@@ -28,7 +28,7 @@ import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.rings.AuthoredSplineRing;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.platform.input.Keys;
 import ixdar.scenes.Scene;
 import ixdar.scenes.ring.RingScene;
@@ -59,7 +59,7 @@ class RingEscapeTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     /**
      * Pair the suite's platform with a GL that does nothing, since the scene's graph tool builds

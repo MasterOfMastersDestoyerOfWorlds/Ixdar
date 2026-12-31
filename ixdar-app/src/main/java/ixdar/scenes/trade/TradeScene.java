@@ -14,13 +14,13 @@ import ixdar.game.trade.level.TradeLevel;
 import ixdar.game.trade.level.TradeLevelFile;
 import ixdar.game.trade.map.City;
 import ixdar.game.trade.map.Place;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 import ixdar.geometry.tsp.points.PointSet;
 import ixdar.geometry.tsp.shell.Shell;
 import ixdar.graphics.cameras.Bounds;
 import ixdar.graphics.cameras.Camera2D;
 import ixdar.graphics.render.color.Palettes;
-import ixdar.graphics.render.sdf.SDFRoundedRect;
+import ixdar.graphics.render.sdf.SdfRoundedRect;
 import ixdar.gui.ui.ErrorToasts;
 import ixdar.gui.ui.menu.MenuBox;
 import ixdar.input.CanvasScroll;
@@ -86,7 +86,7 @@ public class TradeScene extends Scene {
     private final PlacePanel placePanel = new PlacePanel();
     private final LoopListPanel loopListPanel = new LoopListPanel();
     private final OutcomeDialog outcomeDialog = new OutcomeDialog();
-    private final SDFRoundedRect paper = new SDFRoundedRect();
+    private final SdfRoundedRect paper = new SdfRoundedRect();
     private PointSet mapPoints;
     private int framedWidth = -1;
     private int framedHeight = -1;
@@ -407,8 +407,8 @@ public class TradeScene extends Scene {
             for (float range : new float[] { Math.max(spanX, spanY), 0 }) {
                 float span = range > 0 ? range : pixelsPerRange / fit;
                 Shell corners = new Shell();
-                corners.add(new PointND.Float(minX - MAP_MARGIN, minY - MAP_MARGIN));
-                corners.add(new PointND.Float(minX - MAP_MARGIN + span, minY - MAP_MARGIN + span));
+                corners.add(new PointNd.Float(minX - MAP_MARGIN, minY - MAP_MARGIN));
+                corners.add(new PointNd.Float(minX - MAP_MARGIN + span, minY - MAP_MARGIN + span));
                 mapPoints = corners.toPointSet();
                 mapCamera.calculateCameraTransform(mapPoints);
                 mapCamera.reset();

@@ -73,7 +73,7 @@ public final class SurfaceCodePane extends CodePane implements PointerRegion {
      * @param errors displays shader and selection errors
      */
     public SurfaceCodePane(ModelScene scene, Predicate<SurfacePicker> pickCursor, ErrorToasts errors) {
-        super(VIEW_SURFACE_CODE, scene, GLSLColorizer::colorize);
+        super(VIEW_SURFACE_CODE, scene, GlslColorizer::colorize);
         this.scene = scene;
         this.pickCursor = pickCursor;
         this.errors = errors;
@@ -218,7 +218,7 @@ public final class SurfaceCodePane extends CodePane implements PointerRegion {
         hoverLineIndex = -1;
         scrollBox.clearRows();
         HyperString code = scrollBox.text;
-        Map<Integer, GlslAssignment> statements = GLSLExpressionParser.byLine(GLSLExpressionParser.of(file));
+        Map<Integer, GlslAssignment> statements = GlslExpressionParser.byLine(GlslExpressionParser.of(file));
         String[] written = file.text.split("\\r?\\n", -1);
         String[] compiled = file.body.split(ShaderProgram.N, -1);
         for (int index = 0; index < written.length; index++) {

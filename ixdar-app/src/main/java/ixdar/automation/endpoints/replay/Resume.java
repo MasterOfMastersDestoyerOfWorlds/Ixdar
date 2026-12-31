@@ -5,13 +5,13 @@ import java.io.IOException;
 import com.google.gson.JsonObject;
 import com.sun.net.httpserver.HttpExchange;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
 import ixdar.automation.AutomationEndpoint;
 
-@AutomationRouteAnnotation(path = "replay/resume", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "replay/resume", method = ApiMethod.POST)
 public class Resume extends AutomationEndpoint implements AutomationRoute {
     /**
      * {@code POST /replay/resume}: clear the paused flag on the replay engine.

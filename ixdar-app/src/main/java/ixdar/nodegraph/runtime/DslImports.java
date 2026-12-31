@@ -2,7 +2,6 @@ package ixdar.nodegraph.runtime;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -19,6 +18,7 @@ import java.util.stream.Stream;
 import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.nodegraph.syntax.PythonLexer;
 import ixdar.nodegraph.syntax.PythonParser;
+import ixdar.platform.Platforms;
 
 /**
  * Resolves a file's {@code import} statements into the {@code def} groups of the {@code .dsl}
@@ -66,17 +66,17 @@ public final class DslImports {
     public static Path nearest(Path folder, String... names) {
         for (Path at = folder; at != null; at = at.getParent()) {
             for (String name : names) {
-                if (Files.exists(at.resolve(name))) {
+                if (Platforms.files().exists(at.resolve(name))) {
                     return at.resolve(name).normalize();
                 }
             }
-            if (Files.exists(at.resolve(REPOSITORY_MARKER))) {
+            if (Platforms.files().exists(at.resolve(REPOSITORY_MARKER))) {
                 break;
             }
         }
         for (String name : names) {
             Path bundled = MeshLoader.resolve(BUNDLED + name).toAbsolutePath().normalize();
-            if (Files.exists(bundled)) {
+            if (Platforms.files().exists(bundled)) {
                 return bundled;
             }
         }
@@ -123,10 +123,10 @@ public final class DslImports {
                     Path directory = locate(opening.getParent(), statement.module);
                     Path module = directory.resolveSibling(directory.getFileName() + EXTENSION);
                     List<Path> targets = new ArrayList<>();
-                    if (Files.isRegularFile(module)) {
+                    if (Platforms.files().isRegularFile(module)) {
                         targets.add(module);
-                    } else if (statement.fromForm && Files.isDirectory(directory)) {
-                        try (Stream<Path> members = Files.list(directory)) {
+                    } else if (statement.fromForm && Platforms.files().isDirectory(directory)) {
+                        try (Stream<Path> members = Platforms.files().local().list(directory)) {
                             members.filter(member -> member.toString().endsWith(EXTENSION)).sorted().forEach(targets::add);
                             targets.remove(opening);
                         } catch (IOException unreadable) {
@@ -168,7 +168,7 @@ public final class DslImports {
             }
             try {
                 PythonParser imported = new PythonParser(new PythonLexer(
-                        new String(Files.readAllBytes(target), StandardCharsets.UTF_8)));
+                        new String(Platforms.files().readAllBytes(target), StandardCharsets.UTF_8)));
                 imported.parseGraph();
                 parsers.put(target, imported);
             } catch (IOException unreadable) {

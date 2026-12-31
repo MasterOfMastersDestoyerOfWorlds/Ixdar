@@ -1,7 +1,6 @@
 package ixdar.tools.review;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -10,9 +9,10 @@ import java.util.UUID;
 import ixdar.graphics.cameras.Bounds;
 import ixdar.graphics.render.color.Color;
 import ixdar.graphics.render.text.SpecialGlyphs;
-import ixdar.platform.input.Keys;
 import ixdar.gui.ui.Drawing;
 import ixdar.gui.ui.menu.MenuScrollBar;
+import ixdar.platform.Platforms;
+import ixdar.platform.input.Keys;
 
 /** Newest images first, clipped to the sidebar with a horizontal thumb. */
 final class ReviewGallery {
@@ -253,7 +253,7 @@ final class ReviewGallery {
             String id = file.substring(prefix.length(), prefix.length() + UUID_LENGTH);
             try {
                 if (UUID.fromString(id).toString().equals(id)) {
-                    Files.deleteIfExists(review.model.resolveSibling(file));
+                    Platforms.files().local().deleteIfExists(review.model.resolveSibling(file));
                 }
             } catch (IllegalArgumentException | IOException failure) {
                 review.message = "Removed from gallery. PNG retained.";

@@ -1,20 +1,15 @@
 package ixdar.graphics.render.shaders;
 
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileReader;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
-import java.nio.IntBuffer;
-
-import java.nio.ByteOrder;
-
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.IntBuffer;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.Map;
-
 import java.util.List;
+import java.util.Map;
 import java.util.function.UnaryOperator;
 
 import org.joml.Matrix4f;
@@ -25,8 +20,8 @@ import org.joml.Vector4f;
 import ixdar.graphics.render.Texture;
 import ixdar.graphics.render.color.Color;
 import ixdar.platform.Platforms;
-import ixdar.glsl.GLSLSource;
-import ixdar.platform.gl.GL;
+import ixdar.glsl.GlslSource;
+import ixdar.platform.gl.Gl;
 import ixdar.platform.gl.IxBuffer;
 
 public abstract class ShaderProgram {
@@ -73,7 +68,7 @@ public abstract class ShaderProgram {
     public IxBuffer verteciesBuff;
     public Map<String, Object> uniformMap = new HashMap<>();
     public int platformId;
-    public GL gl;
+    public Gl gl;
 
     /** Number of floats per vertex for this shader's bound attributes. */
     protected int strideFloats = 0;
@@ -100,9 +95,9 @@ public abstract class ShaderProgram {
 
     @SuppressWarnings("unused")
     private String vertexShaderLocation, fragmentShaderLocation;
-    private File fragmentShaderFile;
+    private Path fragmentShaderFile;
     private long fragmentLastModified;
-    private File vertexShaderFile;
+    private Path vertexShaderFile;
     private long vertexLastModified;
     private boolean useBuffer;
     private boolean reloadShader;
@@ -178,13 +173,13 @@ public abstract class ShaderProgram {
         gl = Platforms.gl();
 
         try {
-            fragmentShaderFile = new File(SRC_MAIN_RESOURCES_GLSL + fragmentShaderLocation);
-            vertexShaderFile = new File(SRC_MAIN_RESOURCES_GLSL + vertexShaderLocation);
-            if (fragmentShaderFile.exists()) {
-                fragmentLastModified = fragmentShaderFile.lastModified();
+            fragmentShaderFile = Path.of(SRC_MAIN_RESOURCES_GLSL + fragmentShaderLocation);
+            vertexShaderFile = Path.of(SRC_MAIN_RESOURCES_GLSL + vertexShaderLocation);
+            if (Platforms.files().exists(fragmentShaderFile)) {
+                fragmentLastModified = Platforms.files().lastModified(fragmentShaderFile);
             }
-            if (vertexShaderFile.exists()) {
-                vertexLastModified = vertexShaderFile.lastModified();
+            if (Platforms.files().exists(vertexShaderFile)) {
+                vertexLastModified = Platforms.files().lastModified(vertexShaderFile);
             }
         } catch (Exception ignore) {
         }
@@ -402,32 +397,6 @@ public abstract class ShaderProgram {
     }
 
     /**
-     * Read a shader source file line-by-line and append a NUL terminator on the
-     * final chunk (required by the desktop loader path).
-     *
-     * @param shaderFile file to read
-     * @throws IOException on read error
-     * @return per-line {@link CharSequence} array suitable for upload
-     */
-    protected CharSequence[] readFile(File shaderFile) throws IOException {
-        BufferedReader br = new BufferedReader(new FileReader(shaderFile));
-        ArrayList<String> lines = new ArrayList<>();
-        String line;
-        while ((line = br.readLine()) != null) {
-            lines.add(line + N);
-        }
-        String zero = lines.get(lines.size() - 1).replace(N, NUL_TERMINATOR);
-        lines.remove(lines.size() - 1);
-        lines.add(zero);
-        CharSequence[] vertexShaderSource = new CharSequence[lines.size()];
-        for (int i = 0; i < lines.size(); i++) {
-            vertexShaderSource[i] = lines.get(i);
-        }
-        br.close();
-        return vertexShaderSource;
-    }
-
-    /**
      * Re-read shader files on disk and recompile/relink the program if any have
      * changed since the last check (no-op on platforms that don't support hot
      * reload).
@@ -438,20 +407,21 @@ public abstract class ShaderProgram {
         }
         try {
             boolean didChange = false;
-            boolean vertexModified = vertexShaderFile != null && vertexShaderFile.exists()
-                    && vertexShaderFile.lastModified() != vertexLastModified;
-            boolean fragmentModified = fragmentShaderFile != null && fragmentShaderFile.exists()
-                    && fragmentShaderFile.lastModified() != fragmentLastModified;
+            boolean vertexModified = vertexShaderFile != null && Platforms.files().exists(vertexShaderFile)
+                    && Platforms.files().lastModified(vertexShaderFile) != vertexLastModified;
+            boolean fragmentModified = fragmentShaderFile != null && Platforms.files().exists(fragmentShaderFile)
+                    && Platforms.files().lastModified(fragmentShaderFile) != fragmentLastModified;
             if (vertexModified) {
-                vertexShaderSource = normalizeSharedGlslForBackend(readFile(vertexShaderFile));
-                vertexLastModified = vertexShaderFile.lastModified();
+                String source = String.join(N, Platforms.get().loadExternalFile(vertexShaderFile.toString()).getLines());
+                vertexShaderSource = normalizeSharedGlslForBackend(new CharSequence[] { source });
+                vertexLastModified = Platforms.files().lastModified(vertexShaderFile);
                 didChange = true;
             }
             if (fragmentModified) {
-                sharedFragmentSource = GLSLSource.joinChunks(readFile(fragmentShaderFile));
+                sharedFragmentSource = String.join(N, Platforms.get().loadExternalFile(fragmentShaderFile.toString()).getLines());
                 fragmentShaderSource = normalizeSharedGlslForBackend(
                         new CharSequence[] { fragmentJoin.apply(sharedFragmentSource) });
-                fragmentLastModified = fragmentShaderFile.lastModified();
+                fragmentLastModified = Platforms.files().lastModified(fragmentShaderFile);
                 didChange = true;
             }
             if (didChange || reloadShader) {
@@ -570,15 +540,15 @@ public abstract class ShaderProgram {
         if (gl.usesWebGlsl()) {
             return new CharSequence[] { src };
         }
-        return new CharSequence[] { GLSLSource.adaptEs300SharedForDesktopCore330(src) + NUL_TERMINATOR };
+        return new CharSequence[] { GlslSource.adaptEs300SharedForDesktopCore330(src) + NUL_TERMINATOR };
     }
 
     private CharSequence[] normalizeSharedGlslForBackend(CharSequence[] raw) {
         if (raw == null || gl.usesWebGlsl()) {
             return raw;
         }
-        String joined = GLSLSource.joinChunks(raw);
-        return new CharSequence[] { GLSLSource.adaptEs300SharedForDesktopCore330(joined) };
+        String joined = GlslSource.joinChunks(raw);
+        return new CharSequence[] { GlslSource.adaptEs300SharedForDesktopCore330(joined) };
     }
 
     private void reapplyUniforms() {
@@ -1144,29 +1114,29 @@ public abstract class ShaderProgram {
     }
 
     public static enum ShaderType {
-        TextureSDF(SDFShader.class, FONT_VS, "sdf.fs"),
+        TextureSDF(SdfShader.class, FONT_VS, "sdf.fs"),
 
-        ColorWheel(SDFShader.class, FONT_VS, "color_wheel.fs"),
+        ColorWheel(SdfShader.class, FONT_VS, "color_wheel.fs"),
 
-        TextureRGBA(SDFShader.class, FONT_VS, "texture_rgba.fs"),
+        TextureRGBA(SdfShader.class, FONT_VS, "texture_rgba.fs"),
 
-        LineSDF(SDFShader.class, FONT_VS, "sdf_line.fs"),
+        LineSDF(SdfShader.class, FONT_VS, "sdf_line.fs"),
 
-        DashedLineSDF(SDFShader.class, FONT_VS, "sdf_dashed_line.fs"),
+        DashedLineSDF(SdfShader.class, FONT_VS, "sdf_dashed_line.fs"),
 
-        DashedLineRoundSDF(SDFShader.class, FONT_VS, "sdf_dashed_line_round.fs"),
+        DashedLineRoundSDF(SdfShader.class, FONT_VS, "sdf_dashed_line_round.fs"),
 
-        DashedLineEndCapsSDF(SDFShader.class, FONT_VS, "sdf_dashed_line_round_end_caps.fs"),
+        DashedLineEndCapsSDF(SdfShader.class, FONT_VS, "sdf_dashed_line_round_end_caps.fs"),
 
-        ArrowLineSDF(SDFShader.class, FONT_VS, "sdf_arrow_line.fs"),
+        ArrowLineSDF(SdfShader.class, FONT_VS, "sdf_arrow_line.fs"),
 
-        CircleSDF(SDFShader.class, FONT_VS, "sdf_circle.fs"),
+        CircleSDF(SdfShader.class, FONT_VS, "sdf_circle.fs"),
 
-        RoundedRectSDF(SDFShader.class, FONT_VS, "sdf_rounded_rect.fs"),
+        RoundedRectSDF(SdfShader.class, FONT_VS, "sdf_rounded_rect.fs"),
 
-        UnionSDF(SDFShader.class, FONT_VS, "sdf_union.fs"),
+        UnionSDF(SdfShader.class, FONT_VS, "sdf_union.fs"),
 
-        Fluid(SDFShader.class, FONT_VS, "sdf_fluid.fs"),
+        Fluid(SdfShader.class, FONT_VS, "sdf_fluid.fs"),
 
         Mesh(MeshShader.class, MESH_VS, "mesh.fs"),
 
@@ -1184,11 +1154,11 @@ public abstract class ShaderProgram {
 
         MeshCrossField(MeshShader.class, "mesh_cross_field.vs", "mesh_cross_field.fs"),
 
-        BezierSDF(SDFShader.class, FONT_VS, "sdf_bezier.fs"),
+        BezierSDF(SdfShader.class, FONT_VS, "sdf_bezier.fs"),
 
-        LaneSDF(SDFShader.class, FONT_VS, "sdf_lane.fs"),
+        LaneSDF(SdfShader.class, FONT_VS, "sdf_lane.fs"),
 
-        PolygonSDF(SDFShader.class, FONT_VS, "sdf_polygon.fs");
+        PolygonSDF(SdfShader.class, FONT_VS, "sdf_polygon.fs");
 
         public String vertexShaderLocation;
         public String fragmentShaderLocation;
@@ -1214,8 +1184,8 @@ public abstract class ShaderProgram {
         public void createShader() {
             ShaderProgram shader = null;
             try {
-                if (shaderClass.equals(SDFShader.class)) {
-                    shader = new SDFShader(vertexShaderLocation, fragmentShaderLocation);
+                if (shaderClass.equals(SdfShader.class)) {
+                    shader = new SdfShader(vertexShaderLocation, fragmentShaderLocation);
                 } else if (shaderClass.equals(MeshLineShader.class)) {
                     shader = new MeshLineShader(vertexShaderLocation, fragmentShaderLocation);
                 } else if (shaderClass.equals(MeshShader.class)) {

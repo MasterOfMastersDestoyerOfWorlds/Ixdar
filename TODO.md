@@ -336,11 +336,9 @@ I think when matching knots to each other we need ot assume that we are doing th
 
 ## 3D Graphics
 
-1. - [ ] Figure out ASSIMP Model loading
+1. - [ ] Figure out how to blur/depth of field
 
-2. - [ ] Figure out how to blur/depth of field
-
-3. - [ ] Figure out particle systems for sand/dust.
+2. - [ ] Figure out particle systems for sand/dust.
 
 ## Shader Editor
 
@@ -356,7 +354,7 @@ I think when matching knots to each other we need ot assume that we are doing th
 
 ## Hex Points
 
-1. - [x] Write an extension to the PointND for points located on the intersections of the Triangle Grid
+1. - [x] Write an extension to the PointNd for points located on the intersections of the Triangle Grid
 
 2. - [x] Each Point should have three coordinates and distance should be found by taking the max of the differences in the coordinates of two points (this is similar to manhattan distance in the xy plane). see: <https://www.redblobgames.com/grids/hexagons/#distances>
 

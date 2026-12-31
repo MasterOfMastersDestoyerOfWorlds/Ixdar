@@ -1,24 +1,24 @@
 package ixdar.automation.endpoints.mesh;
 
-import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
 import ixdar.annotations.automation.RouteParamType;
-import ixdar.geometry.mesh.data.representation.MeshTopology;
-import ixdar.geometry.mesh.data.representation.PackedPoints;
+import ixdar.automation.AutomationEndpoint;
 import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.ops.MeshTopologyAnalysis;
-import ixdar.automation.AutomationEndpoint;
+import ixdar.geometry.mesh.data.representation.MeshTopology;
+import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.scenes.mesh.MeshNodeViewerScene;
 
-@AutomationRouteAnnotation(path = "/mesh/topology", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "/mesh/topology", method = ApiMethod.POST)
 public class Topology extends AutomationEndpoint implements AutomationRoute {
     public static final String PATH = "path";
     public static final String DUPLICATE_TOLERANCE = "duplicate_tolerance";
@@ -51,11 +51,11 @@ public class Topology extends AutomationEndpoint implements AutomationRoute {
                 : DEFAULT_DUPLICATE_TOLERANCE;
         int inwardFaceLimit = body.has(INWARD_FACE_LIMIT) ? body.get(INWARD_FACE_LIMIT).getAsInt() : 0;
         if (!path.isEmpty()) {
-            File file = resolvePath(path);
+            Path file = resolvePath(path);
             if (file == null) {
                 return failure("File not found: " + path);
             }
-            return report(MeshLoader.load(file.getAbsolutePath()), tolerance, inwardFaceLimit, path);
+            return report(MeshLoader.load(file.toAbsolutePath().toString()), tolerance, inwardFaceLimit, path);
         }
         try {
             return runtime.runOnMainThread(() -> {

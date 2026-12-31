@@ -4,7 +4,7 @@ import java.util.ArrayList;
 
 import ixdar.annotations.tool.ToolAnnotation;
 import ixdar.geometry.tsp.knot.Knot;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 import ixdar.graphics.cameras.Camera2D;
 import ixdar.graphics.render.color.Color;
 import ixdar.graphics.render.text.ColorText;
@@ -121,7 +121,7 @@ public class FreeTool extends KnotTool {
             }
             String pointStr = "" + displayKP.id + " ";
             final Knot reeK = containingKnot;
-            final PointND coordPointF = (displayKP).p;
+            final PointNd coordPointF = (displayKP).p;
             HyperString minKnotInfo = new HyperString();
             if (containingKnot.s1 != null && containingKnot.s2 != null) {
                 minKnotInfo.addHyperString(containingKnot.s1.toHyperString(editor.pointSetPath, c, false));

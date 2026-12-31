@@ -41,7 +41,7 @@ public final class MeshDistance {
                 PackedPoints from = direction == 0 ? meshA : meshB;
                 PackedPoints to = direction == 0 ? meshB : meshA;
                 int fromCount = from.size();
-                KDTree3D nearest = new KDTree3D(to);
+                KdTree3D nearest = new KdTree3D(to);
                 float maxMinDist = 0f;
                 double sumMinDist = 0.0;
                 for (int i = 0; i < fromCount; i++) {
@@ -156,7 +156,7 @@ public final class MeshDistance {
      * Simple static 3D KD-tree. Thread-safe for queries after construction.
      * Uses array-of-struct layout for cache efficiency.
      */
-    static final class KDTree3D {
+    static final class KdTree3D {
         private final PackedPoints pos;     // original positions (shared ref)
         private final int[] nodeVertIdx;    // vertex index stored at tree node i
         private final byte[] nodeAxis;      // split axis at tree node i (0/1/2)
@@ -164,7 +164,7 @@ public final class MeshDistance {
         private final int[] right;          // right child node index, -1 = none
         private int nodeCount;
 
-        KDTree3D(PackedPoints positions) {
+        KdTree3D(PackedPoints positions) {
             this.pos = positions;
             int n = positions.size();
             nodeVertIdx = new int[n];

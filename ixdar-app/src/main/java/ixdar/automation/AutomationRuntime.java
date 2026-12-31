@@ -13,7 +13,7 @@ import org.joml.Vector3f;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
-import ixdar.canvas.IxdarWindow;
+import ixdar.platform.gl.lwjgl.IxdarWindow;
 import ixdar.scenes.Scene;
 import ixdar.platform.Platforms;
 import ixdar.platform.AutomationBackend;
@@ -415,7 +415,7 @@ public class AutomationRuntime implements AutomationBackend {
     @Override
     public void processMainThreadCommands() {
         if (renderThreadId == -1) {
-            renderThreadId = Thread.currentThread().getId();
+            renderThreadId = Thread.currentThread().threadId();
         }
         for (int queued = pendingMainThreadActions.size(); queued > 0; queued--) {
             PendingMainThreadAction pending = pendingMainThreadActions.poll();
@@ -461,7 +461,7 @@ public class AutomationRuntime implements AutomationBackend {
     public JsonObject runOnMainThread(Callable<JsonObject> action, long waitMillis)
             throws Exception {
         if (renderThreadId != -1 &&
-                Thread.currentThread().getId() == renderThreadId) {
+                Thread.currentThread().threadId() == renderThreadId) {
             return action.call();
         }
         PendingMainThreadAction pending = new PendingMainThreadAction();

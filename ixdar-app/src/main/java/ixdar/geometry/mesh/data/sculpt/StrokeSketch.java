@@ -3,7 +3,6 @@ package ixdar.geometry.mesh.data.sculpt;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -16,14 +15,15 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 import ixdar.geometry.grid2d.PolygonScan;
-import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.paths.query.TriangleBvh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
+import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.graphics.cameras.Camera3D;
 import ixdar.nodegraph.api.NodeContext;
+import ixdar.platform.Platforms;
 
 /**
  * One sculpt pass's drawing: weighted SVG strokes over a multiview grid plus the camera the grid
@@ -242,11 +242,11 @@ public final class StrokeSketch {
     public static StrokeSketch read(String path) throws IOException {
         String svg = null;
         Path file = MeshLoader.resolve(path);
-        if (Files.isRegularFile(file)) {
-            svg = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+        if (Platforms.files().isRegularFile(file)) {
+            svg = new String(Platforms.files().readAllBytes(file), StandardCharsets.UTF_8);
         }
         if (svg == null) {
-            try (InputStream stream = StrokeSketch.class.getClassLoader().getResourceAsStream(path)) {
+            try (InputStream stream = Platforms.files().resource(path)) {
                 if (stream == null) {
                     throw new IOException("no stroke SVG at " + path);
                 }

@@ -7,7 +7,7 @@ import org.joml.Vector2d;
 import org.joml.Vector2f;
 
 import ixdar.geometry.tsp.PointSetPath;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 import ixdar.geometry.tsp.shell.DistanceMatrix;
 import ixdar.graphics.render.color.Color;
 import ixdar.gui.ui.actions.Action;
@@ -426,8 +426,8 @@ public class Segment implements Comparable<Segment> {
      * @return perpendicular distance when the point is inside the band, or {@code -1.0} otherwise
      */
     public double boundContains(double x, double y) {
-        PointND p1 = (first).p;
-        PointND p2 = (last).p;
+        PointNd p1 = (first).p;
+        PointNd p2 = (last).p;
         double x1 = p1.getScreenX();
         double y1 = p1.getScreenY();
         double x2 = p2.getScreenX();
@@ -467,8 +467,8 @@ public class Segment implements Comparable<Segment> {
      * @return {@link #first} or {@link #last}, whichever is nearer
      */
     public Knot closestPoint(double x, double y) {
-        PointND p1 = (first).p;
-        PointND p2 = (last).p;
+        PointNd p1 = (first).p;
+        PointNd p2 = (last).p;
         double x1 = p1.getScreenX();
         double y1 = p1.getScreenY();
         double x2 = p2.getScreenX();

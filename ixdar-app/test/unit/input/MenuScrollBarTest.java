@@ -15,7 +15,7 @@ import ixdar.gui.ui.menu.MenuScrollBar;
 import ixdar.gui.ui.menu.MenuScrollBox;
 import ixdar.gui.ui.text.HyperWord;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.scenes.Scene;
 import ixdar.platform.Platform;
 import unit.GlStandIn;
@@ -50,10 +50,10 @@ class MenuScrollBarTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     /**
-     * Pair the suite's platform with a GL that does nothing, so the drawing font loads.
+     * Pair the suite's platform with a Gl that does nothing, so the drawing font loads.
      */
     @BeforeEach
     void installGlStandIn() {
@@ -63,7 +63,7 @@ class MenuScrollBarTest {
     }
 
     /**
-     * Put the suite's GL back.
+     * Put the suite's Gl back.
      */
     @AfterEach
     void restoreSuiteGl() {

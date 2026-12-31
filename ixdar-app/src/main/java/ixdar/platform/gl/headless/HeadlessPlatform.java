@@ -1,7 +1,7 @@
 package ixdar.platform.gl.headless;
 
 import ixdar.platform.AutomationBackend;
-import ixdar.platform.gl.lwjgl.LwjglGL;
+import ixdar.platform.gl.lwjgl.LwjglGl;
 import ixdar.platform.gl.lwjgl.LwjglPlatform;
 
 /**
@@ -21,7 +21,7 @@ public class HeadlessPlatform extends LwjglPlatform {
 
     private final int windowWidth;
     private final int windowHeight;
-    private LwjglGL offscreenGl;
+    private LwjglGl offscreenGl;
 
     /** An 800 by 600 headless platform whose framebuffer is the size of its window. */
     public HeadlessPlatform() {
@@ -134,9 +134,9 @@ public class HeadlessPlatform extends LwjglPlatform {
      * @return the offscreen GL
      */
     @Override
-    public LwjglGL getGL() {
+    public LwjglGl getGL() {
         if (offscreenGl == null) {
-            offscreenGl = new LwjglGL(getFrameBufferWidth(), getFrameBufferHeight());
+            offscreenGl = new LwjglGl(getFrameBufferWidth(), getFrameBufferHeight());
             servesAutomation = true;
         }
         return offscreenGl;

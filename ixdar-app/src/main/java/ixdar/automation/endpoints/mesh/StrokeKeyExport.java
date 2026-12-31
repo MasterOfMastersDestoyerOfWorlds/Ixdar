@@ -2,30 +2,29 @@ package ixdar.automation.endpoints.mesh;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-import org.joml.Vector3f;
-
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import org.joml.Vector3f;
 
-import ixdar.geometry.mesh.data.paths.query.NearestVertex;
-import ixdar.geometry.mesh.data.paths.SurfaceAnchors;
 import ixdar.automation.AutomationEndpoint;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.paths.SurfaceAnchors;
+import ixdar.geometry.mesh.data.paths.query.NearestVertex;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.sculpt.AnchoredStroke;
 import ixdar.geometry.mesh.data.sculpt.GoalProjection;
 import ixdar.geometry.mesh.data.sculpt.SculptSync;
-import ixdar.geometry.mesh.data.sculpt.StrokeSidecar;
 import ixdar.geometry.mesh.data.sculpt.StrokeKey;
 import ixdar.geometry.mesh.data.sculpt.StrokeSculpt;
+import ixdar.geometry.mesh.data.sculpt.StrokeSidecar;
 import ixdar.geometry.mesh.data.sculpt.StrokeSketch;
+import ixdar.platform.Platforms;
 
 /** Emit synced stroke layers, measurement maps and reference overlays for a computed key. */
 public final class StrokeKeyExport {
@@ -67,11 +66,11 @@ public final class StrokeKeyExport {
             Path svg = out.resolve(name + StrokeKeyRoute.SVG_SUFFIX);
             strokes.written = new SculptSync(template, baseMesh, ((StrokeSculpt) sculpted.slots().get(
                     StrokeSculpt.SCULPT_SLOT)).refined, sculpted.mesh()).draw(strokes);
-            Files.write(svg, strokes.written.getBytes(StandardCharsets.UTF_8));
-            Files.write(out.resolve(Path.of(StrokeSidecar.sidecarPath(svg.toString())).getFileName()),
+            Platforms.files().local().write(svg, strokes.written.getBytes(StandardCharsets.UTF_8));
+            Platforms.files().local().write(out.resolve(Path.of(StrokeSidecar.sidecarPath(svg.toString())).getFileName()),
                     strokes.toText().getBytes(StandardCharsets.UTF_8));
             Path dsl = out.resolve(name + ".dsl");
-            Files.write(dsl, (baseDsl + "sculpt = stroke_sculpt(geometry=base.mesh, svg=\"" + svg.getFileName()
+            Platforms.files().local().write(dsl, (baseDsl + "sculpt = stroke_sculpt(geometry=base.mesh, svg=\"" + svg.getFileName()
                     + "\", symmetry=\"" + symmetry + "\")\n").getBytes(StandardCharsets.UTF_8));
             files.add(dsl.toString());
             JsonObject row = new JsonObject();
@@ -101,7 +100,7 @@ public final class StrokeKeyExport {
         }
         offered.shapes = grouped;
         Path candidates = out.resolve("candidates.svg");
-        Files.write(candidates, offered.toSvg().getBytes(StandardCharsets.UTF_8));
+        Platforms.files().local().write(candidates, offered.toSvg().getBytes(StandardCharsets.UTF_8));
         files.add(candidates.toString());
         result.addProperty("candidates", key.candidateStrokes.strokes.size());
         float diagonal = baseMesh.boundsDiagonal();
@@ -148,13 +147,13 @@ public final class StrokeKeyExport {
                 }
                 Path file = out.resolve(names[layer]);
                 String drawing = new SculptSync(template, baseMesh, baseMesh, baseMesh).draw(map);
-                Files.write(file, drawing.getBytes(StandardCharsets.UTF_8));
+                Platforms.files().local().write(file, drawing.getBytes(StandardCharsets.UTF_8));
                 files.add(file.toString());
             }
         }
         StrokeSidecar largest = key.keyByCount.get(key.counts.length - 1);
         if (body.has(StrokeKeyRoute.MANIFEST) && !body.get(StrokeKeyRoute.MANIFEST).getAsString().isBlank()) {
-            JsonObject manifest = JsonParser.parseString(new String(Files.readAllBytes(AutomationEndpoint.existingFile("--manifest",
+            JsonObject manifest = JsonParser.parseString(new String(Platforms.files().readAllBytes(AutomationEndpoint.existingFile("--manifest",
                     body.get(StrokeKeyRoute.MANIFEST).getAsString())), StandardCharsets.UTF_8)).getAsJsonObject();
             StrokeSketch pictures = new StrokeSketch();
             JsonArray shots = manifest.getAsJsonArray("shots");
@@ -183,7 +182,7 @@ public final class StrokeKeyExport {
                     key.counts[key.counts.length - 1]));
             Vector3f frameCenter = new Vector3f(pictures.center);
             float frameRadius = manifest.get("radius").getAsFloat();
-            Files.write(overReferences, new SculptSync(pictures, GoalProjection.moved(baseMesh, baseMesh,
+            Platforms.files().local().write(overReferences, new SculptSync(pictures, GoalProjection.moved(baseMesh, baseMesh,
                     frameCenter, frameRadius), GoalProjection.moved(((StrokeSculpt) sculpted.slots().get(
                             StrokeSculpt.SCULPT_SLOT)).refined, baseMesh, frameCenter, frameRadius),
                     GoalProjection.moved(sculpted.mesh(), baseMesh, frameCenter, frameRadius)).draw(moved)

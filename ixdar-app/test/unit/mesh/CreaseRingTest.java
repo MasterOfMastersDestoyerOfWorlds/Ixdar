@@ -39,7 +39,7 @@ import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.nodes.selection.SplineRingNode;
 import ixdar.graphics.render.model.HalfEdgeMeshRuntime;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.platform.Platform;
 import ixdar.platform.input.Keys;
 import ixdar.scenes.ring.RingScene;
@@ -369,7 +369,7 @@ class CreaseRingTest {
     @Test
     void inCreaseModeTheHoverAndTheClickRingThroughTheCursor() {
         Platform suitePlatform = Platforms.get();
-        GL suiteGl = Platforms.gl();
+        Gl suiteGl = Platforms.gl();
         Platforms.init(suitePlatform, GlStandIn.create());
         try {
             MeshTopology tube = NOTCHED;
@@ -432,7 +432,7 @@ class CreaseRingTest {
     @Test
     void onASmoothStretchCreaseModeStillDraftsThroughTheCursor() {
         Platform suitePlatform = Platforms.get();
-        GL suiteGl = Platforms.gl();
+        Gl suiteGl = Platforms.gl();
         Platforms.init(suitePlatform, GlStandIn.create());
         try {
             int hovered = vertexAt(TUBE_RINGS / 2, CLICK_SIDE);
@@ -674,7 +674,7 @@ class CreaseRingTest {
     @Test
     void tOnACreaseDraftFitsTheGeodesicRingAsOneUndoableEdit() {
         Platform suitePlatform = Platforms.get();
-        GL suiteGl = Platforms.gl();
+        Gl suiteGl = Platforms.gl();
         Platforms.init(suitePlatform, GlStandIn.create());
         try {
             MeshTopology tube = tube(NOTCH_DEPTH);

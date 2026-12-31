@@ -4,7 +4,6 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -18,13 +17,13 @@ import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 
-import ixdar.geometry.mesh.data.bundle.GeometryBundle;
-import ixdar.geometry.mesh.data.bundle.ShapeDeltas;
-import ixdar.geometry.mesh.data.bundle.MaterialData;
-import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
-import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.bundle.CornerUvField;
+import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.bundle.MaterialData;
+import ixdar.geometry.mesh.data.bundle.ShapeDeltas;
+import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
+import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.platform.Platforms;
 import ixdar.platform.json.JsonValue;
 
@@ -240,7 +239,7 @@ public final class GltfMeshParser {
         source = path;
         Path file = Path.of(path);
         baseDirectory = file.toAbsolutePath().getParent();
-        readContainer(Files.readAllBytes(file));
+        readContainer(Platforms.files().readAllBytes(file));
 
         nodes = document.get(NODES);
         meshes = document.get("meshes");
@@ -974,7 +973,7 @@ public final class GltfMeshParser {
             bytes = dataUriBytes(uri);
         } else {
             Path external = baseDirectory == null ? Path.of(uri) : baseDirectory.resolve(uri);
-            bytes = Files.readAllBytes(external);
+            bytes = Platforms.files().readAllBytes(external);
         }
         resolvedBuffers.put(bufferIndex, bytes);
         resolvedBufferBases.put(bufferIndex, base);
@@ -1038,7 +1037,7 @@ public final class GltfMeshParser {
                 bytes = dataUriBytes(uri);
                 mimeType = mimeType.isEmpty() ? dataUriMimeType(uri) : mimeType;
             } else if (!uri.isEmpty()) {
-                bytes = Files.readAllBytes(baseDirectory == null ? Path.of(uri) : baseDirectory.resolve(uri));
+                bytes = Platforms.files().readAllBytes(baseDirectory == null ? Path.of(uri) : baseDirectory.resolve(uri));
             } else {
                 bytes = bufferViewBytes(image.getInt(BUFFER_VIEW, -1));
             }

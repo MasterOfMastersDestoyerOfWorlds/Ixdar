@@ -17,7 +17,7 @@ import ixdar.gui.ui.text.HyperWord;
 import ixdar.gui.ui.text.TextBox;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.platform.input.Keys;
 import unit.GlStandIn;
 
@@ -39,10 +39,10 @@ class HyperStringJoinWordTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     /**
-     * A GL stand-in so the font loads.
+     * A Gl stand-in so the font loads.
      */
     @BeforeEach
     void installGlStandIn() {
@@ -52,7 +52,7 @@ class HyperStringJoinWordTest {
     }
 
     /**
-     * Put the suite's GL back.
+     * Put the suite's Gl back.
      */
     @AfterEach
     void restoreSuiteGl() {

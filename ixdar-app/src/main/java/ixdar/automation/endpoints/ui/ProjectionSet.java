@@ -4,7 +4,7 @@ import java.io.IOException;
 
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -12,7 +12,7 @@ import ixdar.annotations.automation.RouteParamType;
 import ixdar.automation.AutomationEndpoint;
 import ixdar.scenes.mesh.MeshNodeViewerScene;
 
-@AutomationRouteAnnotation(path = "ui/projection", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "ui/projection", method = ApiMethod.POST)
 public class ProjectionSet extends AutomationEndpoint implements AutomationRoute {
     public static final String ORTHOGRAPHIC = "orthographic";
     /**

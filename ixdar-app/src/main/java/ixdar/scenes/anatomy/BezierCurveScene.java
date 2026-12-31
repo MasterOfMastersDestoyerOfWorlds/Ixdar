@@ -3,8 +3,8 @@ package ixdar.scenes.anatomy;
 import org.joml.Vector2f;
 
 import ixdar.annotations.scene.SceneAnnotation;
-import ixdar.geometry.tsp.points.PointND;
-import ixdar.graphics.render.sdf.SDFBezier;
+import ixdar.geometry.tsp.points.PointNd;
+import ixdar.graphics.render.sdf.SdfBezier;
 import ixdar.scenes.Scene;
 
 @SceneAnnotation(id = "bezier-curve-canvas")
@@ -14,11 +14,11 @@ public class BezierCurveScene extends Scene {
     public static final double CONTROL_X = 0.35;
     public static final double CONTROL_Y = 0.5;
     public static final float STROKE_WIDTH_PIXELS = 40f;
-    public PointND point2;
-    public PointND point1;
-    public PointND control;
+    public PointNd point2;
+    public PointNd point1;
+    public PointNd control;
 
-    SDFBezier bezier;
+    SdfBezier bezier;
 
     /**
      * Anatomy demo for a quadratic Bezier curve rendered via SDF.
@@ -34,9 +34,9 @@ public class BezierCurveScene extends Scene {
     @Override
     public void initPoints() {
         super.initPoints();
-        point1 = new PointND.Double(-ENDPOINT_X, ENDPOINT_Y);
-        point2 = new PointND.Double(ENDPOINT_X, -ENDPOINT_Y);
-        control = new PointND.Double(-CONTROL_X, -CONTROL_Y);
+        point1 = new PointNd.Double(-ENDPOINT_X, ENDPOINT_Y);
+        point2 = new PointNd.Double(ENDPOINT_X, -ENDPOINT_Y);
+        control = new PointNd.Double(-CONTROL_X, -CONTROL_Y);
         shell.add(point1);
         shell.add(point2);
         shell.add(control);
@@ -49,7 +49,7 @@ public class BezierCurveScene extends Scene {
     @Override
     public void initGL() {
         super.initGL();
-        bezier = new SDFBezier();
+        bezier = new SdfBezier();
         initCodePane("Bezier SDF", bezier.bezierShader, bezier);
     }
 

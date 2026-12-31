@@ -1,9 +1,7 @@
 package ixdar.scenes.model;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -159,7 +157,7 @@ public final class ViewCapture {
             return result;
         }
         Path folder = MeshLoader.checkoutRoot().resolve(FOLDER);
-        Files.createDirectories(folder);
+        Platforms.files().local().createDirectories(folder);
         String name = "view-" + LocalDateTime.now().format(STAMP);
         Path png = folder.resolve(name + PNG_EXTENSION);
         Path sidecar = folder.resolve(name + SIDECAR_EXTENSION);
@@ -173,8 +171,8 @@ public final class ViewCapture {
         int[] objectOfFace = bundle == null || bundle.mesh() != pickedMesh ? new int[0]
                 : objectByActiveFace(bundle, statements);
         Path modelFile = model.isEmpty() ? null : Path.of(model);
-        List<String> lines = modelFile != null && model.endsWith(".dsl") && Files.isRegularFile(modelFile)
-                ? Files.readAllLines(modelFile, StandardCharsets.UTF_8) : List.of();
+        List<String> lines = modelFile != null && model.endsWith(".dsl") && Platforms.files().isRegularFile(modelFile)
+                ? Platforms.files().local().readAllLines(modelFile) : List.of();
         List<String> objects = new ArrayList<>();
         Map<String, String> phraseOf = new HashMap<>();
         for (GraphNodeContext statement : statements) {
@@ -265,7 +263,7 @@ public final class ViewCapture {
                         + model + "\" --keep-alive; ixdar-cli orbit-set --view \"" + sidecar + "\"")));
         saveImage(png, Map.of(VIEW_TEXT_KEY, view,
                 COMMENT_TEXT_KEY, scene.sceneId + " " + model + " " + camera));
-        Files.write(sidecar, view.getBytes(StandardCharsets.UTF_8));
+        Platforms.files().local().write(sidecar, view.getBytes(StandardCharsets.UTF_8));
         return result;
     }
 
@@ -277,7 +275,7 @@ public final class ViewCapture {
      */
     public void saveImage(Path png, Map<String, String> text) throws IOException {
         byte[] encoded = PngWriter.toBytes(image, text);
-        Files.write(png, encoded);
+        Platforms.files().local().write(png, encoded);
         String refusal = Platforms.get().copyImageToClipboard(image, encoded);
         result = "saved the view to " + png + (refusal.isEmpty() ? ", on the clipboard"
                 : "; not on the clipboard: " + refusal);
@@ -422,9 +420,9 @@ public final class ViewCapture {
      * @throws IOException when the file cannot be read
      * @throws IllegalArgumentException when a PNG carries no view
      */
-    public static JsonValue readView(File file) throws IOException {
-        byte[] bytes = Files.readAllBytes(file.toPath());
-        String text = file.getName().toLowerCase().endsWith(PNG_EXTENSION)
+    public static JsonValue readView(Path file) throws IOException {
+        byte[] bytes = Platforms.files().readAllBytes(file);
+        String text = file.getFileName().toString().toLowerCase().endsWith(PNG_EXTENSION)
                 ? PngWriter.readText(bytes).get(VIEW_TEXT_KEY)
                 : new String(bytes, StandardCharsets.UTF_8);
         if (text == null) {

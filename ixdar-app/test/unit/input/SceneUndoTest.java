@@ -17,7 +17,7 @@ import ixdar.game.trade.level.TradeLevelFile;
 import ixdar.game.trade.map.Place;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.platform.input.KeyNames;
 import ixdar.platform.input.Keys;
 import ixdar.scenes.mesh.MeshNodeViewerScene;
@@ -34,7 +34,7 @@ class SceneUndoTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     /** Put a GL stand-in under the scenes. */
     @BeforeEach

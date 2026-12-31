@@ -1,5 +1,7 @@
 package ixdar.platform;
 
+import org.teavm.interop.PlatformMarker;
+
 /**
  * Tiny shims for JDK helpers that may not be available on every supported
  * runtime / language level. Provides null-safe equivalents and a fallback
@@ -8,6 +10,15 @@ package ixdar.platform;
 public final class Compat {
 
     private Compat() {
+    }
+
+    /**
+     * TeaVM replaces the marker at compile time, including during startup before a canvas exists.
+     * @return true in the web bundle
+     */
+    @PlatformMarker
+    public static boolean browserBuild() {
+        return false;
     }
 
     /**

@@ -1,16 +1,17 @@
 package ixdar.graphics.image;
 
 import java.io.ByteArrayOutputStream;
-import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
+
+import ixdar.platform.Platforms;
 
 /**
  * Encodes a {@link PixelImage} as a PNG. Output is 8-bit truecolour without an alpha channel,
@@ -145,12 +146,12 @@ public final class PngWriter {
      * @param file destination path
      * @throws IOException if encoding or writing fails
      */
-    public static void write(PixelImage image, File file) throws IOException {
-        File parent = file.getParentFile();
+    public static void write(PixelImage image, Path file) throws IOException {
+        Path parent = file.getParent();
         if (parent != null) {
-            parent.mkdirs();
+            Platforms.files().local().createDirectories(parent);
         }
-        Files.write(file.toPath(), toBytes(image));
+        Platforms.files().local().write(file, toBytes(image));
     }
 
     /**

@@ -4,7 +4,7 @@ import java.io.IOException;
 
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -13,7 +13,7 @@ import ixdar.automation.AutomationEndpoint;
 import ixdar.input.KeyGuy;
 import ixdar.platform.input.Keys;
 
-@AutomationRouteAnnotation(path = "input/type", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "input/type", method = ApiMethod.POST)
 public class InjectStringTyping extends AutomationEndpoint implements AutomationRoute {
     public static final String TEXT = "text";
     public static final String COMMAND = "type";

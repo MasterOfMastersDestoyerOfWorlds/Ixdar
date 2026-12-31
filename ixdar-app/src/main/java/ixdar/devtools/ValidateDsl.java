@@ -1,25 +1,7 @@
 package ixdar.devtools;
 
-import com.google.gson.GsonBuilder;
-import ixdar.nodegraph.api.MeshNode;
-import ixdar.nodegraph.api.MeshNodeSchema;
-import ixdar.nodegraph.api.OutputPort;
-import ixdar.nodegraph.api.PortType;
-import ixdar.geometry.mesh.data.bundle.GeometryBundle;
-import ixdar.geometry.mesh.data.representation.MeshTopology;
-import ixdar.nodegraph.analysis.GraphValidator;
-import ixdar.nodegraph.runtime.NodeGraphRuntime;
-import ixdar.nodegraph.nodes.data.TagGeometryNode;
-
-import ixdar.nodegraph.runtime.DslImports;
-import ixdar.nodegraph.runtime.GraphNodeContext;
-import ixdar.nodegraph.runtime.GroupLibrary;
-import ixdar.nodegraph.syntax.PythonLexer;
-import ixdar.nodegraph.syntax.PythonParser;
-import ixdar.platform.LaunchProperties;
 import java.io.BufferedWriter;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -28,7 +10,26 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+
+import com.google.gson.GsonBuilder;
 import org.joml.Vector3f;
+
+import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.representation.MeshTopology;
+import ixdar.nodegraph.analysis.GraphValidator;
+import ixdar.nodegraph.api.MeshNode;
+import ixdar.nodegraph.api.MeshNodeSchema;
+import ixdar.nodegraph.api.OutputPort;
+import ixdar.nodegraph.api.PortType;
+import ixdar.nodegraph.nodes.data.TagGeometryNode;
+import ixdar.nodegraph.runtime.DslImports;
+import ixdar.nodegraph.runtime.GraphNodeContext;
+import ixdar.nodegraph.runtime.GroupLibrary;
+import ixdar.nodegraph.runtime.NodeGraphRuntime;
+import ixdar.nodegraph.syntax.PythonLexer;
+import ixdar.nodegraph.syntax.PythonParser;
+import ixdar.platform.LaunchProperties;
+import ixdar.platform.Platforms;
 
 /**
  * CLI entry point that validates a .dsl file against the mesh node registry.
@@ -148,7 +149,7 @@ public final class ValidateDsl {
                     ExportResult er = executeForExport(runtime, registry);
                     if (er != null && er.mesh != null) {
                         Path out = Path.of(exportPath);
-                        if (out.getParent() != null) Files.createDirectories(
+                        if (out.getParent() != null) Platforms.files().local().createDirectories(
                             out.getParent()
                         );
                         writeObj(er.mesh, out);
@@ -196,14 +197,14 @@ public final class ValidateDsl {
         }
 
         Path dslPath = Path.of(args[0]);
-        if (!Files.exists(dslPath)) {
+        if (!Platforms.files().exists(dslPath)) {
             System.err.println("File not found: " + dslPath);
             System.exit(2);
         }
 
         String skillDirProp = LaunchProperties.skillDirectory();
         String exportPath = LaunchProperties.dslExport();
-        String source = Files.readString(dslPath);
+        String source = Platforms.files().local().readString(dslPath);
 
         Map<String, Object> result = validate(source, dslPath, skillDirProp, exportPath);
 
@@ -443,7 +444,7 @@ public final class ValidateDsl {
         }
         doc.put("tags", tagIndices);
         doc.put("vertex_count", vertexCount);
-        Files.writeString(
+        Platforms.files().local().writeString(
             out,
             new GsonBuilder().setPrettyPrinting().create().toJson(doc)
         );
@@ -451,7 +452,7 @@ public final class ValidateDsl {
 
     private static void writeObj(MeshTopology mesh, Path out)
         throws IOException {
-        try (BufferedWriter w = Files.newBufferedWriter(out)) {
+        try (BufferedWriter w = Platforms.files().local().newBufferedWriter(out)) {
             Vector3f p = new Vector3f();
             Map<Integer, Integer> vidToIdx = new HashMap<>();
             for (int i = 0; i < mesh.vertexCount(); i++) {

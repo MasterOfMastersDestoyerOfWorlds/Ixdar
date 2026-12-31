@@ -22,18 +22,17 @@ import org.teavm.jso.dom.html.HTMLCanvasElement;
 import org.teavm.jso.typedarrays.Uint8ClampedArray;
 
 import ixdar.audio.AudioBackend;
-import ixdar.canvas.WebLauncher;
 import ixdar.geometry.mesh.csg.MeshBooleanBackend;
 import ixdar.geometry.mesh.quadlayout.quantization.NativeIntegerProgramBackend;
 import ixdar.numeric.sparse.chol.NativeCholeskyBackend;
 import ixdar.graphics.image.PixelImage;
 import ixdar.graphics.render.Texture;
-import ixdar.graphics.render.model.ModelRuntime;
-import ixdar.graphics.render.text.FontAtlasDTO;
+import ixdar.graphics.render.text.FontAtlasDto;
 import ixdar.platform.Platforms;
 import ixdar.platform.AutomationBackend;
 import ixdar.platform.concurrent.InlineWorkerPool;
 import ixdar.platform.concurrent.WorkerPool;
+import ixdar.platform.file.PlatformFiles;
 import ixdar.platform.file.TextFile;
 import ixdar.platform.gl.DecodedImage;
 import ixdar.platform.gl.IxBuffer;
@@ -55,7 +54,7 @@ public class WebPlatform implements Platform {
 
     private HTMLCanvasElement canvas;
     private CursorShape cursorShape = CursorShape.DEFAULT;
-    private WebGL gl;
+    private WebGl gl;
     private String currentCanvasId;
 
     private KeyCallback keyCallback;
@@ -343,11 +342,11 @@ public class WebPlatform implements Platform {
      * @param json msdf-atlas-gen JSON descriptor for the font
      * @throws IllegalArgumentException if {@code json} is null/empty or fails to
      *                                  parse
-     * @return populated {@link FontAtlasDTO} with atlas info, metrics, and glyph
+     * @return populated {@link FontAtlasDto} with atlas info, metrics, and glyph
      *         entries
      */
     @Override
-    public FontAtlasDTO parseFontAtlas(String json) {
+    public FontAtlasDto parseFontAtlas(String json) {
         if (json == null || json.isEmpty()) {
             throw new IllegalArgumentException(
                     "Font atlas JSON missing or empty; deploy /ixdar/res/opensans.json with the TeaVM build.");
@@ -356,8 +355,8 @@ public class WebPlatform implements Platform {
         if (js == null) {
             throw new IllegalArgumentException("Font atlas JSON parse failed");
         }
-        FontAtlasDTO dto = new FontAtlasDTO();
-        FontAtlasDTO.AtlasInfo ai = new FontAtlasDTO.AtlasInfo();
+        FontAtlasDto dto = new FontAtlasDto();
+        FontAtlasDto.AtlasInfo ai = new FontAtlasDto.AtlasInfo();
         if (present(js.getAtlas())) {
             ai.type = js.getAtlas().getType();
             ai.distanceRange = js.getAtlas().getDistanceRange();
@@ -368,7 +367,7 @@ public class WebPlatform implements Platform {
             ai.yorigin = js.getAtlas().getYOrigin();
         }
         dto.atlas = ai;
-        FontAtlasDTO.Metrics m = new FontAtlasDTO.Metrics();
+        FontAtlasDto.Metrics m = new FontAtlasDto.Metrics();
         if (present(js.getMetrics())) {
             m.emSize = js.getMetrics().getEmSize();
             m.lineHeight = js.getMetrics().getLineHeight();
@@ -380,14 +379,14 @@ public class WebPlatform implements Platform {
         dto.metrics = m;
         JsGlyphEntry[] jg = js.getGlyphs();
         if (jg != null) {
-            dto.glyphs = new FontAtlasDTO.GlyphEntry[jg.length];
+            dto.glyphs = new FontAtlasDto.GlyphEntry[jg.length];
             for (int i = 0; i < jg.length; i++) {
                 JsGlyphEntry s = jg[i];
-                FontAtlasDTO.GlyphEntry g = new FontAtlasDTO.GlyphEntry();
+                FontAtlasDto.GlyphEntry g = new FontAtlasDto.GlyphEntry();
                 g.unicode = s.getUnicode();
                 g.advance = s.getAdvance();
                 if (present(s.getPlaneBounds())) {
-                    FontAtlasDTO.Rect pr = new FontAtlasDTO.Rect();
+                    FontAtlasDto.Rect pr = new FontAtlasDto.Rect();
                     pr.left = s.getPlaneBounds().getLeft();
                     pr.bottom = s.getPlaneBounds().getBottom();
                     pr.right = s.getPlaneBounds().getRight();
@@ -395,7 +394,7 @@ public class WebPlatform implements Platform {
                     g.planeBounds = pr;
                 }
                 if (present(s.getAtlasBounds())) {
-                    FontAtlasDTO.Rect ar = new FontAtlasDTO.Rect();
+                    FontAtlasDto.Rect ar = new FontAtlasDto.Rect();
                     ar.left = s.getAtlasBounds().getLeft();
                     ar.bottom = s.getAtlasBounds().getBottom();
                     ar.right = s.getAtlasBounds().getRight();
@@ -405,7 +404,7 @@ public class WebPlatform implements Platform {
                 dto.glyphs[i] = g;
             }
         } else {
-            dto.glyphs = new FontAtlasDTO.GlyphEntry[0];
+            dto.glyphs = new FontAtlasDto.GlyphEntry[0];
         }
         return dto;
     }
@@ -440,6 +439,12 @@ public class WebPlatform implements Platform {
     @Override
     public DecodedImage decodeImage(byte[] encoded) {
         return null;
+    }
+
+    /** {@inheritDoc}. */
+    @Override
+    public PlatformFiles files() {
+        return PlatformFiles.BUNDLED;
     }
 
     /**
@@ -500,22 +505,6 @@ public class WebPlatform implements Platform {
     @Override
     public String appCacheDirectory() {
         return null;
-    }
-
-    /**
-     * {@inheritDoc}.
-     *
-     * <p>Assimp is a native importer with no browser counterpart. Refusing here is what keeps it out
-     * of the JavaScript build: the web launcher only ever reaches this backend, so the desktop one —
-     * and the whole LWJGL native stack behind it — never enters TeaVM's reachability graph.
-     *
-     * @return never returns
-     * @throws UnsupportedOperationException always
-     */
-    @Override
-    public ModelRuntime newModelRuntime() {
-        throw new UnsupportedOperationException("Asset-repo model loading is desktop-only; "
-                + "use a data-obj or data-dsl canvas on web");
     }
 
     /**
@@ -652,9 +641,9 @@ public class WebPlatform implements Platform {
      * @return this platform's GL
      */
     @Override
-    public WebGL getGL() {
+    public WebGl getGL() {
         if (gl == null) {
-            gl = new WebGL(canvas);
+            gl = new WebGl(canvas);
         }
         return gl;
     }
@@ -1126,7 +1115,32 @@ public class WebPlatform implements Platform {
          */
         void onPixels(int width, int height, Uint8ClampedArray data);
     }
+    /** Fit the drawing buffer to the current CSS size before initial layout and each frame. */
+    public void resizeFramebuffer() {
+        int w = canvas.getClientWidth();
+        int h = canvas.getClientHeight();
+        if (w < 1) {
+            w = WebLauncher.DEFAULT_CANVAS_WIDTH;
+        }
+        if (h < 1) {
+            h = WebLauncher.DEFAULT_CANVAS_HEIGHT;
+        }
+        canvas.setWidth(w);
+        canvas.setHeight(h);
+        setFrameBufferSize(w, h);
+    }
+
+    /**
+     * Check whether the canvas is close enough to the viewport to render.
+     * @param el canvas element
+     * @return true for visible or nearby canvases
+     */
+    @JSBody(params = {
+            "el" }, script = "if(!el) return false; var style=getComputedStyle(el); if(style.display==='none'||style.visibility==='hidden'||parseFloat(style.opacity)===0) return false; var rect=el.getBoundingClientRect(); var vw=window.innerWidth||document.documentElement.clientWidth; var vh=window.innerHeight||document.documentElement.clientHeight; var m=600; return !(rect.bottom<=-m || rect.top>=vh+m || rect.right<=-m || rect.left>=vw+m);")
+    public static native boolean isElementVisible(HTMLCanvasElement el);
+
 }
+
 
 final class WebPlatformHelper {
     static boolean leftDown;

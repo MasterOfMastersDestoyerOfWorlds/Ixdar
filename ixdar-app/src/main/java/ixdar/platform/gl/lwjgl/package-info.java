@@ -1,4 +1,4 @@
 /**
- * Desktop implementation: GLFW window, real OpenGL, direct NIO buffers, `java.nio.file` I/O.
+ * Desktop implementation of the GLFW window loop, OpenGL, OpenAL playback and direct NIO buffers.
  */
 package ixdar.platform.gl.lwjgl;

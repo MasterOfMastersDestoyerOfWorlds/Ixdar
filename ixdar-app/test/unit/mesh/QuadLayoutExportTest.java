@@ -26,7 +26,7 @@ import ixdar.nodegraph.nodes.quadlayout.QuadLayoutNode;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.scenes.QuadLayoutScene;
 import ixdar.scenes.Scene;
 import unit.GlStandIn;
@@ -52,7 +52,7 @@ class QuadLayoutExportTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     private Scene runtimeCanvasBefore;
 

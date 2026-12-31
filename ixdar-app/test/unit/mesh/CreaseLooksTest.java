@@ -16,7 +16,7 @@ import ixdar.graphics.render.model.MeshOverlayRuntime;
 import ixdar.graphics.render.model.SurfaceLook;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.scenes.ring.RingScene;
 import ixdar.platform.gl.headless.HeadlessPlatform;
 
@@ -36,7 +36,7 @@ class CreaseLooksTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     private MeshTopology cylinder;
 
@@ -47,8 +47,8 @@ class CreaseLooksTest {
     void installScene() {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
-        GL standInGl = (GL) Proxy.newProxyInstance(GL.class.getClassLoader(),
-                new Class<?>[] {GL.class}, (proxy, method, arguments) -> {
+        Gl standInGl = (Gl) Proxy.newProxyInstance(Gl.class.getClassLoader(),
+                new Class<?>[] {Gl.class}, (proxy, method, arguments) -> {
                     if (GET_PLATFORM_ID.equals(method.getName())) {
                         return STAND_IN_PLATFORM_ID;
                     }

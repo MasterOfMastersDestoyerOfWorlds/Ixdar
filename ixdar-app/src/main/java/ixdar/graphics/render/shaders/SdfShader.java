@@ -1,0 +1,88 @@
+package ixdar.graphics.render.shaders;
+
+import java.io.IOException;
+import java.io.UnsupportedEncodingException;
+
+import org.joml.Matrix4f;
+
+import ixdar.platform.Platforms;
+import ixdar.platform.gl.Gl;
+
+public class SdfShader extends ShaderProgram {
+    public static final int VERTEX_STRIDE_FLOATS = 9;
+    public static final int UV_OFFSET_FLOATS = 7;
+
+    /**
+     * Build a signed-distance-field shader program with a 9-float vertex
+     * layout (3 position + 4 color + 2 uv).
+     *
+     * @param vertexShaderLocation vertex GLSL resource path
+     * @param fragmentShaderLocation fragment GLSL resource path
+     * @throws UnsupportedEncodingException on shader source encoding error
+     * @throws IOException on shader source I/O error
+     */
+    public SdfShader(String vertexShaderLocation, String fragmentShaderLocation)
+            throws UnsupportedEncodingException, IOException {
+        super(vertexShaderLocation, fragmentShaderLocation, new VertexArrayObject(), new VertexBufferObject(),
+                VERTEX_STRIDE_FLOATS, true);
+    }
+
+    /**
+     * Wire position/color/texCoord attributes, bind {@code fragColor} and
+     * the {@code texImage} sampler (unit 0), set identity model/view
+     * matrices, and update the orthographic projection.
+     */
+    @Override
+    public void init() {
+        super.init();
+        Gl gl = Platforms.gl();
+        /* Specify Vertex Pointer */
+        int posAttrib = getAttributeLocation("position");
+        gl.enableVertexAttribArray(posAttrib);
+        gl.vertexAttribPointer(posAttrib, 3, gl.FLOAT(), false, VERTEX_STRIDE_FLOATS * Float.BYTES, 0);
+
+        /* Specify Color Pointer */
+        int colAttrib = getAttributeLocation("color");
+        gl.enableVertexAttribArray(colAttrib);
+        gl.vertexAttribPointer(colAttrib, 4, gl.FLOAT(), false, VERTEX_STRIDE_FLOATS * Float.BYTES, 3 * Float.BYTES);
+        /* Specify Color Pointer */
+        int texCoordAttrib = getAttributeLocation("texCoord");
+        gl.enableVertexAttribArray(texCoordAttrib);
+        gl.vertexAttribPointer(texCoordAttrib, 2, gl.FLOAT(), false, VERTEX_STRIDE_FLOATS * Float.BYTES, UV_OFFSET_FLOATS * Float.BYTES);
+
+        use();
+        bindFragmentDataLocation(0, "fragColor");
+
+        /* Set texture uniform */
+        setInt("texImage", 0);
+
+        /* Set model matrix to identity matrix */
+        Matrix4f model = new Matrix4f();
+        setMat4("model", model);
+
+        /* Set view matrix to identity matrix */
+        Matrix4f view = new Matrix4f();
+        setMat4("view", view);
+
+        updateProjectionMatrix(Platforms.get().getFrameBufferWidth(), Platforms.get().getFrameBufferHeight());
+    }
+
+    /**
+     * Build an orthographic projection sized to the framebuffer and upload
+     * it as the {@code projection} uniform. Skipped for non-positive
+     * framebuffer dimensions.
+     *
+     * @param framebufferWidth viewport width in pixels
+     * @param framebufferHeight viewport height in pixels
+     */
+    @Override
+    public void updateProjectionMatrix(int framebufferWidth, int framebufferHeight) {
+        if (framebufferWidth <= 0 || framebufferHeight <= 0) {
+            return;
+        }
+        use();
+        setMat4("projection", new Matrix4f().setOrtho(0f, framebufferWidth, 0f, framebufferHeight,
+                ORTHO_NEAR, ORTHO_FAR));
+    }
+
+}

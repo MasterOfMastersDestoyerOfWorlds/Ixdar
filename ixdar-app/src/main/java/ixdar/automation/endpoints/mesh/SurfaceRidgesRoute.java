@@ -1,35 +1,35 @@
 package ixdar.automation.endpoints.mesh;
 
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
-import ixdar.geometry.mesh.data.paths.query.NearestVertex;
-import ixdar.geometry.mesh.data.paths.SurfaceAnchors;
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
 import ixdar.annotations.automation.RouteParamType;
 import ixdar.automation.AutomationEndpoint;
 import ixdar.geometry.mesh.data.analysis.curvature.SurfaceRidges;
+import ixdar.geometry.mesh.data.io.MeshLoader;
+import ixdar.geometry.mesh.data.paths.SurfaceAnchors;
+import ixdar.geometry.mesh.data.paths.query.NearestVertex;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.sculpt.AnchoredStroke;
 import ixdar.geometry.mesh.data.sculpt.SculptSync;
 import ixdar.geometry.mesh.data.sculpt.StrokeSidecar;
 import ixdar.geometry.mesh.data.sculpt.StrokeSketch;
-import ixdar.geometry.mesh.data.io.MeshLoader;
+import ixdar.platform.Platforms;
 
 /**
  * A mesh's own ridge and valley lines (OBS04), drawn into every cell of a multiview template that sees
  * them, for strokes_overlay over that capture.
  */
-@AutomationRouteAnnotation(path = "/mesh/surface-ridges", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "/mesh/surface-ridges", method = ApiMethod.POST)
 public class SurfaceRidgesRoute extends AutomationEndpoint implements AutomationRoute {
 
     public static final String MESH = "mesh";
@@ -63,7 +63,7 @@ public class SurfaceRidgesRoute extends AutomationEndpoint implements Automation
             Path templatePath = existingFile("--template", body.has(TEMPLATE) ? body.get(TEMPLATE).getAsString() : "");
             Path out = Path.of(body.has(OUT) ? body.get(OUT).getAsString() : "").toAbsolutePath().normalize();
             MeshTopology mesh = MeshLoader.loadBundle(meshPath.toString()).mesh();
-            StrokeSketch template = StrokeSketch.parse(new String(Files.readAllBytes(templatePath), StandardCharsets.UTF_8),
+            StrokeSketch template = StrokeSketch.parse(new String(Platforms.files().readAllBytes(templatePath), StandardCharsets.UTF_8),
                     templatePath.toString());
             SurfaceRidges ridges = new SurfaceRidges();
             ridges.levels = body.has(LEVELS) ? body.get(LEVELS).getAsInt() : ridges.levels;
@@ -87,8 +87,8 @@ public class SurfaceRidgesRoute extends AutomationEndpoint implements Automation
                 }
                 drawn.strokes.add(stroke);
             }
-            Files.createDirectories(out.getParent());
-            Files.write(out, new SculptSync(template, mesh, mesh, mesh).draw(drawn).getBytes(StandardCharsets.UTF_8));
+            Platforms.files().local().createDirectories(out.getParent());
+            Platforms.files().local().write(out, new SculptSync(template, mesh, mesh, mesh).draw(drawn).getBytes(StandardCharsets.UTF_8));
             JsonObject result = success();
             result.addProperty(RIDGE_LAYER, countByKind[0]);
             result.addProperty(VALLEY_LAYER, countByKind[1]);

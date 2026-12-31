@@ -9,7 +9,7 @@ import org.joml.Vector2f;
 
 import ixdar.geometry.tsp.knot.Knot;
 import ixdar.geometry.tsp.knot.Segment;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 import ixdar.geometry.tsp.points.PointSet;
 import ixdar.platform.Clock;
 import ixdar.graphics.render.shaders.ShaderProgram;
@@ -153,7 +153,7 @@ public class Camera2D implements Camera {
             maxX = DEFAULT_BOUND_MAX;
             maxY = DEFAULT_BOUND_MAX;
         }
-        for (PointND pn : ps) {
+        for (PointNd pn : ps) {
             if (!pn.isDummyNode()) {
                 Vector2d p = pn.toVector2d();
 
@@ -203,7 +203,7 @@ public class Camera2D implements Camera {
             maxY = DEFAULT_BOUND_MAX;
         }
 
-        for (PointND pn : ps) {
+        for (PointNd pn : ps) {
             if (!pn.isDummyNode()) {
                 Vector2d p = pn.toVector2d();
 
@@ -336,7 +336,7 @@ public class Camera2D implements Camera {
         float knotMaxX = Float.MIN_VALUE;
         float knotMaxY = Float.MIN_VALUE;
         for (Knot vp : list) {
-            PointND pn = (vp).p;
+            PointNd pn = (vp).p;
             if (!pn.isDummyNode()) {
                 Vector2d p = pn.toVector2d();
 
@@ -405,7 +405,7 @@ public class Camera2D implements Camera {
      *
      * @param pn point to recenter on
      */
-    public void centerOnPoint(PointND pn) {
+    public void centerOnPoint(PointNd pn) {
         float sx = (float) pn.getScreenX();
         float sy = (float) pn.getScreenY();
         PanX += mainViewBounds.viewWidth / 2 - pointTransformX(sx);
@@ -888,7 +888,7 @@ public class Camera2D implements Camera {
      * @param points point-space inputs
      * @return parallel array of screen-space {@link Vector2f}s
      */
-    public Vector2f[] pointsToScreenSpace(PointND... points) {
+    public Vector2f[] pointsToScreenSpace(PointNd... points) {
         Vector2f[] result = new Vector2f[points.length];
         for (int i = 0; i < points.length; i++) {
             Vector2d p = points[i].toVector2d();

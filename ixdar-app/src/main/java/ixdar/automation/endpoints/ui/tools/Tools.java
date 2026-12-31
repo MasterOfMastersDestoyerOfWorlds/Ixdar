@@ -7,7 +7,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -21,7 +21,7 @@ import ixdar.tools.Tool;
  * for the active tool, with the key that switches to it, and the scene's own rows;
  * {@link FireControl} drives any of those control rows.
  */
-@AutomationRouteAnnotation(path = "ui/tools", method = APIMethod.GET)
+@AutomationRouteAnnotation(path = "ui/tools", method = ApiMethod.GET)
 public class Tools extends AutomationEndpoint implements AutomationRoute {
 
     public static final String TOOLS = "tools";

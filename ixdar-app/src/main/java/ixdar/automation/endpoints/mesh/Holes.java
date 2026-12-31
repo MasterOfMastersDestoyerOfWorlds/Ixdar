@@ -1,24 +1,24 @@
 package ixdar.automation.endpoints.mesh;
 
-import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
 import ixdar.annotations.automation.RouteParamType;
-import ixdar.geometry.mesh.data.representation.MeshTopology;
+import ixdar.automation.AutomationEndpoint;
 import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.ops.MeshRepairReport;
 import ixdar.geometry.mesh.data.ops.MeshTopologyAnalysis;
-import ixdar.automation.AutomationEndpoint;
+import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.scenes.mesh.MeshNodeViewerScene;
 
-@AutomationRouteAnnotation(path = "/mesh/holes", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "/mesh/holes", method = ApiMethod.POST)
 public class Holes extends AutomationEndpoint implements AutomationRoute {
     public static final String PATH = "path";
 
@@ -40,11 +40,11 @@ public class Holes extends AutomationEndpoint implements AutomationRoute {
     public JsonObject endpointHandler(JsonObject body) throws IOException {
         String path = body.has(PATH) ? body.get(PATH).getAsString() : "";
         if (!path.isEmpty()) {
-            File file = resolvePath(path);
+            Path file = resolvePath(path);
             if (file == null) {
                 return failure("File not found: " + path);
             }
-            return report(MeshLoader.load(file.getAbsolutePath()), null, path);
+            return report(MeshLoader.load(file.toAbsolutePath().toString()), null, path);
         }
         try {
             return runtime.runOnMainThread(() -> {

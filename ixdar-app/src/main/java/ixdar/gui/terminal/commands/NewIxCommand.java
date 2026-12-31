@@ -1,13 +1,13 @@
 package ixdar.gui.terminal.commands;
 
-import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
 
 import ixdar.annotations.command.CommandAnnotation;
 import ixdar.annotations.command.Subsystem;
-import ixdar.gui.terminal.TerminalParseException;
 import ixdar.gui.terminal.Terminal;
-import ixdar.platform.file.FileManagement;
+import ixdar.gui.terminal.TerminalParseException;
+import ixdar.platform.Platforms;
 import ixdar.scenes.main.MainScene;
 
 /**
@@ -77,7 +77,7 @@ public class NewIxCommand extends TerminalCommand {
      * @throws TerminalParseException if scene initialisation fails with an {@link java.io.IOException}
      */
     public static void run(String fileName) throws TerminalParseException {
-        FileManagement.updateTestFileCache(fileName);
+        Platforms.get().rememberOpenedFile(fileName);
         try {
             MainScene.open(fileName);
         } catch (IOException e) {
@@ -99,9 +99,9 @@ public class NewIxCommand extends TerminalCommand {
     @Override
     public String[] run(String[] args, int startIdx, Terminal terminal) {
         String fileName = args[startIdx];
-        File newDir = new File(terminal.directory, fileName);
-        String dirLoc = newDir.getPath();
-        if (newDir.exists() && newDir.isFile()) {
+        Path newDir = Path.of(terminal.directory, fileName);
+        String dirLoc = newDir.toString();
+        if (Platforms.files().exists(newDir) && Platforms.files().isRegularFile(newDir)) {
             try {
                 run(fileName);
                 return new String[] { "ls " };

@@ -2,10 +2,8 @@ package ixdar.tools.regions;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -14,20 +12,20 @@ import java.util.Map;
 import org.joml.Vector3f;
 
 import ixdar.annotations.tool.ToolAnnotation;
+import ixdar.automation.AutomationPortFile;
 import ixdar.geometry.mesh.data.labels.MeshLabels;
+import ixdar.geometry.mesh.data.paths.spline.SurfaceSpline;
+import ixdar.geometry.mesh.data.paths.spline.SurfaceWaypoints;
 import ixdar.geometry.mesh.data.representation.EdgeKey;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.rings.RingRegionExtraction;
 import ixdar.geometry.mesh.data.rings.RingRegions;
-import ixdar.geometry.mesh.data.paths.spline.SurfaceSpline;
-import ixdar.geometry.mesh.data.paths.spline.SurfaceWaypoints;
 import ixdar.graphics.render.color.Palette;
 import ixdar.graphics.render.model.HalfEdgeMeshRuntime;
 import ixdar.gui.terminal.Terminal;
 import ixdar.gui.terminal.commands.LabelCommand;
 import ixdar.platform.Platforms;
-import ixdar.automation.AutomationPortFile;
 import ixdar.platform.input.Keys;
 import ixdar.scenes.main.Toggle;
 import ixdar.scenes.ring.RingScene;
@@ -383,8 +381,8 @@ public final class RingRegionTool extends Tool {
                 obj.append('\n');
             }
             try {
-                Files.createDirectories(target.getParent());
-                Files.write(target, obj.toString().getBytes(StandardCharsets.UTF_8));
+                Platforms.files().local().createDirectories(target.getParent());
+                Platforms.files().local().write(target, obj.toString().getBytes(StandardCharsets.UTF_8));
                 exportedPath = target.toAbsolutePath().toString();
             } catch (IOException failure) {
                 exportedPath = "";

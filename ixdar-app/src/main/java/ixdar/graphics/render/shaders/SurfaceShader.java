@@ -7,7 +7,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import ixdar.glsl.GlslAssignment;
-import ixdar.glsl.GLSLImports;
+import ixdar.glsl.GlslImports;
 import ixdar.glsl.SurfaceFile;
 import ixdar.glsl.SurfaceFunction;
 import ixdar.glsl.SurfaceSource;
@@ -40,11 +40,11 @@ public final class SurfaceShader extends MeshShader {
         this.source = source;
         Platforms.gl().addShader(this);
         if (source.function.file.path != null) {
-            savedAt.put(source.function.file.path, Platforms.get().lastModified(source.function.file.path));
+            savedAt.put(source.function.file.path, Platforms.files().lastModified(Path.of(source.function.file.path)));
         }
         for (SurfaceFile library : source.function.libraries) {
             if (library.path != null) {
-                savedAt.put(library.path, Platforms.get().lastModified(library.path));
+                savedAt.put(library.path, Platforms.files().lastModified(Path.of(library.path)));
             }
         }
     }
@@ -67,7 +67,7 @@ public final class SurfaceShader extends MeshShader {
         super.hotReload();
         boolean saved = false;
         for (Map.Entry<String, Long> file : savedAt.entrySet()) {
-            saved |= Platforms.get().lastModified(file.getKey()) != file.getValue();
+            saved |= Platforms.files().lastModified(Path.of(file.getKey())) != file.getValue();
         }
         if (!saved || !Platforms.get().canHotReload()) {
             return;
@@ -78,9 +78,9 @@ public final class SurfaceShader extends MeshShader {
         savedAt.clear();
         try {
             if (file.path != null) {
-                file = GLSLImports.read(file.name, Path.of(file.path), savedAt);
+                file = GlslImports.read(file.name, Path.of(file.path), savedAt);
             }
-            source.function = GLSLImports.load(file, drawn.folder, drawn.seed, drawn.baseColor,
+            source.function = GlslImports.load(file, drawn.folder, drawn.seed, drawn.baseColor,
                     drawn.metallic, drawn.roughness, savedAt);
             refusal = "";
             boolean same = source.function.compilesLike(drawn) && compileLog.isEmpty();

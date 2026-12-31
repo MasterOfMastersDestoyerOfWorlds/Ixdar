@@ -4,11 +4,11 @@ import ixdar.audio.AudioAssets;
 import ixdar.graphics.cameras.Camera2D;
 import ixdar.graphics.render.color.Color;
 import ixdar.graphics.render.color.Palette;
-import ixdar.graphics.render.sdf.SDFUnion;
+import ixdar.graphics.render.sdf.SdfUnion;
 import ixdar.gui.ui.Drawing;
 import ixdar.gui.ui.text.HyperString;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.scenes.Scene;
 
 /**
@@ -23,8 +23,8 @@ public class MenuButton {
     public static final float PLATE_HEIGHT_PER_BUTTON_HEIGHT = 2f;
     public static final float LABEL_Y_OFFSET_FACTOR = 0.075f;
 
-    private static SDFUnion plate;
-    private static GL plateGl;
+    private static SdfUnion plate;
+    private static Gl plateGl;
 
     /** The label, styled by the caller: its words' colours, clicks and hover are its own. */
     public final HyperString label;
@@ -54,10 +54,10 @@ public class MenuButton {
      *
      * @return the shared plate
      */
-    private static SDFUnion plate() {
+    private static SdfUnion plate() {
         if (plate == null || plateGl != Platforms.gl()) {
             Palette palette = Scene.activePalette();
-            plate = new SDFUnion("menu_inner.png", palette.panel, ALPHA, 0, -INNER_OFFSET_Y, "menu_outer.png",
+            plate = new SdfUnion("menu_inner.png", palette.panel, ALPHA, 0, -INNER_OFFSET_Y, "menu_outer.png",
                     palette.panelBorder, ALPHA, PIN_STRIPE_COUNT, 2);
             plateGl = Platforms.gl();
         }

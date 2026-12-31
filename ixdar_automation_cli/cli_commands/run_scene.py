@@ -120,7 +120,7 @@ def _java_command(
         f"-XX:ErrorFile={os.path.join(IXDAR_APP_DIR, 'target', 'hs_err_pid%p.log')}",
         "-cp",
         launch_classpath(),
-        "ixdar.canvas.IxdarWindow",
+        "ixdar.platform.gl.lwjgl.IxdarWindow",
         scene,
     ])
     return command

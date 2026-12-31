@@ -4,13 +4,13 @@ import java.io.IOException;
 
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
 import ixdar.automation.AutomationEndpoint;
 
-@AutomationRouteAnnotation(id = "ReplayStatus", path = "replay/status", method = APIMethod.GET)
+@AutomationRouteAnnotation(id = "ReplayStatus", path = "replay/status", method = ApiMethod.GET)
 public class Status extends AutomationEndpoint implements AutomationRoute {
     /**
      * {@code GET /replay/status}: snapshot of the replay engine.

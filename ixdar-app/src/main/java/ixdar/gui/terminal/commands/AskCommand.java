@@ -9,7 +9,7 @@ import ixdar.annotations.command.Subsystem;
 import ixdar.geometry.tsp.PointSetPath;
 import ixdar.geometry.tsp.knot.Knot;
 import ixdar.geometry.tsp.knot.Segment;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 import ixdar.graphics.render.color.Palette;
 import ixdar.gui.terminal.Terminal;
 import ixdar.gui.ui.text.HyperString;
@@ -64,13 +64,13 @@ public class AskCommand extends TerminalCommand {
                     palette.mutedText);
             return new String[] { "ask dist " + id1 + " " + id2 };
         } else if (questionName.equals("min")) {
-            Pair<PointND, Pair<PointND, PointND>> isMinima = pointSetPath.tsp.isLocalMinima();
+            Pair<PointNd, Pair<PointNd, PointNd>> isMinima = pointSetPath.tsp.isLocalMinima();
             if (isMinima == null) {
                 terminal.history.addLine("Calculated answer is a local minima.", palette.mutedText);
             } else {
-                PointND mP = isMinima.getFirst();
-                PointND fP = isMinima.getSecond().getFirst();
-                PointND sP = isMinima.getSecond().getSecond();
+                PointNd mP = isMinima.getFirst();
+                PointNd fP = isMinima.getSecond().getFirst();
+                PointNd sP = isMinima.getSecond().getSecond();
                 terminal.history.addLine("Calculated answer is not a local minima. Move point: " + mP.getID()
                         + " between point: " + fP.getID() + " and point: " + sP.getID(), palette.error);
                 return new String[] { "mv " + mP.getID() + " " + fP.getID() + " " + sP.getID() };

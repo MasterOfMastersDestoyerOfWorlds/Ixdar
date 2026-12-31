@@ -17,7 +17,7 @@ import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.paths.query.SurfacePicker;
 import ixdar.graphics.render.model.HalfEdgeMeshRuntime;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.platform.Platform;
 import ixdar.scenes.ring.RingScene;
 import ixdar.platform.gl.headless.HeadlessPlatform;
@@ -53,7 +53,7 @@ class PixelPickProjectTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     private RingScene scene;
 
@@ -65,8 +65,8 @@ class PixelPickProjectTest {
     void installSceneAndCamera() {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
-        GL noGl = (GL) Proxy.newProxyInstance(GL.class.getClassLoader(),
-                new Class<?>[] {GL.class}, (proxy, method, arguments) ->
+        Gl noGl = (Gl) Proxy.newProxyInstance(Gl.class.getClassLoader(),
+                new Class<?>[] {Gl.class}, (proxy, method, arguments) ->
                         GET_PLATFORM_ID.equals(method.getName()) ? STAND_IN_PLATFORM_ID
                                 : standInDefault(method));
         Platforms.init(new HeadlessPlatform(FRAMEBUFFER_WIDTH, FRAMEBUFFER_HEIGHT), noGl);

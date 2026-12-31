@@ -8,7 +8,7 @@ import java.util.function.Consumer;
 
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -23,7 +23,7 @@ import ixdar.input.PointerDispatcher;
  * {@code POST /input/drag}: a left-button drag from one point to another in steps, a frame
  * drawn after each, so a tool that follows the cursor per frame sees the whole path.
  */
-@AutomationRouteAnnotation(path = "input/drag", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "input/drag", method = ApiMethod.POST)
 public class InjectDrag extends AutomationEndpoint implements AutomationRoute {
     public static final String FROM_X = "fromX";
     public static final String FROM_Y = "fromY";

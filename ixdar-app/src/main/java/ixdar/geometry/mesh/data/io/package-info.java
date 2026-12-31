@@ -1,5 +1,4 @@
 /**
- * Mesh file loading (`MeshLoader` and formats). Desktop-only in practice: uses `java.nio.file`,
- * which throws in the browser.
+ * Mesh parsers and writers. MeshLoader resolves local paths through the active platform.
  */
 package ixdar.geometry.mesh.data.io;

@@ -15,7 +15,7 @@ import ixdar.gui.ui.ToolbarPane;
 import ixdar.gui.ui.menu.MenuBox;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.scenes.Scene;
 import ixdar.scenes.ring.RingScene;
 import ixdar.tools.ControlHint;
@@ -30,7 +30,7 @@ class ToolbarPaneTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     private boolean suiteMenuVisible;
 

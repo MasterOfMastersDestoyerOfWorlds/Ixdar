@@ -1,13 +1,13 @@
 package ixdar.numeric.sparse.matrix;
 
-import java.io.BufferedWriter;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Map;
 
 import ixdar.numeric.sparse.AdaptiveSolver;
+import ixdar.platform.Platforms;
 
 public final class NormalMatrix {
     public static final double HALF = 0.5;
@@ -672,7 +672,7 @@ public final class NormalMatrix {
      * @throws RuntimeException if writing the file fails
      */
     public static void dump(NormalMatrix matrix, String path) {
-        try (PrintWriter w = new PrintWriter(new BufferedWriter(new FileWriter(path)))) {
+        try (PrintWriter w = new PrintWriter(Platforms.files().local().newBufferedWriter(Path.of(path)))) {
             w.println("NORMALMATRIX v1");
             w.println("variableCount " + matrix.variableCount);
             writeInts(w, "rowStart", matrix.rowStart);

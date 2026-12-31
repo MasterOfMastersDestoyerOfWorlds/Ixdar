@@ -1,13 +1,12 @@
 package ixdar.gui.ui.menu;
 
-import java.io.File;
+import java.nio.file.Path;
 import java.util.ArrayList;
 
+import ixdar.geometry.tsp.PointSetPath;
 import ixdar.gui.ui.actions.ChangeScreenAction;
 import ixdar.gui.ui.actions.LoadIxAction;
 import ixdar.gui.ui.actions.LoadMapEditor;
-import ixdar.platform.file.FileManagement;
-
 import ixdar.platform.Compat;
 import ixdar.platform.Platforms;
 
@@ -45,12 +44,12 @@ public interface Menu {
          */
         @Override
         public ArrayList<MenuItem> loadMenu() {
-            String cachedFileName = FileManagement.getTestFileCache();
+            String cachedFileName = Platforms.get().lastOpenedFile();
             menuItems = new ArrayList<>();
             menuItems.add(new MenuItem("Continue",
                     Compat.isBlank(cachedFileName) ? null : new LoadIxAction(cachedFileName)));
             menuItems.add(new MenuItem("Load",
-                    new ChangeScreenAction(new LoadMenu(FileManagement.SOLUTIONS_FOLDER, this))));
+                    new ChangeScreenAction(new LoadMenu(Platforms.files().resourcePath(PointSetPath.SOLUTIONS).toString(), this))));
             menuItems.add(new MenuItem("Settings", null));
             menuItems.add(new MenuItem("Map Editor", new LoadMapEditor()));
             return menuItems;
@@ -96,20 +95,20 @@ public interface Menu {
         @Override
         public ArrayList<MenuItem> loadMenu() {
             if (menuItems == null) {
-                File solutions = new File(folder);
+                Path solutions = Path.of(folder);
 
                 menuItems = new ArrayList<>();
-                File[] items = solutions.listFiles();
+                Path[] items = Platforms.files().entries(solutions);
                 for (int i = 0; i < items.length; i++) {
-                    File f = items[i];
-                    if (f.isDirectory()) {
-                        String dir = f.getName();
+                    Path f = items[i];
+                    if (Platforms.files().isDirectory(f)) {
+                        String dir = f.getFileName().toString();
                         menuItems.add(new MenuItem(dir,
                                 new ChangeScreenAction(
                                         new LoadMenu(folder + "/" + dir,
                                                 this))));
                     } else {
-                        String dir = f.getName();
+                        String dir = f.getFileName().toString();
                         menuItems.add(new MenuItem(dir, new LoadIxAction(dir)));
                     }
                 }

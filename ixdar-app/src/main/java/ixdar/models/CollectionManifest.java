@@ -2,7 +2,6 @@ package ixdar.models;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -95,9 +94,9 @@ public final class CollectionManifest {
         Path manifest = collection.manifestPath;
         Path parent = manifest.getParent();
         if (parent != null) {
-            Files.createDirectories(parent);
+            Platforms.files().local().createDirectories(parent);
         }
-        Files.write(manifest, render(collection).getBytes(StandardCharsets.UTF_8));
+        Platforms.files().local().write(manifest, render(collection).getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -121,7 +120,7 @@ public final class CollectionManifest {
      */
     public static Map<String, Boolean> keepFlags(Path manifest) {
         Map<String, Boolean> flags = new LinkedHashMap<>();
-        if (!Files.isRegularFile(manifest)) {
+        if (!Platforms.files().isRegularFile(manifest)) {
             return flags;
         }
         try {
@@ -183,7 +182,7 @@ public final class CollectionManifest {
         Path parent = memberFile.getParent();
         String sidecarName = stemOf(memberFile) + SETTINGS_SUFFIX;
         Path sidecar = parent == null ? Path.of(sidecarName) : parent.resolve(sidecarName);
-        if (!Files.isRegularFile(sidecar)) {
+        if (!Platforms.files().isRegularFile(sidecar)) {
             return null;
         }
         try {
@@ -229,7 +228,7 @@ public final class CollectionManifest {
     }
 
     /**
-     * Read a file as UTF-8 text. {@code Files.readString} is avoided because TeaVM's class library
+     * Read a file as UTF-8 text. {@code Platforms.files().local().readString} is avoided because TeaVM's class library
      * cannot compile it, and this class is reachable from the web entry point.
      *
      * @param file file to read
@@ -237,7 +236,7 @@ public final class CollectionManifest {
      * @throws IOException if the file cannot be read
      */
     private static String readUtf8(Path file) throws IOException {
-        return new String(Files.readAllBytes(file), StandardCharsets.UTF_8);
+        return new String(Platforms.files().readAllBytes(file), StandardCharsets.UTF_8);
     }
 
     /**

@@ -20,7 +20,7 @@ import ixdar.geometry.mesh.data.rings.RingRegions;
 import ixdar.graphics.cameras.Camera3D;
 import ixdar.graphics.render.model.HalfEdgeMeshRuntime;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.platform.Platform;
 import ixdar.scenes.ring.RingScene;
 import ixdar.platform.gl.headless.HeadlessPlatform;
@@ -60,7 +60,7 @@ class RegionHidingTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     private MeshTopology cylinder;
 
@@ -78,8 +78,8 @@ class RegionHidingTest {
     void installScene() {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
-        GL recordingGl = (GL) Proxy.newProxyInstance(GL.class.getClassLoader(),
-                new Class<?>[] {GL.class}, (proxy, method, arguments) -> {
+        Gl recordingGl = (Gl) Proxy.newProxyInstance(Gl.class.getClassLoader(),
+                new Class<?>[] {Gl.class}, (proxy, method, arguments) -> {
                     if (GET_PLATFORM_ID.equals(method.getName())) {
                         return STAND_IN_PLATFORM_ID;
                     }

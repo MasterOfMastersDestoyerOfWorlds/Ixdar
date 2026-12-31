@@ -24,7 +24,7 @@ import ixdar.input.MouseTrap;
 import ixdar.input.PointerDispatcher;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.platform.gl.headless.HeadlessPlatform;
 import ixdar.scenes.menu.MenuScene;
 import unit.GlStandIn;
@@ -50,7 +50,7 @@ class MenuClickOnceTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     private ArrayList<MenuItem> suiteItems;
 

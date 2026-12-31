@@ -1,6 +1,5 @@
 package ixdar.nodegraph.nodes.data;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -28,8 +27,9 @@ import ixdar.nodegraph.api.PortType;
 import ixdar.nodegraph.field.FieldBroadcast;
 import ixdar.nodegraph.field.IntField;
 import ixdar.nodegraph.field.Vector3Value;
-import ixdar.glsl.GLSLImports;
+import ixdar.glsl.GlslImports;
 import ixdar.numeric.noise.GradientNoise;
+import ixdar.platform.Platforms;
 
 /**
  * Gives the faces a label or selection picks one named physically based material (base colour,
@@ -249,16 +249,16 @@ public class SetMaterialNode implements MeshNode {
             SurfaceFile file;
             if (written) {
                 file = new SurfaceFile(material.name + " glsl", null, glsl);
-            } else if (Files.isRegularFile(path)) {
-                file = GLSLImports.read(glsl, path, new HashMap<>());
+            } else if (Platforms.files().isRegularFile(path)) {
+                file = GlslImports.read(glsl, path, new HashMap<>());
             } else {
-                file = GLSLImports.find(ctx.sourceFolder(), null, glsl, new HashMap<>());
+                file = GlslImports.find(ctx.sourceFolder(), null, glsl, new HashMap<>());
             }
             if (file == null) {
                 throw new IllegalArgumentException("set_material '" + material.name + "': no GLSL file '" + glsl
                         + "' beside the DSL file, in a folder above it, or in Ixdar's bundled dsl/");
             }
-            material.surface = GLSLImports.load(file, ctx.sourceFolder(), seed,
+            material.surface = GlslImports.load(file, ctx.sourceFolder(), seed,
                     new float[] { color.x(), color.y(), color.z() }, number(ctx, METALLIC), roughness,
                     new HashMap<>());
         }

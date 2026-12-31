@@ -10,7 +10,7 @@ import ixdar.annotations.command.Subsystem;
 import ixdar.annotations.scene.SceneDrawable;
 import ixdar.audio.AudioAssets;
 import ixdar.audio.AudioBackend;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 import ixdar.geometry.tsp.points.PointSet;
 import ixdar.geometry.tsp.shell.DistanceMatrix;
 import ixdar.geometry.tsp.shell.Shell;
@@ -34,7 +34,7 @@ import ixdar.platform.AutomationBackend;
 import ixdar.platform.Clock;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.input.KeyGuy;
 import ixdar.input.MouseTrap;
 import ixdar.input.PointerDispatcher;
@@ -251,10 +251,10 @@ public abstract class Scene extends SceneDrawable {
      */
     public void initPoints() {
         shell.clear();
-        shell.add(new PointND.Double(-1.0, -1.0));
-        shell.add(new PointND.Double(1.0, -1.0));
-        shell.add(new PointND.Double(1.0, 1.0));
-        shell.add(new PointND.Double(-1.0, 1.0));
+        shell.add(new PointNd.Double(-1.0, -1.0));
+        shell.add(new PointNd.Double(1.0, -1.0));
+        shell.add(new PointNd.Double(1.0, 1.0));
+        shell.add(new PointNd.Double(-1.0, 1.0));
         pointSet = shell.toPointSet();
         distanceMatrix = new DistanceMatrix(pointSet);
         shell.initShell(distanceMatrix);
@@ -277,7 +277,7 @@ public abstract class Scene extends SceneDrawable {
      * binds the GL functions before the scene is built.
      */
     public void initGL() {
-        GL gl = Platforms.gl();
+        Gl gl = Platforms.gl();
         gl.coldStartStack();
 
         gl.viewport(0, 0, (int) Platforms.get().getFrameBufferWidth(), (int) Platforms.get().getFrameBufferHeight());
@@ -314,7 +314,7 @@ public abstract class Scene extends SceneDrawable {
      * mainthread commands, and tick the frame clock.
      */
     public void paintGL() {
-        GL gl = Platforms.gl();
+        Gl gl = Platforms.gl();
         int fbw = Platforms.get().getFrameBufferWidth();
         int fbh = Platforms.get().getFrameBufferHeight();
         if (fbw > 0 && fbh > 0) {

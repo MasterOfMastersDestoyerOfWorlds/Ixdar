@@ -16,7 +16,7 @@ import ixdar.gui.ui.Drawing;
 import ixdar.gui.ui.text.HyperString;
 import ixdar.gui.ui.text.HyperWord;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.platform.Platform;
 import unit.GlStandIn;
 
@@ -42,7 +42,7 @@ class HyperStringBoundsTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     private Camera2D camera;
 

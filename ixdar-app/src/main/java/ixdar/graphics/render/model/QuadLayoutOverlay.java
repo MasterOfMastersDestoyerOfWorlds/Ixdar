@@ -28,7 +28,7 @@ import ixdar.nodegraph.field.BoolField;
 import ixdar.nodegraph.field.IntField;
 import ixdar.nodegraph.field.UvField;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.scenes.Scene;
 
 /**
@@ -768,7 +768,7 @@ public class QuadLayoutOverlay extends MeshOverlayRuntime {
     }
 
     private static void drawTriangles(VertexBuffer buffer, int firstIndex, int indexCount) {
-        GL gl = Platforms.gl();
+        Gl gl = Platforms.gl();
         gl.bindVertexArray(buffer.vao);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER(), buffer.ebo);
         gl.drawElements(gl.TRIANGLES(), indexCount, gl.UNSIGNED_INT(), firstIndex * Integer.BYTES);

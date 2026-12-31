@@ -1,7 +1,6 @@
 package ixdar.devtools;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -9,6 +8,8 @@ import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+
+import ixdar.platform.Platforms;
 
 /**
  * Splices every {@code package-info.java} description into {@code ARCHITECTURE.md}
@@ -44,7 +45,7 @@ public final class SpliceArchitectureDoc {
         for (int i = 1; i < args.length; i++) {
             collect(Path.of(args[i]), descriptions);
         }
-        String text = Files.readString(doc);
+        String text = Platforms.files().local().readString(doc);
         int begin = text.indexOf(BEGIN_MARKER);
         int end = text.indexOf(END_MARKER);
         if (begin < 0 || end < 0 || end < begin) {
@@ -60,18 +61,18 @@ public final class SpliceArchitectureDoc {
         String updated = text.substring(0, begin) + section
                 + text.substring(text.indexOf(END_MARKER));
         if (!updated.equals(text)) {
-            Files.writeString(doc, updated);
+            Platforms.files().local().writeString(doc, updated);
             System.out.println("Package map: " + descriptions.size() + " packages spliced into " + doc);
         }
     }
 
     private static void collect(Path root, Map<String, String> descriptions) throws IOException {
-        try (Stream<Path> files = Files.walk(root)) {
+        try (Stream<Path> files = Platforms.files().local().walk(root)) {
             List<Path> infos = files
                     .filter(p -> p.getFileName().toString().equals("package-info.java"))
                     .toList();
             for (Path info : infos) {
-                String source = Files.readString(info);
+                String source = Platforms.files().local().readString(info);
                 Matcher pkg = PACKAGE_DECL.matcher(source);
                 Matcher doc = JAVADOC.matcher(source);
                 if (!pkg.find() || !doc.find()) {

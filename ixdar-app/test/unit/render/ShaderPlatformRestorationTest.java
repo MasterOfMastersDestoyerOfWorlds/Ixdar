@@ -6,10 +6,10 @@ import org.joml.Vector2f;
 import org.junit.jupiter.api.Test;
 
 import ixdar.graphics.cameras.Camera2D;
-import ixdar.graphics.render.sdf.SDFCircle;
+import ixdar.graphics.render.sdf.SdfCircle;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.platform.gl.IxBuffer;
 import ixdar.platform.gl.headless.HeadlessPlatform;
 import ixdar.scenes.Scene;
@@ -25,8 +25,8 @@ class ShaderPlatformRestorationTest {
     @Test
     void drawCachedCircleAfterRestoringPlatform() {
         Platform suitePlatform = Platforms.get();
-        GL suiteGl = Platforms.gl();
-        GL gl = GlStandIn.create();
+        Gl suiteGl = Platforms.gl();
+        Gl gl = GlStandIn.create();
         try {
             Platforms.init(new HeadlessPlatform() {
                 @Override
@@ -35,9 +35,9 @@ class ShaderPlatformRestorationTest {
                     return super.allocateFloats(capacity);
                 }
             }, gl);
-            SDFCircle circle = new SDFCircle();
+            SdfCircle circle = new SdfCircle();
             Platforms.init(suitePlatform, gl);
-            assertSame(circle.shader, new SDFCircle().shader);
+            assertSame(circle.shader, new SdfCircle().shader);
             Camera2D camera = new Camera2D(1, 1, 1f, 0, 0, null);
             camera.resetZIndex();
             circle.draw(CENTER, RADIUS, Scene.activePalette().text, camera);

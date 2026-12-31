@@ -17,7 +17,7 @@ import ixdar.graphics.cameras.Bounds;
 import ixdar.graphics.cameras.Camera3D;
 import ixdar.graphics.cameras.CameraController;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.platform.Platform;
 import ixdar.input.MouseTrap;
 import ixdar.input.PointerDispatcher;
@@ -73,7 +73,7 @@ class ScrollRegionHitTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     private final TakesWheel stripHandler = new TakesWheel();
 

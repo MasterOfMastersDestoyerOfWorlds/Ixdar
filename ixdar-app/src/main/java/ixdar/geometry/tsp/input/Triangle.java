@@ -6,7 +6,7 @@ import ixdar.annotations.command.OptionList;
 import ixdar.annotations.geometry.Geometry;
 import ixdar.annotations.geometry.GeometryAnnotation;
 import ixdar.gui.terminal.TerminalParseException;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 
 /**
  * Equilateral triangle sampled around a center, exposed on the terminal as
@@ -25,7 +25,7 @@ public class Triangle implements Geometry, PointCollection {
     double yCenter;
     double radius;
     double rotation;
-    ArrayList<PointND> points;
+    ArrayList<PointNd> points;
 
     /**
      * Build a triangle from explicit parameters and realize its three vertices.
@@ -62,7 +62,7 @@ public class Triangle implements Geometry, PointCollection {
      * @throws TerminalParseException if the slice is malformed
      * @return the three sampled points of the parsed triangle
      */
-    public static ArrayList<PointND> parse(String[] args, int startIdx) throws TerminalParseException {
+    public static ArrayList<PointNd> parse(String[] args, int startIdx) throws TerminalParseException {
         Triangle t = parseTriangle(args, startIdx);
         return t.points;
     }
@@ -159,17 +159,17 @@ public class Triangle implements Geometry, PointCollection {
      * Sample three vertices evenly around the triangle, starting at
      * {@code rotation} radians.
      *
-     * @return newly built list of {@link PointND.Double} vertices
+     * @return newly built list of {@link PointNd.Double} vertices
      */
     @Override
-    public ArrayList<PointND> realizePoints() {
-        ArrayList<PointND> points = new ArrayList<>();
+    public ArrayList<PointNd> realizePoints() {
+        ArrayList<PointNd> points = new ArrayList<>();
         int numPoints = 3;
         double radians = 2 * Math.PI / ((double) numPoints);
         for (int i = 0; i < numPoints; i++) {
             double xCoord = radius * Math.cos(i * radians + rotation) + xCenter;
             double yCoord = radius * Math.sin(i * radians + rotation) + yCenter;
-            PointND pt = new PointND.Double(xCoord, yCoord);
+            PointNd pt = new PointNd.Double(xCoord, yCoord);
             points.add(pt);
         }
         return points;

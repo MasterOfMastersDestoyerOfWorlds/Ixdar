@@ -1,16 +1,16 @@
 package ixdar.graphics.render.color;
 
 import ixdar.graphics.cameras.Camera;
-import ixdar.graphics.render.sdf.SDFRoundedRect;
+import ixdar.graphics.render.sdf.SdfRoundedRect;
 
 /**
- * A solid, hard-edged rectangle: an {@link SDFRoundedRect} with no corner radius, no border and
+ * A solid, hard-edged rectangle: an {@link SdfRoundedRect} with no corner radius, no border and
  * an edge too sharp to anti-alias, so it covers exactly the pixels whose centres it contains.
  */
 public class ColorBox {
     public static final float HARD_EDGE_SHARPNESS = 1e-4f;
 
-    public final SDFRoundedRect rect = new SDFRoundedRect();
+    public final SdfRoundedRect rect = new SdfRoundedRect();
 
     /**
      * Build the box's rectangle drawable with a hard edge.

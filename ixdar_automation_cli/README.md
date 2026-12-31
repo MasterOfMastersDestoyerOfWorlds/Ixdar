@@ -286,7 +286,7 @@ Compare the active viewer mesh against a reference OBJ using Hausdorff and Chamf
 
 ### `mesh-dsl`
 
-[↑ Contents](#contents) · [link to code](../ixdar-app/src/main/java/ixdar/automation/endpoints/mesh/dsl/LoadDSL.java)
+[↑ Contents](#contents) · [link to code](../ixdar-app/src/main/java/ixdar/automation/endpoints/mesh/dsl/LoadDsl.java)
 
 Load and execute a DSL graph, a packaged one by name or any .dsl file by path, making its output geometry, or one node's, the active mesh.
 

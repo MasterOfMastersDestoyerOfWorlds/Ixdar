@@ -2,14 +2,11 @@ package ixdar.geometry.mesh.data.io;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.List;
 
-import ixdar.geometry.mesh.data.bundle.GeometryBundle;
-import ixdar.platform.LaunchProperties;
 import ixdar.geometry.mesh.data.bundle.CornerUvField;
+import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.MaterialData;
 import ixdar.geometry.mesh.data.representation.ArrayMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
@@ -19,6 +16,8 @@ import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.representation.TriangulationRule;
 import ixdar.nodegraph.api.NodeContext;
+import ixdar.platform.LaunchProperties;
+import ixdar.platform.Platforms;
 
 /**
  * Loads OBJ, PLY, OFF and glTF mesh files into a {@link HalfEdgeMesh}, or an {@link ArrayMesh} when
@@ -179,7 +178,7 @@ public final class MeshLoader {
         if (isGltf(lower)) {
             return loadGltf(file);
         }
-        byte[] bytes = Files.readAllBytes(file);
+        byte[] bytes = Platforms.files().readAllBytes(file);
         if (lower.endsWith(OBJ_EXTENSION)) {
             return GeometryBundle.ofMesh(
                     ObjMeshParser.load(new String(bytes, StandardCharsets.UTF_8)));
@@ -223,7 +222,7 @@ public final class MeshLoader {
         Path module = checkout.resolve(MODULE_DIRECTORY);
         Path file = checkout.resolve(path);
         for (Path candidate : new Path[] { file, module.resolve(path), module.resolve(RESOURCE_DIRECTORY).resolve(path) }) {
-            if (Files.exists(candidate)) {
+            if (Platforms.files().exists(candidate)) {
                 return candidate;
             }
         }
@@ -268,11 +267,11 @@ public final class MeshLoader {
      * @return absolute path to the checkout root
      */
     public static Path checkoutRoot() {
-        Path workingDirectory = Paths.get(LaunchProperties.workingDirectory()).toAbsolutePath()
+        Path workingDirectory = Path.of(LaunchProperties.workingDirectory()).toAbsolutePath()
                 .normalize();
         for (Path candidate = workingDirectory; candidate != null; candidate = candidate.getParent()) {
-            if (Files.isRegularFile(candidate.resolve(POM_FILE))
-                    && Files.isRegularFile(candidate.resolve(MODULE_DIRECTORY).resolve(POM_FILE))) {
+            if (Platforms.files().isRegularFile(candidate.resolve(POM_FILE))
+                    && Platforms.files().isRegularFile(candidate.resolve(MODULE_DIRECTORY).resolve(POM_FILE))) {
                 return candidate;
             }
         }
@@ -333,7 +332,7 @@ public final class MeshLoader {
      * @return the parsed bundle carrying the file's UV and material slots
      */
     private static GeometryBundle loadGltf(Path file) throws IOException {
-        if (!Files.exists(file)) {
+        if (!Platforms.files().exists(file)) {
             throw new IOException("No such glTF file: " + file);
         }
         return GltfMaterialReader.loadBundle(file.toString());
@@ -348,7 +347,7 @@ public final class MeshLoader {
      * @return the parser's geometry-only bundle
      */
     private static GeometryBundle loadGltfGeometry(Path file) throws IOException {
-        if (!Files.exists(file)) {
+        if (!Platforms.files().exists(file)) {
             throw new IOException("No such glTF file: " + file);
         }
         return GltfMeshParser.load(file.toString());

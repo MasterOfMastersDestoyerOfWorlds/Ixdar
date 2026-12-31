@@ -6,7 +6,7 @@ import ixdar.annotations.command.OptionList;
 import ixdar.annotations.geometry.Geometry;
 import ixdar.annotations.geometry.GeometryAnnotation;
 import ixdar.gui.terminal.TerminalParseException;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 
 /**
  * Section of a circle sampled between two angles, exposed on the terminal as
@@ -29,7 +29,7 @@ public class Arc implements Geometry, PointCollection {
     int numPoints;
     double startAngle;
     double endAngle;
-    ArrayList<PointND> points;
+    ArrayList<PointNd> points;
 
     /**
      * Default arc: centered at the origin, radius {@value #DEFAULT_RADIUS} and
@@ -77,7 +77,7 @@ public class Arc implements Geometry, PointCollection {
      * @throws TerminalParseException if the slice is malformed
      * @return the sampled points of the parsed arc
      */
-    public static ArrayList<PointND> parse(String[] args, int startIdx) throws TerminalParseException {
+    public static ArrayList<PointNd> parse(String[] args, int startIdx) throws TerminalParseException {
         Arc arc = parseArc(args, startIdx);
         return arc.points;
     }
@@ -124,16 +124,16 @@ public class Arc implements Geometry, PointCollection {
      * Sample {@code numPoints} vertices evenly between {@code startAngle} and
      * {@code endAngle} on the circle of {@code radius} around the center.
      *
-     * @return newly built list of {@link PointND.Double} vertices
+     * @return newly built list of {@link PointNd.Double} vertices
      */
     @Override
-    public ArrayList<PointND> realizePoints() {
-        ArrayList<PointND> points = new ArrayList<>();
+    public ArrayList<PointNd> realizePoints() {
+        ArrayList<PointNd> points = new ArrayList<>();
         double radians = Math.abs(endAngle - startAngle) / ((double) numPoints);
         for (int i = 0; i < numPoints; i++) {
             double xCoord = radius * Math.cos(i * radians + startAngle) + xCenter;
             double yCoord = radius * Math.sin(i * radians + startAngle) + yCenter;
-            PointND pt = new PointND.Double(xCoord, yCoord);
+            PointNd pt = new PointNd.Double(xCoord, yCoord);
             points.add(pt);
         }
         return points;

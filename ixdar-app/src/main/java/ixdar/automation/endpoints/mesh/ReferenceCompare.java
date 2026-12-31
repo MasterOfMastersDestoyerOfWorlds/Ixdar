@@ -1,12 +1,11 @@
 package ixdar.automation.endpoints.mesh;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -19,13 +18,14 @@ import ixdar.graphics.image.PngWriter;
 import ixdar.graphics.image.ReferenceOutlines;
 import ixdar.graphics.image.SubjectOutline;
 import ixdar.nodegraph.nodes.picture.TraceOutlineNode;
+import ixdar.platform.Platforms;
 
 /**
  * Puts each multiview cell beside the reference picture of its view, the picture scaled and
  * centred so its subject matches the cell's, then the two blended half and half: one row per
  * picture, for comparing a sculpt with its references.
  */
-@AutomationRouteAnnotation(path = "/mesh/reference-compare", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "/mesh/reference-compare", method = ApiMethod.POST)
 public class ReferenceCompare extends AutomationEndpoint implements AutomationRoute {
 
     public static final String CAPTURE = "capture";
@@ -118,9 +118,9 @@ public class ReferenceCompare extends AutomationEndpoint implements AutomationRo
         }
         Path outPath = root.resolve(body.get(OUT).getAsString());
         if (outPath.getParent() != null) {
-            Files.createDirectories(outPath.getParent());
+            Platforms.files().local().createDirectories(outPath.getParent());
         }
-        PngWriter.write(sheet, outPath.toFile());
+        PngWriter.write(sheet, outPath);
         JsonObject result = success();
         result.addProperty(OUT, outPath.toString());
         result.add("rows", rows);

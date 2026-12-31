@@ -53,7 +53,7 @@ Organize code by domain/feature, not by technical layer:
 ```
 ixdar/
 ├── geometry/       # Core domain: points, knots, segments, shells, cuts
-│   ├── point/      # Point primitives (Circle, Arc, Line, PointND, etc.)
+│   ├── point/      # Point primitives (Circle, Arc, Line, PointNd, etc.)
 │   ├── knot/       # Knot and Segment classes
 │   ├── shell/      # Shell, DistanceMatrix, Range
 │   └── cuts/       # Cut algorithms and data structures

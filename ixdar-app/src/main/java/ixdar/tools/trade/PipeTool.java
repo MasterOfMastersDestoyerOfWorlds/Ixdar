@@ -5,7 +5,7 @@ import org.joml.Vector2f;
 import ixdar.annotations.tool.ToolAnnotation;
 import ixdar.game.trade.map.Place;
 import ixdar.graphics.cameras.Camera2D;
-import ixdar.graphics.render.sdf.SDFLine;
+import ixdar.graphics.render.sdf.SdfLine;
 import ixdar.scenes.trade.TradeScene;
 
 /**
@@ -18,7 +18,7 @@ public class PipeTool extends TradeRouteTool {
     public static final float PREVIEW_WIDTH = 3f;
     public static final float DASH_PIXELS = 14f;
 
-    private final SDFLine previewLine = new SDFLine();
+    private final SdfLine previewLine = new SdfLine();
 
     /**
      * Pipe over the trade scene.

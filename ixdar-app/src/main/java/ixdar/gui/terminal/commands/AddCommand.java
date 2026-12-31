@@ -1,12 +1,13 @@
 package ixdar.gui.terminal.commands;
 
+import java.io.IOException;
+
 import ixdar.annotations.command.CommandAnnotation;
 import ixdar.annotations.command.Subsystem;
 import ixdar.gui.terminal.TerminalParseException;
 import ixdar.geometry.tsp.PointSetPath;
 import ixdar.geometry.tsp.input.PointCollection;
 import ixdar.gui.terminal.Terminal;
-import ixdar.platform.file.FileManagement;
 
 @CommandAnnotation(id = "add", acts = {Subsystem.FILES, Subsystem.KNOT})
 public class AddCommand extends TerminalCommand {
@@ -54,7 +55,12 @@ public class AddCommand extends TerminalCommand {
             terminal.error(e.getMessage());
         }
         if (pc != null) {
-            FileManagement.appendLine(pointSetPath.tempFile, pc.toFileString());
+            try {
+                PointSetPath.appendComment(pointSetPath.tempFile, pc.toFileString());
+            } catch (IOException failure) {
+                terminal.error(failure.getMessage());
+                return null;
+            }
             return new String[] { "add " + pc.shortName() };
         }
         return null;

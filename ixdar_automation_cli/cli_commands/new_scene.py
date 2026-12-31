@@ -156,7 +156,7 @@ def _upsert_launch_json(launch_file: Path, launch_name: str, scene_id: str, *, d
         "type": "java",
         "name": launch_name,
         "request": "launch",
-        "mainClass": "ixdar.canvas.IxdarWindow",
+        "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
         "args": scene_id,
         "vmArgs": LAUNCH_VM_ARGS,
         "cwd": "${workspaceFolder}/ixdar-app",

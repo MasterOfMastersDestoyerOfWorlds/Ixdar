@@ -3,8 +3,6 @@ package ixdar.nodegraph.runtime;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.DirectoryStream;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -20,6 +18,7 @@ import ixdar.nodegraph.api.MeshNode;
 import ixdar.nodegraph.api.PortType;
 import ixdar.nodegraph.syntax.PythonLexer;
 import ixdar.nodegraph.syntax.PythonParser;
+import ixdar.platform.Platforms;
 
 /**
  * The DSL loader and the node-group library: it turns parsed DSL, a program and its {@code def}
@@ -150,13 +149,13 @@ public final class GroupLibrary {
     public static Map<String, PythonParser.FunctionDef> loadDirectory(Path directory)
             throws IOException {
         Map<String, PythonParser.FunctionDef> defs = new LinkedHashMap<>();
-        if (!Files.isDirectory(directory)) {
+        if (!Platforms.files().isDirectory(directory)) {
             return defs;
         }
-        try (DirectoryStream<Path> files = Files.newDirectoryStream(directory, "*" + EXTENSION)) {
-            for (Path file : files) {
+        try (var files = Platforms.files().local().list(directory)) {
+            for (Path file : files.filter(path -> path.getFileName().toString().endsWith(EXTENSION)).toList()) {
                 defs.putAll(parseDefinitions(
-                        new String(Files.readAllBytes(file), StandardCharsets.UTF_8)));
+                        new String(Platforms.files().readAllBytes(file), StandardCharsets.UTF_8)));
             }
         }
         return defs;
@@ -184,8 +183,7 @@ public final class GroupLibrary {
      */
     private static Map<String, PythonParser.FunctionDef> findDefinitions(String name) {
         String source;
-        try (InputStream stream = GroupLibrary.class.getClassLoader()
-                .getResourceAsStream(RESOURCE_DIRECTORY + name + EXTENSION)) {
+        try (InputStream stream = Platforms.files().resource(RESOURCE_DIRECTORY + name + EXTENSION)) {
             if (stream == null) {
                 return Map.of();
             }

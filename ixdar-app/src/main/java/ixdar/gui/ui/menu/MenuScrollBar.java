@@ -5,13 +5,13 @@ import org.joml.Vector2f;
 import ixdar.graphics.cameras.Bounds;
 import ixdar.graphics.cameras.Camera2D;
 import ixdar.graphics.render.color.Palette;
-import ixdar.graphics.render.sdf.SDFLine;
+import ixdar.graphics.render.sdf.SdfLine;
 import ixdar.gui.ui.Drawing;
 import ixdar.scenes.Scene;
 
 /**
  * A scroll bar along the right edge (vertical) or bottom edge (horizontal) of a rectangle: track,
- * thumb and end arrows stroked with the UI's {@link SDFLine}. It owns the scroll: content and
+ * thumb and end arrows stroked with the UI's {@link SdfLine}. It owns the scroll: content and
  * visible lengths in pixels and the offset of the view into the content.
  */
 public final class MenuScrollBar {
@@ -243,7 +243,7 @@ public final class MenuScrollBar {
             camera.updateView((int) (bounds.offsetX + bounds.viewWidth - WIDTH_PIXELS), (int) bounds.offsetY,
                     (int) WIDTH_PIXELS, (int) length);
         }
-        SDFLine line = Drawing.getDrawing().sdfLine;
+        SdfLine line = Drawing.getDrawing().sdfLine;
         Palette palette = Scene.activePalette();
         float trackCap = TRACK_STROKE_PIXELS * LINE_CAP_REACH_PAST_ENDPOINT_PER_STROKE_PIXEL;
         line.setStroke(TRACK_STROKE_PIXELS, false, 1f, 0f, false, false, false);

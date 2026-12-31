@@ -16,13 +16,13 @@ import org.junit.jupiter.api.Test;
 import ixdar.glsl.SurfaceFile;
 import ixdar.glsl.SurfaceFunction;
 import ixdar.glsl.GlslAssignment;
-import ixdar.glsl.GLSLColorizer;
-import ixdar.glsl.GLSLExpressionParser;
+import ixdar.glsl.GlslColorizer;
+import ixdar.glsl.GlslExpressionParser;
 import ixdar.scenes.Scene;
-import ixdar.glsl.GLSLParseText;
+import ixdar.glsl.GlslParseText;
 import ixdar.glsl.ShaderBranchInjector;
 import ixdar.glsl.SurfaceSource;
-import ixdar.glsl.GLSLImports;
+import ixdar.glsl.GlslImports;
 
 /**
  * The statements the material code pane offers: which lines set a value, its type, the GLSL that
@@ -54,7 +54,7 @@ class GlslAssignmentTest {
     }
 
     private static List<GlslAssignment> inside(String body) {
-        return GLSLExpressionParser.of(file(HEAD + body + END));
+        return GlslExpressionParser.of(file(HEAD + body + END));
     }
 
     private static SurfaceFunction function(SurfaceFile file, SurfaceFile... libraries) {
@@ -74,11 +74,11 @@ class GlslAssignmentTest {
     void cursorAndPreviewAgreeOnQualifiedDeclarationsAndCompoundAssignments() {
         String declaration = "highp float edge = 0.5;";
         String update = "edge *= 0.25;";
-        List<GlslAssignment> assignments = GLSLExpressionParser.fragment("void main() {\n" + declaration
+        List<GlslAssignment> assignments = GlslExpressionParser.fragment("void main() {\n" + declaration
                 + "\n" + update + "\n}");
-        Map<String, GLSLParseText> values = new HashMap<>();
-        GLSLExpressionParser.evaluateAndAssign(declaration, values);
-        GLSLExpressionParser.evaluateAndAssign(update, values);
+        Map<String, GlslParseText> values = new HashMap<>();
+        GlslExpressionParser.evaluateAndAssign(declaration, values);
+        GlslExpressionParser.evaluateAndAssign(update, values);
         assertEquals(2, assignments.size());
         assertEquals(assignments.getFirst().target, assignments.getLast().target);
         assertEquals(0.125f, values.get(assignments.getLast().target).data.x);
@@ -86,15 +86,15 @@ class GlslAssignmentTest {
 
     @Test
     void cursorUsesTheSameArithmeticInsideVectorsAndSwizzles() {
-        Map<String, GLSLParseText> values = new HashMap<>();
-        GLSLExpressionParser.evaluateAndAssign("vec2 point = vec2(2.0 + 3.0 * 4.0, 9.0 / 3.0 - 1.0);", values);
-        GLSLExpressionParser.evaluateAndAssign("vec3 tint = vec3(point.yx, 6.0);", values);
-        GLSLExpressionParser.evaluateAndAssign("vec3 result = mix(tint, vec3(0.0), 0.5);", values);
+        Map<String, GlslParseText> values = new HashMap<>();
+        GlslExpressionParser.evaluateAndAssign("vec2 point = vec2(2.0 + 3.0 * 4.0, 9.0 / 3.0 - 1.0);", values);
+        GlslExpressionParser.evaluateAndAssign("vec3 tint = vec3(point.yx, 6.0);", values);
+        GlslExpressionParser.evaluateAndAssign("vec3 result = mix(tint, vec3(0.0), 0.5);", values);
         var result = values.get("result").data;
         assertEquals(1f, result.x);
         assertEquals(7f, result.y);
         assertEquals(3f, result.z);
-        assertEquals(11f, GLSLExpressionParser.evaluateAndAssign("dot(result, vec3(1.0))", values).data.x);
+        assertEquals(11f, GlslExpressionParser.evaluateAndAssign("dot(result, vec3(1.0))", values).data.x);
     }
 
     @Test
@@ -102,31 +102,31 @@ class GlslAssignmentTest {
         List<String> lines = List.of("float edge = 0.5;", "uniform float gain; // live",
                 "if (edge > 1.0) {", "edge = 3.0;",
                 "} else if (edge > 0.0) {", "edge += 1.0;", "} else {", "edge = 0.0;", "}");
-        Map<String, GLSLParseText> values = new HashMap<>();
-        GLSLExpressionParser.evaluateAndAssign("float gain = 2.0;", values);
-        List<GLSLParseText> suffixes = new ArrayList<>(Collections.nCopies(lines.size(), GLSLParseText.BLANK));
-        GLSLExpressionParser.evaluateAndAssign(lines, values, suffixes);
-        assertTrue(suffixes.get(1).text.contains(GLSLParseText.formatFixed(2f)));
-        assertTrue(suffixes.get(3).text.contains(GLSLExpressionParser.SKIP));
+        Map<String, GlslParseText> values = new HashMap<>();
+        GlslExpressionParser.evaluateAndAssign("float gain = 2.0;", values);
+        List<GlslParseText> suffixes = new ArrayList<>(Collections.nCopies(lines.size(), GlslParseText.BLANK));
+        GlslExpressionParser.evaluateAndAssign(lines, values, suffixes);
+        assertTrue(suffixes.get(1).text.contains(GlslParseText.formatFixed(2f)));
+        assertTrue(suffixes.get(3).text.contains(GlslExpressionParser.SKIP));
         assertEquals(1.5f, values.get("edge").data.x);
     }
 
     @Test
     void inlineBranchesRespectNestedCallsAndSkipUnselectedAssignments() {
-        Map<String, GLSLParseText> values = new HashMap<>();
-        GLSLExpressionParser.evaluateAndAssign("vec2 origin = vec2(3.0, 4.0);", values);
+        Map<String, GlslParseText> values = new HashMap<>();
+        GlslExpressionParser.evaluateAndAssign("vec2 origin = vec2(3.0, 4.0);", values);
         String choice = "if (distance(origin.rg, vec2(0.0)) >= max(4.0, 5.0)) "
                 + "{ if (0.0) chosen = 1.0; else chosen = 2.0; } else chosen = 3.0;";
-        assertEquals(2f, GLSLExpressionParser.evaluateAndAssign(choice, values).data.x);
+        assertEquals(2f, GlslExpressionParser.evaluateAndAssign(choice, values).data.x);
         assertEquals(2f, values.get("chosen").data.x);
-        assertEquals(4f, GLSLExpressionParser.evaluateAndAssign(
+        assertEquals(4f, GlslExpressionParser.evaluateAndAssign(
                 "if ((1.0 + 1.0) < 1.0) unknown; else origin.g;", values).data.x);
     }
 
     @Test
     void dottedNamesStayTogetherWhenColorized() {
         String field = "_surface2.coat_1.rgb";
-        var tokens = GLSLColorizer.colorize(field + " = 1.0;", Scene.activePalette());
+        var tokens = GlslColorizer.colorize(field + " = 1.0;", Scene.activePalette());
         assertEquals(List.of(field), tokens.getFirst().text);
     }
 
@@ -136,7 +136,7 @@ class GlslAssignmentTest {
                 + "    if (edge > 0.0) edge *=\n        0.25; else edge = 1.0;\n";
         String fragment = "layout(location=0) out vec4 colour;\nvoid main() {\n" + lines
                 + "    colour = vec4(edge);\n}\n";
-        Map<Integer, GlslAssignment> rows = GLSLExpressionParser.byLine(GLSLExpressionParser.fragment(fragment));
+        Map<Integer, GlslAssignment> rows = GlslExpressionParser.byLine(GlslExpressionParser.fragment(fragment));
         GlslAssignment value = rows.get(4);
         assertEquals(value, rows.get(5));
         assertEquals(FLOAT, value.type);
@@ -144,7 +144,7 @@ class GlslAssignmentTest {
         assertTrue(preview.contains("0.25; ixdarPreview = vec4(vec3(float(edge)), 1.0); } else"), preview);
         assertTrue(preview.contains("colour = ixdarPreview;"));
         SurfaceFile material = file(HEAD + lines + RETURN);
-        GlslAssignment other = GLSLExpressionParser.byLine(GLSLExpressionParser.of(material)).get(3);
+        GlslAssignment other = GlslExpressionParser.byLine(GlslExpressionParser.of(material)).get(3);
         assertEquals(value.target, other.target);
         assertTrue(ShaderBranchInjector.preview(other).contains("0.25; showValue(edge); } else"));
     }
@@ -154,7 +154,7 @@ class GlslAssignmentTest {
         String fragment = "out vec4 colour;\nfloat f() { return 1.; }\nvoid main() {\n"
                 + "/* float hidden = 0.; */\nmat3 matrix = mat3(1.);\n"
                 + "vec2 uv = gl_FragCoord.xy;\ncolour = vec4(uv, f(), 1.);\n}";
-        Map<Integer, GlslAssignment> rows = GLSLExpressionParser.byLine(GLSLExpressionParser.fragment(fragment));
+        Map<Integer, GlslAssignment> rows = GlslExpressionParser.byLine(GlslExpressionParser.fragment(fragment));
         assertEquals(2, rows.size());
         assertTrue(ShaderBranchInjector.preview(rows.get(6)).contains("vec4(vec2(uv), 0.0, 1.0)"));
         assertTrue(ShaderBranchInjector.preview(rows.get(7)).contains("ixdarPreview = vec4(colour);"));
@@ -162,8 +162,8 @@ class GlslAssignmentTest {
 
     @Test
     void steelBlackenedsLinesSetLocalsAndFieldsOfTheSurface() {
-        SurfaceFile steel = GLSLImports.find(null, null, "lib/glsl/steel_blackened.glsl", new HashMap<>());
-        List<GlslAssignment> statements = GLSLExpressionParser.of(steel);
+        SurfaceFile steel = GlslImports.find(null, null, "lib/glsl/steel_blackened.glsl", new HashMap<>());
+        List<GlslAssignment> statements = GlslExpressionParser.of(steel);
         assertEquals("7 float HAMMER\n8 float HAMMER_DEPTH\n9 float GRAIN\n10 float GRAIN_DEPTH\n"
                 + "14 vec3 drift\n15 vec4 dents\n16 vec4 grain\n17 float patches\n18 float ridge\n"
                 + "19 vec3 s.baseColor\n20 float s.roughness\n21 vec3 s.normal\n22 Surface return\n", targets(statements));
@@ -176,7 +176,7 @@ class GlslAssignmentTest {
 
     @Test
     void everyReturnOfTheSurfaceFunctionIsTheFinishedMaterialAndAHelpersIsNot() {
-        List<GlslAssignment> statements = GLSLExpressionParser.of(file("Surface worn(Surface s) {\n" + RETURN + HEAD
+        List<GlslAssignment> statements = GlslExpressionParser.of(file("Surface worn(Surface s) {\n" + RETURN + HEAD
                 + "    if (label == 1) return s;\n" + RETURN));
         assertEquals(List.of(false, true, true), statements.stream().map(statement -> statement.finished).toList());
         assertEquals("return is a Surface, which is not one value to draw", statements.get(0).refusal);
@@ -187,8 +187,8 @@ class GlslAssignmentTest {
     @Test
     void everyBundledMaterialFileIsReadWithoutALineWhoseTypeIsUnknown() {
         for (String name : List.of("shuffle", "noise", "fractal", "hammer", "raised", "grass", "stone", "wood")) {
-            SurfaceFile library = GLSLImports.find(null, null, "lib/glsl/" + name + ".glsl", new HashMap<>());
-            List<GlslAssignment> statements = GLSLExpressionParser.of(library);
+            SurfaceFile library = GlslImports.find(null, null, "lib/glsl/" + name + ".glsl", new HashMap<>());
+            List<GlslAssignment> statements = GlslExpressionParser.of(library);
             assertFalse(statements.isEmpty(), name);
             for (GlslAssignment statement : statements) {
                 assertFalse(statement.type.isEmpty(), name + ":" + statement.line + " " + statement.target);
@@ -215,7 +215,7 @@ class GlslAssignmentTest {
     void aReturnAndAStatementOverSeveralLinesAreEachOneStatement() {
         SurfaceFile library = file("vec3 tint(vec3 p, float by) {\n    for (int i = 0; i < 3; i++) p[i] += by;\n"
                 + "    return mix(p,\n            vec3(by), 0.5);\n}\nvoid none() {\n    return;\n}\n");
-        List<GlslAssignment> statements = GLSLExpressionParser.of(library);
+        List<GlslAssignment> statements = GlslExpressionParser.of(library);
         assertEquals("2 float p[i]\n3 vec3 return\n", targets(statements));
         GlslAssignment returned = statements.get(1);
         assertEquals("tint", returned.function);
@@ -244,7 +244,7 @@ class GlslAssignmentTest {
         SurfaceFunction function = function(new SurfaceFile("own.glsl", null, HEAD + DULL + RETURN), library);
         SurfaceSource source = new SurfaceSource(function, List.of());
         assertFalse(source.joined(SHARED).contains("SHOWS_VALUE"));
-        source.shown = GLSLExpressionParser.of(library).get(0);
+        source.shown = GlslExpressionParser.of(library).get(0);
         String text = source.joined(SHARED);
         assertTrue(text.startsWith("#version 300 es\n#define SHOWS_VALUE\n#line 2 0\nprecision"), text);
         assertTrue(text.contains("#line 1 2\n" + ShaderBranchInjector.preview(source.shown)), text);
@@ -270,7 +270,7 @@ class GlslAssignmentTest {
     @Test
     void anUnfinishedFileIsReadWithoutFailing() {
         for (String broken : List.of("    vec3 p = vec3(1.0;\n", "    s.roughness = ;\n", "}}}} s = 1;\n", "((((")) {
-            GLSLExpressionParser.of(file(HEAD + broken));
+            GlslExpressionParser.of(file(HEAD + broken));
         }
         assertEquals(VEC3, inside("    vec3 p = position;\n    vec3 q = p(;\n").get(0).type);
     }

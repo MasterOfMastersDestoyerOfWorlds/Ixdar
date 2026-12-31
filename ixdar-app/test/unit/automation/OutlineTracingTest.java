@@ -134,7 +134,7 @@ class OutlineTracingTest {
             }
         }
         Path path = folder.resolve("top-band.png");
-        PngWriter.write(drawn, path.toFile());
+        PngWriter.write(drawn, path);
         PixelImage picture = SubjectOutline.read(path);
         assertEquals(PixelImage.OPAQUE, picture.get(PICTURE_WIDTH / 2, BAND_TOP), "the band is near the top");
         assertEquals(PixelImage.OPAQUE | PixelImage.RGB_MASK, picture.get(PICTURE_WIDTH / 2,

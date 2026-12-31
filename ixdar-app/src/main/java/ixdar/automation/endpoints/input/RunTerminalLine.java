@@ -6,7 +6,7 @@ import java.util.List;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -19,7 +19,7 @@ import ixdar.automation.InputSettle;
 import ixdar.input.KeyGuy;
 import ixdar.platform.input.Keys;
 
-@AutomationRouteAnnotation(path = "input/terminal", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "input/terminal", method = ApiMethod.POST)
 public class RunTerminalLine extends AutomationEndpoint implements AutomationRoute {
     public static final String LINE = "line";
     public static final String SETTLE = "settle";

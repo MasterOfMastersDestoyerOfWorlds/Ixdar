@@ -5,7 +5,7 @@ import java.util.List;
 
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -19,7 +19,7 @@ import ixdar.platform.input.KeyNames;
 import ixdar.platform.input.Keys;
 import ixdar.tools.Tool;
 
-@AutomationRouteAnnotation(path = "input/key", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "input/key", method = ApiMethod.POST)
 public class InjectKey extends AutomationEndpoint implements AutomationRoute {
     public static final String KEY = "key";
     public static final String ACTION = "action";

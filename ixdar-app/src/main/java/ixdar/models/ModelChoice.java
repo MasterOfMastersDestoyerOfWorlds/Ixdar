@@ -2,7 +2,6 @@ package ixdar.models;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -107,7 +106,7 @@ public final class ModelChoice {
         }
         Path beside = Path.of(normalized.substring(0, build), ModelCatalog.DSL_RESOURCE_DIRECTORY,
                 trackedName);
-        return Files.exists(beside) ? beside.toString() : tracked;
+        return Platforms.files().exists(beside) ? beside.toString() : tracked;
     }
 
     /**
@@ -121,7 +120,7 @@ public final class ModelChoice {
         if (file == null) {
             throw new IOException("no file on disk for " + displayName);
         }
-        return new String(Files.readAllBytes(Path.of(file)), StandardCharsets.UTF_8);
+        return new String(Platforms.files().readAllBytes(Path.of(file)), StandardCharsets.UTF_8);
     }
 
     /**

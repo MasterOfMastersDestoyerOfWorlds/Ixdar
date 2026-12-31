@@ -4,14 +4,14 @@ import java.io.IOException;
 
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
 import ixdar.annotations.automation.RouteParamType;
 import ixdar.automation.AutomationEndpoint;
 
-@AutomationRouteAnnotation(path = "record/stop", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "record/stop", method = ApiMethod.POST)
 public class Stop extends AutomationEndpoint implements AutomationRoute {
     public static final String PATH = "path";
     /**

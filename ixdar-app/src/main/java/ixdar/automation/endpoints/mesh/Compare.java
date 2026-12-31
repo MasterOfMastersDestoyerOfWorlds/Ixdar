@@ -1,26 +1,24 @@
 package ixdar.automation.endpoints.mesh;
 
 import java.io.IOException;
-import java.nio.file.Files;
+import java.nio.file.Path;
 
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
 import ixdar.annotations.automation.RouteParamType;
+import ixdar.automation.AutomationEndpoint;
+import ixdar.geometry.mesh.data.analysis.MeshDistance;
+import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
-
-import ixdar.geometry.mesh.data.analysis.MeshDistance;
-import ixdar.automation.AutomationEndpoint;
-
-import ixdar.geometry.mesh.data.io.MeshLoader;
-
+import ixdar.platform.Platforms;
 import ixdar.scenes.mesh.MeshNodeViewerScene;
 
-@AutomationRouteAnnotation(id = "MeshCompare", path = "mesh/compare", method = APIMethod.POST)
+@AutomationRouteAnnotation(id = "MeshCompare", path = "mesh/compare", method = ApiMethod.POST)
 public class Compare extends AutomationEndpoint implements AutomationRoute {
     public static final String REFERENCE = "reference";
     public static final String DISTANCE_TYPE = "distance_type";
@@ -69,8 +67,7 @@ public class Compare extends AutomationEndpoint implements AutomationRoute {
 
                     MeshTopology referenceMesh;
                     try {
-                        long modified = Files.getLastModifiedTime(
-                                MeshLoader.resolve(referencePath)).toMillis();
+                        long modified = Platforms.files().local().modifiedMillis(MeshLoader.resolve(referencePath));
                         if (cachedReferenceMesh == null || modified != cachedReferenceModified
                                 || !referencePath.equals(cachedReferencePath)) {
                             cachedReferenceMesh = MeshLoader.load(referencePath);

@@ -17,7 +17,7 @@
       "type": "java",
       "name": "Ixdar",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "vmArgs": "-enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -XX:ErrorFile=target/hs_err_pid%p.log",
       "cwd": "${workspaceFolder}/ixdar-app"
     },
@@ -25,7 +25,7 @@
       "type": "java",
       "name": "Trade Irregular Grid Scene",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "irregular-grid-canvas",
       "vmArgs": "-enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -XX:ErrorFile=target/hs_err_pid%p.log",
       "cwd": "${workspaceFolder}/ixdar-app"
@@ -34,7 +34,7 @@
       "type": "java",
       "name": "Bouncing Line",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "bouncing-line-canvas",
       "vmArgs": "-enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -XX:ErrorFile=target/hs_err_pid%p.log",
       "cwd": "${workspaceFolder}/ixdar-app"
@@ -43,7 +43,7 @@
       "type": "java",
       "name": "Circle",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "circle-canvas",
       "vmArgs": "-enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -XX:ErrorFile=target/hs_err_pid%p.log",
       "cwd": "${workspaceFolder}/ixdar-app"
@@ -52,7 +52,7 @@
       "type": "java",
       "name": "Bezier",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "bezier-curve-canvas",
       "vmArgs": "-enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -XX:ErrorFile=target/hs_err_pid%p.log",
       "cwd": "${workspaceFolder}/ixdar-app"
@@ -61,7 +61,7 @@
       "type": "java",
       "name": "Line",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "line-canvas",
       "vmArgs": "-enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -XX:ErrorFile=target/hs_err_pid%p.log",
       "cwd": "${workspaceFolder}/ixdar-app"
@@ -70,7 +70,7 @@
       "type": "java",
       "name": "Arrow Line",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "arrow-line-canvas",
       "vmArgs": "-enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -XX:ErrorFile=target/hs_err_pid%p.log",
       "cwd": "${workspaceFolder}/ixdar-app"
@@ -79,7 +79,7 @@
       "type": "java",
       "name": "Dashed Line",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "dashed-line-canvas",
       "vmArgs": "-enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -XX:ErrorFile=target/hs_err_pid%p.log",
       "cwd": "${workspaceFolder}/ixdar-app"
@@ -88,7 +88,7 @@
       "type": "java",
       "name": "Dashed Line Round",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "dashed-line-round-canvas",
       "vmArgs": "-enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -XX:ErrorFile=target/hs_err_pid%p.log",
       "cwd": "${workspaceFolder}/ixdar-app"
@@ -97,21 +97,9 @@
       "type": "java",
       "name": "Dashed Line End Caps",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "dashed-line-round-end-caps-canvas",
       "vmArgs": "-enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -XX:ErrorFile=target/hs_err_pid%p.log",
-      "cwd": "${workspaceFolder}/ixdar-app"
-    },
-    {
-      "type": "java",
-      "name": "Model Load",
-      "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
-      "args": "model-load-canvas",
-      "vmArgs": "-enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -XX:ErrorFile=target/hs_err_pid%p.log",
-      "env": {
-        "IXDAR_ASSET_REPO_ROOT": "C:\\Code\\IxdarAssets"
-      },
       "cwd": "${workspaceFolder}/ixdar-app"
     },
     {
@@ -135,7 +123,7 @@
       "type": "java",
       "name": "Web (TeaVM): build",
       "request": "launch",
-      "mainClass": "ixdar.canvas.WebLauncher",
+      "mainClass": "ixdar.platform.gl.web.WebLauncher",
       "preLaunchTask": "teavm-build"
     },
     {
@@ -150,7 +138,7 @@
       "type": "java",
       "name": "Mesh Node Viewer",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "mesh-viewer",
       "vmArgs": "-enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Xmx4g -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -XX:ErrorFile=target/hs_err_pid%p.log",
       "cwd": "${workspaceFolder}/ixdar-app"
@@ -159,7 +147,7 @@
       "type": "java",
       "name": "Cross Field Examination",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "cross-field-exam",
       "vmArgs": [
         "-XX:ErrorFile=target/hs_err_pid%p.log",
@@ -176,7 +164,7 @@
       "type": "java",
       "name": "Parametrization Examination",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "param-exam",
       "vmArgs": [
         "-XX:ErrorFile=target/hs_err_pid%p.log",
@@ -193,7 +181,7 @@
       "type": "java",
       "name": "Motorcycle Graph Examination",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "mcg-exam",
       "vmArgs": [
         "-XX:ErrorFile=target/hs_err_pid%p.log",
@@ -211,7 +199,7 @@
       "type": "java",
       "name": "Quad Layout",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "quad-layout",
       "vmArgs": [
         "-XX:ErrorFile=target/hs_err_pid%p.log",
@@ -229,7 +217,7 @@
       "type": "java",
       "name": "Embedded T-Mesh",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "embedded-tmesh",
       "vmArgs": [
         "-XX:ErrorFile=target/hs_err_pid%p.log",
@@ -246,7 +234,7 @@
       "type": "java",
       "name": "Mesh Boolean",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "mesh-boolean",
       "vmArgs": [
         "-XX:ErrorFile=target/hs_err_pid%p.log",
@@ -263,7 +251,7 @@
       "type": "java",
       "name": "Ring Tool",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "ring-tool",
       "vmArgs": "-XX:ErrorFile=target/hs_err_pid%p.log -enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -Dixdar.model=${workspaceFolder}/ixdar-app/test/resources/quadlayout/figure_8/fertility_rings.dsl",
       "cwd": "${workspaceFolder}/ixdar-app"
@@ -272,7 +260,7 @@
       "type": "java",
       "name": "Ring Tool (crawfish)",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "ring-tool",
       "vmArgs": "-XX:ErrorFile=target/hs_err_pid%p.log -enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -Dixdar.model=fixtures/crawfish_rings.dsl",
       "cwd": "${workspaceFolder}/ixdar-app"
@@ -281,7 +269,7 @@
       "type": "java",
       "name": "Ring Tool (IMG_4110)",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "ring-tool",
       "vmArgs": "-XX:ErrorFile=target/hs_err_pid%p.log -enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -Dixdar.model=${workspaceFolder}/ixdar-app/src/main/resources/dsl/crawfish/IMG_4110.dsl",
       "cwd": "${workspaceFolder}/ixdar-app"
@@ -290,7 +278,7 @@
       "type": "java",
       "name": "Ring Tool (IMG_4111)",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "ring-tool",
       "vmArgs": "-XX:ErrorFile=target/hs_err_pid%p.log -enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -Dixdar.model=${workspaceFolder}/ixdar-app/src/main/resources/dsl/crawfish/IMG_4111.dsl",
       "cwd": "${workspaceFolder}/ixdar-app"
@@ -299,7 +287,7 @@
       "type": "java",
       "name": "Ring Tool (IMG_4112)",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "ring-tool",
       "vmArgs": "-XX:ErrorFile=target/hs_err_pid%p.log -enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -Dixdar.model=${workspaceFolder}/ixdar-app/src/main/resources/dsl/crawfish/IMG_4112.dsl",
       "cwd": "${workspaceFolder}/ixdar-app"
@@ -308,7 +296,7 @@
       "type": "java",
       "name": "Ring Tool (IMG_4113)",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "ring-tool",
       "vmArgs": "-XX:ErrorFile=target/hs_err_pid%p.log -enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -Dixdar.model=${workspaceFolder}/ixdar-app/src/main/resources/dsl/crawfish/IMG_4113.dsl",
       "cwd": "${workspaceFolder}/ixdar-app"
@@ -317,7 +305,7 @@
       "type": "java",
       "name": "Ring Tool (IMG_4114)",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "ring-tool",
       "vmArgs": "-XX:ErrorFile=target/hs_err_pid%p.log -enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -Dixdar.model=${workspaceFolder}/ixdar-app/src/main/resources/dsl/crawfish/IMG_4114.dsl",
       "cwd": "${workspaceFolder}/ixdar-app"
@@ -326,7 +314,7 @@
       "type": "java",
       "name": "Ring Tool (IMG_4115)",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "ring-tool",
       "vmArgs": "-XX:ErrorFile=target/hs_err_pid%p.log -enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -Dixdar.model=${workspaceFolder}/ixdar-app/src/main/resources/dsl/crawfish/IMG_4115.dsl",
       "cwd": "${workspaceFolder}/ixdar-app"
@@ -335,7 +323,7 @@
       "type": "java",
       "name": "Ring Tool (IMG_4116)",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "ring-tool",
       "vmArgs": "-XX:ErrorFile=target/hs_err_pid%p.log -enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -Dixdar.model=${workspaceFolder}/ixdar-app/src/main/resources/dsl/crawfish/IMG_4116.dsl",
       "cwd": "${workspaceFolder}/ixdar-app"
@@ -344,7 +332,7 @@
       "type": "java",
       "name": "Ring Tool (IMG_4117)",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "ring-tool",
       "vmArgs": "-XX:ErrorFile=target/hs_err_pid%p.log -enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -Dixdar.model=${workspaceFolder}/ixdar-app/src/main/resources/dsl/crawfish/IMG_4117.dsl",
       "cwd": "${workspaceFolder}/ixdar-app"
@@ -353,7 +341,7 @@
       "type": "java",
       "name": "Ring Tool (IMG_4118)",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "ring-tool",
       "vmArgs": "-XX:ErrorFile=target/hs_err_pid%p.log -enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -Dixdar.model=${workspaceFolder}/ixdar-app/src/main/resources/dsl/crawfish/IMG_4118.dsl",
       "cwd": "${workspaceFolder}/ixdar-app"
@@ -362,7 +350,7 @@
       "type": "java",
       "name": "Trade Game",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "projectName": "ixdar-app",
       "args": "trade-game",
       "vmArgs": "-XX:ErrorFile=target/hs_err_pid%p.log -enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true",
@@ -372,7 +360,7 @@
       "type": "java",
       "name": "Trade Game: Blood War",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "projectName": "ixdar-app",
       "args": "trade-blood-war",
       "vmArgs": "-XX:ErrorFile=target/hs_err_pid%p.log -enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true",
@@ -382,7 +370,7 @@
       "type": "java",
       "name": "E-means playground",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "e-means-playground",
       "vmArgs": "-enableassertions -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -XX:ErrorFile=target/hs_err_pid%p.log",
       "cwd": "${workspaceFolder}/ixdar-app"
@@ -391,7 +379,7 @@
       "type": "java",
       "name": "Quad layout (IMG_4111)",
       "request": "launch",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "projectName": "ixdar-app",
       "args": "quad-layout",
       "vmArgs": "-XX:ErrorFile=target/hs_err_pid%p.log -enableassertions -XX:+IgnoreUnrecognizedVMOptions -XstartOnFirstThread -Xmx14g -Dsun.awt.noerasebackground=true -Dorg.lwjgl.util.DebugLoader=true -Dixdar.model=../tmp/img4111_quad_layout.dsl",

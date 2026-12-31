@@ -1,11 +1,10 @@
 package ixdar.automation;
 
-import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.util.Base64;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
@@ -131,12 +130,12 @@ public class AutomationEndpoint {
      * @param path absolute, relative to the checkout, or a resource name ({@code dsl/skull3/outlines.svg})
      * @return the existing file, absolute, or {@code null} when {@code path} is blank or names nothing
      */
-    public static File resolvePath(String path) {
+    public static Path resolvePath(String path) {
         if (path == null || path.isBlank()) {
             return null;
         }
         Path found = MeshLoader.resolve(path);
-        return Files.exists(found) ? found.toFile() : null;
+        return Platforms.files().exists(found) ? found : null;
     }
 
     /**
@@ -148,11 +147,31 @@ public class AutomationEndpoint {
      * @return the existing file, absolute
      */
     public static Path existingFile(String flag, String path) throws FileNotFoundException {
-        File file = resolvePath(path);
+        Path file = resolvePath(path);
         if (file == null) {
             throw new FileNotFoundException(flag + " " + path + " names no file (relative paths start at the "
                     + "checkout " + MeshLoader.checkoutRoot() + ")");
         }
-        return file.toPath();
+        return file;
+    }
+
+    /**
+     * Encode once so the file, inline image and digest describe identical bytes.
+     * @param image captured pixels
+     * @param path output path with its directory prepared
+     * @param inline include the encoded image in the response
+     * @param response receives the capture metadata
+     * @throws Exception if encoding, writing or hashing fails
+     */
+    public void writeCapture(PixelImage image, Path path, boolean inline, JsonObject response) throws Exception {
+        byte[] bytes = imageBytes(image);
+        Platforms.files().local().write(path, bytes);
+        response.addProperty("path", path.toAbsolutePath().toString());
+        response.addProperty("width", image.width);
+        response.addProperty("height", image.height);
+        response.addProperty("sha256", sha256(bytes));
+        if (inline) {
+            response.addProperty("base64", Base64.getEncoder().encodeToString(bytes));
+        }
     }
 }

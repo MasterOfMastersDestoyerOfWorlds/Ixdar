@@ -14,15 +14,15 @@ import org.joml.Vector3f;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
 import ixdar.annotations.command.Subsystem;
-import ixdar.audio.AudioSystem;
+import ixdar.platform.gl.lwjgl.AudioSystem;
 import ixdar.automation.AutomationEndpoint;
 import ixdar.automation.endpoints.mesh.Fingerprint;
-import ixdar.canvas.IxdarWindow;
+import ixdar.platform.gl.lwjgl.IxdarWindow;
 import ixdar.game.trade.TradeGame;
 import ixdar.game.trade.map.City;
 import ixdar.game.trade.map.Place;
@@ -67,7 +67,7 @@ import ixdar.tools.ring.RingTool;
  * framebuffer, frames, focus, scene id), then each dataset the scene shows written by its data
  * type, the active tool in the shape every tool shares, and every pane's scroll box alike.
  */
-@AutomationRouteAnnotation(path = "ui/state", method = APIMethod.GET)
+@AutomationRouteAnnotation(path = "ui/state", method = ApiMethod.GET)
 public class State extends AutomationEndpoint implements AutomationRoute {
 
     public static final String ACTIVE = "active";

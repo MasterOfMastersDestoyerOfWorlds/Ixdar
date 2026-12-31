@@ -160,7 +160,7 @@ public final class SurfaceSource {
             if (!current.isSameFile(selected.file)) {
                 continue;
             }
-            for (GlslAssignment candidate : GLSLExpressionParser.parse(current.body, current)) {
+            for (GlslAssignment candidate : GlslExpressionParser.parse(current.body, current)) {
                 boolean same = candidate.statement.equals(selected.statement);
                 boolean nearestSame = nearest != null && nearest.statement.equals(selected.statement);
                 if (candidate.target.equals(selected.target) && candidate.function.equals(selected.function)

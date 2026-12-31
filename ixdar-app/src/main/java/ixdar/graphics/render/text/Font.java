@@ -12,7 +12,7 @@ import org.joml.Vector2f;
 import ixdar.graphics.cameras.Camera;
 import ixdar.graphics.cameras.Camera2D;
 import ixdar.graphics.render.color.Color;
-import ixdar.graphics.render.sdf.SDFTexture;
+import ixdar.graphics.render.sdf.SdfTexture;
 import ixdar.gui.ui.text.HyperString;
 import ixdar.gui.ui.text.HyperWord;
 import ixdar.platform.Platforms;
@@ -39,7 +39,7 @@ public class Font {
     private final String imagePath;
     private boolean metricsRequested;
     private float distanceRange;
-    private final Map<Integer, SDFTexture> textures = new HashMap<>();
+    private final Map<Integer, SdfTexture> textures = new HashMap<>();
 
     private float pxPerEm;
     private float ascenderPx;
@@ -86,7 +86,7 @@ public class Font {
                     Platforms.get().log(FONT_ATLAS_INIT_FAILED);
                     return;
                 }
-                FontAtlasDTO root = Platforms.get().parseFontAtlas(json);
+                FontAtlasDto root = Platforms.get().parseFontAtlas(json);
                 if (root == null || root.atlas == null || root.metrics == null) {
                     Platforms.get().log(FONT_ATLAS_INIT_FAILED);
                     return;
@@ -183,7 +183,7 @@ public class Font {
      * Free the GL atlas texture.
      */
     public void dispose() {
-        SDFTexture texture = textures.remove(Platforms.gl().getPlatformID());
+        SdfTexture texture = textures.remove(Platforms.gl().getPlatformID());
         if (texture != null) {
             texture.texture.delete();
         }
@@ -192,7 +192,7 @@ public class Font {
         }
     }
 
-    private SDFTexture texture() {
+    private SdfTexture texture() {
         loadMetrics();
         if (glyphs == null) {
             return null;
@@ -201,7 +201,7 @@ public class Font {
         if (!textures.containsKey(id)) {
             textures.put(id, null);
             Platforms.get().loadTexture(imagePath, id, image -> {
-                SDFTexture texture = new SDFTexture(image);
+                SdfTexture texture = new SdfTexture(image);
                 texture.setSharpCorners(true);
                 texture.setPxRange(distanceRange);
                 texture.setMedianMaxMipLevel(MEDIAN_MAX_MIP_LEVEL);
@@ -322,8 +322,8 @@ public class Font {
                 outlined |= part.borderPixels > 0 && part.borderColor.toVector4f().w > 0;
             }
         }
-        int[] layers = outlined ? new int[] { SDFTexture.LAYER_BORDER_ONLY, SDFTexture.LAYER_FILL_ONLY }
-                : new int[] { SDFTexture.LAYER_FILL_OVER_BORDER };
+        int[] layers = outlined ? new int[] { SdfTexture.LAYER_BORDER_ONLY, SdfTexture.LAYER_FILL_ONLY }
+                : new int[] { SdfTexture.LAYER_FILL_OVER_BORDER };
         for (int layer : layers) {
             int start = 0;
             while (start < parts.size()) {
@@ -358,7 +358,7 @@ public class Font {
     private void drawLayer(Font atlas, List<HyperWord> parts, int layer, float height, Camera camera) {
         float scale = height / fontHeight;
         float emPx = pxPerEm * scale;
-        SDFTexture sdfTexture = atlas.texture();
+        SdfTexture sdfTexture = atlas.texture();
         sdfTexture.setup(camera);
         sdfTexture.setLayer(layer);
         for (HyperWord part : parts) {
@@ -409,11 +409,11 @@ public class Font {
         return g;
     }
 
-    private static Map<Character, Glyph> buildGlyphs(FontAtlasDTO root) {
+    private static Map<Character, Glyph> buildGlyphs(FontAtlasDto root) {
         HashMap<Character, Glyph> map = new HashMap<>();
         if (root.glyphs == null)
             return map;
-        for (FontAtlasDTO.GlyphEntry ge : root.glyphs) {
+        for (FontAtlasDto.GlyphEntry ge : root.glyphs) {
             if (ge.atlasBounds == null) {
                 map.put((char) ge.unicode, new Glyph(0, 0, 0, 0, (float) ge.advance, 0f, 0f, 0f, 0f));
                 continue;
@@ -437,11 +437,11 @@ public class Font {
         return map;
     }
 
-    private static Map<Integer, Map<Integer, Float>> buildKerning(FontAtlasDTO root) {
+    private static Map<Integer, Map<Integer, Float>> buildKerning(FontAtlasDto root) {
         HashMap<Integer, Map<Integer, Float>> kerning = new HashMap<>();
         if (root.kerning == null)
             return kerning;
-        for (FontAtlasDTO.KerningEntry ke : root.kerning) {
+        for (FontAtlasDto.KerningEntry ke : root.kerning) {
             int u1 = ke.unicode1;
             int u2 = ke.unicode2;
             float advEm = (float) ke.advance;

@@ -1,14 +1,13 @@
 package ixdar.automation.endpoints.mesh;
 
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -19,12 +18,13 @@ import ixdar.geometry.mesh.data.sculpt.StrokeSidecar;
 import ixdar.nodegraph.nodes.modifier.StrokeSculptNode;
 import ixdar.nodegraph.runtime.GraphNodeContext;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
+import ixdar.platform.Platforms;
 
 /**
  * Syncs a sculpt DSL's stroke layers: each stroke_sculpt node's SVG edits folded into its sidecar of
  * base-anchored strokes, then the SVG redrawn from them in every cell of the finished sculpt.
  */
-@AutomationRouteAnnotation(path = "/mesh/sculpt-sync", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "/mesh/sculpt-sync", method = ApiMethod.POST)
 public class SculptSyncRoute extends AutomationEndpoint implements AutomationRoute {
 
     public static final String DSL = "dsl";
@@ -45,7 +45,7 @@ public class SculptSyncRoute extends AutomationEndpoint implements AutomationRou
         try {
             Path dslFile = existingFile("--dsl", dsl);
             NodeGraphRuntime graph = NodeGraphRuntime.fromSource(
-                    new String(Files.readAllBytes(dslFile), StandardCharsets.UTF_8), dslFile);
+                    new String(Platforms.files().readAllBytes(dslFile), StandardCharsets.UTF_8), dslFile);
             graph.executeGraphResult(graph.lastId(), StrokeSculptNode.GEOMETRY_OUT.name);
             JsonArray layers = new JsonArray();
             for (GraphNodeContext record : List.copyOf(graph.root.declared)) {

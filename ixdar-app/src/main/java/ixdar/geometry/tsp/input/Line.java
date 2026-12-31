@@ -6,7 +6,7 @@ import ixdar.annotations.command.OptionList;
 import ixdar.annotations.geometry.Geometry;
 import ixdar.annotations.geometry.GeometryAnnotation;
 import ixdar.gui.terminal.TerminalParseException;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 
 /**
  * Straight-line segment sampled at evenly-spaced points, exposed on the
@@ -27,7 +27,7 @@ public class Line implements Geometry, PointCollection {
     int numPoints;
     double xEnd;
     double yEnd;
-    ArrayList<PointND> points;
+    ArrayList<PointNd> points;
 
     /**
      * Default line: from {@code (-5, 0)} to {@code (5, 0)} sampled at
@@ -67,7 +67,7 @@ public class Line implements Geometry, PointCollection {
      * @throws TerminalParseException if the slice is malformed
      * @return the sampled points of the parsed line
      */
-    public static ArrayList<PointND> parse(String[] args, int startIdx) throws TerminalParseException {
+    public static ArrayList<PointNd> parse(String[] args, int startIdx) throws TerminalParseException {
         Line l = parseLine(args, startIdx);
         return l.points;
     }
@@ -111,17 +111,17 @@ public class Line implements Geometry, PointCollection {
     /**
      * Sample {@code numPoints} equally-spaced vertices between the endpoints.
      *
-     * @return newly built list of {@link PointND.Double} vertices
+     * @return newly built list of {@link PointNd.Double} vertices
      */
     @Override
-    public ArrayList<PointND> realizePoints() {
-        ArrayList<PointND> points = new ArrayList<>();
+    public ArrayList<PointNd> realizePoints() {
+        ArrayList<PointNd> points = new ArrayList<>();
         double slopeX = (xEnd - xStart) / ((double) numPoints - 1);
         double slopeY = (yEnd - yStart) / ((double) numPoints - 1);
         for (int i = 0; i < numPoints; i++) {
             double xCoord = (slopeX * i) + xStart;
             double yCoord = (slopeY * i) + yStart;
-            PointND pt = new PointND.Double(xCoord, yCoord);
+            PointNd pt = new PointNd.Double(xCoord, yCoord);
             points.add(pt);
         }
         return points;

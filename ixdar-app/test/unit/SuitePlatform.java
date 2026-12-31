@@ -6,7 +6,7 @@ import org.junit.platform.launcher.LauncherSessionListener;
 import ixdar.numeric.sparse.chol.CholeskyBackend;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.headless.HeadlessPlatform;
-import ixdar.platform.gl.lwjgl.LwjglGL;
+import ixdar.platform.gl.lwjgl.LwjglGl;
 
 /**
  * Before the first test class loads, installs the headless desktop platform, without an automation
@@ -21,7 +21,7 @@ public final class SuitePlatform implements LauncherSessionListener {
      */
     @Override
     public void launcherSessionOpened(LauncherSession session) {
-        Platforms.init(new HeadlessPlatform(), new LwjglGL());
+        Platforms.init(new HeadlessPlatform(), new LwjglGl());
         CholeskyBackend.preloadAsync();
     }
 }

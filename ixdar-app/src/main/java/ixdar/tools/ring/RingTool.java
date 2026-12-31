@@ -2,7 +2,6 @@ package ixdar.tools.ring;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -10,7 +9,6 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -22,32 +20,25 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 import ixdar.annotations.tool.ToolAnnotation;
-import ixdar.geometry.mesh.data.representation.PackedPoints;
+import ixdar.geometry.mesh.data.analysis.curvature.LimbAxis;
 import ixdar.geometry.mesh.data.bundle.EdgeMarks;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
-import ixdar.geometry.mesh.data.analysis.curvature.LimbAxis;
-import ixdar.geometry.mesh.data.representation.MeshTopology;
-import ixdar.geometry.mesh.data.rings.AuthoredSplineRing;
-import ixdar.geometry.mesh.data.rings.GeodesicRefit;
-import ixdar.geometry.mesh.data.rings.RingSegmentMode;
-import ixdar.geometry.mesh.data.rings.RingRegions;
-import ixdar.geometry.mesh.data.rings.SliverCollapse;
-import ixdar.geometry.mesh.data.paths.spline.SplineAnchorFit;
-import ixdar.geometry.mesh.data.paths.query.NearestVertex;
-import ixdar.geometry.mesh.data.paths.query.SurfaceCreases;
 import ixdar.geometry.mesh.data.paths.geodesic.SurfaceGeodesics;
 import ixdar.geometry.mesh.data.paths.geodesic.SurfaceMetric;
+import ixdar.geometry.mesh.data.paths.geodesic.TracedSurfacePath;
+import ixdar.geometry.mesh.data.paths.query.NearestVertex;
+import ixdar.geometry.mesh.data.paths.query.SurfaceCreases;
+import ixdar.geometry.mesh.data.paths.spline.SplineAnchorFit;
 import ixdar.geometry.mesh.data.paths.spline.SurfaceSpline;
 import ixdar.geometry.mesh.data.paths.spline.SurfaceSplineTracer;
 import ixdar.geometry.mesh.data.paths.spline.SurfaceWaypoints;
-import ixdar.geometry.mesh.data.paths.geodesic.TracedSurfacePath;
-import ixdar.nodegraph.runtime.GraphNodeContext;
-import ixdar.nodegraph.runtime.NodeGraphRuntime;
-import ixdar.nodegraph.nodes.data.SurfaceCreasesNode;
-import ixdar.nodegraph.nodes.data.SurfaceMetricNode;
-import ixdar.nodegraph.nodes.selection.LoopThroughPointsNode;
-import ixdar.nodegraph.nodes.selection.SplineCutNode;
-import ixdar.nodegraph.nodes.selection.SplineRingNode;
+import ixdar.geometry.mesh.data.representation.MeshTopology;
+import ixdar.geometry.mesh.data.representation.PackedPoints;
+import ixdar.geometry.mesh.data.rings.AuthoredSplineRing;
+import ixdar.geometry.mesh.data.rings.GeodesicRefit;
+import ixdar.geometry.mesh.data.rings.RingRegions;
+import ixdar.geometry.mesh.data.rings.RingSegmentMode;
+import ixdar.geometry.mesh.data.rings.SliverCollapse;
 import ixdar.graphics.cameras.Camera3D;
 import ixdar.graphics.render.color.Color;
 import ixdar.graphics.render.color.Palette;
@@ -57,6 +48,13 @@ import ixdar.graphics.render.model.MeshOverlayRuntime;
 import ixdar.graphics.render.model.SurfaceDots;
 import ixdar.gui.ui.actions.Action;
 import ixdar.gui.ui.text.HyperString;
+import ixdar.nodegraph.nodes.data.SurfaceCreasesNode;
+import ixdar.nodegraph.nodes.data.SurfaceMetricNode;
+import ixdar.nodegraph.nodes.selection.LoopThroughPointsNode;
+import ixdar.nodegraph.nodes.selection.SplineCutNode;
+import ixdar.nodegraph.nodes.selection.SplineRingNode;
+import ixdar.nodegraph.runtime.GraphNodeContext;
+import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.nodegraph.syntax.PythonParser;
 import ixdar.platform.Platforms;
 import ixdar.platform.input.KeyNames;
@@ -1596,8 +1594,8 @@ public final class RingTool extends Tool {
         int appended = 0;
         int deleted = 0;
         try {
-            String source = Files.exists(path)
-                    ? new String(Files.readAllBytes(path), StandardCharsets.UTF_8)
+            String source = Platforms.files().exists(path)
+                    ? new String(Platforms.files().readAllBytes(path), StandardCharsets.UTF_8)
                     : "";
             if (source.isBlank()) {
                 lastError = target + " holds no graph for the ring to read its geometry from";
@@ -1653,63 +1651,13 @@ public final class RingTool extends Tool {
                 }
                 source = RingDslWriter.withMode(source, savedId[ring], held.mode);
             }
-            List<Integer> pending = new ArrayList<>();
-            boolean bisectorsChanged = false;
             for (int ring = 0; ring < confirmedRings.size(); ring++) {
-                int[] ends = confirmedRings.get(ring).bisectorEnds;
-                if (ends == null || confirmedRings.get(ring).deleted) {
-                    continue;
-                }
-                pending.add(ring);
-                bisectorsChanged |= confirmedRings.get(ring).unsaved;
-                for (int end : ends) {
-                    int wall = ringOfSerial(end);
-                    bisectorsChanged |= wall >= 0 && confirmedRings.get(wall).unsaved;
+                ConfirmedRing held = confirmedRings.get(ring);
+                if (held.isBisector() && !held.deleted && savedId[ring] == null) {
+                    appended++;
                 }
             }
-            for (int ring : bisectorsChanged ? pending : List.<Integer>of()) {
-                if (savedId[ring] != null) {
-                    source = RingDslWriter.remove(source, savedId[ring]);
-                }
-            }
-            while (bisectorsChanged && !pending.isEmpty()) {
-                boolean wrote = false;
-                for (Iterator<Integer> waiting = pending.iterator(); waiting.hasNext();) {
-                    int ring = waiting.next();
-                    ConfirmedRing written = confirmedRings.get(ring);
-                    int[] ends = written.bisectorEnds;
-                    String[] walls = new String[2];
-                    for (int end = 0; end < 2; end++) {
-                        int wall = ringOfSerial(ends[end]);
-                        walls[end] = wall < 0 || pending.contains(wall) ? null
-                                : savedId[wall] != null ? savedId[wall]
-                                        : confirmedRings.get(wall).sourceLabel;
-                    }
-                    if (walls[0] == null || walls[1] == null) {
-                        continue;
-                    }
-                    appended += savedId[ring] == null ? 1 : 0;
-                    savedId[ring] = savedId[ring] != null ? savedId[ring]
-                            : RingDslWriter.nextRingId(source, liveLabels);
-                    int[] authored = written.authoredVertexId;
-                    int[] stretch = written.bisectorStretch;
-                    source = RingDslWriter.withMode(RingDslWriter.appendBisector(source,
-                            savedId[ring], SurfaceWaypoints.points(SurfaceWaypoints.resolvingPoints(
-                                    geodesics.metric.nearestVertex, authored, authored.length)),
-                            authored.length, walls, stretch == null ? null
-                                    : SurfaceWaypoints.resolvingPoints(
-                                            geodesics.metric.nearestVertex, stretch,
-                                            stretch.length)),
-                            savedId[ring], written.mode);
-                    waiting.remove();
-                    wrote = true;
-                }
-                if (!wrote) {
-                    throw new IllegalArgumentException(pending.size() + " bisector(s) end on "
-                            + "each other in a cycle or on a wall that is gone, so none can be "
-                            + "written after its walls");
-                }
-            }
+            source = RingDslWriter.writeBisectors(source, savedId, liveLabels, this);
             for (PythonParser.ParsedNode statement : PythonParser.parse(source)) {
                 if (orphaned.contains(statement.id)) {
                     source = RingDslWriter.remove(source, statement.id);

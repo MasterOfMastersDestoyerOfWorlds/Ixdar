@@ -1,10 +1,11 @@
 package ixdar.gui.terminal.commands;
 
+import java.io.IOException;
+
 import ixdar.annotations.command.CommandAnnotation;
 import ixdar.annotations.command.Subsystem;
 import ixdar.geometry.tsp.PointSetPath;
 import ixdar.gui.terminal.Terminal;
-import ixdar.platform.file.FileManagement;
 
 @CommandAnnotation(id = "cmt", acts = {Subsystem.FILES, Subsystem.KNOT})
 public class CommentCommand extends TerminalCommand {
@@ -43,7 +44,12 @@ public class CommentCommand extends TerminalCommand {
         for (int i = startIdx; i < args.length; i++) {
             commentText += " " + args[i];
         }
-        FileManagement.appendComment(pointSetPath.file, commentText);
+        try {
+            PointSetPath.appendComment(pointSetPath.file, commentText);
+        } catch (IOException failure) {
+            terminal.error(failure.getMessage());
+            return null;
+        }
         return new String[] {};
     }
 }

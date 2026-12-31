@@ -28,7 +28,7 @@ import ixdar.graphics.cameras.Camera2D;
 import ixdar.graphics.cameras.Camera3D;
 import ixdar.platform.Platforms;
 import ixdar.platform.input.KeyNames;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.platform.Platform;
 import ixdar.input.CanvasScroll;
 import ixdar.input.MouseTrap;
@@ -80,7 +80,7 @@ class RingCameraDragHoverTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     private boolean leftHeld;
 
@@ -117,8 +117,8 @@ class RingCameraDragHoverTest {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
         Platform window = new HeadlessPlatform(WINDOW_WIDTH, WINDOW_HEIGHT);
-        GL mouseGl = (GL) Proxy.newProxyInstance(GL.class.getClassLoader(),
-                new Class<?>[] {GL.class}, (proxy, method, arguments) -> {
+        Gl mouseGl = (Gl) Proxy.newProxyInstance(Gl.class.getClassLoader(),
+                new Class<?>[] {Gl.class}, (proxy, method, arguments) -> {
                     switch (method.getName()) {
                         case GET_PLATFORM_ID:
                             return STAND_IN_PLATFORM_ID;

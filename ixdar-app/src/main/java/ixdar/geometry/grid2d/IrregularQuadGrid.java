@@ -11,7 +11,7 @@ import ixdar.graphics.cameras.Camera2D;
 import ixdar.numeric.graph.Dijkstra;
 import ixdar.scenes.main.MainScene;
 import ixdar.geometry.tsp.input.PointCollection;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 
 public class IrregularQuadGrid extends Grid {
     public static final float HEURISTIC_STEP_FACTOR = 3.4f;
@@ -409,23 +409,23 @@ public class IrregularQuadGrid extends Grid {
      * as the Cartesian grid.
      *
      * @param pt candidate point
-     * @return {@code true} when {@code pt} is a {@link PointND.Double} or {@link PointND.Float}
+     * @return {@code true} when {@code pt} is a {@link PointNd.Double} or {@link PointNd.Float}
      */
     @Override
-    public boolean allowsPoint(PointND pt) {
-        return pt instanceof PointND.Double || pt instanceof PointND.Float;
+    public boolean allowsPoint(PointNd pt) {
+        return pt instanceof PointNd.Double || pt instanceof PointNd.Float;
     }
 
     /**
-     * The point types this grid accepts: {@link PointND.Double} and
-     * {@link PointND.Float}.
+     * The point types this grid accepts: {@link PointNd.Double} and
+     * {@link PointNd.Float}.
      *
      * @return the two floating-point coordinate classes
      */
     @SuppressWarnings("unchecked")
     @Override
     public Class<? extends PointCollection>[] allowableTypes() {
-        return new Class[] { PointND.Double.class, PointND.Float.class };
+        return new Class[] { PointNd.Double.class, PointNd.Float.class };
     }
 
     /**

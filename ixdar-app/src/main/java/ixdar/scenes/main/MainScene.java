@@ -2,8 +2,6 @@ package ixdar.scenes.main;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,8 +18,7 @@ import ixdar.platform.Compat;
 import ixdar.geometry.tsp.knot.Knot;
 import ixdar.geometry.tsp.knot.Segment;
 import ixdar.geometry.grid2d.Grid;
-import ixdar.geometry.tsp.points.PointND;
-import ixdar.geometry.tsp.shell.DistanceMatrix;
+import ixdar.geometry.tsp.points.PointNd;
 import ixdar.geometry.tsp.shell.Shell;
 import ixdar.geometry.tsp.shell.ShellComparator;
 import ixdar.geometry.tsp.shell.ShellPair;
@@ -30,7 +27,7 @@ import ixdar.graphics.cameras.Camera2D;
 import ixdar.graphics.render.color.Color;
 import ixdar.graphics.render.color.ColorLerp;
 import ixdar.graphics.render.color.Palette;
-import ixdar.graphics.render.sdf.SDFTexture;
+import ixdar.graphics.render.sdf.SdfTexture;
 import ixdar.graphics.render.text.Font;
 import ixdar.gui.terminal.Terminal;
 import ixdar.gui.ui.Drawing;
@@ -38,7 +35,6 @@ import ixdar.gui.ui.InfoPane;
 import ixdar.gui.ui.menu.MenuBox;
 import ixdar.gui.ui.menu.MenuScrollBox;
 import ixdar.platform.Platforms;
-import ixdar.platform.file.FileManagement;
 import ixdar.geometry.tsp.PointSetPath;
 import ixdar.platform.file.TextFile;
 import ixdar.gui.terminal.commands.ColorCommand;
@@ -116,7 +112,7 @@ public class MainScene extends Scene {
     public Terminal terminal;
     public InfoPane info = new InfoPane(VIEW_RIGHT_TOP, this);
     public Grid grid;
-    public SDFTexture logo;
+    public SdfTexture logo;
     public Font font;
 
     /**
@@ -132,17 +128,16 @@ public class MainScene extends Scene {
      */
     public MainScene(String fileName, Scene backScene) throws TerminalParseException, IOException {
         this.backScene = backScene;
-        PointND.resetIds();
-        if (Compat.isBlank(fileName)) {
-        } else {
+        PointNd.resetIds();
+        if (!Compat.isBlank(fileName)) {
             this.fileName = fileName;
-            TextFile file = FileManagement.getFile(fileName);
+            TextFile file = new TextFile(PointSetPath.solutionPath(fileName).toString());
             pointSetPath = PointSetPath.importFromFile(file.getPath());
             pointSetPath.file = file;
             terminal = new Terminal(file, this);
             Terminal.current = terminal;
         }
-        pointSetPath.tempFile = FileManagement.getTempFile(fileName);
+        pointSetPath.tempFile = new TextFile("temp" + PointSetPath.IX);
         for (String comment : pointSetPath.comments) {
             terminal.history.addLine(comment, palette.mutedText);
         }
@@ -166,7 +161,7 @@ public class MainScene extends Scene {
         mapEditorTool = new MapEditorTool(this);
         negativeCutMatchViewTool = new NegativeCutMatchViewTool(this);
         neighborViewTool = new NeighborViewTool(this);
-        logo = new SDFTexture("decal_sdf_small.png", true);
+        logo = new SdfTexture("decal_sdf_small.png", true);
 
         Map<String, Bounds> views = new HashMap<>();
         views.put(VIEW_MAIN,
@@ -193,31 +188,13 @@ public class MainScene extends Scene {
 
         editorCamera.initCamera(views, VIEW_MAIN);
         PointerDispatcher.current().subscribe(views.get(VIEW_MAIN), editorScroll);
-        DistanceMatrix d = pointSetPath.d;
-        if (pointSetPath.d == null) {
-            d = new DistanceMatrix(pointSetPath.ps);
-            pointSetPath.d = d;
-        }
-        ArrayList<PointND> toRemove = new ArrayList<>();
-        for (PointND p : pointSetPath.tsp) {
-            if (p == null) {
-                toRemove.add(p);
-            }
-        }
-        pointSetPath.tsp.removeAll(toRemove);
         Shell orgShell = pointSetPath.tsp;
-
-        Shell tourShell = orgShell.copyShallow();
-        pointSetPath.tourShell = tourShell;
-
-        tourShell.knotName = fileName;
-
-        Collections.shuffle(tourShell);
+        Shell tourShell = pointSetPath.prepareTour(fileName);
         long startTimeKnotFinding = System.currentTimeMillis();
         ArrayList<Knot> resultKnots = pointSetPath.resultKnots;
         if (Toggle.CalculateKnot.value) {
             try {
-                resultKnots.addAll(tourShell.slowSolve(tourShell, d, MAX_SOLVE_ATTEMPTS));
+                resultKnots.addAll(tourShell.slowSolve(tourShell, pointSetPath.d, MAX_SOLVE_ATTEMPTS));
             } catch (MultipleCyclesFoundException e) {
                 e.printStackTrace();
             }
@@ -226,11 +203,10 @@ public class MainScene extends Scene {
         long endTimeKnotFinding = System.currentTimeMillis() - startTimeKnotFinding;
         double knotFindingSeconds = ((double) endTimeKnotFinding) / MILLIS_PER_SECOND;
 
-        Collection<Knot> flatKnots = resultKnots;
-        if (flatKnots.size() > 0) {
-            manifoldKnot = flatKnots.iterator().next();
+        if (!resultKnots.isEmpty()) {
+            manifoldKnot = resultKnots.iterator().next();
         }
-        for (Knot f : flatKnots) {
+        for (Knot f : resultKnots) {
             if (f.knotPointsFlattened.size() > manifoldKnot.size()) {
                 manifoldKnot = f;
             }
@@ -239,7 +215,7 @@ public class MainScene extends Scene {
         tourShell.buff.flush();
         pointSetPath.grid.init();
         int i = 0;
-        for (Knot k : flatKnots) {
+        for (Knot k : resultKnots) {
             pointSetPath.knotGradientColors.add(Palette.entry(palette.categories, i));
             colorLookup.put((long) k.id, i);
             for (Knot vp : k.knotPoints) {
@@ -251,15 +227,9 @@ public class MainScene extends Scene {
         }
 
         knotDrawLayer = pointSetPath.totalLayers;
-        int totalLayers = -1;
-        for (Knot k : flatKnots) {
-            int height = k.getHeight();
-            if (height > totalLayers) {
-                totalLayers = height;
-            }
-        }
+        int totalLayers = resultKnots.stream().mapToInt(Knot::getHeight).max().orElse(-1);
         pointSetPath.totalLayers = totalLayers;
-        for (Knot k : flatKnots) {
+        for (Knot k : resultKnots) {
             int heightNum = k.getHeight();
             int layerNum = totalLayers - heightNum + 1;
             Shell knotShell = new Shell();
@@ -279,7 +249,7 @@ public class MainScene extends Scene {
         }
         knotColoursPalette = palette;
 
-        Drawing.initDrawingSizes(tourShell, editorCamera, d);
+        Drawing.initDrawingSizes(tourShell, editorCamera, pointSetPath.d);
         double tourLength = tourShell.getLength();
         pointSetPath.tourLength = tourLength;
         System.out.println(resultKnots);

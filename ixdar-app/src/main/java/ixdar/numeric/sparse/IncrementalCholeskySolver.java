@@ -1,7 +1,7 @@
 package ixdar.numeric.sparse;
 
 import org.ejml.data.DMatrixSparseCSC;
-import org.ejml.sparse.csc.decomposition.chol.CholeskyUpdate_DSCC;
+import org.ejml.sparse.csc.decomposition.chol.CholeskyUpdateDscc;
 import org.ejml.sparse.csc.misc.TriangularSolver_DSCC;
 
 import ixdar.numeric.sparse.matrix.NormalMatrix;
@@ -17,7 +17,7 @@ import ixdar.numeric.sparse.ordering.SolverPermutation;
  */
 public final class IncrementalCholeskySolver {
 
-    private final CholeskyUpdate_DSCC factor = new CholeskyUpdate_DSCC();
+    private final CholeskyUpdateDscc factor = new CholeskyUpdateDscc();
     private int dimension;
     /** {@code perm[newIndex] = oldIndex} from RCM. */
     private int[] perm;

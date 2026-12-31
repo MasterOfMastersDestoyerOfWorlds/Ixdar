@@ -4,14 +4,14 @@ import java.io.IOException;
 
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
-import ixdar.canvas.IxdarWindow;
+import ixdar.platform.gl.lwjgl.IxdarWindow;
 import ixdar.automation.AutomationEndpoint;
 
-@AutomationRouteAnnotation(path = "shutdown", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "shutdown", method = ApiMethod.POST)
 public class Shutdown extends AutomationEndpoint implements AutomationRoute {
     public static final int PRE_SHUTDOWN_DELAY_MS = 150;
     public static final int EXIT_DELAY_MS = 1200;

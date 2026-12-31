@@ -1,6 +1,5 @@
 package ixdar.gui.terminal;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
@@ -11,12 +10,11 @@ import ixdar.annotations.command.Subsystem;
 import ixdar.annotations.command.TerminalOption;
 import ixdar.annotations.geometry.Geometry;
 import ixdar.annotations.geometry.GeometryRegistry_Geometries;
-
-import ixdar.platform.Compat;
 import ixdar.geometry.tsp.input.PointCollection;
-import ixdar.gui.ui.text.TextBox;
 import ixdar.gui.terminal.commands.TerminalCommand;
 import ixdar.gui.ui.text.HyperString;
+import ixdar.gui.ui.text.TextBox;
+import ixdar.platform.Compat;
 import ixdar.platform.file.TextFile;
 import ixdar.platform.input.Keys;
 import ixdar.scenes.Scene;
@@ -93,7 +91,7 @@ public class Terminal extends TextBox {
         super(VIEW_TERMINAL, scene::terminalShown, Toggle.IsTerminalFocused);
         this.scene = scene;
         initState();
-        this.directory = new File(file.path).getParent();
+        this.directory = file.getParent();
         this.loadedFile = file;
     }
 

@@ -2,18 +2,31 @@ package ixdar.platform;
 
 import java.util.HashMap;
 
-import ixdar.platform.gl.GL;
+import ixdar.platform.file.LocalFiles;
+import ixdar.platform.file.PlatformFiles;
+import ixdar.platform.gl.Gl;
 
 public final class Platforms {
     public static final String PLATFORM_NOT_INITIALIZED = "Platform not initialized";
 
     private static Platform instance;
 
-    private static GL glInstance;
+    private static Gl glInstance;
     private static HashMap<Integer, Platform> platformMap = new HashMap<>();
-    private static HashMap<Integer, GL> glMap = new HashMap<>();
+    private static HashMap<Integer, Gl> glMap = new HashMap<>();
 
     private Platforms() {
+    }
+
+    /**
+     * Command-line tools run without a graphics context. Once initialized, use the current canvas.
+     * @return the current file backend, or local storage before JVM window initialization
+     */
+    public static PlatformFiles files() {
+        if (instance != null) {
+            return instance.files();
+        }
+        return Compat.browserBuild() ? PlatformFiles.BUNDLED : LocalFiles.INSTANCE;
     }
 
     /**
@@ -25,7 +38,7 @@ public final class Platforms {
      * @param gl       GL backend providing the platform ID; both sides are stamped
      *                 with that ID
      */
-    public static void init(Platform platform, GL gl) {
+    public static void init(Platform platform, Gl gl) {
         instance = platform;
         glInstance = gl;
         int p = gl.getPlatformID();
@@ -106,9 +119,9 @@ public final class Platforms {
      * Currently active GL backend.
      *
      * @throws IllegalStateException if {@link #init} has not run yet
-     * @return the registered {@link GL}
+     * @return the registered {@link Gl}
      */
-    public static GL gl() {
+    public static Gl gl() {
         if (glInstance == null) {
             throw new IllegalStateException("GL not initialized");
         }

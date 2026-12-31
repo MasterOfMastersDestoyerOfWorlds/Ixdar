@@ -1,11 +1,12 @@
 package ixdar.gui.terminal.commands;
 
-import java.io.File;
+import java.nio.file.Path;
 
 import ixdar.annotations.command.CommandAnnotation;
 import ixdar.annotations.command.Subsystem;
-import ixdar.gui.terminal.Terminal;
 import ixdar.geometry.tsp.PointSetPath;
+import ixdar.gui.terminal.Terminal;
+import ixdar.platform.Platforms;
 
 @CommandAnnotation(id = "ut", acts = Subsystem.FILES)
 public class UnitTestCommand extends TerminalCommand {
@@ -47,14 +48,14 @@ public class UnitTestCommand extends TerminalCommand {
                 "public class %s {\n\n";
         String testItem = "\t@Test\n" + "\tpublic void test_%s() {\n"
                 + "\t\tSubGraphs.testMethod(\"%s\");\n" + "\t}\n\n";
-        File dir = new File(terminal.directory);
-        String dirName = dir.getName();
+        Path dir = Path.of(terminal.directory);
+        String dirName = dir.getFileName().toString();
         String testName = dirName.substring(0, 1).toUpperCase() + dirName.substring(1) + "Test";
         template = String.format(template, testName);
-        File[] solutions = new File(terminal.directory).listFiles();
+        Path[] solutions = Platforms.files().entries(Path.of(terminal.directory));
         for (int i = 0; i < solutions.length; i++) {
-            File f = solutions[i];
-            String fileName = f.getName().replace(".ix", "");
+            Path f = solutions[i];
+            String fileName = f.getFileName().toString().replace(".ix", "");
             template += String.format(testItem, fileName.replace("-", "_"), fileName);
         }
         template += "}";

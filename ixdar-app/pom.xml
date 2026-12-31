@@ -98,7 +98,7 @@
               <archive>
                 <manifest>
                   <addClasspath>true</addClasspath>
-                  <mainClass>ixdar.canvas.IxdarWindow</mainClass>
+                  <mainClass>ixdar.platform.gl.lwjgl.IxdarWindow</mainClass>
                 </manifest>
               </archive>
             </configuration>
@@ -117,7 +117,7 @@
           <archive>
             <manifest>
               <addClasspath>true</addClasspath>
-              <mainClass>ixdar.canvas.IxdarWindow</mainClass>
+              <mainClass>ixdar.platform.gl.lwjgl.IxdarWindow</mainClass>
             </manifest>
           </archive>
         </configuration>
@@ -340,7 +340,7 @@
             </executions>
             <configuration>
               <imageName>gvapp</imageName>
-              <mainClass>ixdar.canvas.IxdarWindow</mainClass>
+              <mainClass>ixdar.platform.gl.lwjgl.IxdarWindow</mainClass>
               <verbose>true</verbose>
             </configuration>
           </plugin>
@@ -363,7 +363,7 @@
                   <goal>compile</goal>
                 </goals>
                 <configuration>
-                  <mainClass>ixdar.canvas.WebLauncher</mainClass>
+                  <mainClass>ixdar.platform.gl.web.WebLauncher</mainClass>
                   <transformers>
                     <transformer>ixdar.platform.teavm.WebMathTransformer</transformer>
                     <transformer>ixdar.platform.teavm.JomlUnsafeTransformer</transformer>
@@ -461,12 +461,6 @@
         <dependency>
           <groupId>org.lwjgl</groupId>
           <artifactId>lwjgl</artifactId>
-          <version>${lwjgl.version}</version>
-          <scope>provided</scope>
-        </dependency>
-        <dependency>
-          <groupId>org.lwjgl</groupId>
-          <artifactId>lwjgl-assimp</artifactId>
           <version>${lwjgl.version}</version>
           <scope>provided</scope>
         </dependency>
@@ -753,10 +747,6 @@
     </dependency>
     <dependency>
       <groupId>org.lwjgl</groupId>
-      <artifactId>lwjgl-assimp</artifactId>
-    </dependency>
-    <dependency>
-      <groupId>org.lwjgl</groupId>
       <artifactId>lwjgl-glfw</artifactId>
     </dependency>
     <dependency>
@@ -778,11 +768,6 @@
     <dependency>
       <groupId>org.lwjgl</groupId>
       <artifactId>lwjgl</artifactId>
-      <classifier>${lwjgl.natives}</classifier>
-    </dependency>
-    <dependency>
-      <groupId>org.lwjgl</groupId>
-      <artifactId>lwjgl-assimp</artifactId>
       <classifier>${lwjgl.natives}</classifier>
     </dependency>
     <dependency>

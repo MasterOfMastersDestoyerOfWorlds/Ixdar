@@ -8,7 +8,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -25,7 +25,7 @@ import ixdar.platform.Platforms;
  * The words the last frame's {@link HyperString}s drew, with their rectangles, and the labels they
  * make, which {@code click --label} clicks with no scene knowledge.
  */
-@AutomationRouteAnnotation(path = "ui/words", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "ui/words", method = ApiMethod.POST)
 public class DrawnWords extends AutomationEndpoint implements AutomationRoute {
     public static final String WITHIN = "within";
     public static final String WORDS = "words";

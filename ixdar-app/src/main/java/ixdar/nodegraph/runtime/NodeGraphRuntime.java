@@ -3,7 +3,6 @@ package ixdar.nodegraph.runtime;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.BitSet;
@@ -359,7 +358,7 @@ public class NodeGraphRuntime {
      */
     public static NodeGraphRuntime fromResource(String dslPath) {
         Path file = MeshLoader.resolve(dslPath);
-        return fromSource(readText(dslPath), Files.isRegularFile(file) ? file : null);
+        return fromSource(readText(dslPath), Platforms.files().isRegularFile(file) ? file : null);
     }
 
     /**
@@ -371,13 +370,13 @@ public class NodeGraphRuntime {
      */
     private static String readText(String path) {
         try {
-            InputStream stream = NodeGraphRuntime.class.getClassLoader().getResourceAsStream(path);
+            InputStream stream = Platforms.files().resource(path);
             if (stream != null) {
                 try (stream) {
                     return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
                 }
             }
-            return new String(Files.readAllBytes(Path.of(path)), StandardCharsets.UTF_8);
+            return new String(Platforms.files().readAllBytes(Path.of(path)), StandardCharsets.UTF_8);
         } catch (IOException failure) {
             throw new IllegalArgumentException("cannot read graph " + path, failure);
         }

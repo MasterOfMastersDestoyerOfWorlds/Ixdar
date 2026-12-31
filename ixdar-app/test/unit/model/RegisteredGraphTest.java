@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 import ixdar.models.ModelChoice;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.scenes.EmbeddedTMeshScene;
 import ixdar.scenes.dungeon.DungeonViewerScene;
 import ixdar.scenes.model.ModelScene;
@@ -34,7 +34,7 @@ class RegisteredGraphTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     /**
      * The headless desktop platform, paired with a GL that does nothing.

@@ -41,7 +41,7 @@ import ixdar.gui.ui.text.HyperString;
 import ixdar.models.ModelCatalog;
 import ixdar.models.ModelChoice;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.platform.input.Keys;
 import ixdar.scenes.model.ModelScene;
 import ixdar.scenes.model.ViewCapture;
@@ -394,7 +394,7 @@ public class MeshNodeViewerScene extends ModelScene {
 
         if (overlayRuntime != null) {
             overlayRuntime.setSolidColor(palette.mutedText.toVector4f());
-            GL gl = Platforms.gl();
+            Gl gl = Platforms.gl();
             gl.enable(gl.BLEND());
             gl.blendFunc(gl.SRC_ALPHA(), gl.ONE_MINUS_SRC_ALPHA());
             gl.depthMask(false);

@@ -7,7 +7,7 @@ import java.util.List;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -28,7 +28,7 @@ import ixdar.scenes.model.ModelScene;
  * reads one answer per model instead of the scene log; it reads off the render thread, like
  * {@link Timing}.
  */
-@AutomationRouteAnnotation(path = "mesh/dsl/stages", method = APIMethod.GET)
+@AutomationRouteAnnotation(path = "mesh/dsl/stages", method = ApiMethod.GET)
 public class Stages extends AutomationEndpoint implements AutomationRoute {
 
     public static final String FURTHEST = "furthest";

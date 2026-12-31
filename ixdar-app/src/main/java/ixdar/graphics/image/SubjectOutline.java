@@ -1,7 +1,6 @@
 package ixdar.graphics.image;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
@@ -33,7 +32,7 @@ public final class SubjectOutline {
      * @return the picture
      */
     public static PixelImage read(Path file) throws IOException {
-        DecodedImage decoded = Platforms.get().decodeImage(Files.readAllBytes(file));
+        DecodedImage decoded = Platforms.get().decodeImage(Platforms.files().readAllBytes(file));
         if (decoded == null) {
             throw new IOException("cannot decode " + file);
         }

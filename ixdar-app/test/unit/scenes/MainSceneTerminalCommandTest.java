@@ -20,12 +20,16 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import ixdar.geometry.tsp.PointSetPath;
+import ixdar.geometry.tsp.points.PointNd;
+import ixdar.geometry.tsp.shell.Shell;
+import ixdar.platform.file.TextFile;
 import ixdar.gui.terminal.Terminal;
 import ixdar.gui.terminal.commands.TerminalCommand;
 import ixdar.gui.ui.text.HyperWord;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.platform.input.Keys;
 import ixdar.scenes.Scene;
 import ixdar.scenes.main.MainScene;
@@ -71,7 +75,7 @@ class MainSceneTerminalCommandTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     private Scene canvasBefore;
 
@@ -321,5 +325,30 @@ class MainSceneTerminalCommandTest {
         Toggle.DrawCutMatch.value = false;
         Toggle.DrawKnotGradient.value = false;
         return editor;
+    }
+
+    @Test
+    void solutionEditsPreserveEarlierLines(@TempDir Path directory) throws Exception {
+        Path path = directory.resolve("nested/tour.ix");
+        assertTrue(Platforms.files().createIfAbsent(path));
+        Files.writeString(path, "NODE_COORD_SECTION\n// keep ANS here\n");
+        assertFalse(Platforms.files().createIfAbsent(path));
+        TextFile file = new TextFile(path.toString());
+        PointSetPath.appendComment(file, "first");
+        PointSetPath.appendComment(file, "second");
+        Shell answer = new Shell();
+        answer.add(new PointNd.Float(1));
+        PointSetPath.appendAns(file, answer);
+        answer.add(new PointNd.Float(2));
+        PointSetPath.appendAns(file, answer);
+        assertEquals(List.of("NODE_COORD_SECTION", "// keep ANS here", "// first", "// second", "ANS 1 2 "),
+                Files.readAllLines(path));
+    }
+
+    @Test
+    void solutionVariantsShareTheBaseDirectory() {
+        Path expected = Platforms.files().resourcePath("solutions").resolve("tour/tour_1.ix");
+        assertEquals(expected, PointSetPath.solutionPath("tour_1"));
+        assertEquals(expected, PointSetPath.solutionPath("tour_1.ix"));
     }
 }

@@ -1,6 +1,4 @@
 /**
- * File access helpers: `FileManagement` resolves solution and asset paths (the asset repo via
- * `IXDAR_ASSET_REPO_ROOT`) and appends lines, delegating raw I/O to the `Platform`; `TextFile` is
- * the logical file. The `.ix` format itself lives in `geometry/tsp`.
+ * Platform-selected storage for bundled resources, local files and logical text files.
  */
 package ixdar.platform.file;

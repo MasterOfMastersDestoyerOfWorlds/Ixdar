@@ -21,8 +21,7 @@ import ixdar.gui.ui.menu.Menu;
 import ixdar.gui.ui.menu.MenuItem;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
-import ixdar.platform.file.FileManagement;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import unit.GlStandIn;
 import ixdar.platform.gl.headless.HeadlessPlatform;
 
@@ -39,7 +38,7 @@ class MenuContinueTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     private String platformCacheDirectory;
 
@@ -75,7 +74,7 @@ class MenuContinueTest {
 
     @Test
     void continueIsDisabledWithAnEmptyCache() throws IOException {
-        Files.write(cacheDirectory.resolve(FileManagement.CACHE_FILE), new byte[0]);
+        Files.write(cacheDirectory.resolve(Platform.CACHE_FILE), new byte[0]);
         assertNull(continueItem(new Menu.MainMenu()).action);
     }
 
@@ -90,7 +89,7 @@ class MenuContinueTest {
         platformCacheDirectory = cacheDirectory.resolve("not-yet-created").toString();
         Menu.MainMenu menu = new Menu.MainMenu();
         assertNull(continueItem(menu).action);
-        FileManagement.updateTestFileCache(CACHED_FILE);
+        Platforms.get().rememberOpenedFile(CACHED_FILE);
         LoadIxAction resume = assertInstanceOf(LoadIxAction.class, continueItem(menu).action);
         assertEquals(CACHED_FILE, resume.fileName);
     }
@@ -106,9 +105,9 @@ class MenuContinueTest {
     @Test
     void loadingAFileWritesOnlyInsideTheCacheDirectory() throws IOException {
         long writesBefore = newestSourceModification();
-        FileManagement.updateTestFileCache(CACHED_FILE);
+        Platforms.get().rememberOpenedFile(CACHED_FILE);
         assertEquals(writesBefore, newestSourceModification());
-        assertEquals(CACHED_FILE, FileManagement.getTestFileCache());
+        assertEquals(CACHED_FILE, Platforms.get().lastOpenedFile());
     }
 
     /**

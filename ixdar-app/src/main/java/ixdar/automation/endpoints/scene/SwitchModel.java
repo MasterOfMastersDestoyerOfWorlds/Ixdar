@@ -1,7 +1,6 @@
 package ixdar.automation.endpoints.scene;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 
@@ -9,16 +8,17 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
 import ixdar.annotations.automation.RouteParamType;
+import ixdar.automation.AutomationEndpoint;
+import ixdar.automation.AutomationPortFile;
 import ixdar.models.ModelCatalog;
 import ixdar.models.ModelChoice;
 import ixdar.models.ModelLoadLedger;
-import ixdar.automation.AutomationEndpoint;
-import ixdar.automation.AutomationPortFile;
+import ixdar.platform.Platforms;
 import ixdar.scenes.model.ModelScene;
 
 /**
@@ -26,7 +26,7 @@ import ixdar.scenes.model.ModelScene;
  * {@code ml} command makes, then holds the request open until the scene has loaded and recomputed,
  * so one live scene can serve a sweep over many meshes.
  */
-@AutomationRouteAnnotation(path = "/scene/model", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "/scene/model", method = ApiMethod.POST)
 public class SwitchModel extends AutomationEndpoint implements AutomationRoute {
 
     public static final String NAME = "name";
@@ -85,7 +85,7 @@ public class SwitchModel extends AutomationEndpoint implements AutomationRoute {
                 ModelChoice match = file.isEmpty() ? ModelCatalog.resolve(scene.availableModels(), name)
                         : ModelCatalog.launchChoice(
                                 AutomationPortFile.checkoutRoot().resolve(file).toString(), null);
-                if (!file.isEmpty() && !Files.exists(Path.of(match.path))) {
+                if (!file.isEmpty() && !Platforms.files().exists(Path.of(match.path))) {
                     return failure("no file at " + match.path);
                 }
                 ModelChoice current = scene.currentModel();

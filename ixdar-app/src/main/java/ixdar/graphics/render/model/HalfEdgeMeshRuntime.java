@@ -33,7 +33,7 @@ import ixdar.graphics.render.shaders.MeshLineShader;
 import ixdar.graphics.render.shaders.ShaderProgram;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.DecodedImage;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.geometry.mesh.data.paths.query.SurfaceFaceLocator;
 import ixdar.scenes.Scene;
 
@@ -719,7 +719,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
             this.scalarMin = min;
             this.scalarMax = max;
         }
-        GL gl = Platforms.gl();
+        Gl gl = Platforms.gl();
         gl.bindVertexArray(surface.vao);
         gl.bindBuffer(gl.ARRAY_BUFFER(), scalarVbo);
         int[] weldedOf = compiledMesh.weldedVertexOfRender;
@@ -892,7 +892,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
      */
     private int[] faceIndices(Camera3D camera, Matrix4f projection, int left, int bottom, int width,
             int height) {
-        GL gl = Platforms.gl();
+        Gl gl = Platforms.gl();
         gl.clearColor(Color.TRANSPARENT);
         gl.clear(gl.COLOR_BUFFER_BIT() | gl.DEPTH_BUFFER_BIT());
         gl.viewport(left, bottom, width, height);
@@ -1005,7 +1005,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
             return;
         }
         lineShader.use(camera.view, camera.projection, modelMatrix);
-        GL gl = Platforms.gl();
+        Gl gl = Platforms.gl();
         gl.bindVertexArray(featureEdgeLines.vao);
         gl.lineWidth(FEATURE_EDGE_LINE_WIDTH);
         for (FeatureEdgeRange r : featureEdgeRanges) {
@@ -1035,7 +1035,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
         }
         lineShader.use(camera.view, camera.projection, modelMatrix);
         lineShader.setVec4(SOLIDCOLOR, Scene.activePalette().line);
-        GL gl = Platforms.gl();
+        Gl gl = Platforms.gl();
         gl.bindVertexArray(edgeLines.vao);
         gl.lineWidth(EDGE_LINE_WIDTH);
         gl.drawArrays(gl.LINES(), 0, edgeLines.vertexCount);

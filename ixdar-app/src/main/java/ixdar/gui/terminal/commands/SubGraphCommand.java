@@ -1,14 +1,14 @@
 package ixdar.gui.terminal.commands;
 
-import java.io.File;
+import java.nio.file.Path;
 import java.util.ArrayList;
 
 import ixdar.annotations.command.CommandAnnotation;
 import ixdar.annotations.command.Subsystem;
+import ixdar.geometry.tsp.PointSetPath;
 import ixdar.geometry.tsp.shell.Range;
 import ixdar.geometry.tsp.shell.Shell;
 import ixdar.gui.terminal.Terminal;
-import ixdar.geometry.tsp.PointSetPath;
 
 @CommandAnnotation(id = "sg", acts = Subsystem.KNOT)
 public class SubGraphCommand extends TerminalCommand {
@@ -65,7 +65,7 @@ public class SubGraphCommand extends TerminalCommand {
             terminal.error(usage());
             return null;
         }
-        String subGraphFileName = new File(terminal.directory).getName() + "_";
+        String subGraphFileName = Path.of(terminal.directory).getFileName().toString() + "_";
         for (int i = 0; i < ranges.size() - 1; i++) {
             Range r = ranges.get(i);
             subGraphFileName += r.toString() + "p";
@@ -75,7 +75,7 @@ public class SubGraphCommand extends TerminalCommand {
         subGraphFileName += lastRange.toString();
 
         subGraphFileName += ".ix";
-        String newPath = new File(terminal.directory, subGraphFileName).getPath();
+        String newPath = Path.of(terminal.directory, subGraphFileName).toString();
         Shell subGraph = new Shell();
         for (Range r : ranges) {
             subGraph.addAllInRange(r, pointSetPath.tsp);

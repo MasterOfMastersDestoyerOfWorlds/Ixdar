@@ -6,7 +6,7 @@ import java.nio.ByteOrder;
 
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.DecodedImage;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 
 public class Texture {
 
@@ -105,7 +105,7 @@ public class Texture {
      * Bind this texture to the GL_TEXTURE_2D target.
      */
     public void bind() {
-        GL gl = Platforms.gl();
+        Gl gl = Platforms.gl();
         gl.bindTexture2D(id);
     }
 
@@ -117,7 +117,7 @@ public class Texture {
      * @param data RGBA pixel buffer
      */
     public void uploadData(int width, int height, ByteBuffer data) {
-        GL gl = Platforms.gl();
+        Gl gl = Platforms.gl();
         uploadData(gl.RGBA8(), width, height, gl.RGBA(), data);
     }
 
@@ -131,7 +131,7 @@ public class Texture {
      * @param data pixel buffer
      */
     public void uploadData(int internalFormat, int width, int height, int format, ByteBuffer data) {
-        GL gl = Platforms.gl();
+        Gl gl = Platforms.gl();
         gl.texImage2D(gl.TEXTURE_2D(), 0, internalFormat, width,
                 height, 0, format, gl.UNSIGNED_BYTE(), data);
     }
@@ -213,7 +213,7 @@ public class Texture {
         if (image == null) {
             return;
         }
-        GL gl = Platforms.gl();
+        Gl gl = Platforms.gl();
         initialized = true;
         id = gl.genTexture();
         gl.bindTexture2D(id);

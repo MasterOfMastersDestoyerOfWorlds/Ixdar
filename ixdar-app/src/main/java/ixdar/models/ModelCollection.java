@@ -1,7 +1,6 @@
 package ixdar.models;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -13,6 +12,7 @@ import java.util.function.Supplier;
 
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.io.MeshLoader;
+import ixdar.platform.Platforms;
 import ixdar.platform.json.JsonValue;
 
 /**
@@ -152,7 +152,7 @@ public final class ModelCollection {
      */
     public static Path manifestFor(Path directory) {
         Path absolute = directory.toAbsolutePath();
-        if (Files.isWritable(absolute)) {
+        if (Platforms.files().isWritable(absolute)) {
             return absolute.resolve(MANIFEST_NAME);
         }
         Path fileName = absolute.getFileName();

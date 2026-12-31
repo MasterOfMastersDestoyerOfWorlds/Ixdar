@@ -2,7 +2,7 @@
 package ixdar.graphics.render.shaders;
 
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 
 public class VertexArrayObject {
 
@@ -12,7 +12,7 @@ public class VertexArrayObject {
      * Allocate a new GL vertex array object name.
      */
     public VertexArrayObject() {
-        GL gl = Platforms.gl();
+        Gl gl = Platforms.gl();
         id = gl.genVertexArrays();
     }
 
@@ -20,7 +20,7 @@ public class VertexArrayObject {
      * Bind this VAO as the current vertex array.
      */
     public void bind() {
-        GL gl = Platforms.gl();
+        Gl gl = Platforms.gl();
         gl.bindVertexArray(id);
     }
 
@@ -28,7 +28,7 @@ public class VertexArrayObject {
      * Delete this VAO from GL state.
      */
     public void delete() {
-        GL gl = Platforms.gl();
+        Gl gl = Platforms.gl();
         gl.deleteVertexArrays(id);
     }
 

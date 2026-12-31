@@ -4,7 +4,7 @@ package ixdar.audio;
  * Sound playback, supplied by the platform rather than referenced directly.
  *
  * <p>The indirection is what keeps OpenAL out of the browser build: only the desktop and headless
- * backends name {@link AudioSystem}, so the web launcher never reaches it and TeaVM never links it.
+ * backends name {@link ixdar.platform.gl.lwjgl.AudioSystem}, so the web launcher never reaches it and TeaVM never links it.
  */
 public interface AudioBackend {
 

@@ -4,7 +4,7 @@ import java.io.IOException;
 
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -15,7 +15,7 @@ import ixdar.graphics.cameras.Camera3D;
 import ixdar.scenes.mesh.MeshNodeViewerScene;
 import ixdar.scenes.model.ModelScene;
 
-@AutomationRouteAnnotation(path = "ui/orbit", method = APIMethod.GET)
+@AutomationRouteAnnotation(path = "ui/orbit", method = ApiMethod.GET)
 public class OrbitGet extends AutomationEndpoint implements AutomationRoute {
     public static final String TARGET = "target";
 

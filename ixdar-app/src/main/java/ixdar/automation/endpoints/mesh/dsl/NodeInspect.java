@@ -5,7 +5,7 @@ import java.io.IOException;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -21,7 +21,7 @@ import ixdar.nodegraph.catalog.NodeInspector;
  * inputs, outputs and public fields, or a field path below a node, so a question about one trace
  * or arc is answered without adding a log line.
  */
-@AutomationRouteAnnotation(path = "/mesh/dsl/inspect", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "/mesh/dsl/inspect", method = ApiMethod.POST)
 public class NodeInspect extends AutomationEndpoint implements AutomationRoute {
 
     public static final String PATH = "path";

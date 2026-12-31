@@ -5,7 +5,7 @@ import java.nio.IntBuffer;
 import java.util.ArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 
 /**
  * A GL that does nothing but report success, so code that uploads to the GPU (the drawing font's
@@ -24,10 +24,10 @@ public final class GlStandIn {
      *
      * @return a GL proxy safe to pair with the suite's platform
      */
-    public static GL create() {
+    public static Gl create() {
         int platformId = NEXT_PLATFORM_ID.getAndIncrement();
-        return (GL) Proxy.newProxyInstance(GL.class.getClassLoader(),
-                new Class<?>[] {GL.class}, (proxy, method, arguments) -> {
+        return (Gl) Proxy.newProxyInstance(Gl.class.getClassLoader(),
+                new Class<?>[] {Gl.class}, (proxy, method, arguments) -> {
                     Class<?> type = method.getReturnType();
                     for (Object argument : arguments == null ? new Object[0] : arguments) {
                         if (argument instanceof IntBuffer status) {

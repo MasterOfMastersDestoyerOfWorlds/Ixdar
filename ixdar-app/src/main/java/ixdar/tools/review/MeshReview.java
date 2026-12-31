@@ -2,7 +2,6 @@ package ixdar.tools.review;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -13,18 +12,18 @@ import java.util.UUID;
 import ixdar.graphics.cameras.Bounds;
 import ixdar.graphics.cameras.Camera2D;
 import ixdar.graphics.render.color.Color;
-import ixdar.graphics.render.sdf.SDFCircle;
-import ixdar.graphics.render.sdf.SDFLine;
-import ixdar.graphics.render.sdf.SDFRoundedRect;
+import ixdar.graphics.render.sdf.SdfCircle;
+import ixdar.graphics.render.sdf.SdfLine;
+import ixdar.graphics.render.sdf.SdfRoundedRect;
 import ixdar.graphics.render.text.Font;
 import ixdar.gui.ui.ColorWheel;
 import ixdar.gui.ui.Drawing;
 import ixdar.gui.ui.text.HyperString;
 import ixdar.gui.ui.text.TextBox;
-import ixdar.platform.Platforms;
 import ixdar.platform.Platform.CursorShape;
-import ixdar.platform.input.Keys;
+import ixdar.platform.Platforms;
 import ixdar.platform.input.KeyNames;
+import ixdar.platform.input.Keys;
 import ixdar.scenes.Scene;
 import ixdar.scenes.model.ModelScene;
 import ixdar.scenes.model.ViewCapture;
@@ -68,14 +67,14 @@ public class MeshReview extends Tool {
     public final TextBox input;
     public final EditHistory<String> curves = new EditHistory<>();
     public final Map<String, AnnotationTool> annotations = new HashMap<>();
-    public final DSLCodePane pane;
+    public final DslCodePane pane;
     public AnnotationTool annotation;
     public AnnotationTool lastDrawing;
     public boolean sourcePressed;
     public float toolbarHeight;
-    public final SDFRoundedRect box = new SDFRoundedRect();
-    public final SDFLine line = new SDFLine();
-    public final SDFCircle dot = new SDFCircle();
+    public final SdfRoundedRect box = new SdfRoundedRect();
+    public final SdfLine line = new SdfLine();
+    public final SdfCircle dot = new SdfCircle();
     public final ColorWheel wheel = new ColorWheel();
     public final Map<String, ReviewImage> images = new HashMap<>();
     public final List<Runnable> actions = new ArrayList<>();
@@ -144,15 +143,15 @@ public class MeshReview extends Tool {
         camera = scene.camera2D;
         input = new TextBox("REVIEW_NOTE", () -> scene.activeTool == this, null);
         input.focused = true;
-        model = Path.of(path).toRealPath();
+        model = Platforms.files().local().realPath(Path.of(path));
         book = ReviewBook.open(model);
-        saved = Files.readString(model);
+        saved = Platforms.files().local().readString(model);
         source = saved;
         lines = source.split(LINE_BREAK, -1);
         revision = UUID.nameUUIDFromBytes(source.getBytes(StandardCharsets.UTF_8)).toString();
         geometry = new ReviewGeometry(scene);
         subTools.add(editor);
-        pane = new DSLCodePane(this);
+        pane = new DslCodePane(this);
         pane.load();
     }
 
@@ -257,7 +256,7 @@ public class MeshReview extends Tool {
             book.save();
         } catch (IOException failure) {
             book.captures.remove(photo);
-            Files.deleteIfExists(image);
+            Platforms.files().local().deleteIfExists(image);
             throw failure;
         }
         gallery.bar.scrollOffset = 0;

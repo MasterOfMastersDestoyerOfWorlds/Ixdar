@@ -7,7 +7,7 @@ import java.util.TreeSet;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -25,7 +25,7 @@ import ixdar.scenes.mesh.MeshNodeViewerScene;
  * the viewer's mesh, and the same object for any bundle or finished graph, which the golden
  * fingerprint tests and the snapshot entry point record.
  */
-@AutomationRouteAnnotation(path = "/mesh/fingerprint", method = APIMethod.GET)
+@AutomationRouteAnnotation(path = "/mesh/fingerprint", method = ApiMethod.GET)
 public class Fingerprint extends AutomationEndpoint implements AutomationRoute {
     public static final String ALGORITHM = "algorithm";
 

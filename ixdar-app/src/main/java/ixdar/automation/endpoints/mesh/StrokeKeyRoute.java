@@ -1,20 +1,15 @@
 package ixdar.automation.endpoints.mesh;
 
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.Locale;
-
 
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
-import ixdar.geometry.mesh.data.paths.query.NearestVertex;
-import ixdar.geometry.mesh.data.paths.SurfaceAnchors;
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -23,23 +18,26 @@ import ixdar.automation.AutomationEndpoint;
 import ixdar.geometry.mesh.data.analysis.curvature.SurfaceRidges;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.io.MeshLoader;
+import ixdar.geometry.mesh.data.paths.SurfaceAnchors;
+import ixdar.geometry.mesh.data.paths.query.NearestVertex;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.sculpt.AnchoredStroke;
 import ixdar.geometry.mesh.data.sculpt.KeyCandidates;
 import ixdar.geometry.mesh.data.sculpt.KeyStrokeMatch;
 import ixdar.geometry.mesh.data.sculpt.SculptSync;
-import ixdar.geometry.mesh.data.sculpt.StrokeSidecar;
 import ixdar.geometry.mesh.data.sculpt.StrokeKey;
+import ixdar.geometry.mesh.data.sculpt.StrokeSidecar;
 import ixdar.geometry.mesh.data.sculpt.StrokeSketch;
 import ixdar.nodegraph.nodes.modifier.StrokeSculptNode;
+import ixdar.platform.Platforms;
 
 /**
  * The judge's stroke answer key: the strokes that move a sculpt's base onto its goal at several
  * counts, each written as a synced stroke layer and scored, with the offset maps and an optional
  * grading of another stroke set against the key.
  */
-@AutomationRouteAnnotation(path = "/mesh/stroke-key", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "/mesh/stroke-key", method = ApiMethod.POST)
 public class StrokeKeyRoute extends AutomationEndpoint implements AutomationRoute {
 
     public static final String BASE = "base";
@@ -92,8 +90,8 @@ public class StrokeKeyRoute extends AutomationEndpoint implements AutomationRout
             Path goalPath = existingFile("--goal", text(body, GOAL));
             Path templatePath = existingFile("--template", text(body, TEMPLATE));
             Path out = Path.of(text(body, OUT)).toAbsolutePath().normalize();
-            Files.createDirectories(out);
-            StrokeSketch template = StrokeSketch.parse(new String(Files.readAllBytes(templatePath),
+            Platforms.files().local().createDirectories(out);
+            StrokeSketch template = StrokeSketch.parse(new String(Platforms.files().readAllBytes(templatePath),
                     StandardCharsets.UTF_8), templatePath.toString());
             String symmetry = body.has(SYMMETRY) ? body.get(SYMMETRY).getAsString().trim() : DEFAULT_SYMMETRY;
             StrokeKey key = new StrokeKey();
@@ -108,8 +106,7 @@ public class StrokeKeyRoute extends AutomationEndpoint implements AutomationRout
             }
             key.surfaceRounds = body.has(SURFACE_ROUNDS) ? body.get(SURFACE_ROUNDS).getAsInt() : key.surfaceRounds;
             GeometryBundle base = MeshLoader.loadBundle(basePath);
-            Path baseCopy = Files.copy(Path.of(basePath), out.resolve(Path.of(basePath).getFileName()),
-                    StandardCopyOption.REPLACE_EXISTING);
+            Path baseCopy = Platforms.files().local().copyReplacing(Path.of(basePath), out.resolve(Path.of(basePath).getFileName()));
             String baseDsl = "base = load_mesh(path=\"" + baseCopy.getFileName() + "\")\n";
             MeshTopology baseMesh = base.mesh();
             MeshTopology goal = MeshLoader.load(goalPath.toString());
@@ -156,7 +153,7 @@ public class StrokeKeyRoute extends AutomationEndpoint implements AutomationRout
                     }
                     carried.strokes.add(stroke);
                 }
-                Files.write(out.resolve("goal_lines_on_base.svg"), new SculptSync(template, baseMesh, baseMesh, baseMesh)
+                Platforms.files().local().write(out.resolve("goal_lines_on_base.svg"), new SculptSync(template, baseMesh, baseMesh, baseMesh)
                         .draw(carried).getBytes(StandardCharsets.UTF_8));
             }
             JsonObject result = success();
@@ -182,14 +179,14 @@ public class StrokeKeyRoute extends AutomationEndpoint implements AutomationRout
                 Path comparePath = existingFile("--compare", body.get(COMPARE).getAsString());
                 KeyStrokeMatch match = new KeyStrokeMatch();
                 match.symmetryAxis = key.symmetryAxis;
-                String compareText = new String(Files.readAllBytes(comparePath), StandardCharsets.UTF_8);
+                String compareText = new String(Platforms.files().readAllBytes(comparePath), StandardCharsets.UTF_8);
                 StrokeSketch other = StrokeSketch.parse(compareText, comparePath.toString());
                 StrokeSidecar otherAnchors = StrokeSidecar.beside(comparePath.toString());
                 match.match(otherAnchors == null ? other : otherAnchors.sketch(other, baseMesh), largest, template,
                         baseMesh);
                 Path drawing = out.resolve("match_" + comparePath.getFileName().toString().replace(SVG_SUFFIX, "")
                         + "_key_" + key.counts[key.counts.length - 1] + SVG_SUFFIX);
-                Files.write(drawing, match.drawing.getBytes(StandardCharsets.UTF_8));
+                Platforms.files().local().write(drawing, match.drawing.getBytes(StandardCharsets.UTF_8));
                 files.add(drawing.toString());
                 JsonObject grade = new JsonObject();
                 grade.addProperty("against", key.counts[key.counts.length - 1]);
@@ -205,7 +202,7 @@ public class StrokeKeyRoute extends AutomationEndpoint implements AutomationRout
             }
             result.add("files", files);
             result.addProperty("seconds_with_loading_and_writing", (System.nanoTime() - received) / 1e9);
-            Files.write(out.resolve("key.json"), new GsonBuilder().setPrettyPrinting().create().toJson(result)
+            Platforms.files().local().write(out.resolve("key.json"), new GsonBuilder().setPrettyPrinting().create().toJson(result)
                     .getBytes(StandardCharsets.UTF_8));
             return result;
         } catch (Exception failed) {

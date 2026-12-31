@@ -4,7 +4,7 @@ import com.google.gson.JsonObject;
 
 import org.joml.Vector3f;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -14,7 +14,7 @@ import ixdar.automation.AutomationEndpoint;
 import ixdar.graphics.cameras.Camera3D;
 import ixdar.scenes.mesh.MeshNodeViewerScene;
 
-@AutomationRouteAnnotation(path = "ui/frame", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "ui/frame", method = ApiMethod.POST)
 public class Frame extends AutomationEndpoint implements AutomationRoute {
     public static final String SELECTION = "selection";
     public static final String BOUNDS = "bounds";

@@ -16,7 +16,7 @@ import ixdar.graphics.render.color.Palette;
 import ixdar.graphics.render.shaders.MeshLineShader;
 import ixdar.graphics.render.shaders.ShaderProgram;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.geometry.mesh.data.paths.query.SurfaceFaceLocator;
 import ixdar.scenes.Scene;
 
@@ -304,7 +304,7 @@ public class MeshOverlayRuntime extends HalfEdgeMeshRuntime {
             Platforms.gl().depthMask(true);
         }
         if (!drawn.isEmpty() && dotShader.ID >= 0) {
-            GL gl = Platforms.gl();
+            Gl gl = Platforms.gl();
             gl.disable(gl.POLYGON_OFFSET_FILL());
             dotShader.use(camera.view, camera.projection, model.identity());
             drawn.sort(Comparator.comparingInt(layer -> layer.order));
@@ -376,7 +376,7 @@ public class MeshOverlayRuntime extends HalfEdgeMeshRuntime {
         if (buffer.vao == 0 || vertexCount <= 0 || lineShader.ID < 0) {
             return;
         }
-        GL gl = Platforms.gl();
+        Gl gl = Platforms.gl();
         lineShader.use(camera.view, camera.projection, model.identity());
         lineShader.setVec4(SOLIDCOLOR, color);
         gl.lineWidth(width);

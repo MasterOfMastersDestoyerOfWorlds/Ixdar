@@ -2,7 +2,6 @@ package ixdar.tools.sculpt;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -221,7 +220,7 @@ public final class StrokeSculptTool extends Tool {
         String source = null;
         try {
             source = file == null || shownGraph == null ? null
-                    : new String(Files.readAllBytes(Path.of(file)), StandardCharsets.UTF_8);
+                    : new String(Platforms.files().readAllBytes(Path.of(file)), StandardCharsets.UTF_8);
         } catch (IOException unreadable) {
             Platforms.get().log(LOG_PREFIX + "cannot read " + file + ", starting from a sphere: "
                     + unreadable.getMessage());
@@ -230,7 +229,7 @@ public final class StrokeSculptTool extends Tool {
         if (source == null) {
             int serial = 1;
             Path root = ModelCatalog.repoDslRoot();
-            while (Files.exists(root.resolve(NEW_DOCUMENT_NAME + (serial == 1 ? "" : "_" + serial)
+            while (Platforms.files().exists(root.resolve(NEW_DOCUMENT_NAME + (serial == 1 ? "" : "_" + serial)
                     + MeshNodeViewerScene.DSL))) {
                 serial++;
             }
@@ -641,8 +640,8 @@ public final class StrokeSculptTool extends Tool {
         try {
             for (int pass = loadedPasses; pass < passes.size(); pass++) {
                 SculptPass drawn = passes.get(pass);
-                Files.createDirectories(folder);
-                Files.write(folder.resolve(drawn.id + SVG_SUFFIX), drawn.svg.getBytes(StandardCharsets.UTF_8));
+                Platforms.files().local().createDirectories(folder);
+                Platforms.files().local().write(folder.resolve(drawn.id + SVG_SUFFIX), drawn.svg.getBytes(StandardCharsets.UTF_8));
             }
             RingDslWriter.writeAtomically(Path.of(documentFile), source);
         } catch (IOException | RuntimeException failure) {

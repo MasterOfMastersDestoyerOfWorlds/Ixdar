@@ -1,15 +1,16 @@
 package ixdar.gui.terminal.commands;
 
-import java.io.File;
+import java.nio.file.Path;
 
 import ixdar.annotations.command.CommandAnnotation;
-import ixdar.annotations.command.Subsystem;
 import ixdar.annotations.command.OptionList;
+import ixdar.annotations.command.Subsystem;
 import ixdar.annotations.command.TerminalOption;
 import ixdar.annotations.tool.ToolRegistry_Tools;
 import ixdar.geometry.tsp.input.PointCollection;
 import ixdar.graphics.render.color.Palette;
 import ixdar.gui.terminal.Terminal;
+import ixdar.platform.Platforms;
 import ixdar.scenes.Scene;
 import ixdar.scenes.main.Toggle;
 import ixdar.tools.ControlHint;
@@ -63,13 +64,7 @@ public class ListCommand extends TerminalCommand {
     public String[] run(String[] args, int startIdx, Terminal terminal) {
         Palette palette = terminal.scene.palette;
         if (args.length == startIdx) {
-            File[] solutions = new File(terminal.directory).listFiles();
-            for (int i = 0; i < solutions.length; i++) {
-                File f = solutions[i];
-                terminal.history.addLine(f.getName(), f.isDirectory() ? palette.mutedText : palette.accent);
-            }
-            terminal.history.addLine("dir: " + terminal.directory, palette.text);
-            return new String[] { "cd " };
+            return listDirectory(terminal);
         } else {
             String target = args[startIdx];
             Scene view = terminal.dataset(Subsystem.VIEW);
@@ -126,5 +121,20 @@ public class ListCommand extends TerminalCommand {
             return null;
         }
 
+    }
+
+    /**
+     * Show the working directory for both list and check.
+     * @param terminal active command prompt
+     * @return suggested navigation command
+     */
+    public static String[] listDirectory(Terminal terminal) {
+        Palette palette = terminal.scene.palette;
+        var files = Platforms.files();
+        for (Path entry : files.entries(Path.of(terminal.directory))) {
+            terminal.history.addLine(entry.getFileName().toString(), files.isDirectory(entry) ? palette.mutedText : palette.accent);
+        }
+        terminal.history.addLine("dir: " + terminal.directory, palette.text);
+        return new String[] { "cd " };
     }
 }

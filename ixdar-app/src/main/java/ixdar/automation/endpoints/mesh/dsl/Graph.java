@@ -5,7 +5,7 @@ import java.io.IOException;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -20,7 +20,7 @@ import ixdar.scenes.model.ModelScene;
 import ixdar.tools.graph.DslGraphLayout;
 import ixdar.tools.graph.DslGraphView;
 
-@AutomationRouteAnnotation(path = "mesh/dsl/graph", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "mesh/dsl/graph", method = ApiMethod.POST)
 public class Graph extends AutomationEndpoint implements AutomationRoute {
     public static final String TEXT_PX = "text_px";
     public static final String TOGGLE_GROUP = "toggle_group";

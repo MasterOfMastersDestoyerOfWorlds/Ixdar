@@ -12,7 +12,7 @@ import ixdar.geometry.tsp.SegmentBalanceException;
 import ixdar.platform.Compat;
 import ixdar.geometry.tsp.cuts.CutMatch;
 import ixdar.geometry.tsp.cuts.engines.KnotEngine;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 import ixdar.geometry.tsp.shell.Shell;
 import ixdar.graphics.render.color.Color;
 import ixdar.gui.ui.actions.Action;
@@ -39,7 +39,7 @@ public class Knot {
     public ArrayList<Segment> manifoldSegments;
     public int numKnots;
     public HashMap<Integer, Knot> pointToInternalKnot;
-    public PointND p;
+    public PointNd p;
     public ArrayList<Knot> matchList;
     public WindingOrder order = WindingOrder.None;
     public Segment s1;
@@ -49,14 +49,14 @@ public class Knot {
     int height = -1;
 
     /**
-     * Construct a singleton (leaf) {@code Knot} wrapping a single {@link PointND}.
+     * Construct a singleton (leaf) {@code Knot} wrapping a single {@link PointNd}.
      * Registers the new knot with {@code shell}'s point map and the knot engine's
      * unvisited set, and seeds its own union-find set.
      *
      * @param pnd underlying spatial point; supplies the knot's id
      * @param shell containing shell that owns the point map and knot engine
      */
-    public Knot(PointND pnd, Shell shell) {
+    public Knot(PointNd pnd, Shell shell) {
         this.p = pnd;
         simpleConstructor(shell, p.getID());
         shell.knotEngine.unvisited.add(this);

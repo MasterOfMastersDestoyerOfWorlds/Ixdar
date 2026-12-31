@@ -1,17 +1,14 @@
 package ixdar.automation.endpoints.ui;
 
-import java.io.File;
-import java.nio.file.Files;
 import java.nio.file.Path;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -26,6 +23,7 @@ import ixdar.graphics.image.PngWriter;
 import ixdar.graphics.render.color.Color;
 import ixdar.graphics.render.color.Palette;
 import ixdar.graphics.render.color.Palettes;
+import ixdar.platform.Platforms;
 import ixdar.scenes.mesh.MeshNodeViewerScene;
 
 /**
@@ -33,7 +31,7 @@ import ixdar.scenes.mesh.MeshNodeViewerScene;
  * through the template's camera, maps each cell's silhouette into the template's pixels, and
  * measures it against the traced outline there.
  */
-@AutomationRouteAnnotation(path = "ui/outline-compare", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "ui/outline-compare", method = ApiMethod.POST)
 public class OutlineCompare extends AutomationEndpoint implements AutomationRoute {
 
     public static final String OUTLINES = "outlines";
@@ -77,7 +75,7 @@ public class OutlineCompare extends AutomationEndpoint implements AutomationRout
         Path outlinesPath = existingFile("--outlines", body.get(OUTLINES).getAsString());
         StrokeSketch template = StrokeSketch.read(outlinesPath.toString());
         Path outDirectory = root.resolve(body.has(OUT) ? body.get(OUT).getAsString() : DEFAULT_OUT);
-        Files.createDirectories(outDirectory);
+        Platforms.files().local().createDirectories(outDirectory);
         float[][] traces = template.cellOutlines();
         int cellWidth = template.cellWidth;
         int cellHeight = template.cellHeight;
@@ -190,7 +188,7 @@ public class OutlineCompare extends AutomationEndpoint implements AutomationRout
         }
         Path overlayPath = outDirectory.resolve(OVERLAY_FILE);
         if (overlay != null) {
-            PngWriter.write(overlay, new File(overlayPath.toString()));
+            PngWriter.write(overlay, overlayPath);
         }
         JsonObject result = success();
         result.add("cells", cells);

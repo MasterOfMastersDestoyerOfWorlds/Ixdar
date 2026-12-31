@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 
 import ixdar.gui.ui.menu.MenuBox;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.platform.Platform;
 import ixdar.platform.input.Keys;
 import ixdar.scenes.Scene;
@@ -34,7 +34,7 @@ class ModelSceneDefaultToolTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     private boolean suiteMenuVisible;
 

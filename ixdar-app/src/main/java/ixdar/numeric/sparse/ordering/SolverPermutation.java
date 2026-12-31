@@ -112,7 +112,7 @@ public final class SolverPermutation {
 
     /**
      * Approximate-minimum-degree fill-reducing ordering of the compact free-variable subgraph, via
-     * the SuiteSparse {@link AMDOrdering} port the seamless stage uses. The symmetric adjacency is
+     * the SuiteSparse {@link AmdOrdering} port the seamless stage uses. The symmetric adjacency is
      * packed row by row into a pattern-only {@link NormalMatrix}; the ordering sorts and dedupes
      * each row itself.
      *
@@ -133,7 +133,7 @@ public final class SolverPermutation {
         Arrays.fill(rowValue, PATTERN_ENTRY);
         NormalMatrix pattern = new NormalMatrix(n, rowStart, rowColumn, rowValue, new double[n],
                 new double[n]);
-        AMDOrdering ordering = new AMDOrdering();
+        AmdOrdering ordering = new AmdOrdering();
         ordering.order(pattern);
         return ordering.permutation;
     }

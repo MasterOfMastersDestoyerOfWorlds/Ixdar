@@ -1,23 +1,22 @@
 package ixdar.automation.endpoints.mesh.dsl;
 
-import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Map;
 
 import com.google.gson.JsonObject;
 
-import java.nio.file.Files;
-import java.util.Map;
-
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
 import ixdar.annotations.automation.RouteParamType;
-import ixdar.devtools.ValidateDsl;
 import ixdar.automation.AutomationEndpoint;
+import ixdar.devtools.ValidateDsl;
 import ixdar.platform.LaunchProperties;
+import ixdar.platform.Platforms;
 
-@AutomationRouteAnnotation(path = "/mesh/dsl/validate", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "/mesh/dsl/validate", method = ApiMethod.POST)
 public class Validate extends AutomationEndpoint implements AutomationRoute {
     public static final String DSL = "dsl";
     public static final String EXPORT = "export";
@@ -34,38 +33,23 @@ public class Validate extends AutomationEndpoint implements AutomationRoute {
             return failure("Missing required field: dsl (DSL source text or file path)");
         }
 
-        File sourceFile = dslFile(dslSource);
+        Path named = dslSource.indexOf('\n') >= 0 || dslSource.length() > MAX_PATH_LENGTH ? null : resolvePath(dslSource);
+        Path sourceFile = named != null && Platforms.files().isRegularFile(named) ? named : null;
         if (sourceFile != null) {
-            dslSource = Files.readString(sourceFile.toPath());
+            dslSource = Platforms.files().local().readString(sourceFile);
         }
 
         String skillDir = LaunchProperties.userHome() + "/.ix/voyage/skills";
         Map<String, Object> result = ValidateDsl.validate(
                 dslSource,
-                sourceFile == null ? null : sourceFile.toPath(),
+                sourceFile,
                 skillDir,
                 exportPath);
         JsonObject json = GSON.toJsonTree(result).getAsJsonObject();
         if (sourceFile != null) {
-            json.addProperty("dslPath", sourceFile.getAbsolutePath());
+            json.addProperty("dslPath", sourceFile.toAbsolutePath().toString());
         }
         return json;
-    }
-
-    /**
-     * Interpret the {@code dsl} value as a filename when one exists, so callers can pass
-     * either source text or a path. A relative path is tried against the working directory
-     * and then the checkout root, so both spellings a caller might type resolve.
-     *
-     * @param dslValue the request's {@code dsl} field
-     * @return the existing file it names, or {@code null} when it is source text
-     */
-    private static File dslFile(String dslValue) {
-        if (dslValue.indexOf('\n') >= 0 || dslValue.length() > MAX_PATH_LENGTH) {
-            return null;
-        }
-        File named = resolvePath(dslValue);
-        return named != null && named.isFile() ? named : null;
     }
 
     @Override

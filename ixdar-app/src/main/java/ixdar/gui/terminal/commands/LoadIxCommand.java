@@ -1,13 +1,14 @@
 package ixdar.gui.terminal.commands;
 
-import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
 
+import ixdar.geometry.tsp.PointSetPath;
 import ixdar.annotations.command.CommandAnnotation;
 import ixdar.annotations.command.Subsystem;
-import ixdar.gui.terminal.TerminalParseException;
 import ixdar.gui.terminal.Terminal;
-import ixdar.platform.file.FileManagement;
+import ixdar.gui.terminal.TerminalParseException;
+import ixdar.platform.Platforms;
 import ixdar.scenes.main.MainScene;
 
 /**
@@ -16,7 +17,6 @@ import ixdar.scenes.main.MainScene;
  */
 @CommandAnnotation(id = "ld", acts = Subsystem.FILES)
 public class LoadIxCommand extends TerminalCommand {
-    public static final String IX = ".ix";
 
     public static String cmd = "ld";
 
@@ -79,7 +79,7 @@ public class LoadIxCommand extends TerminalCommand {
      * @throws TerminalParseException if reading/loading the file fails
      */
     public static MainScene run(String fileName) throws TerminalParseException {
-        FileManagement.updateTestFileCache(fileName);
+        Platforms.get().rememberOpenedFile(fileName);
         try {
             return MainScene.open(fileName);
         } catch (IOException e) {
@@ -103,17 +103,12 @@ public class LoadIxCommand extends TerminalCommand {
     @Override
     public String[] run(String[] args, int startIdx, Terminal terminal) {
         String fileName = args[startIdx];
-        if (fileName.contains(IX)) {
-            fileName = fileName.split(IX)[0];
+        Path newDir = PointSetPath.solutionPath(fileName);
+        if (!Platforms.files().isDirectory(newDir.getParent())) {
+            newDir = Path.of(terminal.directory).resolve(newDir.getFileName());
         }
-        String firstPart = fileName.split("_")[0];
-        File dir = new File(FileManagement.SOLUTIONS_FOLDER, firstPart);
-        if (!dir.exists()) {
-            dir = new File(terminal.directory);
-        }
-        File newDir = new File(dir, fileName + IX);
-        String dirLoc = newDir.getPath();
-        if (newDir.exists() && newDir.isFile()) {
+        String dirLoc = newDir.toString();
+        if (Platforms.files().exists(newDir) && Platforms.files().isRegularFile(newDir)) {
             try {
                 run(fileName);
                 return new String[] { "ls " };

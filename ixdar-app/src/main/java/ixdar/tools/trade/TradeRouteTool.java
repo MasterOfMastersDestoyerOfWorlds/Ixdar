@@ -10,7 +10,7 @@ import ixdar.game.trade.economy.Loop;
 import ixdar.game.trade.map.Place;
 import ixdar.graphics.cameras.Camera2D;
 import ixdar.graphics.render.color.Color;
-import ixdar.graphics.render.sdf.SDFCircle;
+import ixdar.graphics.render.sdf.SdfCircle;
 import ixdar.gui.ui.text.HyperString;
 import ixdar.platform.input.Keys;
 import ixdar.scenes.trade.TradeScene;
@@ -33,7 +33,7 @@ public abstract class TradeRouteTool extends Tool {
     /** The first place of a two-click operation, or null. */
     public Place pending;
     protected final TradeScene scene;
-    protected final SDFCircle ring = new SDFCircle();
+    protected final SdfCircle ring = new SdfCircle();
 
     /**
      * A route tool over the trade scene.

@@ -1,29 +1,21 @@
 package ixdar.automation.endpoints.mesh.skeleton;
 
-import java.io.File;
 import java.io.IOException;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
 import ixdar.annotations.automation.RouteParamType;
-import ixdar.geometry.mesh.data.analysis.skeleton.MeshSkeletonComparator;
-import ixdar.geometry.mesh.data.analysis.skeleton.MeshSkeletonExtractor;
-import ixdar.geometry.mesh.data.io.MeshLoader;
-import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.automation.AutomationEndpoint;
 
 /**
  * Detailed skeleton comparison returning per-joint 3D position deltas. Pure CPU
  * — no GL context needed.
  */
-@AutomationRouteAnnotation(path = "mesh/skeleton/compare-detailed", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "mesh/skeleton/compare-detailed", method = ApiMethod.POST)
 public class CompareDetailed extends AutomationEndpoint implements AutomationRoute {
     public static final String GENERATED = "generated";
     public static final String REFERENCE = "reference";
@@ -31,36 +23,7 @@ public class CompareDetailed extends AutomationEndpoint implements AutomationRou
     public static final int DEFAULT_VOXEL_RESOLUTION = 128;
     @Override
     public JsonObject endpointHandler(JsonObject body) throws IOException {
-        try {
-            String generatedPath = body.has(GENERATED) ? body.get(GENERATED).getAsString() : "";
-            String referencePath = body.has(REFERENCE) ? body.get(REFERENCE).getAsString() : "";
-            int resolution = body.has(RESOLUTION) ? body.get(RESOLUTION).getAsInt() : DEFAULT_VOXEL_RESOLUTION;
-            if (generatedPath.isEmpty() || referencePath.isEmpty()) {
-                return failure("Provide 'generated' and 'reference' OBJ paths");
-            }
-            File genFile = existingFile("--generated", generatedPath).toFile();
-            File refFile = existingFile("--reference", referencePath).toFile();
-            MeshTopology genMesh = MeshLoader.load(genFile.getAbsolutePath());
-            MeshTopology refMesh = MeshLoader.load(refFile.getAbsolutePath());
-
-            MeshSkeletonExtractor.SkeletonResult genSkel = MeshSkeletonExtractor.extract(genMesh, resolution);
-            MeshSkeletonExtractor.SkeletonResult refSkel = MeshSkeletonExtractor.extract(refMesh, resolution);
-
-            MeshSkeletonComparator.DetailedComparisonResult comparison = MeshSkeletonComparator.compareDetailed(genSkel,
-                    refSkel);
-
-            Gson gson = new GsonBuilder().setPrettyPrinting().create();
-            JsonObject result = JsonParser.parseString(
-                    gson.toJson(comparison)).getAsJsonObject();
-            result.addProperty(OK, true);
-            result.addProperty("generated_path", genFile.getAbsolutePath());
-            result.addProperty("reference_path", refFile.getAbsolutePath());
-            result.addProperty(RESOLUTION, resolution);
-
-            return result;
-        } catch (Exception e) {
-            return failure(e.getMessage());
-        }
+        return Compare.compare(body, true);
     }
 
     @Override

@@ -3,7 +3,7 @@ package ixdar.scenes.menu;
 import java.util.List;
 
 import ixdar.annotations.scene.SceneAnnotation;
-import ixdar.graphics.render.sdf.SDFFluid;
+import ixdar.graphics.render.sdf.SdfFluid;
 import ixdar.gui.ui.menu.MenuBox;
 import ixdar.gui.ui.menu.MenuScrollBox;
 import ixdar.platform.Platforms;
@@ -22,7 +22,7 @@ public class MenuScene extends Scene {
     public MenuBox menu;
 
     /** The animated backdrop drawn behind the visible menu. */
-    public SDFFluid fluid;
+    public SdfFluid fluid;
 
     /**
      * Draw the menu over its backdrop while it is visible. The menu and backdrop are built here
@@ -32,7 +32,7 @@ public class MenuScene extends Scene {
     public void drawScene() {
         if (menu == null) {
             menu = new MenuBox(this);
-            fluid = new SDFFluid();
+            fluid = new SdfFluid();
         }
         if (MenuBox.menuVisible) {
             fluid.draw(0, 0, Platforms.get().getFrameBufferWidth(), Platforms.get().getFrameBufferHeight(), null,

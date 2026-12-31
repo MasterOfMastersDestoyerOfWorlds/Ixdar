@@ -16,7 +16,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 import ixdar.geometry.tsp.points.PointSet;
 import ixdar.graphics.cameras.Bounds;
 import ixdar.graphics.cameras.Camera2D;
@@ -26,7 +26,7 @@ import ixdar.input.MouseTrap;
 import ixdar.input.PointerDispatcher;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.platform.gl.headless.HeadlessPlatform;
 import ixdar.platform.input.KeyNames;
 import ixdar.platform.input.PointerRegion;
@@ -90,7 +90,7 @@ class CanvasScrollTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     private Camera2D camera;
 
@@ -111,8 +111,8 @@ class CanvasScrollTest {
         suiteGl = Platforms.gl();
         Platforms.init(new HeadlessPlatform(WINDOW_WIDTH, WINDOW_HEIGHT, CONTENT_SCALE), GlStandIn.create());
         PointSet points = new PointSet();
-        points.add(new PointND.Double(0.0, 0.0));
-        points.add(new PointND.Double(POINT_SPAN, POINT_SPAN));
+        points.add(new PointNd.Double(0.0, 0.0));
+        points.add(new PointNd.Double(POINT_SPAN, POINT_SPAN));
         camera = new Camera2D((int) VIEW_WIDTH, (int) VIEW_HEIGHT, 1f, 0, VIEW_OFFSET_Y, points);
         Map<String, Bounds> views = new HashMap<>();
         views.put(VIEW, new Bounds(0, VIEW_OFFSET_Y, VIEW_WIDTH, VIEW_HEIGHT, VIEW));

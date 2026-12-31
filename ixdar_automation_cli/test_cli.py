@@ -721,14 +721,14 @@ class LaunchEntryTest(unittest.TestCase):
   "configurations": [
     {
       "name": "Mesh Node Viewer",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "mesh-viewer",
       "vmArgs": ["${config:java.profiler.args}", "-Xmx4g"],
       "cwd": "${workspaceFolder}/ixdar-app",
     },
     {
       "name": "Quad Layout",
-      "mainClass": "ixdar.canvas.IxdarWindow",
+      "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
       "args": "quad-layout",
       "vmArgs": "-enableassertions -Xmx4g"
     },
@@ -819,7 +819,7 @@ class LaunchEntryTest(unittest.TestCase):
         self.assertIn("-Dixdar.headless=true", command)
         self.assertLess(command.index("-Xmx4g"), command.index("-Dixdar.headless=true"))
         self.assertEqual("mesh-viewer", command[-1])
-        self.assertEqual("ixdar.canvas.IxdarWindow", command[-2])
+        self.assertEqual("ixdar.platform.gl.lwjgl.IxdarWindow", command[-2])
 
     def test_launch_expands_user_home_and_environment_variables_as_vs_code_does(self):
         # An entry names files outside the checkout through ${userHome}; left unexpanded the JVM
@@ -1229,7 +1229,7 @@ class CliTest(unittest.TestCase):
         with patch.object(run_scene, "launch_classpath", return_value="/cp"):
             command = run_scene._java_command("mesh-viewer", [], "", "")
         self.assertIn("-Dixdar.headless=true", command)
-        self.assertLess(command.index("-Dixdar.headless=true"), command.index("ixdar.canvas.IxdarWindow"))
+        self.assertLess(command.index("-Dixdar.headless=true"), command.index("ixdar.platform.gl.lwjgl.IxdarWindow"))
         package = os.path.dirname(mesh_viewer.__file__)
         for name in sorted(os.listdir(package)):
             if not name.endswith(".py"):
@@ -1237,7 +1237,7 @@ class CliTest(unittest.TestCase):
             with open(os.path.join(package, name), encoding="utf-8") as handle:
                 source = handle.read()
             self.assertNotIn("headless=False", source, f"{name} registers a windowed scene")
-            if '"ixdar.canvas.IxdarWindow",' in source and '"mainClass"' not in source:
+            if '"ixdar.platform.gl.lwjgl.IxdarWindow",' in source and '"mainClass"' not in source:
                 self.assertIn("-Dixdar.headless=true", source, f"{name} launches IxdarWindow without the headless flag")
 
     def test_profile_capture_finds_a_scene_s_capture_by_pid_or_the_newest(self):
@@ -2307,7 +2307,7 @@ class SceneLimitTest(unittest.TestCase):
     def test_launch_refuses_while_the_checkout_has_a_live_scene(self):
         os.makedirs(os.path.join(self.root, ".vscode"))
         with open(os.path.join(self.root, ".vscode", "launch.json"), "w", encoding="utf-8") as handle:
-            json.dump({"configurations": [{"name": "Quad Layout", "mainClass": "ixdar.canvas.IxdarWindow",
+            json.dump({"configurations": [{"name": "Quad Layout", "mainClass": "ixdar.platform.gl.lwjgl.IxdarWindow",
                                            "args": "quad-layout"}]}, handle)
         live = self.spawn_scene()
         self.publish(live, "quad-layout")
@@ -2552,7 +2552,7 @@ class SceneHostTest(unittest.TestCase):
         def java_command(scene, properties, profiler_argument, coverage_path, heap=""):
             return ["java", "-Dixdar.headless=true", *(f"-D{entry}" for entry in properties),
                     f"-XX:ErrorFile={self.root}/ixdar-app/target/hs_err_pid%p.log", "-cp", "linux.jar",
-                    "ixdar.canvas.IxdarWindow", scene]
+                    "ixdar.platform.gl.lwjgl.IxdarWindow", scene]
 
         def ready(client, process, log_path, await_log, timeout):
             self.sessions[int(client.base_url.rsplit(":", 1)[1])] = process

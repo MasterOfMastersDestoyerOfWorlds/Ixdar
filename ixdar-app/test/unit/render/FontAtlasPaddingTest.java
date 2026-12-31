@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 import com.google.gson.Gson;
 
 import ixdar.graphics.render.text.Font;
-import ixdar.graphics.render.text.FontAtlasDTO;
+import ixdar.graphics.render.text.FontAtlasDto;
 
 /**
  * The font atlas pads every glyph for the coarsest mipmap level whose median the text shader uses,
@@ -35,23 +35,23 @@ class FontAtlasPaddingTest {
      */
     @Test
     void glyphQuadsLeaveRoomForEveryMipmapLevelTheMedianSamples() throws IOException {
-        FontAtlasDTO atlas = new Gson().fromJson(Files.readString(ATLAS, StandardCharsets.UTF_8), FontAtlasDTO.class);
+        FontAtlasDto atlas = new Gson().fromJson(Files.readString(ATLAS, StandardCharsets.UTF_8), FontAtlasDto.class);
         double reach = BILINEAR_REACH_TEXELS * Math.pow(2, Math.ceil(Font.MEDIAN_MAX_MIP_LEVEL));
-        List<FontAtlasDTO.GlyphEntry> drawn = new ArrayList<>();
-        for (FontAtlasDTO.GlyphEntry glyph : atlas.glyphs) {
+        List<FontAtlasDto.GlyphEntry> drawn = new ArrayList<>();
+        for (FontAtlasDto.GlyphEntry glyph : atlas.glyphs) {
             if (glyph.atlasBounds != null) {
                 drawn.add(glyph);
             }
         }
         assertTrue(drawn.size() > 1, "the atlas lists drawn glyphs");
         for (int first = 0; first < drawn.size(); first++) {
-            FontAtlasDTO.Rect bounds = drawn.get(first).atlasBounds;
+            FontAtlasDto.Rect bounds = drawn.get(first).atlasBounds;
             double border = Math.min(Math.min(bounds.left, bounds.bottom),
                     Math.min(atlas.atlas.width - bounds.right, atlas.atlas.height - bounds.top));
             assertTrue(border >= reach, "glyph " + drawn.get(first).unicode + " is " + border
                     + " texels from the atlas border, under the " + reach + " texel reach");
             for (int second = first + 1; second < drawn.size(); second++) {
-                FontAtlasDTO.Rect other = drawn.get(second).atlasBounds;
+                FontAtlasDto.Rect other = drawn.get(second).atlasBounds;
                 double gap = Math.max(Math.max(other.left - bounds.right, bounds.left - other.right),
                         Math.max(other.bottom - bounds.top, bounds.bottom - other.top));
                 assertTrue(gap >= 2 * reach, "glyphs " + drawn.get(first).unicode + " and "

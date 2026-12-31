@@ -3,9 +3,9 @@ package ixdar.scenes.anatomy;
 import ixdar.annotations.scene.SceneAnnotation;
 import ixdar.geometry.tsp.knot.Knot;
 import ixdar.geometry.tsp.knot.Segment;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 import ixdar.graphics.render.color.Color;
-import ixdar.graphics.render.sdf.SDFLine;
+import ixdar.graphics.render.sdf.SdfLine;
 import ixdar.gui.ui.Drawing;
 import ixdar.scenes.Scene;
 
@@ -15,11 +15,11 @@ public class DashedLineRoundScene extends Scene {
     public static final int STROKE_WIDTH_SCALE = 10;
     public static final float INITIAL_DASH_LENGTH = 0.2f;
     public static final float DASH_LENGTH = 0.4f;
-    public PointND point2;
-    public PointND point1;
+    public PointNd point2;
+    public PointNd point1;
 
     /** The renderer the segment is drawn through, whose shader the code pane shows. */
-    public SDFLine line;
+    public SdfLine line;
 
     private Segment lineSegment;
 
@@ -38,8 +38,8 @@ public class DashedLineRoundScene extends Scene {
     @Override
     public void initPoints() {
         super.initPoints();
-        point1 = new PointND.Double(-ENDPOINT_OFFSET, -ENDPOINT_OFFSET);
-        point2 = new PointND.Double(ENDPOINT_OFFSET, ENDPOINT_OFFSET);
+        point1 = new PointNd.Double(-ENDPOINT_OFFSET, -ENDPOINT_OFFSET);
+        point2 = new PointNd.Double(ENDPOINT_OFFSET, ENDPOINT_OFFSET);
         shell.add(point1);
         shell.add(point2);
     }
@@ -55,7 +55,7 @@ public class DashedLineRoundScene extends Scene {
         Knot knot1 = new Knot(point1, shell);
         Knot knot2 = new Knot(point2, shell);
         lineSegment = new Segment(knot1, knot2, distanceMatrix);
-        line = new SDFLine();
+        line = new SdfLine();
         Drawing.strokeSegment(line, lineSegment, STROKE_WIDTH_SCALE * Drawing.MIN_THICKNESS * camera2D.ScaleFactor, true,
                 INITIAL_DASH_LENGTH, 0.0f, true, false, false, camera2D);
         initCodePane("Dashed Line Round SDF", line.getShader(), line);

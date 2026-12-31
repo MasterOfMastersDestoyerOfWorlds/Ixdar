@@ -1,23 +1,23 @@
 package ixdar.automation.endpoints.mesh;
 
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Map;
+
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
-import ixdar.automation.AutomationEndpoint;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
 import ixdar.annotations.automation.RouteParamType;
+import ixdar.automation.AutomationEndpoint;
 import ixdar.geometry.mesh.data.analysis.segmentation.MeshSegmenter;
 import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 
-import java.io.File;
-import java.io.IOException;
-import java.util.Map;
-
-@AutomationRouteAnnotation(path = "/mesh/segmentation", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "/mesh/segmentation", method = ApiMethod.POST)
 public class Segmentation extends AutomationEndpoint implements AutomationRoute {
     public static final String PATH = "path";
     public static final String METHOD = "method";
@@ -34,11 +34,11 @@ public class Segmentation extends AutomationEndpoint implements AutomationRoute 
         int nClusters = body.has(N_CLUSTERS)
                 ? body.get(N_CLUSTERS).getAsInt()
                 : DEFAULT_CLUSTER_COUNT;
-        File f = resolvePath(path);
+        Path f = resolvePath(path);
         if (f == null) {
             return failure("File not found: " + path);
         }
-        MeshTopology mesh = MeshLoader.load(f.getAbsolutePath());
+        MeshTopology mesh = MeshLoader.load(f.toAbsolutePath().toString());
         Map<String, int[]> tags;
         switch (method) {
         case "components" -> tags = MeshSegmenter.segmentComponents(mesh);

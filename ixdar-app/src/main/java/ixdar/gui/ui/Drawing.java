@@ -13,7 +13,7 @@ import ixdar.geometry.tsp.cuts.CutMatch;
 import ixdar.geometry.tsp.cuts.CutMatchList;
 import ixdar.geometry.tsp.knot.Knot;
 import ixdar.geometry.tsp.knot.Segment;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 import ixdar.geometry.tsp.points.PointSet;
 import ixdar.geometry.tsp.shell.DistanceMatrix;
 import ixdar.geometry.tsp.shell.Shell;
@@ -22,8 +22,8 @@ import ixdar.graphics.cameras.Camera2D;
 import ixdar.graphics.render.color.Color;
 import ixdar.graphics.render.color.ColorFixedLerp;
 import ixdar.graphics.render.color.Palette;
-import ixdar.graphics.render.sdf.SDFCircle;
-import ixdar.graphics.render.sdf.SDFLine;
+import ixdar.graphics.render.sdf.SdfCircle;
+import ixdar.graphics.render.sdf.SdfLine;
 import ixdar.graphics.render.text.Font;
 import ixdar.gui.ui.text.HyperString;
 import ixdar.platform.Platforms;
@@ -33,7 +33,7 @@ import ixdar.scenes.main.Toggle;
 /**
  * Static helper for low-level scene-overlay draw calls (segments, circles,
  * paths, knots, cut-match diagrams). Owns a per-platform set of cached
- * {@link SDFLine} / {@link SDFCircle} / {@link Font} instances and computes
+ * {@link SdfLine} / {@link SdfCircle} / {@link Font} instances and computes
  * camera-relative thickness/font sizes from the current shell extent.
  */
 public class Drawing {
@@ -51,8 +51,8 @@ public class Drawing {
     public static float CIRCLE_RADIUS = 7.5f;
 
     public static HashMap<Integer, Drawing> drawing = new HashMap<>();
-    public SDFLine sdfLine;
-    public SDFCircle circle;
+    public SdfLine sdfLine;
+    public SdfCircle circle;
     public Font font;
     public int platformId;
 
@@ -62,8 +62,8 @@ public class Drawing {
      * map keyed by platform id.
      */
     public Drawing() {
-        sdfLine = new SDFLine();
-        circle = new SDFCircle();
+        sdfLine = new SdfLine();
+        circle = new SdfCircle();
         font = Font.DEFAULT_FONT;
         font.loadMetrics();
         platformId = Platforms.gl().getPlatformID();
@@ -183,7 +183,7 @@ public class Drawing {
 
         d.font.drawHyperString(sbe.x2, midCoords[0], midCoords[1], FONT_HEIGHT_PIXELS, camera);
 
-        PointND pND = (ex1.getKnotPoint(topKnot.knotPointsFlattened)).p;
+        PointNd pND = (ex1.getKnotPoint(topKnot.knotPointsFlattened)).p;
         Vector2d knotPoint1 = pND.toVector2d();
 
         firstCoords[0] = camera.pointTransformX(knotPoint1.x);
@@ -196,7 +196,7 @@ public class Drawing {
         drawSegment(ex1, palette.success, camera);
 
 
-        PointND pND2 = (ex2.getKnotPoint(topKnot.knotPointsFlattened)).p;
+        PointNd pND2 = (ex2.getKnotPoint(topKnot.knotPointsFlattened)).p;
 
         Vector2d knotPoint2 = pND2.toVector2d();
 
@@ -287,7 +287,7 @@ public class Drawing {
 
     /**
      * Set the shared line's stroke for {@code s} with round caps and no arrow, as
-     * {@link #strokeSegment(SDFLine, Segment, float, boolean, float, float, boolean, boolean, boolean, Camera2D)}
+     * {@link #strokeSegment(SdfLine, Segment, float, boolean, float, float, boolean, boolean, boolean, Camera2D)}
      * does.
      *
      * @param s          segment about to be drawn
@@ -317,7 +317,7 @@ public class Drawing {
      * @param arrow      whether the line ends in an arrowhead
      * @param camera     camera projecting the segment
      */
-    public static void strokeSegment(SDFLine line, Segment s, float lineWidth, boolean dashed, float dashLength,
+    public static void strokeSegment(SdfLine line, Segment s, float lineWidth, boolean dashed, float dashLength,
             float dashRate, boolean roundCaps, boolean endCaps, boolean arrow, Camera2D camera) {
         Vector2f base = s.getPointSpaceVector(s.first);
         Vector2f dashEnd = s.getPointSpaceVector(s.last).sub(base).normalize().mul(dashLength).add(base);
@@ -386,7 +386,7 @@ public class Drawing {
      * @param color2 color at {@code s.last}
      * @param camera the active scene camera
      */
-    public static void drawGradientSegment(SDFLine line, Segment s, Color color1, Color color2, Camera2D camera) {
+    public static void drawGradientSegment(SdfLine line, Segment s, Color color1, Color color2, Camera2D camera) {
         Vector2d first;
         Vector2d last;
         if (!s.first.isSingleton()) {
@@ -498,14 +498,14 @@ public class Drawing {
         } else {
             d.sdfLine.setStroke(lineThickness * scale, false);
         }
-        PointND last = shell.getLast();
-        PointND next;
+        PointNd last = shell.getLast();
+        PointNd next;
         int count = 0;
         if (drawNumbers) {
             ArrayList<HyperString> hyperStrings = shell.getHyperStrings(color);
             ArrayList<Vector2f> xLoc = new ArrayList<>();
             for (HyperString h : hyperStrings) {
-                PointND p = (PointND) h.getData();
+                PointNd p = (PointNd) h.getData();
                 float x = camera.pointTransformX(p.getScreenX());
                 float y = camera.pointTransformY(p.getScreenY());
                 next = shell.getNext(count);
@@ -522,7 +522,7 @@ public class Drawing {
             }
             d.font.drawHyperStrings(hyperStrings, xLoc, scale * FONT_HEIGHT_LABELS_PIXELS, camera);
         }
-        for (PointND p : shell) {
+        for (PointNd p : shell) {
             next = shell.getNext(count);
             float x = camera.pointTransformX(p.getScreenX());
             float y = camera.pointTransformY(p.getScreenY());

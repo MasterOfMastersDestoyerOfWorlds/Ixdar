@@ -4,14 +4,14 @@ import java.io.IOException;
 
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
 import ixdar.automation.AutomationEndpoint;
 import ixdar.scenes.mesh.MeshNodeViewerScene;
 
-@AutomationRouteAnnotation(path = "ui/projection", method = APIMethod.GET)
+@AutomationRouteAnnotation(path = "ui/projection", method = ApiMethod.GET)
 public class ProjectionGet extends AutomationEndpoint implements AutomationRoute {
     /**
      * {@code GET /ui/projection}: report whether the active mesh-node viewer is

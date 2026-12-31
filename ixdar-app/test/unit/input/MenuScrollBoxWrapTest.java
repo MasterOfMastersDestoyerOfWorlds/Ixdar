@@ -17,14 +17,14 @@ import ixdar.gui.ui.menu.MenuScrollBox;
 import ixdar.gui.ui.menu.model.SceneModelMenu;
 import ixdar.gui.ui.text.HyperWord;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.scenes.Scene;
 import ixdar.platform.Platform;
 import unit.GlStandIn;
 
 /**
  * A menu box's rows wrap through HyperString, and its clicks, scroll limit and centring count the
- * rows HyperString reports. The real font atlas loads over a GL stand-in.
+ * rows HyperString reports. The real font atlas loads over a Gl stand-in.
  */
 class MenuScrollBoxWrapTest {
 
@@ -49,12 +49,12 @@ class MenuScrollBoxWrapTest {
 
     private Platform suitePlatform;
 
-    private GL suiteGl;
+    private Gl suiteGl;
 
     private Camera2D camera;
 
     /**
-     * Pair the suite's platform with a GL that does nothing, so the drawing font loads.
+     * Pair the suite's platform with a Gl that does nothing, so the drawing font loads.
      */
     @BeforeEach
     void installGlStandIn() {
@@ -65,7 +65,7 @@ class MenuScrollBoxWrapTest {
     }
 
     /**
-     * Put the suite's GL back.
+     * Put the suite's Gl back.
      */
     @AfterEach
     void restoreSuiteGl() {

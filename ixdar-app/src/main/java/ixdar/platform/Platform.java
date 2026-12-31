@@ -1,8 +1,11 @@
 package ixdar.platform;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
@@ -13,22 +16,29 @@ import ixdar.geometry.mesh.quadlayout.quantization.NativeIntegerProgramBackend;
 import ixdar.numeric.sparse.chol.NativeCholeskyBackend;
 import ixdar.graphics.image.PixelImage;
 import ixdar.graphics.render.Texture;
-import ixdar.graphics.render.model.ModelRuntime;
-import ixdar.graphics.render.text.FontAtlasDTO;
+import ixdar.graphics.render.text.FontAtlasDto;
 import ixdar.platform.concurrent.WorkerPool;
+import ixdar.platform.file.PlatformFiles;
 import ixdar.platform.file.TextFile;
 import ixdar.platform.gl.DecodedImage;
-import ixdar.platform.gl.GL;
+import ixdar.platform.gl.Gl;
 import ixdar.platform.gl.IxBuffer;
 import ixdar.platform.json.JsonValue;
 
 /**
- * Windowing / OS abstraction sibling of {@link GL}. Implementations: {@code LwjglPlatform}
+ * Windowing / OS abstraction sibling of {@link Gl}. Implementations: {@code LwjglPlatform}
  * (desktop), {@code HeadlessPlatform} (CI / tests), {@code WebPlatform} (TeaVM browser).
  */
 public interface Platform {
 
+    String CACHE_FILE = "cache";
     String APP_DIRECTORY_NAME = "Ixdar";
+
+    /**
+     * Storage available to this platform.
+     * @return the platform file backend
+     */
+    PlatformFiles files();
 
     /**
      * Set the OS window / browser tab title.
@@ -126,7 +136,7 @@ public interface Platform {
      * @param json atlas JSON payload
      * @return parsed DTO
      */
-    FontAtlasDTO parseFontAtlas(String json);
+    FontAtlasDto parseFontAtlas(String json);
 
     /**
      * Parse any JSON document into the neutral {@link JsonValue} tree. Desktop and headless build
@@ -158,6 +168,52 @@ public interface Platform {
      *         has no cache directory
      */
     String appCacheDirectory();
+
+    /**
+     * Read the most recently used file name from the platform's cache directory.
+     *
+     * @throws UncheckedIOException if the cache file exists but cannot be read
+     * @return cached file name, or {@code ""} when there is no cache directory, no cache file or
+     *         it is empty
+     */
+    default String lastOpenedFile() {
+        String cacheDirectory = appCacheDirectory();
+        if (cacheDirectory == null) {
+            return "";
+        }
+        Path cache = Path.of(cacheDirectory, CACHE_FILE);
+        if (!files().isRegularFile(cache)) {
+            return "";
+        }
+        try (BufferedReader br = files().local().newBufferedReader(cache)) {
+            String line = br.readLine();
+            return line == null ? "" : line;
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /**
+     * Persist {@code cachedLocation} as the last-used file name in the platform's cache directory,
+     * creating the directory when missing. Blank names and a platform without one are ignored.
+     *
+     * @param cachedLocation file name to remember; ignored if blank
+     * @throws UncheckedIOException if the directory or file cannot be written
+     */
+    default void rememberOpenedFile(String cachedLocation) {
+        String cacheDirectory = appCacheDirectory();
+        if (cacheDirectory == null || Compat.isBlank(cachedLocation)) {
+            return;
+        }
+        Path directory = Path.of(cacheDirectory);
+        try {
+            var disk = files().local();
+            disk.createDirectories(directory);
+            disk.writeString(directory.resolve(CACHE_FILE), cachedLocation);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
 
     /**
      * Terminate the process (or no-op on web / tests).
@@ -203,7 +259,7 @@ public interface Platform {
      */
     default String loadSource(String folder, String filename) throws IOException {
         String path = folder + "/" + filename;
-        try (InputStream in = Platform.class.getClassLoader().getResourceAsStream(path)) {
+        try (InputStream in = files().resource(path)) {
             if (in == null) {
                 throw new IOException("no resource " + path);
             }
@@ -225,15 +281,6 @@ public interface Platform {
         } catch (IOException unavailable) {
             return null;
         }
-    }
-
-    /**
-     * Modification time used to watch external sources for changes.
-     * @param path local source path
-     * @return timestamp in milliseconds, or zero when the file is unavailable
-     */
-    default long lastModified(String path) {
-        return 0L;
     }
 
     /**
@@ -286,7 +333,7 @@ public interface Platform {
     TextFile loadFile(String path) throws IOException;
 
     /**
-     * Load a file by absolute filesystem path (used for {@link FontAtlasDTO}/asset repo files
+     * Load a file by absolute filesystem path (used for {@link FontAtlasDto}/asset repo files
      * that live outside the classpath).
      *
      * @param absolutePath absolute filesystem path
@@ -303,16 +350,6 @@ public interface Platform {
      * @throws IOException on filesystem failure
      */
     void writeTextFile(TextFile path, boolean append) throws IOException;
-
-    /**
-     * Backend that loads and draws asset-repo model files. Desktop and headless go through Assimp;
-     * web has no equivalent, so the browser backend refuses rather than linking a native importer
-     * into the JavaScript build.
-     *
-     * @throws Exception if the backend's importer cannot be initialized
-     * @return a new model runtime owned by the caller
-     */
-    ModelRuntime newModelRuntime() throws Exception;
 
     /**
      * Native acceleration for the quad-layout Cholesky solves, or {@code null} when the platform has
@@ -408,7 +445,7 @@ public interface Platform {
      *
      * @return this platform's GL
      */
-    GL getGL();
+    Gl getGL();
 
     /**
      * Wall-clock time the application started.

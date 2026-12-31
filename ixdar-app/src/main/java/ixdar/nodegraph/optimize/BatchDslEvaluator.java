@@ -2,7 +2,6 @@ package ixdar.nodegraph.optimize;
 
 import java.io.BufferedWriter;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -13,30 +12,27 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
-import org.joml.Vector3f;
-
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import org.joml.Vector3f;
 
-import ixdar.nodegraph.api.MeshNode;
-import ixdar.nodegraph.api.MeshNodeSchema;
-import ixdar.geometry.mesh.data.bundle.GeometryBundle;
-
-import ixdar.nodegraph.api.PortType;
 import ixdar.geometry.mesh.data.analysis.MeshDistance;
+import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
-
-import ixdar.geometry.mesh.data.io.MeshLoader;
+import ixdar.nodegraph.api.MeshNode;
+import ixdar.nodegraph.api.MeshNodeSchema;
+import ixdar.nodegraph.api.PortType;
 import ixdar.nodegraph.runtime.DslImports;
 import ixdar.nodegraph.runtime.GroupLibrary;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
-
 import ixdar.nodegraph.syntax.PythonLexer;
 import ixdar.nodegraph.syntax.PythonParser;
+import ixdar.platform.Platforms;
 
 /**
  * Batch DSL evaluator for parameter optimization. Two modes:
@@ -89,12 +85,12 @@ public final class BatchDslEvaluator {
         }
 
         Path dslPath = Path.of(args[0]);
-        if (!Files.exists(dslPath)) {
+        if (!Platforms.files().exists(dslPath)) {
             System.err.println("DSL file not found: " + dslPath);
             System.exit(2);
         }
 
-        PythonParser parser = new PythonParser(new PythonLexer(Files.readString(dslPath)));
+        PythonParser parser = new PythonParser(new PythonLexer(Platforms.files().local().readString(dslPath)));
         List<PythonParser.ParsedNode> parsed = parser.parseGraph();
         NodeGraphRuntime runtime = GroupLibrary.load(parsed, DslImports.definitions(parser, parsed, dslPath));
         Map<String, Supplier<? extends MeshNode>> registry = NodeGraphRuntime.REGISTERED_NODES;
@@ -168,9 +164,9 @@ public final class BatchDslEvaluator {
     private static void batch(NodeGraphRuntime runtime,
             Map<String, Supplier<? extends MeshNode>> registry,
             Path outputDir, Path paramsJson, String refObjPath) throws IOException {
-        Files.createDirectories(outputDir);
+        Platforms.files().local().createDirectories(outputDir);
 
-        String paramsStr = Files.readString(paramsJson);
+        String paramsStr = Platforms.files().local().readString(paramsJson);
         JsonObject root = JsonParser.parseString(paramsStr).getAsJsonObject();
         JsonArray samples = root.getAsJsonArray("samples");
         if (samples == null || samples.isEmpty()) {
@@ -411,7 +407,7 @@ public final class BatchDslEvaluator {
     }
 
     private static void writeObj(MeshTopology mesh, Path out) throws IOException {
-        try (BufferedWriter w = Files.newBufferedWriter(out)) {
+        try (BufferedWriter w = Platforms.files().local().newBufferedWriter(out)) {
             Vector3f p = new Vector3f();
             HashMap<Integer, Integer> vidToIdx = new HashMap<>();
             for (int i = 0; i < mesh.vertexCount(); i++) {

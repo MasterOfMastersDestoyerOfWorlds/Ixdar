@@ -5,7 +5,7 @@ import java.util.ArrayList;
 import ixdar.graphics.cameras.Camera2D;
 import ixdar.graphics.render.color.Color;
 import ixdar.graphics.render.color.Palette;
-import ixdar.graphics.render.sdf.SDFRoundedRect;
+import ixdar.graphics.render.sdf.SdfRoundedRect;
 import ixdar.graphics.render.text.Font;
 import ixdar.gui.ui.Drawing;
 import ixdar.gui.ui.menu.MenuButton;
@@ -33,7 +33,7 @@ public class Hud {
     /** The cursor this frame, in the HUD's pixels, y up; a button under it flashes its rim. */
     public float hoverX;
     public float hoverY;
-    private final SDFRoundedRect box = new SDFRoundedRect();
+    private final SdfRoundedRect box = new SdfRoundedRect();
     private final ArrayList<MenuButton> buttons = new ArrayList<>();
     private final ArrayList<float[]> panelRectangles = new ArrayList<>();
 

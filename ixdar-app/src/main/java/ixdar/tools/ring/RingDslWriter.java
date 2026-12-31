@@ -2,14 +2,12 @@ package ixdar.tools.ring;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -20,19 +18,20 @@ import org.joml.Vector3f;
 
 import ixdar.geometry.mesh.data.bundle.EdgeMarks;
 import ixdar.geometry.mesh.data.labels.MeshLabels;
-import ixdar.geometry.mesh.data.rings.RingSegmentMode;
 import ixdar.geometry.mesh.data.paths.spline.SurfaceWaypoints;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
-import ixdar.nodegraph.runtime.NodeGraphRuntime;
+import ixdar.geometry.mesh.data.rings.RingSegmentMode;
 import ixdar.nodegraph.api.MeshNode;
+import ixdar.nodegraph.api.OutputPort;
+import ixdar.nodegraph.api.PortType;
 import ixdar.nodegraph.nodes.data.AddLabelNode;
 import ixdar.nodegraph.nodes.data.SurfaceCreasesNode;
 import ixdar.nodegraph.nodes.data.SurfaceMetricNode;
-import ixdar.nodegraph.api.OutputPort;
-import ixdar.nodegraph.api.PortType;
 import ixdar.nodegraph.nodes.selection.SplineCutNode;
 import ixdar.nodegraph.nodes.selection.SplineRingNode;
+import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.nodegraph.syntax.PythonParser;
+import ixdar.platform.Platforms;
 
 /**
  * Appends a ring to a working DSL graph as one statement carrying its surface points, so reloading
@@ -578,18 +577,7 @@ public final class RingDslWriter {
      * @throws IOException when the neighbouring temporary file cannot be written or moved
      */
     public static void writeAtomically(Path path, String source) throws IOException {
-        Path directory = path.toAbsolutePath().getParent();
-        Path temporary = Files.createTempFile(directory, path.getFileName().toString(), ".dsltmp");
-        try {
-            Files.write(temporary, source.getBytes(StandardCharsets.UTF_8));
-            try {
-                Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE);
-            } catch (AtomicMoveNotSupportedException unsupported) {
-                Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
+        Platforms.files().local().writeAtomically(path, source.getBytes(StandardCharsets.UTF_8), false);
     }
 
     /**
@@ -861,5 +849,75 @@ public final class RingDslWriter {
 
     private static boolean isDigit(char character) {
         return character >= '0' && character <= '9';
+    }
+
+    /**
+     * Emit changed bisectors after their walls and reject cyclic wall references.
+     * @param source DSL with the spline edits applied
+     * @param savedId statement names indexed by ring, updated as bisectors are written
+     * @param liveLabels names already used in the graph
+     * @param tool ring ownership and mesh queries
+     * @return updated graph text
+     * @throws IllegalArgumentException when walls are missing or cyclic
+     */
+    public static String writeBisectors(String source, String[] savedId, Set<String> liveLabels, RingTool tool) {
+        List<ConfirmedRing> confirmedRings = tool.confirmedRings;
+        List<Integer> pending = new ArrayList<>();
+        boolean bisectorsChanged = false;
+        for (int ring = 0; ring < confirmedRings.size(); ring++) {
+            int[] ends = confirmedRings.get(ring).bisectorEnds;
+            if (ends == null || confirmedRings.get(ring).deleted) {
+                continue;
+            }
+            pending.add(ring);
+            bisectorsChanged |= confirmedRings.get(ring).unsaved;
+            for (int end : ends) {
+                int wall = tool.ringOfSerial(end);
+                bisectorsChanged |= wall >= 0 && confirmedRings.get(wall).unsaved;
+            }
+        }
+        for (int ring : bisectorsChanged ? pending : List.<Integer>of()) {
+            if (savedId[ring] != null) {
+                source = remove(source, savedId[ring]);
+            }
+        }
+        while (bisectorsChanged && !pending.isEmpty()) {
+            boolean wrote = false;
+            for (Iterator<Integer> waiting = pending.iterator(); waiting.hasNext();) {
+                int ring = waiting.next();
+                ConfirmedRing written = confirmedRings.get(ring);
+                int[] ends = written.bisectorEnds;
+                String[] walls = new String[2];
+                for (int end = 0; end < 2; end++) {
+                    int wall = tool.ringOfSerial(ends[end]);
+                    walls[end] = wall < 0 || pending.contains(wall) ? null
+                            : savedId[wall] != null ? savedId[wall]
+                                    : confirmedRings.get(wall).sourceLabel;
+                }
+                if (walls[0] == null || walls[1] == null) {
+                    continue;
+                }
+                savedId[ring] = savedId[ring] != null ? savedId[ring]
+                        : nextRingId(source, liveLabels);
+                int[] authored = written.authoredVertexId;
+                int[] stretch = written.bisectorStretch;
+                source = withMode(appendBisector(source,
+                        savedId[ring], SurfaceWaypoints.points(SurfaceWaypoints.resolvingPoints(
+                                tool.geodesics.metric.nearestVertex, authored, authored.length)),
+                        authored.length, walls, stretch == null ? null
+                                : SurfaceWaypoints.resolvingPoints(
+                                        tool.geodesics.metric.nearestVertex, stretch,
+                                        stretch.length)),
+                        savedId[ring], written.mode);
+                waiting.remove();
+                wrote = true;
+            }
+            if (!wrote) {
+                throw new IllegalArgumentException(pending.size() + " bisector(s) end on "
+                        + "each other in a cycle or on a wall that is gone, so none can be "
+                        + "written after its walls");
+            }
+        }
+        return source;
     }
 }

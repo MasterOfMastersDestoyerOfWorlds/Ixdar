@@ -34,6 +34,7 @@ import java.io.InputStreamReader;
 import java.nio.IntBuffer;
 import java.nio.file.Files;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -53,9 +54,7 @@ import ixdar.platform.json.GsonJsonTree;
 import ixdar.platform.json.JsonValue;
 
 import ixdar.audio.AudioBackend;
-import ixdar.audio.AudioSystem;
 import ixdar.automation.AutomationRuntime;
-import ixdar.canvas.IxdarWindow;
 import ixdar.geometry.mesh.csg.ManifoldMeshBooleanBackend;
 import ixdar.geometry.mesh.csg.MeshBooleanBackend;
 import ixdar.geometry.mesh.quadlayout.quantization.NativeIntegerProgramBackend;
@@ -64,9 +63,7 @@ import ixdar.numeric.sparse.chol.DesktopCholeskyBackend;
 import ixdar.numeric.sparse.chol.NativeCholeskyBackend;
 import ixdar.graphics.image.PixelImage;
 import ixdar.graphics.render.Texture;
-import ixdar.graphics.render.model.AssimpModelRuntime;
-import ixdar.graphics.render.model.ModelRuntime;
-import ixdar.graphics.render.text.FontAtlasDTO;
+import ixdar.graphics.render.text.FontAtlasDto;
 import ixdar.platform.AutomationBackend;
 import ixdar.platform.Compat;
 import ixdar.platform.LaunchProperties;
@@ -74,7 +71,8 @@ import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
 import ixdar.platform.concurrent.ThreadWorkerPool;
 import ixdar.platform.concurrent.WorkerPool;
-import ixdar.platform.file.FileManagement;
+import ixdar.platform.file.LocalFiles;
+import ixdar.platform.file.PlatformFiles;
 import ixdar.platform.file.TextFile;
 import ixdar.platform.gl.DecodedImage;
 import ixdar.platform.gl.IxBuffer;
@@ -89,10 +87,11 @@ public class LwjglPlatform implements Platform, AutoCloseable {
     private volatile CursorShape requestedShape = CursorShape.DEFAULT;
     private CursorShape appliedShape = CursorShape.DEFAULT;
     private final long window;
+
     private final DesktopCholeskyBackend choleskyBackend = new DesktopCholeskyBackend();
     private final OrToolsIntegerProgramBackend integerProgramBackend = new OrToolsIntegerProgramBackend();
     private final ManifoldMeshBooleanBackend manifoldBooleanBackend = new ManifoldMeshBooleanBackend();
-    private LwjglGL gl;
+    private LwjglGl gl;
     private float frameBufferSizeX;
     private float frameBufferSizeY;
     private int platformId;
@@ -232,8 +231,8 @@ public class LwjglPlatform implements Platform, AutoCloseable {
 
     /** {@inheritDoc}. */
     @Override
-    public FontAtlasDTO parseFontAtlas(String json) {
-        return new Gson().fromJson(json, FontAtlasDTO.class);
+    public FontAtlasDto parseFontAtlas(String json) {
+        return new Gson().fromJson(json, FontAtlasDto.class);
     }
 
     /** {@inheritDoc}. */
@@ -265,7 +264,7 @@ public class LwjglPlatform implements Platform, AutoCloseable {
     @Override
     public void loadTexture(String resourceName, int platformId, Consumer<Texture> callback) {
         byte[] encoded;
-        try (InputStream in = LwjglPlatform.class.getClassLoader().getResourceAsStream("res/" + resourceName)) {
+        try (InputStream in = files().resource("res/" + resourceName)) {
             if (in == null) {
                 throw new IOException("not on the classpath");
             }
@@ -303,10 +302,11 @@ public class LwjglPlatform implements Platform, AutoCloseable {
 
     /** {@inheritDoc}. */
     @Override
-    public long lastModified(String path) {
-        return new File(path).lastModified();
+    public PlatformFiles files() {
+        return LocalFiles.INSTANCE;
     }
 
+    /** {@inheritDoc}. */
     @Override
     public boolean fileExists(String path) {
         return path != null && !path.isEmpty() && Files.isReadable(Paths.get(path));
@@ -317,12 +317,6 @@ public class LwjglPlatform implements Platform, AutoCloseable {
         if (fileExists(path)) {
             action.run(path);
         }
-    }
-
-    /** {@inheritDoc}. */
-    @Override
-    public ModelRuntime newModelRuntime() throws Exception {
-        return new AssimpModelRuntime();
     }
 
     /** {@inheritDoc}. */
@@ -417,9 +411,9 @@ public class LwjglPlatform implements Platform, AutoCloseable {
      * @return this platform's GL
      */
     @Override
-    public LwjglGL getGL() {
+    public LwjglGl getGL() {
         if (gl == null) {
-            gl = new LwjglGL();
+            gl = new LwjglGl();
         }
         return gl;
     }
@@ -452,7 +446,7 @@ public class LwjglPlatform implements Platform, AutoCloseable {
     }
 
     /**
-     * Load a classpath resource as a {@link TextFile}; the path may begin with
+     * Read an editable resource first, then its bundled copy. The path may begin with
      * {@code ./src/main/resources/} or be relative to {@code src/}.
      *
      * @param path resource path
@@ -461,31 +455,41 @@ public class LwjglPlatform implements Platform, AutoCloseable {
      */
     @Override
     public TextFile loadFile(String path) throws IOException {
-        path = path.replaceAll("./src/main/resources/", "");
-        InputStream in = FileManagement.class.getClassLoader().getResourceAsStream(path);
+        Path requested = Path.of(path);
+        Path root = files().resourcePath("").normalize();
+        if (requested.isAbsolute()) {
+            return loadExternalFile(path);
+        }
+        if (requested.normalize().startsWith(root)) {
+            if (files().isRegularFile(requested)) {
+                return loadExternalFile(path);
+            }
+            path = root.relativize(requested.normalize()).toString().replace('\\', '/');
+        }
+        InputStream in = files().resource(path);
         if (in == null) {
             String alt = path;
             if (!alt.startsWith(SRC)) {
                 alt = SRC + path;
             }
-            in = FileManagement.class.getClassLoader().getResourceAsStream(alt);
+            in = files().resource(alt);
         }
         if (in == null) {
             throw new IOException("File not found: " + path);
         }
-        BufferedReader reader = new BufferedReader(new InputStreamReader(in));
-        ArrayList<String> lines = new ArrayList<>(reader.lines().collect(Collectors.toList()));
-        return new TextFile(path, lines);
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+            return new TextFile(path, new ArrayList<>(reader.lines().collect(Collectors.toList())));
+        }
     }
 
     /** {@inheritDoc}. */
     @Override
     public TextFile loadExternalFile(String absolutePath) throws IOException {
         Path path = Path.of(absolutePath);
-        if (!Files.exists(path)) {
+        if (!files().exists(path)) {
             throw new IOException("External asset file not found: " + absolutePath);
         }
-        ArrayList<String> lines = new ArrayList<>(Files.readAllLines(path));
+        ArrayList<String> lines = new ArrayList<>(files().local().readAllLines(path));
         return new TextFile(path.toString(), lines);
     }
 
@@ -560,6 +564,20 @@ public class LwjglPlatform implements Platform, AutoCloseable {
         Runnable runnable;
         while ((runnable = INPUT_QUEUE.poll()) != null) {
             runnable.run();
+        }
+    }
+
+    /**
+     * Apply the monitor scale to the logical window dimensions.
+     * @param width logical width
+     * @param height logical height
+     */
+    public void resizeFramebuffer(int width, int height) {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            var xScale = stack.mallocFloat(1);
+            var yScale = stack.mallocFloat(1);
+            org.lwjgl.glfw.GLFW.glfwGetWindowContentScale(window, xScale, yScale);
+            setFrameBufferSize(width * xScale.get(0), height * yScale.get(0));
         }
     }
 }

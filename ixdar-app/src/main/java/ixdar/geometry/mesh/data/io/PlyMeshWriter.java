@@ -2,10 +2,10 @@ package ixdar.geometry.mesh.data.io;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.platform.Platforms;
 
 /**
  * Writes a bundle as ASCII PLY for the tools that want text: the mesh's own vertices with normals,
@@ -37,9 +37,9 @@ public final class PlyMeshWriter {
         byte[] bytes = ply(geometry);
         Path parent = file.toAbsolutePath().getParent();
         if (parent != null) {
-            Files.createDirectories(parent);
+            Platforms.files().local().createDirectories(parent);
         }
-        Files.write(file, bytes);
+        Platforms.files().local().write(file, bytes);
         return geometry;
     }
 

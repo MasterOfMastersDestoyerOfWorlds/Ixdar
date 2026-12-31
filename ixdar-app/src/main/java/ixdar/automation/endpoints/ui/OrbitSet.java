@@ -1,13 +1,12 @@
 package ixdar.automation.endpoints.ui;
 
-import java.io.File;
 import java.io.IOException;
+import java.nio.file.Path;
 
 import com.google.gson.JsonObject;
-
 import org.joml.Vector3f;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -18,7 +17,7 @@ import ixdar.platform.json.JsonValue;
 import ixdar.scenes.model.ModelScene;
 import ixdar.scenes.model.ViewCapture;
 
-@AutomationRouteAnnotation(path = "ui/orbit", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "ui/orbit", method = ApiMethod.POST)
 public class OrbitSet extends AutomationEndpoint implements AutomationRoute {
     public static final String AZIMUTH = "azimuth";
     public static final String ELEVATION = "elevation";
@@ -45,7 +44,7 @@ public class OrbitSet extends AutomationEndpoint implements AutomationRoute {
                 : "";
         String view = body.has(VIEW) && !body.get(VIEW).isJsonNull() ? body.get(VIEW).getAsString() : "";
         try {
-            JsonValue saved = view.isBlank() ? null : ViewCapture.readView(new File(view));
+            JsonValue saved = view.isBlank() ? null : ViewCapture.readView(Path.of(view));
             runtime.runOnMainThread(() -> {
                 if (!(runtime.canvas instanceof ModelScene modelScene)) {
                     return failure("no ModelScene is active");

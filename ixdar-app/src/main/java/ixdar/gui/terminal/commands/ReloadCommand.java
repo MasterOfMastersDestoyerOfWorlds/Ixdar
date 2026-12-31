@@ -2,11 +2,11 @@ package ixdar.gui.terminal.commands;
 
 import java.io.IOException;
 
+import ixdar.platform.Platforms;
 import ixdar.annotations.command.CommandAnnotation;
 import ixdar.annotations.command.Subsystem;
 import ixdar.gui.terminal.TerminalParseException;
 import ixdar.gui.terminal.Terminal;
-import ixdar.platform.file.FileManagement;
 import ixdar.scenes.main.MainScene;
 
 @CommandAnnotation(id = "rld", acts = Subsystem.FILES)
@@ -44,7 +44,7 @@ public class ReloadCommand extends TerminalCommand {
         String fileName = terminal.loadedFile.getName();
         try {
             MainScene.open(fileName);
-            FileManagement.updateTestFileCache(fileName);
+            Platforms.get().rememberOpenedFile(fileName);
             return new String[] { "ls " };
         } catch (TerminalParseException e) {
             terminal.error(e.message);

@@ -1,14 +1,12 @@
 package ixdar.geometry.tsp;
 
-import java.io.BufferedReader;
 import java.io.BufferedWriter;
-import java.io.File;
-import java.io.FileReader;
-import java.io.FileWriter;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Objects;
 import java.util.HashMap;
-import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -21,7 +19,7 @@ import ixdar.geometry.tsp.input.Line;
 import ixdar.geometry.tsp.input.Triangle;
 import ixdar.geometry.tsp.knot.Knot;
 import ixdar.geometry.tsp.knot.Segment;
-import ixdar.geometry.tsp.points.PointND;
+import ixdar.geometry.tsp.points.PointNd;
 import ixdar.geometry.tsp.points.PointSet;
 import ixdar.geometry.tsp.shell.DistanceMatrix;
 import ixdar.geometry.tsp.shell.Shell;
@@ -29,7 +27,6 @@ import ixdar.graphics.render.color.Color;
 import ixdar.gui.terminal.TerminalParseException;
 import ixdar.gui.ui.actions.Action;
 import ixdar.platform.Platforms;
-import ixdar.platform.file.FileManagement;
 import ixdar.platform.file.TextFile;
 import ixdar.scenes.Scene;
 import ixdar.scenes.main.Toggle;
@@ -41,6 +38,8 @@ import ixdar.scenes.main.Toggle;
 public class PointSetPath {
     public static final String EXPECTED_ALL_POINTS_TO_BE_IN = "Expected all points to be in: ";
     public static final String BUT_FOUND_POINT_OF_TYPE = " but found point of type: ";
+    public static final String IX = ".ix";
+    public static final String SOLUTIONS = "solutions";
     public static final String ANS = "ANS ";
 
     public static final String SUBGRAPH_UNIT_TEST_FOLDER = "./test/unit/subgraphs/";
@@ -126,6 +125,44 @@ public class PointSetPath {
     }
 
     /**
+     * Prepare a shuffled working tour while keeping the imported solution in its original order.
+     * @param name label for the solver
+     * @return the working tour
+     */
+    public Shell prepareTour(String name) {
+        if (d == null) {
+            d = new DistanceMatrix(ps);
+        }
+        tsp.removeIf(Objects::isNull);
+        tourShell = tsp.copyShallow();
+        tourShell.knotName = name;
+        Collections.shuffle(tourShell);
+        return tourShell;
+    }
+
+    /**
+     * Resolve a solution by name. Variants share the folder of the base tour.
+     * @param name solution name with or without the extension
+     * @return path in the active platform's resource tree
+     */
+    public static Path solutionPath(String name) {
+        String base = name.endsWith(IX) ? name.substring(0, name.length() - IX.length()) : name;
+        return Platforms.files().resourcePath(SOLUTIONS).resolve(base.split("_", 2)[0]).resolve(base + IX);
+    }
+
+    /**
+     * Append a {@code //}-prefixed comment line to {@code path} and flush it to disk in append
+     * mode.
+     *
+     * @param path target file (mutated in memory and on disk)
+     * @param comment text after {@code //}
+     * @throws IOException when the write fails
+     */
+    public static void appendComment(TextFile path, String comment) throws IOException {
+        path.appendLine("// " + comment);
+    }
+
+    /**
      * Parse an {@code .ix} solution file: reads points, geometry primitives (circles, lines,
      * triangles, arcs, hex points), wormholes ({@code WH}), the answer order ({@code ANS}),
      * nested loads ({@code Ix}), flags ({@code REMOVE_DUPLICATES}, {@code SHOW_GRID}),
@@ -139,7 +176,6 @@ public class PointSetPath {
      */
     public static PointSetPath importFromFile(String path) throws TerminalParseException, IOException {
 
-        boolean fromResource = false;
         TextFile file = Platforms.get().loadFile(path);
         FileInfo fi = new FileInfo();
         for (int i = 0; i < file.size(); i++) {
@@ -147,16 +183,16 @@ public class PointSetPath {
             if (fi.flag == true) {
                 String[] args = line.split(" ");
                 if (Circle.opts.contains(args[0])) {
-                    ArrayList<PointND> points = Circle.parse(args, 1);
+                    ArrayList<PointNd> points = Circle.parse(args, 1);
                     addPoints(points, fi);
                 } else if (Line.opts.contains(args[0])) {
-                    ArrayList<PointND> points = Line.parse(args, 1);
+                    ArrayList<PointNd> points = Line.parse(args, 1);
                     addPoints(points, fi);
                 } else if (Triangle.opts.contains(args[0])) {
-                    ArrayList<PointND> points = Triangle.parse(args, 1);
+                    ArrayList<PointNd> points = Triangle.parse(args, 1);
                     addPoints(points, fi);
                 } else if (Arc.opts.contains(args[0])) {
-                    ArrayList<PointND> points = Arc.parse(args, 1);
+                    ArrayList<PointNd> points = Arc.parse(args, 1);
                     addPoints(points, fi);
                 } else if (args[0].equals("WH")) {
                     if (fi.d == null) {
@@ -164,7 +200,7 @@ public class PointSetPath {
                     }
                     int firstPointId = Integer.parseInt(args[1]);
                     int secondPointId = Integer.parseInt(args[2]);
-                    PointND wormHole = fi.d.addDummyNode(fi.index, fi.lookUp.get(firstPointId),
+                    PointNd wormHole = fi.d.addDummyNode(fi.index, fi.lookUp.get(firstPointId),
                             fi.lookUp.get(secondPointId));
                     int insertIdx = firstPointId;
                     if (firstPointId > secondPointId) {
@@ -182,7 +218,7 @@ public class PointSetPath {
                     }
                 } else if (Ix.opts.contains(args[0])) {
                     PointSetPath retTup = Ix.parseFull(args, 1);
-                    for (PointND pt : retTup.ps) {
+                    for (PointNd pt : retTup.ps) {
                         fi.lookUp.put(fi.index, pt);
                         fi.lines.add(pt);
                         fi.ps.add(pt);
@@ -196,8 +232,8 @@ public class PointSetPath {
                     if (retTup.grid != null) {
                         fi.grid = retTup.grid;
                     }
-                } else if (PointND.Hex.opts.contains(args[0])) {
-                    PointND pt = PointND.Hex.parse(args, 1);
+                } else if (PointNd.Hex.opts.contains(args[0])) {
+                    PointNd pt = PointNd.Hex.parse(args, 1);
                     addPoint(pt, fi);
                 } else if (args[0].equals("FLAG")) {
                     if (args[1].equals("REMOVE_DUPLICATES")) {
@@ -215,7 +251,7 @@ public class PointSetPath {
                 } else if (args[0].contains("//")) {
                     fi.comments.add(line);
                 } else {
-                    PointND pt = new PointND.Double(fi.index, Double.parseDouble(args[1]),
+                    PointNd pt = new PointNd.Double(fi.index, Double.parseDouble(args[1]),
                             Double.parseDouble(args[2]));
 
                     addPoint(pt, fi);
@@ -231,13 +267,11 @@ public class PointSetPath {
             Shell newAns = new Shell();
             int insertLoc = 0;
             for (Integer i : fi.answerOrder) {
-                PointND vp = fi.lookUp.get(i);
+                PointNd vp = fi.lookUp.get(i);
                 newAns.add(insertLoc, vp);
                 insertLoc++;
             }
             fi.tsp = newAns;
-        }
-        if (!fromResource && fi.removeDuplicates && fi.duplicatePointIndexes.size() > 0) {
         }
         if (fi.showGrid) {
             fi.grid.showGrid();
@@ -267,11 +301,11 @@ public class PointSetPath {
         }
     }
 
-    private static void addPoint(PointND pt, FileInfo fi) throws TerminalParseException {
+    private static void addPoint(PointNd pt, FileInfo fi) throws TerminalParseException {
         if (fi.grid == null) {
-            if (pt instanceof PointND.Double || pt instanceof PointND.Float) {
+            if (pt instanceof PointNd.Double || pt instanceof PointNd.Float) {
                 fi.grid = new Grid.CartesianGrid();
-            } else if (pt instanceof PointND.Hex) {
+            } else if (pt instanceof PointNd.Hex) {
                 fi.grid = new Grid.HexGrid();
             }
         } else {
@@ -300,13 +334,13 @@ public class PointSetPath {
      * @param fi parser state being populated
      * @throws TerminalParseException if a point's coordinate type is incompatible with the grid
      */
-    public static void addPoints(ArrayList<PointND> points, FileInfo fi) throws TerminalParseException {
+    public static void addPoints(ArrayList<PointNd> points, FileInfo fi) throws TerminalParseException {
         for (int i = 0; i < points.size(); i++) {
-            PointND pt = points.get(i);
+            PointNd pt = points.get(i);
             if (fi.grid == null) {
-                if (pt instanceof PointND.Double || pt instanceof PointND.Float) {
+                if (pt instanceof PointNd.Double || pt instanceof PointNd.Float) {
                     fi.grid = new Grid.CartesianGrid();
-                } else if (pt instanceof PointND.Hex) {
+                } else if (pt instanceof PointNd.Hex) {
                     fi.grid = new Grid.HexGrid();
                 }
             } else {
@@ -324,67 +358,32 @@ public class PointSetPath {
         }
     }
 
-    private static void removeDuplicates(File f, ArrayList<Integer> duplicatePointIndexes) {
-
-        List<String> lines = new ArrayList<String>();
-        String line = null;
-        try {
-            FileReader fr = new FileReader(f);
-            BufferedReader br = new BufferedReader(fr);
-            int lineNumber = 1;
-            while ((line = br.readLine()) != null) {
-                if (!duplicatePointIndexes.contains(lineNumber)) {
-                    lines.add(line + FileManagement.N);
-                }
-                lineNumber++;
-            }
-            fr.close();
-            br.close();
-
-            FileWriter fw = new FileWriter(f);
-            BufferedWriter out = new BufferedWriter(fw);
-            for (String s : lines)
-                out.write(s);
-            out.flush();
-            out.close();
-        } catch (Exception ex) {
-            ex.printStackTrace();
-        }
-    }
-
     /**
      * Replace the existing {@code ANS } line with one built from {@code ans} point IDs, or
      * append a new one if the file has no answer line yet, then write the result back.
      *
      * @param file target solution file
      * @param ans ordered points whose IDs make up the answer
+     * @throws IOException if the current solution cannot be read or updated
      */
-    public static void appendAns(TextFile file, Shell ans) {
-
-        try {
-            ArrayList<String> lines = new ArrayList<String>();
-            String line = null;
-            boolean foundAns = false;
-            String ansLine = ANS;
-            for (int i = 0; i < ans.size(); i++) {
-                ansLine += ans.get(i).getID() + " ";
-            }
-            for (int i = 0; i < file.size(); i++) {
-                line = file.getLines().get(i);
-                if (line.contains(ANS)) {
-                    line = ansLine;
-                    foundAns = true;
-                }
-                lines.add(line + FileManagement.N);
-            }
-            if (!foundAns) {
-                lines.add(ansLine + FileManagement.N);
-            }
-            new TextFile(file.path, lines);
-            Platforms.get().writeTextFile(file, false);
-        } catch (Exception ex) {
-            ex.printStackTrace();
+    public static void appendAns(TextFile file, Shell ans) throws IOException {
+        ArrayList<String> lines = Platforms.get().loadFile(file.path).getLines();
+        StringBuilder answer = new StringBuilder(ANS);
+        for (PointNd point : ans) {
+            answer.append(point.getID()).append(' ');
         }
+        boolean replaced = false;
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).startsWith(ANS)) {
+                lines.set(i, answer.toString());
+                replaced = true;
+            }
+        }
+        if (!replaced) {
+            lines.add(answer.toString());
+        }
+        Platforms.get().writeTextFile(new TextFile(file.path, lines), false);
+        file.setLines(lines);
     }
 
     /**
@@ -395,24 +394,12 @@ public class PointSetPath {
      * @param template full source body
      */
     public static void writeSubGraphTest(String fileName, String template) {
-        File unitTest = new File(SUBGRAPH_UNIT_TEST_FOLDER + fileName);
-        try {
-            unitTest.createNewFile();
-        } catch (IOException e) {
-            e.printStackTrace();
-            return;
-        }
-        String[] lines = template.split(FileManagement.N);
-        FileWriter fw;
-        try {
-            fw = new FileWriter(unitTest);
-            BufferedWriter out = new BufferedWriter(fw);
+        String[] lines = template.split("\n");
+        try (BufferedWriter out = Platforms.files().local().newBufferedWriter(Path.of(SUBGRAPH_UNIT_TEST_FOLDER + fileName))) {
             for (String line : lines) {
                 out.write(line);
                 out.newLine();
             }
-            out.flush();
-            out.close();
         } catch (IOException e) {
             e.printStackTrace();
             return;
@@ -428,13 +415,13 @@ class FileInfo {
     boolean flag, first;
     int index;
     DistanceMatrix d;
-    HashMap<Integer, PointND> lookUp;
+    HashMap<Integer, PointNd> lookUp;
     ArrayList<Integer> answerOrder;
     int lineNumber;
     ArrayList<Integer> duplicatePointIndexes;
     boolean removeDuplicates;
     boolean showGrid;
-    ArrayList<PointND> lines;
+    ArrayList<PointNd> lines;
     Grid grid;
 
     FileInfo() {
@@ -452,6 +439,6 @@ class FileInfo {
         duplicatePointIndexes = new ArrayList<>();
         removeDuplicates = false;
         showGrid = false;
-        lines = new ArrayList<PointND>();
+        lines = new ArrayList<PointNd>();
     }
 }

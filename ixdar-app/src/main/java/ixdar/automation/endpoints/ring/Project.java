@@ -4,7 +4,7 @@ import java.io.IOException;
 
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -20,7 +20,7 @@ import ixdar.scenes.mesh.MeshNodeViewerScene;
  * Places a surface point in the screenshot: the pixel it lands on and whether the surface in
  * front of it hides it, the reverse of {@link Pick}, touching no tool.
  */
-@AutomationRouteAnnotation(path = "/mesh/project", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "/mesh/project", method = ApiMethod.POST)
 public class Project extends AutomationEndpoint implements AutomationRoute {
 
     public static final String POINT = "point";

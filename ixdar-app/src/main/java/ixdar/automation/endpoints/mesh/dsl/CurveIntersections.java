@@ -2,12 +2,11 @@ package ixdar.automation.endpoints.mesh.dsl;
 
 import java.nio.file.Path;
 
-import org.joml.Vector3f;
-
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import org.joml.Vector3f;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -22,7 +21,7 @@ import ixdar.nodegraph.nodes.data.LoadMeshNode;
 import ixdar.scenes.model.ModelScene;
 
 /** Locate curve segments that meet a surface in the graph's coordinate system. */
-@AutomationRouteAnnotation(path = "/mesh/dsl/curve-intersections", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "/mesh/dsl/curve-intersections", method = ApiMethod.POST)
 public class CurveIntersections extends AutomationEndpoint implements AutomationRoute {
     private static final String CURVES = "curves";
     private static final String SURFACE = "surface";

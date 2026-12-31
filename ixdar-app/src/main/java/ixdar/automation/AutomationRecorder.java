@@ -1,8 +1,7 @@
 package ixdar.automation;
 
-import java.io.File;
-import java.io.FileWriter;
 import java.io.IOException;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -129,10 +128,10 @@ public class AutomationRecorder {
         if (targetPath == null || targetPath.isBlank()) {
             targetPath = "recordings/automation/demo-" + startMillis + ".json";
         }
-        File out = MeshLoader.resolve(targetPath).toFile();
-        File parent = out.getParentFile();
+        Path out = MeshLoader.resolve(targetPath);
+        Path parent = out.getParent();
         if (parent != null) {
-            parent.mkdirs();
+            Platforms.files().local().createDirectories(parent);
         }
 
         JsonObject root = new JsonObject();
@@ -157,10 +156,10 @@ public class AutomationRecorder {
         root.add("rawEvents", GSON.toJsonTree(rawEvents));
         root.add("abstractActions", GSON.toJsonTree(abstractActions));
 
-        try (FileWriter writer = new FileWriter(out)) {
+        try (var writer = Platforms.files().local().newBufferedWriter(out)) {
             GSON.toJson(root, writer);
         }
-        lastSavedFile = out.getAbsolutePath();
+        lastSavedFile = out.toAbsolutePath().toString();
 
         JsonObject status = status();
         status.addProperty(SAVED, true);

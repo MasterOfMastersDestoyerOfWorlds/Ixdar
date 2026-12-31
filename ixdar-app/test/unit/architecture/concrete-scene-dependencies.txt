@@ -13,7 +13,7 @@ automation.endpoints.mesh.QuadLayoutExport -> scenes.QuadLayoutScene
 automation.endpoints.mesh.SeamlessDiagnosis -> scenes.QuadLayoutScene
 automation.endpoints.mesh.StrokeLift -> scenes.mesh.MeshNodeViewerScene
 automation.endpoints.mesh.Topology -> scenes.mesh.MeshNodeViewerScene
-automation.endpoints.mesh.dsl.LoadDSL -> scenes.mesh.MeshNodeViewerScene
+automation.endpoints.mesh.dsl.LoadDsl -> scenes.mesh.MeshNodeViewerScene
 automation.endpoints.ring.Pick -> scenes.mesh.MeshNodeViewerScene
 automation.endpoints.ring.Pick -> scenes.ring.RingScene
 automation.endpoints.ring.Project -> scenes.mesh.MeshNodeViewerScene

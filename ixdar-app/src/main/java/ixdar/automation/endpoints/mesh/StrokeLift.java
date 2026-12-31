@@ -1,15 +1,14 @@
 package ixdar.automation.endpoints.mesh;
 
-import java.io.File;
+import java.nio.file.Path;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-
 import org.joml.Vector3f;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -27,7 +26,7 @@ import ixdar.scenes.mesh.MeshNodeViewerScene;
  * Previews where a pass's SVG strokes land on the shown surface, lifted by the same CPU rays
  * through the SVG's stored camera that the {@code stroke_sculpt} node casts.
  */
-@AutomationRouteAnnotation(path = "/mesh/stroke-lift", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "/mesh/stroke-lift", method = ApiMethod.POST)
 public class StrokeLift extends AutomationEndpoint implements AutomationRoute {
 
     public static final String SVG = "svg";
@@ -48,9 +47,9 @@ public class StrokeLift extends AutomationEndpoint implements AutomationRoute {
     @Override
     public JsonObject endpointHandler(JsonObject body) {
         String path = body.has(SVG) ? body.get(SVG).getAsString() : "";
-        File file = resolvePath(path);
+        Path file = resolvePath(path);
         try {
-            StrokeSketch sketch = StrokeSketch.read(file == null ? path : file.getPath());
+            StrokeSketch sketch = StrokeSketch.read(file == null ? path : file.toString());
             if (body.has(SPACING)) {
                 sketch.spacing = body.get(SPACING).getAsFloat();
             }

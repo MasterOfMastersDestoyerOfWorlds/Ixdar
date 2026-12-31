@@ -4,7 +4,7 @@ import ixdar.numeric.sparse.DirectSolver;
 import ixdar.numeric.sparse.IncrementalCholeskySolver;
 import ixdar.numeric.sparse.chol.CholeskyBackend;
 import ixdar.numeric.sparse.matrix.NormalMatrix;
-import ixdar.numeric.sparse.ordering.AMDOrdering;
+import ixdar.numeric.sparse.ordering.AmdOrdering;
 import ixdar.platform.Platforms;
 
 /**
@@ -82,7 +82,7 @@ public final class GreedyRounding {
         long assembleStart = System.nanoTime();
         NormalMatrix baseMatrix = dofs.assemble();
         long amdStart = System.nanoTime();
-        AMDOrdering ordering = new AMDOrdering();
+        AmdOrdering ordering = new AmdOrdering();
         ordering.order(baseMatrix);
         int[] perm = ordering.permutation;
         long amdEnd = System.nanoTime();

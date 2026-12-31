@@ -1,14 +1,13 @@
 package ixdar.automation;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 
 import com.google.gson.JsonObject;
 
 import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.platform.LaunchProperties;
+import ixdar.platform.Platforms;
 
 public class AutomationPortFile {
     public static final String TMP_DIRECTORY = "tmp";
@@ -52,9 +51,9 @@ public class AutomationPortFile {
         record.addProperty("headless", headless);
         record.addProperty("launcher", LaunchProperties.cliLauncher());
         try {
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, record + "\n", StandardCharsets.UTF_8);
-            file.toFile().deleteOnExit();
+            Platforms.files().local().createDirectories(file.getParent());
+            Platforms.files().local().writeString(file, record + "\n");
+            Platforms.files().local().deleteOnExit(file);
         } catch (IOException unwritable) {
         }
     }
@@ -65,7 +64,7 @@ public class AutomationPortFile {
      */
     public static void delete() {
         try {
-            Files.deleteIfExists(location());
+            Platforms.files().local().deleteIfExists(location());
         } catch (IOException undeletable) {
         }
     }

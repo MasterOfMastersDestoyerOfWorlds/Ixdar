@@ -3,7 +3,6 @@ package ixdar.geometry.mesh.data.sculpt;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -12,12 +11,13 @@ import java.util.function.Supplier;
 
 import org.joml.Vector3f;
 
-import ixdar.geometry.mesh.data.paths.SurfaceAnchors;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
-import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.io.MeshLoader;
+import ixdar.geometry.mesh.data.paths.SurfaceAnchors;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
+import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.graphics.cameras.Camera3D;
+import ixdar.platform.Platforms;
 
 /**
  * A stroke layer's stored truth, the sidecar beside its SVG: every stroke under its stable id, held
@@ -105,12 +105,12 @@ public final class StrokeSidecar {
         String path = sidecarPath(svgPath);
         try {
             Path svgFile = MeshLoader.resolve(svgPath);
-            if (Files.isRegularFile(svgFile)) {
+            if (Platforms.files().isRegularFile(svgFile)) {
                 Path file = svgFile.resolveSibling(Path.of(path).getFileName());
-                return Files.isRegularFile(file) ? parse(new String(Files.readAllBytes(file), StandardCharsets.UTF_8))
+                return Platforms.files().isRegularFile(file) ? parse(new String(Platforms.files().readAllBytes(file), StandardCharsets.UTF_8))
                         : null;
             }
-            try (InputStream stream = StrokeSidecar.class.getClassLoader().getResourceAsStream(path)) {
+            try (InputStream stream = Platforms.files().resource(path)) {
                 return stream == null ? null : parse(new String(stream.readAllBytes(), StandardCharsets.UTF_8));
             }
         } catch (IOException unreadable) {
@@ -135,10 +135,10 @@ public final class StrokeSidecar {
             throws IOException {
         Path svgFile = MeshLoader.resolve(svgPath);
         Path sidecarFile = svgFile.resolveSibling(Path.of(sidecarPath(svgPath)).getFileName());
-        String svg = new String(Files.readAllBytes(svgFile), StandardCharsets.UTF_8);
+        String svg = new String(Platforms.files().readAllBytes(svgFile), StandardCharsets.UTF_8);
         StrokeSketch sketch = StrokeSketch.parse(svg, svgPath);
-        StrokeSidecar anchors = Files.isRegularFile(sidecarFile)
-                ? parse(new String(Files.readAllBytes(sidecarFile), StandardCharsets.UTF_8)) : null;
+        StrokeSidecar anchors = Platforms.files().isRegularFile(sidecarFile)
+                ? parse(new String(Platforms.files().readAllBytes(sidecarFile), StandardCharsets.UTF_8)) : null;
         MeshTopology baseMesh = base.mesh();
         SculptSync folding;
         if (anchors == null) {
@@ -151,24 +151,24 @@ public final class StrokeSidecar {
                     .refined, before.mesh());
         }
         folding.fold(anchors, svg);
-        String sidecarBefore = Files.isRegularFile(sidecarFile)
-                ? new String(Files.readAllBytes(sidecarFile), StandardCharsets.UTF_8) : null;
-        Files.write(sidecarFile, anchors.toText().getBytes(StandardCharsets.UTF_8));
+        String sidecarBefore = Platforms.files().isRegularFile(sidecarFile)
+                ? new String(Platforms.files().readAllBytes(sidecarFile), StandardCharsets.UTF_8) : null;
+        Platforms.files().local().write(sidecarFile, anchors.toText().getBytes(StandardCharsets.UTF_8));
         GeometryBundle after;
         try {
             after = evaluate.get();
         } catch (RuntimeException failed) {
             if (sidecarBefore == null) {
-                Files.delete(sidecarFile);
+                Platforms.files().local().delete(sidecarFile);
             } else {
-                Files.write(sidecarFile, sidecarBefore.getBytes(StandardCharsets.UTF_8));
+                Platforms.files().local().write(sidecarFile, sidecarBefore.getBytes(StandardCharsets.UTF_8));
             }
             throw failed;
         }
         StrokeSculpt sculpt = (StrokeSculpt) after.slots().get(StrokeSculpt.SCULPT_SLOT);
         anchors.written = new SculptSync(sketch, baseMesh, sculpt.refined, after.mesh()).draw(anchors);
-        Files.write(sidecarFile, anchors.toText().getBytes(StandardCharsets.UTF_8));
-        Files.write(svgFile, anchors.written.getBytes(StandardCharsets.UTF_8));
+        Platforms.files().local().write(sidecarFile, anchors.toText().getBytes(StandardCharsets.UTF_8));
+        Platforms.files().local().write(svgFile, anchors.written.getBytes(StandardCharsets.UTF_8));
         List<String> report = new ArrayList<>(folding.changes);
         report.add(anchors.strokes.size() + " stroke(s) held in " + sidecarFile + ", drawn into " + svgFile);
         return report;

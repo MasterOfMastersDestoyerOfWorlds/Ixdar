@@ -38,7 +38,7 @@ public class ShaderCodePane extends CodePane implements PointerRegion {
 
     private boolean showCode = true;
     private final ArrayList<String> displayedLines = new ArrayList<>();
-    private final ArrayList<GLSLParseText> cachedSuffixes = new ArrayList<>();
+    private final ArrayList<GlslParseText> cachedSuffixes = new ArrayList<>();
     private float lastMouseX = Float.NaN;
     private float lastMouseY = Float.NaN;
     private final ShaderProgram targetShader;
@@ -75,7 +75,7 @@ public class ShaderCodePane extends CodePane implements PointerRegion {
             String title,
             ShaderDrawable provider, Camera2D camera, Scene canvas) {
 
-        super(DEFAULT_VIEW_RIGHT, canvas, GLSLColorizer::colorize);
+        super(DEFAULT_VIEW_RIGHT, canvas, GlslColorizer::colorize);
         parentBounds.setUpdateCallback(
                 b -> b.update(0, 0,
                         showCode ? Platforms.get().getFrameBufferWidth() / 2 : Platforms.get().getFrameBufferWidth(),
@@ -137,7 +137,7 @@ public class ShaderCodePane extends CodePane implements PointerRegion {
             cachedSuffixes.clear();
             String fs = shader != null ? shader.getFragmentSource() : "";
             originalFragmentSource = fs;
-            statements = GLSLExpressionParser.byLine(GLSLExpressionParser.fragment(fs));
+            statements = GlslExpressionParser.byLine(GlslExpressionParser.fragment(fs));
             int gIndex = 0;
             Palette palette = canvas.palette;
             codeText.addDynamicWord(() -> {
@@ -151,10 +151,10 @@ public class ShaderCodePane extends CodePane implements PointerRegion {
                     my = canvas.mouse.normalizedPosY;
                 }
                 if (!crosshairLocked && mx == lastMouseX && my == lastMouseY) {
-                    return GLSLParseText.BLANK;
+                    return GlslParseText.BLANK;
                 }
-                Map<String, GLSLParseText> env = uniformProvider.getUniformMap();
-                GLSLParseText.put(env, "pos", mx, my, 0f);
+                Map<String, GlslParseText> env = uniformProvider.getUniformMap();
+                GlslParseText.put(env, "pos", mx, my, 0f);
                 Quad q = uniformProvider.getQuad();
                 if (q != null) {
                     Vector2f m = new Vector2f(mx, my);
@@ -169,14 +169,14 @@ public class ShaderCodePane extends CodePane implements PointerRegion {
                     float u = (am.dot(b) / b.lengthSquared());
                     float v = (am.dot(c) / c.lengthSquared());
 
-                    GLSLParseText.put(env, "textureCoord", Math.clamp(u, 0, 1), Math.clamp(v, 0, 1));
-                    GLSLParseText.put(env, "scaledTextureCoord", Math.clamp(u * q.widthToHeightRatio, 0, q.texWidth),
+                    GlslParseText.put(env, "textureCoord", Math.clamp(u, 0, 1), Math.clamp(v, 0, 1));
+                    GlslParseText.put(env, "scaledTextureCoord", Math.clamp(u * q.widthToHeightRatio, 0, q.texWidth),
                             Math.clamp(v, 0, q.texHeight));
                 }
-                GLSLExpressionParser.evaluateAndAssign(displayedLines, env, cachedSuffixes);
+                GlslExpressionParser.evaluateAndAssign(displayedLines, env, cachedSuffixes);
                 lastMouseX = mx;
                 lastMouseY = my;
-                return GLSLParseText.BLANK;
+                return GlslParseText.BLANK;
             }, palette.mutedText);
             for (String ln : fs.split("\n")) {
                 final int idx = gIndex;
@@ -204,7 +204,7 @@ public class ShaderCodePane extends CodePane implements PointerRegion {
                 }
                 codeText.newLine();
                 displayedLines.add(ln);
-                cachedSuffixes.add(GLSLParseText.BLANK);
+                cachedSuffixes.add(GlslParseText.BLANK);
                 gIndex++;
             }
             codeText.wrap();
@@ -217,13 +217,13 @@ public class ShaderCodePane extends CodePane implements PointerRegion {
         return codeText;
     }
 
-    private GLSLParseText mouseText() {
+    private GlslParseText mouseText() {
         float mx = 0f, my = 0f;
         if (canvas.mouse != null) {
             mx = canvas.mouse.normalizedPosX;
             my = canvas.mouse.normalizedPosY;
         }
-        return new GLSLParseText("mx=" + GLSLParseText.formatFixed(mx) + " my=" + GLSLParseText.formatFixed(my));
+        return new GlslParseText("mx=" + GlslParseText.formatFixed(mx) + " my=" + GlslParseText.formatFixed(my));
     }
 
     /**

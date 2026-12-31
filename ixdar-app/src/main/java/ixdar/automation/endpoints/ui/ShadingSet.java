@@ -2,7 +2,7 @@ package ixdar.automation.endpoints.ui;
 
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -10,7 +10,7 @@ import ixdar.annotations.automation.RouteParamType;
 import ixdar.automation.AutomationEndpoint;
 import ixdar.scenes.model.ModelScene;
 
-@AutomationRouteAnnotation(path = "ui/shading", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "ui/shading", method = ApiMethod.POST)
 public class ShadingSet extends AutomationEndpoint implements AutomationRoute {
     public static final String SHADING = "shading";
     public static final String HEADLIGHT = "headlight";

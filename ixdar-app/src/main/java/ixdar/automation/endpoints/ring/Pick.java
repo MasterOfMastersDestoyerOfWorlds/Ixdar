@@ -7,7 +7,7 @@ import org.joml.Vector3f;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -27,7 +27,7 @@ import ixdar.scenes.ring.RingScene;
  * vertex and normal, and the ring region it lies in with that region's part
  * name, without touching any tool.
  */
-@AutomationRouteAnnotation(path = "/mesh/pick", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "/mesh/pick", method = ApiMethod.POST)
 public class Pick extends AutomationEndpoint implements AutomationRoute {
 
     public static final String X = "x";

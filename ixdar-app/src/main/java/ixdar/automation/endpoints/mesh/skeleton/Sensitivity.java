@@ -1,32 +1,29 @@
 package ixdar.automation.endpoints.mesh.skeleton;
 
-import java.io.File;
 import java.io.IOException;
-import java.util.List;
-
-import java.nio.file.Files;
-
 import java.nio.file.Path;
+import java.util.List;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
 import ixdar.annotations.automation.RouteParamType;
+import ixdar.automation.AutomationEndpoint;
 import ixdar.nodegraph.optimize.SkeletonSensitivityAnalyzer;
 import ixdar.nodegraph.syntax.PythonLexer;
 import ixdar.nodegraph.syntax.PythonParser;
-import ixdar.automation.AutomationEndpoint;
+import ixdar.platform.Platforms;
 
 /**
  * Compute skeleton sensitivity: Jacobian of joint positions w.r.t. DSL
  * parameters. Pure CPU — no GL context needed. May take 10-30 seconds depending
  * on parameter count.
  */
-@AutomationRouteAnnotation(path = "/mesh/skeleton/sensitivity", method = APIMethod.POST)
+@AutomationRouteAnnotation(path = "/mesh/skeleton/sensitivity", method = ApiMethod.POST)
 public class Sensitivity extends AutomationEndpoint implements AutomationRoute {
     public static final String DSL = "dsl";
     public static final String REFERENCE = "reference";
@@ -47,21 +44,21 @@ public class Sensitivity extends AutomationEndpoint implements AutomationRoute {
             try {
                 String dslFileName = dslName.endsWith(DSL_2) ? dslName : dslName + DSL_2;
                 Path dslPath = existingFile("--dsl", "dsl/" + dslFileName);
-                File refFile = existingFile("--reference", referencePath).toFile();
+                Path refFile = existingFile("--reference", referencePath);
 
-                String source = Files.readString(dslPath);
+                String source = Platforms.files().local().readString(dslPath);
                 List<PythonParser.ParsedNode> parsed = new PythonParser(
                         new PythonLexer(source)).parseGraph();
 
                 SkeletonSensitivityAnalyzer.SensitivityResult sensResult = SkeletonSensitivityAnalyzer
                         .analyze(
                                 parsed,
-                                refFile.getAbsolutePath(),
+                                refFile.toAbsolutePath().toString(),
                                 resolution,
                                 epsilon);
                 JsonObject result = success();
                 result.addProperty(DSL, dslFileName);
-                result.addProperty(REFERENCE, refFile.getAbsolutePath());
+                result.addProperty(REFERENCE, refFile.toAbsolutePath().toString());
                 result.addProperty(RESOLUTION, resolution);
                 result.addProperty("baselineScore", sensResult.baselineScore());
                 result.addProperty("projectedScore", sensResult.projectedScore());

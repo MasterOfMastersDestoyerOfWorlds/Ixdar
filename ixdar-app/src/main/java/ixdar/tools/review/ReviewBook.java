@@ -2,16 +2,13 @@ package ixdar.tools.review;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.nio.channels.FileChannel;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+
+import ixdar.platform.Platforms;
 
 /** Evidence stays tied to the original source and camera even when the model changes. */
 final class ReviewBook {
@@ -34,7 +31,7 @@ final class ReviewBook {
     public static ReviewBook open(Path model) throws IOException {
         String name = model.getFileName().toString();
         Path file = model.resolveSibling(name.substring(0, name.lastIndexOf('.')) + ".dslnotes");
-        byte[] raw = Files.exists(file) ? Files.readAllBytes(file) : null;
+        byte[] raw = Platforms.files().exists(file) ? Platforms.files().readAllBytes(file) : null;
         ReviewBook book = new ReviewBook();
         if (raw != null) {
             try (ReviewReader reader = new ReviewReader(raw)) {
@@ -54,19 +51,7 @@ final class ReviewBook {
      * @throws IOException if another writer changed the document or persistence failed
      */
     public static void replace(Path path, byte[] expected, byte[] next) throws IOException {
-        try (FileChannel channel = FileChannel.open(Path.of(path + ".lock"),
-                StandardOpenOption.CREATE, StandardOpenOption.WRITE); var lock = channel.lock()) {
-            if (!Arrays.equals(Files.exists(path) ? Files.readAllBytes(path) : null, expected)) {
-                throw new IOException("External change. Reload before editing.");
-            }
-            Path temporary = Files.createTempFile(path.getParent(), ".review", ".tmp");
-            try {
-                Files.write(temporary, next);
-                Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } finally {
-                Files.deleteIfExists(temporary);
-            }
-        }
+        Platforms.files().local().replaceIfUnchanged(path, expected, next);
     }
 
     /**

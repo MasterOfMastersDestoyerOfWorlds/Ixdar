@@ -12,7 +12,7 @@ import ixdar.game.trade.economy.Loop;
 import ixdar.game.trade.map.City;
 import ixdar.game.trade.map.Place;
 import ixdar.game.trade.routes.Leg;
-import ixdar.graphics.render.sdf.SDFCircle;
+import ixdar.graphics.render.sdf.SdfCircle;
 import ixdar.platform.Clock;
 import ixdar.scenes.Scene;
 import ixdar.scenes.trade.TradeScene;
@@ -41,7 +41,7 @@ public class LapAnimation {
     private final Random random = new Random();
     private final ArrayList<float[]> coins = new ArrayList<>();
     private final HashSet<City> paidOut = new HashSet<>();
-    private final SDFCircle circle = new SDFCircle();
+    private final SdfCircle circle = new SdfCircle();
     private float started = -1;
     private float lastClink;
     private int landed;

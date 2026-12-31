@@ -2,7 +2,6 @@ package ixdar.scenes.ring;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -20,9 +19,9 @@ import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.rings.RingRegions;
 import ixdar.graphics.render.model.HalfEdgeMeshRuntime;
 import ixdar.graphics.render.model.MeshOverlayRuntime;
-import ixdar.graphics.render.model.SurfaceLook;
 import ixdar.graphics.render.model.SurfaceLook.Colour;
 import ixdar.graphics.render.model.SurfaceLook.Light;
+import ixdar.graphics.render.model.SurfaceLook;
 import ixdar.graphics.render.text.Font;
 import ixdar.gui.ui.Drawing;
 import ixdar.gui.ui.text.HyperString;
@@ -535,7 +534,7 @@ public class RingScene extends MeshNodeViewerScene {
             if (target != null) {
                 Path path = Path.of(target);
                 RingDslWriter.writeAtomically(path, RingDslWriter.withLabels(
-                        new String(Files.readAllBytes(path), StandardCharsets.UTF_8),
+                        new String(Platforms.files().readAllBytes(path), StandardCharsets.UTF_8),
                         regionLayer.partLabels));
                 regionLayer.labelsUnsaved = false;
                 regionTool.lastRow = "saved " + regionLayer.partLabels.names.size()

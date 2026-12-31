@@ -5,7 +5,7 @@ import java.time.Instant;
 
 import com.google.gson.JsonObject;
 
-import ixdar.annotations.automation.APIMethod;
+import ixdar.annotations.automation.ApiMethod;
 import ixdar.annotations.automation.AutomationRoute;
 import ixdar.annotations.automation.AutomationRouteAnnotation;
 import ixdar.annotations.automation.RouteDoc;
@@ -13,7 +13,7 @@ import ixdar.automation.AutomationEndpoint;
 import ixdar.models.ModelChoice;
 import ixdar.scenes.model.ModelScene;
 
-@AutomationRouteAnnotation(path = "health", method = APIMethod.GET)
+@AutomationRouteAnnotation(path = "health", method = ApiMethod.GET)
 public class Health extends AutomationEndpoint implements AutomationRoute {
 
     @Override

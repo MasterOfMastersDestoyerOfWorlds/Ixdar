@@ -1,11 +1,11 @@
 package ixdar.devtools;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 
 import ixdar.automation.documentation.AutomationRouteCatalog;
 import ixdar.nodegraph.catalog.MeshNodeCatalog;
+import ixdar.platform.Platforms;
 
 /**
  * CLI entry point that writes the automation routes manifest and the mesh-node catalog JSON. Bound
@@ -40,11 +40,11 @@ public final class ExportAutomationRoutes {
         };
         for (int i = 0; i < outputs.length; i++) {
             Path out = outputs[i];
-            Files.createDirectories(out.toAbsolutePath().getParent());
-            if (Files.exists(out) && Files.readString(out).equals(contents[i])) {
+            Platforms.files().local().createDirectories(out.toAbsolutePath().getParent());
+            if (Platforms.files().exists(out) && Platforms.files().local().readString(out).equals(contents[i])) {
                 continue;
             }
-            Files.writeString(out, contents[i]);
+            Platforms.files().local().writeString(out, contents[i]);
             System.out.println("Exported " + out.toAbsolutePath());
         }
     }
