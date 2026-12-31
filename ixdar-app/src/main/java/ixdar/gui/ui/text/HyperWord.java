@@ -1,21 +1,19 @@
 package ixdar.gui.ui.text;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Supplier;
 
 import ixdar.graphics.cameras.Bounds;
 import ixdar.graphics.render.color.Color;
 import ixdar.graphics.render.text.ColorText;
 import ixdar.graphics.render.text.Font;
-import ixdar.graphics.render.text.HyperChar;
-import ixdar.gui.ui.Drawing;
 import ixdar.gui.ui.actions.Action;
 
 public class HyperWord {
     public static final String WORD_BOUNDS_ID = "WORD";
 
-    public CharSequence charSequence;
-    public ArrayList<HyperChar> text;
+    public final CharSequence charSequence;
     public Color color;
     /** Colour of the band drawn round the word's glyphs, {@link Color#TRANSPARENT} for none. */
     public Color borderColor = Color.TRANSPARENT;
@@ -37,8 +35,6 @@ public class HyperWord {
     public float yScreenOffset;
     public float xScreenOffset;
     public float rowHeight;
-    /** Advance width in font-atlas pixels; layout scales it to the drawn height. */
-    public float width;
     /** Width as drawn on screen in pixels, set by {@link #setBounds}; hit tests use it. */
     public float drawnWidth;
     public Action clearHover;
@@ -47,27 +43,28 @@ public class HyperWord {
     public Bounds viewBounds;
     public ArrayList<HyperWord> subWords;
     public boolean culled = false;
-    private Font font;
+    /** Optional word-specific font. Null inherits the enclosing string's font. */
+    public Font font;
+    Font inheritedFont = Font.DEFAULT_FONT;
+    private Font measuredWith;
+    private ColorText<?> phrase;
+    private int phraseRevision;
+    private float width;
 
     /**
-     * Build a static word: convert {@code word} to a per-char HyperChar
-     * stream, measure its width, and wire hover/click actions.
+     * Build a static word with optional hover and click actions.
      *
      * @param word word text (typically with a trailing space)
      * @param c word color
      * @param hoverAction action invoked while hovered
      * @param clearHover action invoked when hover leaves
      * @param clickAction action invoked on click, {@code null} for none
-     * @param font font owning the glyphs
      */
-    public HyperWord(String word, Color c, Action hoverAction, Action clearHover, Action clickAction, Font font) {
+    public HyperWord(String word, Color c, Action hoverAction, Action clearHover, Action clickAction) {
         charSequence = word;
-        this.font = font;
-        text = toHyperChars(word);
         color = c;
         this.hoverAction = hoverAction;
         this.clearHover = clearHover;
-        this.width = Drawing.getDrawing().font.getWidth(charSequence);
         this.clickAction = clickAction;
         clickable = clickAction != null;
         viewBounds = new Bounds(0, 0, 0, 0, WORD_BOUNDS_ID);
@@ -77,13 +74,10 @@ public class HyperWord {
      * Build a newline sentinel word (zero width, empty char stream).
      *
      * @param b {@code true} to mark this entry as a line break
-     * @param font font owning future re-measurements
      */
-    public HyperWord(boolean b, Font font) {
+    public HyperWord(boolean b) {
         newLine = b;
-        this.font = font;
         charSequence = "";
-        text = toHyperChars("");
         this.width = 0;
         viewBounds = new Bounds(0, 0, 0, 0, WORD_BOUNDS_ID);
     }
@@ -97,15 +91,11 @@ public class HyperWord {
      * @param hoverAction action invoked while hovered
      * @param clearHover action invoked when hover leaves
      * @param clickAction action invoked on click, {@code null} for none
-     * @param font font owning future re-measurements
      */
     public HyperWord(Supplier<ColorText<?>> wordAction, Color c, Action hoverAction, Action clearHover,
-            Action clickAction,
-            Font font) {
+            Action clickAction) {
         String val = "?MissingWord?";
         charSequence = val;
-        this.font = font;
-        text = toHyperChars(val);
         color = c;
         this.wordAction = wordAction;
         this.hoverAction = hoverAction;
@@ -114,15 +104,6 @@ public class HyperWord {
         clickable = clickAction != null;
         viewBounds = new Bounds(0, 0, 0, 0, WORD_BOUNDS_ID);
         isDynamic = true;
-    }
-
-    private ArrayList<HyperChar> toHyperChars(String word) {
-        ArrayList<HyperChar> list = new ArrayList<>();
-        for (int i = 0; i < word.length(); i++) {
-            char c = word.charAt(i);
-            list.add(new HyperChar(font, c));
-        }
-        return list;
     }
 
     /**
@@ -167,31 +148,36 @@ public class HyperWord {
     }
 
     /**
-     * Replace the font and, if this is a dynamic word, re-measure its width.
-     *
-     * @param font new font
+     * Override the enclosing string's font without loading graphics resources.
+     * @param font word font, or null to inherit
      */
     public void setFont(Font font) {
         this.font = font;
-        if (isDynamic) {
-            this.width = font.getWidth(charSequence);
+    }
+
+    /**
+     * Resolve the font for measurement and drawing.
+     * @return the word's own font or its enclosing string's font
+     */
+    public Font getFont() {
+        return font == null ? inheritedFont : font;
+    }
+
+    /**
+     * Cache the atlas advance until the word's font or graphics context changes.
+     * @param height row height in pixels
+     * @return scaled advance in pixels
+     */
+    public float advance(float height) {
+        Font selected = getFont();
+        if (measuredWith != selected) {
+            width = selected.getWidth(charSequence);
+            if (selected.fontHeight <= 0) {
+                return 0;
+            }
+            measuredWith = selected;
         }
-    }
-
-    /**
-     * Re-measure this word's width using {@code font}.
-     *
-     * @param font font to measure with
-     */
-    public void setWidth(Font font) {
-        this.width = font.getWidth(charSequence);
-    }
-
-    /**
-     * Force this word's measured width to zero.
-     */
-    public void setZeroWidth() {
-        this.width = 0;
+        return height / selected.fontHeight * width;
     }
 
     /**
@@ -284,20 +270,24 @@ public class HyperWord {
     }
 
     /**
-     * Refresh the dynamic word's sub-words by invoking {@link #wordAction};
-     * rebuilds the cached sub-word list only when the supplied phrase is
-     * marked dirty.
+     * Keep layout local to this word even when several words share a supplied phrase.
      *
      * @return current per-token sub-word list
      */
-    public ArrayList<HyperWord> subWords() {
+    public List<HyperWord> parts() {
+        if (wordAction == null) {
+            return List.of(this);
+        }
         ColorText<?> colorText = wordAction.get();
-        if (colorText.dirty) {
-            ArrayList<HyperWord> subWords = new ArrayList<>();
+        int revision = colorText.revision();
+        if (phrase != colorText || phraseRevision != revision) {
+            phrase = colorText;
+            phraseRevision = revision;
+            subWords = new ArrayList<>();
             int i = 0;
             for (String textPart : colorText.text) {
                 HyperWord part = new HyperWord(textPart + " ", colorText.color.get(i), hoverAction, clearHover,
-                        clickAction, font);
+                        clickAction);
                 part.borderColor = borderColor;
                 part.borderPixels = borderPixels;
                 subWords.add(part);
@@ -306,10 +296,10 @@ public class HyperWord {
                     i = 0;
                 }
             }
-            colorText.subWords = subWords;
         }
-        colorText.dirty = false;
-        this.subWords = colorText.subWords;
+        for (HyperWord part : subWords) {
+            part.inheritedFont = getFont();
+        }
         return subWords;
     }
 

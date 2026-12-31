@@ -1,6 +1,8 @@
 package ixdar.platform;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
@@ -193,14 +195,46 @@ public interface Platform {
     void loadSourceAsync(String resourceFolder, String filename, int platformId, Consumer<String> callback);
 
     /**
-     * Desktop/headless: synchronous text from classpath or disk when cheap. Web: always null so callers use
-     * {@link #loadSourceAsync} (no synchronous XHR — browser deprecation and main-thread jank).
+     * Read text embedded in the application or TeaVM bundle.
+     * @param folder classpath directory
+     * @param filename path relative to the directory
+     * @return UTF-8 source
+     * @throws IOException when the resource is absent or unreadable
+     */
+    default String loadSource(String folder, String filename) throws IOException {
+        String path = folder + "/" + filename;
+        try (InputStream in = Platform.class.getClassLoader().getResourceAsStream(path)) {
+            if (in == null) {
+                throw new IOException("no resource " + path);
+            }
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    /**
+     * Read packaged text without a network request. Web assets outside the compiled bundle
+     * require {@link #loadSourceAsync}.
      *
      * @param resourceFolder folder under {@code res/}
      * @param filename file within {@code resourceFolder}
      * @return file contents, or {@code null} when not available synchronously
      */
-    String trySyncLoadSource(String resourceFolder, String filename);
+    default String trySyncLoadSource(String resourceFolder, String filename) {
+        try {
+            return loadSource(resourceFolder, filename);
+        } catch (IOException unavailable) {
+            return null;
+        }
+    }
+
+    /**
+     * Modification time used to watch external sources for changes.
+     * @param path local source path
+     * @return timestamp in milliseconds, or zero when the file is unavailable
+     */
+    default long lastModified(String path) {
+        return 0L;
+    }
 
     /**
      * Desktop/headless: whether {@code path} names an existing file on disk. Web: always false, since the

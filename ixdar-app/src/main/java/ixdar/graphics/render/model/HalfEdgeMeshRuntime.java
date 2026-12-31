@@ -496,7 +496,7 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
         boolean singleMaterial = light != SurfaceLook.Light.STUDIO && !materials.authored && tagRanges.isEmpty();
         boolean sampleTexture = colour == SurfaceLook.Colour.TEXTURE;
         camera.view.positiveZ(lightDir).negate();
-        for (ShaderProgram active : materialLight ? materials.programs(meshShader) : List.of(meshShader)) {
+        for (ShaderProgram active : materials.programs(meshShader, materialLight)) {
             active.use();
             active.setInt(COLOUR_SOURCE, colour.ordinal());
             active.setInt(LIGHTING, light.ordinal());
@@ -556,10 +556,12 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
                     0);
         } else {
             for (TagRange range : tagRanges) {
-                if (materialLight) {
-                    active = materials.bind(meshShader, true,
-                            rangesAreMaterials ? range.group : MaterialSet.NO_MATERIAL, range.color);
+                int group = rangesAreMaterials ? range.group : MaterialSet.NO_MATERIAL;
+                if (materialLight || materials.drawsValue(group)) {
+                    active = materials.bind(meshShader, true, group, range.color);
                 } else {
+                    active = meshShader;
+                    active.use();
                     active.setVec4(SOLIDCOLOR, range.color);
                 }
                 Vector3f offset = tagOffsets.get(range.tagName);

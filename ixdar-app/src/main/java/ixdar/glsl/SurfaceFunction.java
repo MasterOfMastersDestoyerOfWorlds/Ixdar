@@ -1,9 +1,10 @@
-package ixdar.geometry.mesh.data.bundle;
+package ixdar.glsl;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -13,9 +14,10 @@ import java.util.regex.Pattern;
 public final class SurfaceFunction {
 
     public static final String SIGNATURE =
-            "void surface(vec3 position, vec3 normal, int label, inout Surface s)";
+            "Surface surface(vec3 position, vec3 normal, int label, Surface s)";
 
-    private static final Pattern SURFACE = Pattern.compile("\\bvoid\\s+surface\\s*\\(");
+    private static final Pattern SURFACE =
+            Pattern.compile("\\b(Surface|void)\\s+surface\\s*\\((?s:.*\\breturn\\b)?");
 
     /** The file, or the inline text, that defines {@code surface}. */
     public final SurfaceFile file;
@@ -54,7 +56,8 @@ public final class SurfaceFunction {
      * @param baseColor linear RGB it starts from
      * @param metallic  metallic it starts from
      * @param roughness roughness it starts from
-     * @throws IllegalArgumentException when {@code file} defines no {@link #SIGNATURE surface}
+     * @throws IllegalArgumentException when {@code file} defines no {@link #SIGNATURE surface}, or
+     *                                  one that does not return the material
      */
     public SurfaceFunction(SurfaceFile file, List<SurfaceFile> libraries, Path folder, int seed,
             float[] baseColor, float metallic, float roughness) {
@@ -72,9 +75,13 @@ public final class SurfaceFunction {
             permutes |= library.readsPermutation;
         }
         readsPermutation = permutes;
-        if (!SURFACE.matcher(file.body).find()) {
-            throw new IllegalArgumentException(file.name + ":1: defines no surface function; write "
-                    + SIGNATURE + " { ... }");
+        Matcher surface = SURFACE.matcher(file.body);
+        boolean defined = surface.find();
+        if (!defined || surface.group(1).equals("void") || !surface.group().endsWith("return")) {
+            int line = defined ? file.body.substring(0, surface.start()).split("\n", -1).length : 1;
+            throw new IllegalArgumentException(file.name + ":" + line + ": "
+                    + (defined ? "surface does not return the material" : "defines no surface function")
+                    + "; write " + SIGNATURE + " { ... return s; }");
         }
     }
 

@@ -1,4 +1,4 @@
-package ixdar.geometry.mesh.data.bundle;
+package ixdar.glsl;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
@@ -97,13 +97,7 @@ public final class SurfaceFile {
         this.name = name;
         this.path = path;
         this.text = text;
-        StringBuilder blanked = new StringBuilder(text);
-        for (Matcher comment = COMMENT.matcher(text); comment.find();) {
-            for (int at = comment.start(); at < comment.end(); at++) {
-                blanked.setCharAt(at, text.charAt(at) == '\n' ? '\n' : ' ');
-            }
-        }
-        String[] lines = blanked.toString().split(LINE_BREAK, -1);
+        String[] lines = withoutComments(text).split(LINE_BREAK, -1);
         for (int line = 0; line < lines.length; line++) {
             lines[line] = lines[line].stripTrailing();
             Matcher include = INCLUDE.matcher(lines[line]);
@@ -171,6 +165,21 @@ public final class SurfaceFile {
         } else {
             unfinished = name + ":" + ending.split(LINE_BREAK, -1).length + ": ; is missing at the end";
         }
+    }
+
+    /**
+     * Blank comments without moving the source positions used by either GLSL debugger.
+     * @param text original shader text
+     * @return source with comments replaced by spaces except at line breaks
+     */
+    public static String withoutComments(String text) {
+        StringBuilder blanked = new StringBuilder(text);
+        for (Matcher comment = COMMENT.matcher(text); comment.find();) {
+            for (int at = comment.start(); at < comment.end(); at++) {
+                blanked.setCharAt(at, text.charAt(at) == '\n' ? '\n' : ' ');
+            }
+        }
+        return blanked.toString();
     }
 
     /**

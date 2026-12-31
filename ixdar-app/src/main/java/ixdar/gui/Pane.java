@@ -44,7 +44,7 @@ public abstract class Pane {
     protected Pane(String viewId, BooleanSupplier shown, Toggle focus) {
         this.shown = shown;
         this.focus = focus;
-        this.scrollBox = new MenuScrollBox(viewId, shown,
+        this.scrollBox = new MenuScrollBox(viewId, this::shown,
                 focus == null ? null : () -> Toggle.setPanelFocus(focus));
     }
 

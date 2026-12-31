@@ -17,15 +17,16 @@ import ixdar.geometry.mesh.data.bundle.CornerUvField;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.MaterialData;
 import ixdar.geometry.mesh.data.bundle.MaterialSet;
-import ixdar.geometry.mesh.data.bundle.SurfaceFunction;
+import ixdar.glsl.SurfaceFunction;
 import ixdar.geometry.mesh.data.labels.FaceLabels;
 import ixdar.geometry.mesh.data.paths.query.SurfacePicker;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.graphics.render.Texture;
+import ixdar.glsl.GlslAssignment;
 import ixdar.graphics.render.shaders.ShaderProgram;
 import ixdar.graphics.render.shaders.SurfaceShader;
-import ixdar.graphics.render.shaders.SurfaceSource;
+import ixdar.glsl.SurfaceSource;
 import ixdar.nodegraph.field.IntField;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.DecodedImage;
@@ -49,6 +50,8 @@ public final class MeshMaterials {
 
     public static final String[] MAP_FLAGS =
             {"hasBaseColorMap", "hasMetallicRoughnessMap", "hasNormalMap"};
+
+    private static final String UNREADABLE_SHADER = "cannot read the mesh shader";
 
     private static final String METALLIC_FACTOR = "metallicFactor";
 
@@ -86,6 +89,15 @@ public final class MeshMaterials {
      * {@code null} for a material of numbers.
      */
     public final SurfaceShader[] shaders;
+
+    /**
+     * The program drawing one clicked value on {@link #valueMaterial}'s faces in any look, that
+     * material's own program kept as it was; {@code null} when every material draws as itself.
+     */
+    public SurfaceShader valueShader;
+
+    /** The material whose faces {@link #valueShader} draws. */
+    public int valueMaterial = MaterialSet.NO_MATERIAL;
 
     private final CornerUvField uv;
     private final IntField materialOfFaceId;
@@ -179,7 +191,7 @@ public final class MeshMaterials {
                 try {
                     shaders[index] = new SurfaceShader(new SurfaceSource(material.surface, labels));
                 } catch (IOException unreadable) {
-                    throw new IllegalStateException("cannot read the mesh shader", unreadable);
+                    throw new IllegalStateException(UNREADABLE_SHADER, unreadable);
                 }
             }
         }
@@ -202,15 +214,58 @@ public final class MeshMaterials {
     }
 
     /**
-     * The programs a material-reading look draws with, so each gets the frame's uniforms.
+     * Draw the value a statement of a GLSL material sets on that material's faces, in place of the
+     * material and of any value shown before.
      *
-     * @param shared the mesh shader, which draws the materials of numbers
-     * @return the mesh shader and every GLSL material's program that has compiled
+     * @param material  index of the material, drawn by one of {@link #shaders}
+     * @param statement the statement, or {@code null} to draw every material as itself again
+     * @throws IllegalStateException when the mesh shader cannot be read
      */
-    public List<ShaderProgram> programs(ShaderProgram shared) {
+    public void showValue(int material, GlslAssignment statement) {
+        if (valueShader != null) {
+            valueShader.delete();
+            valueShader = null;
+        }
+        valueMaterial = statement == null ? MaterialSet.NO_MATERIAL : material;
+        if (statement == null) {
+            return;
+        }
+        SurfaceSource source = new SurfaceSource(shaders[material].source.function, shaders[material].source.labels);
+        source.shown = statement;
+        try {
+            valueShader = new SurfaceShader(source);
+        } catch (IOException unreadable) {
+            throw new IllegalStateException(UNREADABLE_SHADER, unreadable);
+        }
+    }
+
+    /**
+     * Whether a draw group's faces show a value in place of their material.
+     *
+     * @param group index into {@link #materialOfGroup}, or a negative one for none
+     * @return true for the groups of {@link #valueMaterial} once its value's program has compiled
+     *         and while the statement is in the file
+     */
+    public boolean drawsValue(int group) {
+        return group >= 0 && valueShader != null && valueShader.linked && valueShader.source.shown != null
+                && materialOfGroup.get(group) == valueMaterial;
+    }
+
+    /**
+     * The programs a look draws with, so each gets the frame's uniforms.
+     *
+     * @param shared        the mesh shader, which draws the materials of numbers
+     * @param readsMaterial whether the look reads the whole material
+     * @return the mesh shader, {@link #valueShader}, and for a look that reads the material every
+     *         GLSL material's program that has compiled
+     */
+    public List<ShaderProgram> programs(ShaderProgram shared, boolean readsMaterial) {
         List<ShaderProgram> programs = new ArrayList<>(List.of(shared));
+        if (valueShader != null && valueShader.linked) {
+            programs.add(valueShader);
+        }
         for (SurfaceShader shader : shaders) {
-            if (shader != null && shader.linked && !programs.contains(shader)) {
+            if (readsMaterial && shader != null && shader.linked && !programs.contains(shader)) {
                 programs.add(shader);
             }
         }
@@ -232,8 +287,9 @@ public final class MeshMaterials {
     public ShaderProgram bind(ShaderProgram shared, boolean readsMaterial, int group, Vector4f plain) {
         int index = group < 0 ? MaterialSet.NO_MATERIAL : materialOfGroup.get(group);
         boolean covered = index >= 0;
-        if (readsMaterial && covered && shaders[index] != null && shaders[index].linked) {
-            SurfaceShader written = shaders[index];
+        boolean value = drawsValue(group);
+        if (value || readsMaterial && covered && shaders[index] != null && shaders[index].linked) {
+            SurfaceShader written = value ? valueShader : shaders[index];
             SurfaceFunction function = materials[index].surface;
             written.use();
             written.setVec4(HalfEdgeMeshRuntime.SOLIDCOLOR, displayColour(function.baseColor));
@@ -262,6 +318,18 @@ public final class MeshMaterials {
     }
 
     /**
+     * The material covering a face.
+     *
+     * @param face sparse face id
+     * @return index into {@link #materials}, or {@link MaterialSet#NO_MATERIAL} when none covers it
+     */
+    public int materialAt(int face) {
+        int index = materialOfFaceId == null ? 0
+                : face < materialOfFaceId.length() ? materialOfFaceId.get(face) : MaterialSet.NO_MATERIAL;
+        return index < materials.length ? index : MaterialSet.NO_MATERIAL;
+    }
+
+    /**
      * The material at a picked point: its name, and its metallic and roughness there, read from
      * the texel nearest the one the surface pass samples.
      *
@@ -273,9 +341,8 @@ public final class MeshMaterials {
      */
     public String readout(MeshTopology mesh, SurfacePicker picker) {
         int face = picker.faceId;
-        int index = materialOfFaceId == null ? 0
-                : face < materialOfFaceId.length() ? materialOfFaceId.get(face) : MaterialSet.NO_MATERIAL;
-        if (index < 0 || index >= materials.length) {
+        int index = materialAt(face);
+        if (index < 0) {
             return "";
         }
         MaterialData material = materials[index];
@@ -316,6 +383,7 @@ public final class MeshMaterials {
     /** Release every map's texture and every GLSL material's program. */
     public void delete() {
         Set<SurfaceShader> own = new HashSet<>(Arrays.asList(shaders));
+        own.add(valueShader);
         own.remove(null);
         own.forEach(SurfaceShader::delete);
         for (Texture[] materialMaps : maps) {

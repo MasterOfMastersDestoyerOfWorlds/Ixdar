@@ -1,13 +1,13 @@
-package ixdar.platform.gl;
+package ixdar.glsl;
 
 /**
  * Desktop GL3 (LWJGL) shares shader files with WebGL2, which use {@code #version 300 es}.
  * macOS and typical GL core profiles compile desktop GLSL ({@code #version 330 core}), not ES.
  */
-public final class GlslSource {
+public final class GLSLSource {
     public static final int STRING_BUILDER_SLACK = 16;
 
-    private GlslSource() {}
+    private GLSLSource() {}
 
     /**
      * Rewrite WebGL2-oriented sources for OpenGL 3.3 core: version line and ES-only precision.

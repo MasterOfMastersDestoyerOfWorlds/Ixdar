@@ -1,4 +1,6 @@
-package ixdar.gui.ui.code;
+package ixdar.glsl;
+
+import ixdar.gui.ui.code.CodePane;
 
 import java.util.ArrayList;
 import java.util.Map;
@@ -17,8 +19,6 @@ import ixdar.graphics.render.shaders.ShaderProgram;
 import ixdar.graphics.render.text.ColorText;
 import ixdar.gui.ui.Drawing;
 import ixdar.gui.ui.text.HyperString;
-import ixdar.gui.ui.code.glsl.GLSLExpressionParser;
-import ixdar.gui.ui.code.glsl.GLSLParseText;
 import ixdar.platform.Platforms;
 import ixdar.platform.input.Keys;
 import ixdar.input.PointerDispatcher;
@@ -36,7 +36,7 @@ public class ShaderCodePane extends CodePane implements PointerRegion {
     public static final String DEFAULT_VIEW_RIGHT = "RIGHT_CODE";
 
 
-    private final HyperString codeText;
+    private boolean showCode = true;
     private final ArrayList<String> displayedLines = new ArrayList<>();
     private final ArrayList<GLSLParseText> cachedSuffixes = new ArrayList<>();
     private float lastMouseX = Float.NaN;
@@ -49,7 +49,8 @@ public class ShaderCodePane extends CodePane implements PointerRegion {
     private final ShaderDrawable uniformProvider;
 
     private int clickedLineIndex = -1;
-    private ShaderBranchInjector shaderBranchInjector;
+    private String originalFragmentSource;
+    private Map<Integer, GlslAssignment> statements;
 
     private boolean crosshairLocked = false;
     private float lockedX = 0f;
@@ -80,17 +81,15 @@ public class ShaderCodePane extends CodePane implements PointerRegion {
                         showCode ? Platforms.get().getFrameBufferWidth() / 2 : Platforms.get().getFrameBufferWidth(),
                         Platforms.get().getFrameBufferHeight()));
         this.parentBounds = parentBounds;
-        this.codeText = codeBox.text;
         this.targetShader = shader != null ? shader : provider.getShader();
         this.title = title != null ? title : "Shader";
         this.uniformProvider = provider;
-        Bounds paneBounds = codeBox.bounds;
-        paneBounds.setUpdateCallback(b -> b.update(
+        Bounds paneBounds = scrollBox.bounds;
+        place(webViews, b -> b.update(
                 Platforms.get().getFrameBufferWidth() / 2,
                 0,
                 showCode ? Platforms.get().getFrameBufferWidth() / 2f : 0f,
                 Platforms.get().getFrameBufferHeight()));
-        paneBounds.recalc();
 
         showCodeButton = new HyperString();
         showCodeButton.addDynamicWordClick(() -> {
@@ -115,26 +114,76 @@ public class ShaderCodePane extends CodePane implements PointerRegion {
         showCodeButton.addDynamicWord(() -> {
             return new ColorText<Float>("FPS: " + Clock.fps(), canvas.palette.headingText);
         });
-        webViews.put(paneBounds.id, paneBounds);
         PointerDispatcher pointer = PointerDispatcher.current();
-        pointer.subscribe(paneBounds, codeBox);
+        pointer.subscribe(paneBounds, scrollBox);
         pointer.clickBounds.add(parentBounds);
         pointer.clickRegions.add(this);
     }
 
-    private void loadCode(ShaderProgram shader, String headerTitle) {
+    @Override
+    public boolean shown() {
+        return super.shown() && showCode;
+    }
+
+    @Override
+    public HyperString rows() {
+        if (loaded) {
+            return scrollBox.text;
+        }
+        HyperString codeText = scrollBox.text;
+        ShaderProgram shader = targetShader;
         try {
             displayedLines.clear();
             cachedSuffixes.clear();
             String fs = shader != null ? shader.getFragmentSource() : "";
-            shaderBranchInjector = new ShaderBranchInjector(uniformProvider, fs, shader);
+            originalFragmentSource = fs;
+            statements = GLSLExpressionParser.byLine(GLSLExpressionParser.fragment(fs));
             int gIndex = 0;
             Palette palette = canvas.palette;
-            codeText.addDynamicWord(() -> updateCacheIfMouseMoved(), palette.mutedText);
+            codeText.addDynamicWord(() -> {
+                float mx = 0f;
+                float my = 0f;
+                if (crosshairLocked) {
+                    mx = lockedX;
+                    my = lockedY;
+                } else if (canvas.mouse != null) {
+                    mx = canvas.mouse.normalizedPosX;
+                    my = canvas.mouse.normalizedPosY;
+                }
+                if (!crosshairLocked && mx == lastMouseX && my == lastMouseY) {
+                    return GLSLParseText.BLANK;
+                }
+                Map<String, GLSLParseText> env = uniformProvider.getUniformMap();
+                GLSLParseText.put(env, "pos", mx, my, 0f);
+                Quad q = uniformProvider.getQuad();
+                if (q != null) {
+                    Vector2f m = new Vector2f(mx, my);
+
+                    Vector2f a = new Vector2f(q.bottomLeft);
+                    Vector2f b = new Vector2f(q.bottomRight).sub(new Vector2f(q.bottomLeft),
+                            new Vector2f());
+                    Vector2f c = new Vector2f(q.topLeft).sub(new Vector2f(q.bottomLeft),
+                            new Vector2f());
+                    Vector2f am = m.sub(a, new Vector2f());
+
+                    float u = (am.dot(b) / b.lengthSquared());
+                    float v = (am.dot(c) / c.lengthSquared());
+
+                    GLSLParseText.put(env, "textureCoord", Math.clamp(u, 0, 1), Math.clamp(v, 0, 1));
+                    GLSLParseText.put(env, "scaledTextureCoord", Math.clamp(u * q.widthToHeightRatio, 0, q.texWidth),
+                            Math.clamp(v, 0, q.texHeight));
+                }
+                GLSLExpressionParser.evaluateAndAssign(displayedLines, env, cachedSuffixes);
+                lastMouseX = mx;
+                lastMouseY = my;
+                return GLSLParseText.BLANK;
+            }, palette.mutedText);
             for (String ln : fs.split("\n")) {
                 final int idx = gIndex;
-                final boolean isAssignment = GLSLExpressionParser.isAssignmentLine(ln);
-                addSource(idx, ln, () -> idx == clickedLineIndex, isAssignment ? () -> onLineClicked(idx) : null);
+                GlslAssignment statement = statements.get(idx + 1);
+                boolean isAssignment = statement != null;
+                addSource(idx, ln, () -> isAssignment && statement == statements.get(clickedLineIndex + 1),
+                        isAssignment ? () -> onLineClicked(idx) : null);
                 if (isAssignment) {
                     codeText.addWord("  ", palette.text, () -> {
                         hoverLineIndex = idx;
@@ -142,7 +191,7 @@ public class ShaderCodePane extends CodePane implements PointerRegion {
                         if (hoverLineIndex == idx)
                             hoverLineIndex = -1;
                     }, () -> onLineClicked(idx));
-                    codeText.addDynamicWord(() -> dynamicSuffix(idx), palette.mutedText, () -> {
+                    codeText.addDynamicWord(() -> cachedSuffixes.get(idx), palette.mutedText, () -> {
                         hoverLineIndex = idx;
                     }, () -> {
                         if (hoverLineIndex == idx)
@@ -151,77 +200,21 @@ public class ShaderCodePane extends CodePane implements PointerRegion {
                             () -> onLineClicked(idx));
                 } else {
                     codeText.addWord("  ", palette.text);
-                    codeText.addDynamicWord(() -> dynamicSuffix(idx), palette.mutedText);
+                    codeText.addDynamicWord(() -> cachedSuffixes.get(idx), palette.mutedText);
                 }
                 codeText.newLine();
                 displayedLines.add(ln);
+                cachedSuffixes.add(GLSLParseText.BLANK);
                 gIndex++;
             }
             codeText.wrap();
-            for (int i = 0; i < displayedLines.size(); i++) {
-                cachedSuffixes.add(GLSLParseText.BLANK);
-            }
             lastMouseX = Float.NaN;
             lastMouseY = Float.NaN;
-            loaded = true;
         } catch (Exception e) {
             codeText.addLine("Failed to load shader from program", canvas.palette.error);
         }
-    }
-
-    private GLSLParseText dynamicSuffix(int lineIndex) {
-        if (lineIndex < 0 || lineIndex >= displayedLines.size()) {
-            return GLSLParseText.BLANK;
-        }
-        GLSLParseText cached = cachedSuffixes.get(lineIndex);
-        return cached != null ? cached : GLSLParseText.BLANK;
-    }
-
-    private GLSLParseText updateCacheIfMouseMoved() {
-        float mx = 0f;
-        float my = 0f;
-        if (crosshairLocked) {
-            mx = lockedX;
-            my = lockedY;
-        } else if (canvas.mouse != null) {
-            mx = canvas.mouse.normalizedPosX;
-            my = canvas.mouse.normalizedPosY;
-        }
-        if (!crosshairLocked && mx == lastMouseX && my == lastMouseY) {
-            return GLSLParseText.BLANK;
-        }
-        Map<String, GLSLParseText> env = uniformProvider.getUniformMap();
-        GLSLParseText.put(env, "pos", mx, my, 0f);
-        Quad q = uniformProvider.getQuad();
-        if (q != null) {
-            Vector2f m = new Vector2f(mx, my);
-
-            Vector2f a = new Vector2f(q.bottomLeft);
-            Vector2f b = new Vector2f(q.bottomRight).sub(new Vector2f(q.bottomLeft),
-                    new Vector2f());
-            Vector2f c = new Vector2f(q.topLeft).sub(new Vector2f(q.bottomLeft),
-                    new Vector2f());
-            Vector2f am = m.sub(a, new Vector2f());
-
-            float u = (am.dot(b) / b.lengthSquared());
-            float v = (am.dot(c) / c.lengthSquared());
-
-            GLSLParseText.put(env, "textureCoord", Math.clamp(u, 0, 1), Math.clamp(v, 0, 1));
-            GLSLParseText.put(env, "scaledTextureCoord", Math.clamp(u * q.widthToHeightRatio, 0, q.texWidth),
-                    Math.clamp(v, 0, q.texHeight));
-        }
-        if (cachedSuffixes.size() != displayedLines.size()) {
-            cachedSuffixes.clear();
-            for (int i = 0; i < displayedLines.size(); i++)
-                cachedSuffixes.add(GLSLParseText.BLANK);
-        }
-        for (int i = 0; i < displayedLines.size(); i++) {
-            cachedSuffixes.set(i, GLSLParseText.BLANK);
-        }
-        GLSLExpressionParser.evaluateAndAssign(displayedLines, env, cachedSuffixes);
-        lastMouseX = mx;
-        lastMouseY = my;
-        return GLSLParseText.BLANK;
+        loaded = true;
+        return codeText;
     }
 
     private GLSLParseText mouseText() {
@@ -240,14 +233,8 @@ public class ShaderCodePane extends CodePane implements PointerRegion {
      *
      * @param camera 2D camera supplying the view transforms for both bounds
      */
-    public void draw(Camera2D camera) {
-        if (!loaded) {
-            loadCode(this.targetShader, this.title);
-            loaded = true;
-        }
-        if (showCode) {
-            codeBox.draw(camera);
-        }
+    public void drawWithPreview(Camera2D camera) {
+        draw(camera);
         Drawing d = Drawing.getDrawing();
         camera.updateView(parentBounds.id);
         d.font.drawHyperStringRows(showCodeButton, 0, 0, Drawing.FONT_HEIGHT_PIXELS, camera);
@@ -268,7 +255,7 @@ public class ShaderCodePane extends CodePane implements PointerRegion {
 
     private void onLineClicked(int idx) {
         clickedLineIndex = idx;
-        shaderBranchInjector.injectAndReload(idx);
+        targetShader.reloadWithFragmentSource(ShaderBranchInjector.preview(statements.get(idx + 1)));
     }
 
     /**
@@ -280,7 +267,11 @@ public class ShaderCodePane extends CodePane implements PointerRegion {
     @Override
     public void onClick(int button) {
         if (button == Keys.MOUSE_BUTTON_LEFT) {
-            restoreOriginal();
+            if (originalFragmentSource != null) {
+                targetShader.reloadWithFragmentSource(originalFragmentSource);
+            }
+            hoverLineIndex = -1;
+            clickedLineIndex = -1;
             crosshairLocked = false;
             crosshairScreenPos = null;
         } else if (button == Keys.MOUSE_BUTTON_RIGHT) {
@@ -297,17 +288,9 @@ public class ShaderCodePane extends CodePane implements PointerRegion {
         }
     }
 
-    private void restoreOriginal() {
-        if (shaderBranchInjector != null && shaderBranchInjector.originalFragmentSource != null) {
-            targetShader.reloadWithFragmentSource(shaderBranchInjector.originalFragmentSource);
-        }
-        hoverLineIndex = -1;
-        clickedLineIndex = -1;
-    }
-
     /**
      * Unused: the pane is subscribed for clicks on the preview alone, and the code scrolls in
-     * {@link #codeBox}.
+     * {@link #scrollBox}.
      *
      * @param scrollUp unused
      * @param deltaSeconds unused

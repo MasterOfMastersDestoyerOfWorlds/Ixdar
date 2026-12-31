@@ -34,7 +34,6 @@ import java.io.InputStreamReader;
 import java.nio.IntBuffer;
 import java.nio.file.Files;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -303,27 +302,11 @@ public class LwjglPlatform implements Platform, AutoCloseable {
     }
 
     /** {@inheritDoc}. */
-    public String loadSource(String folder, String filename) throws IOException {
-        String path = folder + "/" + filename;
-        try (InputStream in = LwjglPlatform.class.getClassLoader().getResourceAsStream(path)) {
-            if (in == null) {
-                throw new IOException("no resource " + path);
-            }
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        }
-    }
-
-    /** {@inheritDoc}. */
     @Override
-    public String trySyncLoadSource(String resourceFolder, String filename) {
-        try {
-            return loadSource(resourceFolder, filename);
-        } catch (IOException e) {
-            return null;
-        }
+    public long lastModified(String path) {
+        return new File(path).lastModified();
     }
 
-    /** {@inheritDoc}. */
     @Override
     public boolean fileExists(String path) {
         return path != null && !path.isEmpty() && Files.isReadable(Paths.get(path));

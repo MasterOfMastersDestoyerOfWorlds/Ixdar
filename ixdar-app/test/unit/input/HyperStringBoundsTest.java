@@ -11,7 +11,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import ixdar.graphics.cameras.Camera2D;
-import ixdar.graphics.render.color.Color;
 import ixdar.graphics.render.text.Font;
 import ixdar.gui.ui.Drawing;
 import ixdar.gui.ui.text.HyperString;
@@ -73,7 +72,7 @@ class HyperStringBoundsTest {
     @Test
     void rowBoundsAreTheDrawnWidthAndAbut() {
         HyperString text = new HyperString();
-        text.addWordClick("Knot segments wide", Color.TEAL_DARK, () -> {
+        text.addWordClick("Knot segments wide", text.defaultColor, () -> {
         });
         text.setLineOffsetFromTopRow(camera, 0, 0, ROW);
 
@@ -100,7 +99,7 @@ class HyperStringBoundsTest {
         String[] labels = {"alpha", "beta", "gamma"};
         for (int index = 0; index < labels.length; index++) {
             int counter = index;
-            text.addWord(labels[index], Color.TEAL_DARK, () -> hovers[counter]++, () -> {
+            text.addWord(labels[index], text.defaultColor, () -> hovers[counter]++, () -> {
             }, () -> clicks[counter]++);
         }
         text.setLineOffsetFromTopRow(camera, 0, 0, ROW);
@@ -127,7 +126,7 @@ class HyperStringBoundsTest {
     void centredBoundsAreScaledToTheDrawnHeight() {
         HyperString label = new HyperString();
         label.addWord("1234");
-        label.setLineOffsetCentered(camera, LABEL_CENTRE_X, LABEL_CENTRE_Y, font, LABEL_HEIGHT, 0);
+        label.setLineOffsetCentered(camera, LABEL_CENTRE_X, LABEL_CENTRE_Y, LABEL_HEIGHT, 0);
 
         HyperWord word = drawnWords(label).get(0);
         float scale = LABEL_HEIGHT / font.fontHeight;

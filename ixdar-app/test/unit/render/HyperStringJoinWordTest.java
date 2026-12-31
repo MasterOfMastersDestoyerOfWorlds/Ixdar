@@ -1,6 +1,7 @@
 package unit.render;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.AfterEach;
@@ -8,6 +9,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import ixdar.graphics.cameras.Camera2D;
+import ixdar.graphics.render.text.ColorText;
+import ixdar.graphics.render.text.Font;
 import ixdar.gui.ui.Drawing;
 import ixdar.gui.ui.text.HyperString;
 import ixdar.gui.ui.text.HyperWord;
@@ -15,6 +18,7 @@ import ixdar.gui.ui.text.TextBox;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.GL;
+import ixdar.platform.input.Keys;
 import unit.GlStandIn;
 
 /**
@@ -53,6 +57,112 @@ class HyperStringJoinWordTest {
     @AfterEach
     void restoreSuiteGl() {
         Platforms.init(suitePlatform, suiteGl);
+    }
+
+    @Test
+    void drawAStandaloneShortcutAtlasBetweenTextWords() {
+        Font shortcut = new Font("keyglyphs.json", "keyglyphs.png");
+        HyperString text = new HyperString();
+        HyperWord left = text.addWord("hold", text.defaultColor);
+        String key = String.valueOf(Keys.LEFT_SHIFT.glyph);
+        text.addWordExact(key, text.defaultColor, null, null, null);
+        HyperWord middle = text.getLastWord();
+        middle.font = shortcut;
+        HyperWord right = text.addWord("now", text.defaultColor);
+        Camera2D camera = new Camera2D(1, 1, 1f, 0, 0, null);
+        camera.updateView(0, 0, VIEW_HEIGHT, VIEW_HEIGHT);
+        Font drawing = Drawing.getDrawing().font;
+        drawing.drawHyperString(text, ROW, ROW, ROW, camera);
+        assertSame(drawing, left.getFont());
+        assertSame(shortcut, middle.getFont());
+        assertSame(drawing, right.getFont());
+        assertTrue(middle.drawnWidth > 0);
+        assertEquals(middle.x + middle.drawnWidth, right.x, EXACT);
+    }
+
+    @Test
+    void sharedDynamicTextKeepsIndependentFontsAndBounds() {
+        HyperString text = new HyperString();
+        ColorText<String> phrase = new ColorText<>("shared");
+        Font override = new Font();
+        text.addDynamicWord(() -> phrase);
+        text.addDynamicWord(() -> phrase);
+        text.getLastWord().setFont(override);
+        layOut(text, VIEW_HEIGHT);
+        HyperWord first = text.words.getFirst().subWords.getFirst();
+        HyperWord next = text.words.getLast().subWords.getFirst();
+        assertSame(Drawing.getDrawing().font, first.getFont());
+        assertSame(override, next.getFont());
+        assertEquals(first.drawnWidth, next.x, EXACT);
+        Font changed = new Font();
+        text.setFont(changed);
+        layOut(text, VIEW_HEIGHT);
+        assertSame(changed, first.getFont());
+        assertSame(override, next.getFont());
+    }
+
+    @Test
+    void aWordCanPinTheCurrentFontBeforeTheStringChanges() {
+        HyperString text = new HyperString();
+        Font original = new Font();
+        text.setFont(original);
+        HyperWord inherited = text.addWord("inherited", text.defaultColor);
+        HyperWord pinned = text.addWord("pinned", text.defaultColor);
+        assertSame(original, inherited.getFont());
+        pinned.setFont(original);
+        text.setFont(null);
+        assertSame(Font.DEFAULT_FONT, inherited.getFont());
+        assertSame(original, pinned.getFont());
+        pinned.setFont(null);
+        assertSame(Font.DEFAULT_FONT, pinned.getFont());
+    }
+
+    @Test
+    void adjacentWordsUseTheirOwnMetricsAndInheritAgainWhenCleared() {
+        Font drawing = Drawing.getDrawing().font;
+        Font inherited = new Font();
+        Font override = new Font();
+        override.loadMetrics();
+        override.fontHeight *= 2;
+        HyperString text = new HyperString();
+        String label = "pair";
+        HyperWord first = text.addWord(label, text.defaultColor);
+        HyperWord next = text.addWord(label, text.defaultColor);
+        next.setFont(override);
+        text.setFont(inherited);
+        layOut(text, VIEW_HEIGHT);
+        assertSame(inherited, first.getFont());
+        assertSame(override, next.getFont());
+        assertTrue(first.drawnWidth > 0);
+        assertEquals(first.drawnWidth / 2, next.drawnWidth, EXACT);
+        float total = first.drawnWidth + next.drawnWidth;
+        assertEquals(total, text.getWidthPixels(), EXACT);
+        Camera2D camera = new Camera2D(1, 1, 1f, 0, 0, null);
+        camera.updateView(0, 0, VIEW_HEIGHT, VIEW_HEIGHT);
+        drawing.drawHyperString(text, total / 2, ROW, ROW, camera);
+        assertEquals(0f, first.x, EXACT);
+        assertEquals(first.drawnWidth, next.x, EXACT);
+        assertSame(override, next.getFont());
+        next.setFont(null);
+        layOut(text, VIEW_HEIGHT);
+        assertSame(inherited, next.getFont());
+        text.setFont(null);
+        layOut(text, VIEW_HEIGHT);
+        assertSame(drawing, next.getFont());
+    }
+
+    @Test
+    void splitPiecesKeepTheWordOverride() {
+        HyperString text = new HyperString();
+        Font override = new Font();
+        HyperWord word = text.addWord("unbroken", text.defaultColor);
+        word.setFont(override);
+        text.wrap();
+        layOut(text, word.advance(ROW) / 2);
+        assertTrue(text.words.size() > 1);
+        for (HyperWord piece : text.words) {
+            assertSame(override, piece.getFont());
+        }
     }
 
     @Test
@@ -124,10 +234,9 @@ class HyperStringJoinWordTest {
      * @return width in pixels
      */
     private static float widthOf(HyperString text, int from, int to) {
-        float scale = ROW / Drawing.getDrawing().font.fontHeight;
         float width = 0f;
         for (int index = from; index < to; index++) {
-            width += scale * text.words.get(index).width;
+            width += text.words.get(index).advance(ROW);
         }
         return width;
     }

@@ -1,5 +1,7 @@
 package ixdar.gui.ui;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 import ixdar.graphics.render.color.Palette;
@@ -7,6 +9,7 @@ import ixdar.gui.Pane;
 import ixdar.gui.ui.text.HyperString;
 import ixdar.gui.ui.text.HyperWord;
 import ixdar.scenes.Scene;
+import ixdar.scenes.model.ModelScene;
 import ixdar.tools.ControlHint;
 import ixdar.tools.Tool;
 
@@ -48,7 +51,16 @@ public class ToolbarPane extends Pane {
         String title = tool.displayName() + (tool.activeSubTool == null ? ""
                 : ": " + tool.activeSubTool.displayName());
         bar.addWord(title.toUpperCase(Locale.ROOT), palette.highlight);
-        for (ControlHint hint : scene.controls.get(Scene.TOOL_SECTION)) {
+        List<ControlHint> hints = scene.controls.get(Scene.TOOL_SECTION);
+        if (scene instanceof ModelScene model && tool == model.orbitTool) {
+            hints = new ArrayList<>(hints);
+            for (ControlHint hint : scene.controls.get(Scene.SCENE_SECTION)) {
+                if (Scene.FRAME_ALL_ACTION.equals(hint.actionName) || ModelScene.WIREFRAME_ACTION.equals(hint.actionName)) {
+                    hints.add(hint);
+                }
+            }
+        }
+        for (ControlHint hint : hints) {
             String label = hint.glyphLabel();
             HyperWord key = bar.addWord(ControlHint.KEY_DESCRIPTION_GAP + label
                     + (label.equals(hint.keyLabel()) ? ":" : ""), palette.linkText);

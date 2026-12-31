@@ -10,13 +10,13 @@ import org.junit.jupiter.api.Test;
 
 import ixdar.graphics.cameras.Bounds;
 import ixdar.graphics.cameras.Camera2D;
-import ixdar.graphics.render.color.Color;
 import ixdar.gui.ui.Drawing;
 import ixdar.gui.ui.menu.MenuScrollBar;
 import ixdar.gui.ui.menu.MenuScrollBox;
 import ixdar.gui.ui.text.HyperWord;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.GL;
+import ixdar.scenes.Scene;
 import ixdar.platform.Platform;
 import unit.GlStandIn;
 
@@ -175,14 +175,14 @@ class MenuScrollBarTest {
         box.clearRows();
         for (int row = 0; row < 8; row++) {
             box.addRow("model row " + row + " with a name long enough to reach the bar",
-                    Color.TEAL_DARK, null);
+                    Scene.activePalette().text, null);
         }
         box.layout(camera);
         assertTrue(box.scrollBar.isNeeded());
         assertEquals(box.rowsUsed * ROW, box.scrollBar.contentLength, EPSILON);
         for (HyperWord word : box.text.words) {
             if (!word.newLine) {
-                float right = word.x + ROW / Drawing.getDrawing().font.fontHeight * word.width;
+                float right = word.x + word.drawnWidth;
                 assertTrue(right <= BOX_WIDTH - BAR + EPSILON, word + " runs under the bar");
             }
         }

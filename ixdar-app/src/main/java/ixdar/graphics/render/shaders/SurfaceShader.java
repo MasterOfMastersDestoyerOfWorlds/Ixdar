@@ -1,15 +1,16 @@
 package ixdar.graphics.render.shaders;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 
-import ixdar.geometry.mesh.data.bundle.SurfaceFile;
-import ixdar.geometry.mesh.data.bundle.SurfaceFunction;
-import ixdar.nodegraph.runtime.GlslImports;
+import ixdar.glsl.GlslAssignment;
+import ixdar.glsl.GLSLImports;
+import ixdar.glsl.SurfaceFile;
+import ixdar.glsl.SurfaceFunction;
+import ixdar.glsl.SurfaceSource;
 import ixdar.platform.Platforms;
 
 /**
@@ -39,11 +40,11 @@ public final class SurfaceShader extends MeshShader {
         this.source = source;
         Platforms.gl().addShader(this);
         if (source.function.file.path != null) {
-            savedAt.put(source.function.file.path, new File(source.function.file.path).lastModified());
+            savedAt.put(source.function.file.path, Platforms.get().lastModified(source.function.file.path));
         }
         for (SurfaceFile library : source.function.libraries) {
             if (library.path != null) {
-                savedAt.put(library.path, new File(library.path).lastModified());
+                savedAt.put(library.path, Platforms.get().lastModified(library.path));
             }
         }
     }
@@ -66,25 +67,27 @@ public final class SurfaceShader extends MeshShader {
         super.hotReload();
         boolean saved = false;
         for (Map.Entry<String, Long> file : savedAt.entrySet()) {
-            saved |= new File(file.getKey()).lastModified() != file.getValue();
+            saved |= Platforms.get().lastModified(file.getKey()) != file.getValue();
         }
         if (!saved || !Platforms.get().canHotReload()) {
             return;
         }
         SurfaceFunction drawn = source.function;
+        GlslAssignment shown = source.shown;
         SurfaceFile file = drawn.file;
         savedAt.clear();
         try {
             if (file.path != null) {
-                file = GlslImports.read(file.name, Path.of(file.path), savedAt);
+                file = GLSLImports.read(file.name, Path.of(file.path), savedAt);
             }
-            source.function = GlslImports.load(file, drawn.folder, drawn.seed, drawn.baseColor,
+            source.function = GLSLImports.load(file, drawn.folder, drawn.seed, drawn.baseColor,
                     drawn.metallic, drawn.roughness, savedAt);
             refusal = "";
             boolean same = source.function.compilesLike(drawn) && compileLog.isEmpty();
             if (!same && !reloadJoinedFragment()) {
                 refusal = source.located(compileLog);
                 source.function = drawn;
+                source.shown = shown;
             }
         } catch (IllegalArgumentException refused) {
             refusal = refused.getMessage();

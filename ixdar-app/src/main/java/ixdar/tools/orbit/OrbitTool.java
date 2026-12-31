@@ -4,7 +4,6 @@ import java.util.List;
 
 import ixdar.annotations.tool.ToolAnnotation;
 import ixdar.platform.input.Keys;
-import ixdar.scenes.Scene;
 import ixdar.scenes.model.ModelScene;
 import ixdar.tools.ControlHint;
 import ixdar.tools.Tool;
@@ -18,7 +17,7 @@ public final class OrbitTool extends Tool {
 
     public static final String TOOL_NAME = "orbit";
 
-    /** Scene whose camera the tool leaves the mouse to, and whose view a double-click frames. */
+    /** Scene whose camera the mouse drives. */
     public final ModelScene scene;
 
     /**
@@ -56,8 +55,7 @@ public final class OrbitTool extends Tool {
     }
 
     /**
-     * Shift+drag pans while the mouse orbits the camera, and a double-click frames the whole model,
-     * as the F the scene adds does; the scene lists drag and scroll.
+     * Shift+drag pans while the mouse orbits the camera.
      *
      * @param controls the scene's control list, after the tool switches
      */
@@ -66,24 +64,5 @@ public final class OrbitTool extends Tool {
         if (scene.mouse.controller == scene.camera) {
             controls.add(new ControlHint(Keys.DRAG, false, true, "pan the camera"));
         }
-        controls.add(new ControlHint("frame-model", Keys.DOUBLE_CLICK, "empty space: frame the whole model, as F does",
-                scene::frameAll));
-    }
-
-    /**
-     * The tool edits nothing, so every click is on empty space, and a double-click frames the
-     * whole model; the overlay text's links still get the click.
-     *
-     * @param x     framebuffer x of the release
-     * @param y     framebuffer y of the release, y up
-     * @param click true when the press did not move
-     * @return false, leaving the click to the overlay links as well
-     */
-    @Override
-    public boolean onRelease(float x, float y, boolean click) {
-        if (click) {
-            scene.emptySpaceClicked(x, y);
-        }
-        return false;
     }
 }

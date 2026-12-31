@@ -5,7 +5,6 @@ import java.util.function.BooleanSupplier;
 import ixdar.graphics.render.color.Color;
 import ixdar.graphics.render.color.Palette;
 import ixdar.gui.Pane;
-import ixdar.gui.ui.Drawing;
 import ixdar.gui.ui.actions.Action;
 import ixdar.platform.Clock;
 import ixdar.platform.Compat;
@@ -81,7 +80,13 @@ public class TextBox extends Pane {
         if (active) {
             boolean visible = (int) ((Clock.time() - lastEdit) / BLINK_SECONDS) % 2 == 0;
             HyperWord caret = new HyperWord(CARET, visible ? palette.text : Color.TRANSPARENT,
-                    NO_ACTION, NO_ACTION, null, Drawing.getDrawing().font) {
+                    NO_ACTION, NO_ACTION, null) {
+                @Override
+                public float advance(float height) {
+                    float advance = super.advance(height);
+                    return joinsPrevious ? advance / 2 : advance;
+                }
+
                 @Override
                 public float glyphX() {
                     return joinsPrevious ? x - drawnWidth : x;
@@ -93,9 +98,6 @@ public class TextBox extends Pane {
                 }
             };
             caret.joinsPrevious = !value.isEmpty() && !value.endsWith(" ");
-            if (caret.joinsPrevious) {
-                caret.width /= 2;
-            }
             rows.addWordExact(caret);
         }
         if (value.isEmpty()) {

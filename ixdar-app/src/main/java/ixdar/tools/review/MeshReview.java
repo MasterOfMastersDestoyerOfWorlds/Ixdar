@@ -68,7 +68,7 @@ public class MeshReview extends Tool {
     public final TextBox input;
     public final EditHistory<String> curves = new EditHistory<>();
     public final Map<String, AnnotationTool> annotations = new HashMap<>();
-    public final ReviewSource pane;
+    public final DSLCodePane pane;
     public AnnotationTool annotation;
     public AnnotationTool lastDrawing;
     public boolean sourcePressed;
@@ -152,7 +152,7 @@ public class MeshReview extends Tool {
         revision = UUID.nameUUIDFromBytes(source.getBytes(StandardCharsets.UTF_8)).toString();
         geometry = new ReviewGeometry(scene);
         subTools.add(editor);
-        pane = new ReviewSource(this);
+        pane = new DSLCodePane(this);
         pane.load();
     }
 
@@ -342,7 +342,7 @@ public class MeshReview extends Tool {
         focusGeometry = true;
         linkedNote = null;
         attachTo = null;
-        pane.codeBox.centreRow(pane.rows[number - 1]);
+        pane.scrollBox.centreRow(pane.rows[number - 1]);
         if (frame) {
             anchor = null;
             framedSelection = true;
@@ -459,7 +459,7 @@ public class MeshReview extends Tool {
             return drawing != null;
         }
         if (y > split) {
-            pane.codeBox.onScrollDelta(0, delta, x, y, 0);
+            pane.scrollBox.onScrollDelta(0, delta, x, y, 0);
         } else if (y > split - THUMB * row) {
             gallery.scroll(deltaX, delta, THUMB * row);
         } else if (draft.size() > COLUMNS && y >= toolbarHeight + 2 * row && y < toolbarHeight + 4 * row) {
@@ -513,9 +513,9 @@ public class MeshReview extends Tool {
             switchSubTool(editor);
             return true;
         }
-        sourcePressed = pane.codeBox.bounds.contains(x, y);
+        sourcePressed = pane.scrollBox.bounds.contains(x, y);
         if (sourcePressed) {
-            pane.codeBox.onPress(x, y);
+            pane.scrollBox.onPress(x, y);
         }
         return true;
     }
@@ -530,7 +530,7 @@ public class MeshReview extends Tool {
         } else if (gallery.pressed) {
             gallery.bar.dragTo(x, y);
         } else if (sourcePressed) {
-            pane.codeBox.onDrag(x, y);
+            pane.scrollBox.onDrag(x, y);
         } else if (annotation != null) {
             annotation.onDrag(x, y);
         } else if (activeSubTool == editor) {
@@ -554,7 +554,7 @@ public class MeshReview extends Tool {
         }
         if (sourcePressed) {
             sourcePressed = false;
-            pane.codeBox.onRelease(x, y, click);
+            pane.scrollBox.onRelease(x, y, click);
         } else if (annotation != null && annotation.onRelease(x, y, click)) {
             pressed = false;
             return true;

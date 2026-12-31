@@ -1,5 +1,7 @@
 package ixdar.platform.gl;
 
+import ixdar.glsl.GLSLSource;
+
 import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 import java.util.ArrayList;
@@ -907,7 +909,7 @@ public interface GL {
 
     /**
      * When true, shader sources are left as GLSL ES ({@code #version 300 es}). When false, shared
-     * sources are adapted for desktop OpenGL 3.3 core ({@link GlslSource}).
+     * sources are adapted for desktop OpenGL 3.3 core ({@link GLSLSource}).
      *
      * @return true on WebGL backends, false on desktop / headless
      */

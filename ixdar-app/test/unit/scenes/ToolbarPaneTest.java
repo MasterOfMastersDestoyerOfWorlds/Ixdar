@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import ixdar.gui.ui.ToolbarPane;
+import ixdar.gui.ui.menu.MenuBox;
 import ixdar.platform.Platform;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.GL;
@@ -31,6 +32,8 @@ class ToolbarPaneTest {
 
     private GL suiteGl;
 
+    private boolean suiteMenuVisible;
+
     private RingScene scene;
 
     /**
@@ -41,10 +44,12 @@ class ToolbarPaneTest {
     void openRingScene() {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
+        suiteMenuVisible = MenuBox.menuVisible;
         Platforms.init(new HeadlessPlatform(), GlStandIn.create());
         scene = new RingScene();
         scene.initPoints();
         scene.setTools();
+        scene.initInput();
         scene.switchTool(scene.defaultTool);
         scene.showToolbar = true;
         scene.active = true;
@@ -56,6 +61,7 @@ class ToolbarPaneTest {
     @AfterEach
     void restoreSuitePlatform() {
         Platforms.init(suitePlatform, suiteGl);
+        MenuBox.menuVisible = suiteMenuVisible;
     }
 
     @Test

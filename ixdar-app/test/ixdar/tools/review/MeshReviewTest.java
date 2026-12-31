@@ -23,7 +23,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import ixdar.graphics.cameras.Camera3D;
 import ixdar.graphics.render.color.Palettes;
-import ixdar.gui.ui.code.GLSLColorizer;
+import ixdar.glsl.GLSLColorizer;
 import ixdar.gui.ui.code.DslColorizer;
 import ixdar.tools.ControlHint;
 

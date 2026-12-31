@@ -30,11 +30,13 @@ import ixdar.nodegraph.runtime.GraphNodeContext;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.graphics.render.color.Palette;
 import ixdar.graphics.render.model.HalfEdgeMeshRuntime;
-import ixdar.graphics.render.text.Font;
 import ixdar.graphics.render.shaders.SurfaceShader;
+import ixdar.graphics.render.text.Font;
 import ixdar.gui.ui.Drawing;
 import ixdar.gui.ui.ErrorToasts;
+import ixdar.glsl.SurfaceCodePane;
 import ixdar.gui.ui.menu.MenuBox;
+import ixdar.gui.ui.menu.MenuScrollBox;
 import ixdar.gui.ui.text.HyperString;
 import ixdar.models.ModelCatalog;
 import ixdar.models.ModelChoice;
@@ -91,6 +93,9 @@ public class MeshNodeViewerScene extends ModelScene {
      * shown at the top left until they fade.
      */
     public final ErrorToasts errorToasts = new ErrorToasts(this);
+
+    /** The GLSL of the material ctrl+E was pressed on, beside the model it is stepped through on. */
+    public final SurfaceCodePane surfaceCode = new SurfaceCodePane(this, this::pickCursor, errorToasts);
 
     /** The materials each shown GLSL error keeps from drawing as written, by its message. */
     public final Map<String, String> materialProblems = new HashMap<>();
@@ -366,6 +371,8 @@ public class MeshNodeViewerScene extends ModelScene {
     @Override
     public void drawUI() {
         if (viewBeingSaved == null) {
+            surfaceCode.draw(camera2D);
+            camera2D.resetView();
             super.drawUI();
         }
     }
@@ -380,6 +387,7 @@ public class MeshNodeViewerScene extends ModelScene {
         if (meshRuntime == null) {
             return;
         }
+        surfaceCode.follow();
         camera.resetView();
         meshRuntime.setSolidColor(palette.surface.toVector4f());
         meshRuntime.render(camera);
@@ -855,8 +863,65 @@ public class MeshNodeViewerScene extends ModelScene {
     }
 
     /**
+     * The surface under the cursor, as {@link #pickPixel} finds it.
+     *
+     * @param picker receives the hit
+     * @return true when the cursor is over the surface, and not over the code pane beside it
+     */
+    public boolean pickCursor(SurfacePicker picker) {
+        float pixelsPerPoint = Platforms.get().getFrameBufferWidth()
+                / (float) Math.max(1, Platforms.get().getWindowWidth());
+        return !(surfaceCode.shown() && mouse.normalizedPosX > surfaceCode.scrollBox.bounds.offsetX)
+                && pickRefusal().isEmpty() && pickPixel(Math.round(mouse.lastX * pixelsPerPoint),
+                        Math.round(mouse.lastY * pixelsPerPoint), picker);
+    }
+
+    /** Lay the code pane out over the model, after the toolbar it stands on. */
+    @Override
+    public void initPanes() {
+        super.initPanes();
+        surfaceCode.placeOverModel(webViews);
+    }
+
+    /** Escape closes an open menu, else steps back out of the code pane, else does as elsewhere. */
+    @Override
+    public void escapePressed() {
+        if (surfaceCode.shown() && !sceneModelMenu.isVisible()) {
+            surfaceCode.stepBack();
+        } else {
+            super.escapePressed();
+        }
+    }
+
+    /**
+     * The Escape row's text in the controls, the code pane's step while it shows.
+     *
+     * @return the description
+     */
+    @Override
+    public String escapeDescription() {
+        return surfaceCode.shown() ? "close menu, else " + surfaceCode.stepBackDescription()
+                : super.escapeDescription();
+    }
+
+    /**
+     * The model scene's boxes, then the code pane's while it shows.
+     *
+     * @return the shown panes' boxes
+     */
+    @Override
+    public List<MenuScrollBox> panes() {
+        List<MenuScrollBox> panes = super.panes();
+        if (surfaceCode.shown()) {
+            panes.add(surfaceCode.scrollBox);
+        }
+        return panes;
+    }
+
+    /**
      * Draw the refusals at the top left, adding each error the materials' GLSL files were saved with
-     * once, as {@code file:line: message}, and dropping it once the file is fixed.
+     * once, as {@code file:line: message}, and dropping it once the file is fixed. They keep to the
+     * part of the window an open code pane leaves.
      */
     public void drawRefusals() {
         HalfEdgeMeshRuntime runtime = surfaceRuntime();
@@ -874,7 +939,12 @@ public class MeshNodeViewerScene extends ModelScene {
             materialProblems.clear();
             materialProblems.putAll(problems);
         }
+        if (surfaceCode.shown()) {
+            camera2D.updateView(0, 0, (int) surfaceCode.scrollBox.bounds.offsetX,
+                    Platforms.get().getFrameBufferHeight());
+        }
         errorToasts.draw(camera2D, 0f);
+        camera2D.resetView();
     }
 
     /**
@@ -897,14 +967,10 @@ public class MeshNodeViewerScene extends ModelScene {
             readoutCursorX = still ? mouse.lastX : Integer.MIN_VALUE;
             readoutCursorY = mouse.lastY;
             SurfacePicker picker = new SurfacePicker();
-            float pixelsPerPoint = Platforms.get().getFrameBufferWidth()
-                    / (float) Math.max(1, Platforms.get().getWindowWidth());
-            materialReadout = still && pickRefusal().isEmpty()
-                    && pickPixel(Math.round(mouse.lastX * pixelsPerPoint),
-                            Math.round(mouse.lastY * pixelsPerPoint), picker)
-                            ? runtime.materials.readout(halfEdgeSurface(), picker) : "";
+            materialReadout = still && pickCursor(picker)
+                    ? runtime.materials.readout(halfEdgeSurface(), picker) : "";
         }
-        if (!materialReadout.isEmpty()) {
+        if (!materialReadout.isEmpty() && !surfaceCode.shown()) {
             Font font = Drawing.getDrawing().font;
             HyperString text = new HyperString();
             text.addWord(materialReadout);
@@ -1037,6 +1103,8 @@ public class MeshNodeViewerScene extends ModelScene {
     public void setControls(List<ControlHint> controls) {
         controls.add(new ControlHint("previous-model", Keys.LEFT_BRACKET, "previous model", this::prevModel));
         controls.add(new ControlHint("next-model", Keys.RIGHT_BRACKET, "next model", this::nextModel));
+        controls.add(new ControlHint("material-code", Keys.E, true,
+                "step through the GLSL of the material under the cursor", surfaceCode::toggleAtCursor));
         super.setControls(controls);
     }
 

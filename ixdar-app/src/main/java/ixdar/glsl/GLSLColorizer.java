@@ -1,4 +1,4 @@
-package ixdar.gui.ui.code;
+package ixdar.glsl;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -126,21 +126,20 @@ public final class GLSLColorizer {
                 continue;
             }
 
-            if (isIdentStart(c)) {
+            if (Character.isLetter(c) || c == '_') {
                 int start = i;
-                i++;
-                while (i < n && isIdentPart(codeLine.charAt(i)))
+                do {
                     i++;
-
-                int k = i;
-                while (k < n && codeLine.charAt(k) == '.' && (k + 1) < n && isIdentStart(codeLine.charAt(k + 1))) {
-                    k++;
-                    while (k < n && isIdentPart(codeLine.charAt(k)))
-                        k++;
-                }
-                String ident = codeLine.substring(start, k);
-                i = k;
-
+                    while (i < n && (Character.isLetterOrDigit(codeLine.charAt(i)) || codeLine.charAt(i) == '_')) {
+                        i++;
+                    }
+                    if (i + 1 >= n || codeLine.charAt(i) != '.' ||
+                            !(Character.isLetter(codeLine.charAt(i + 1)) || codeLine.charAt(i + 1) == '_')) {
+                        break;
+                    }
+                    i++;
+                } while (true);
+                String ident = codeLine.substring(start, i);
                 String base = ident;
                 int dot = ident.indexOf('.');
                 if (dot >= 0)
@@ -176,13 +175,5 @@ public final class GLSLColorizer {
             i++;
         }
         return out;
-    }
-
-    private static boolean isIdentStart(char c) {
-        return Character.isLetter(c) || c == '_';
-    }
-
-    private static boolean isIdentPart(char c) {
-        return Character.isLetterOrDigit(c) || c == '_';
     }
 }

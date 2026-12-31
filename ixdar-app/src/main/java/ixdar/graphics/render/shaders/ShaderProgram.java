@@ -25,7 +25,7 @@ import org.joml.Vector4f;
 import ixdar.graphics.render.Texture;
 import ixdar.graphics.render.color.Color;
 import ixdar.platform.Platforms;
-import ixdar.platform.gl.GlslSource;
+import ixdar.glsl.GLSLSource;
 import ixdar.platform.gl.GL;
 import ixdar.platform.gl.IxBuffer;
 
@@ -448,7 +448,7 @@ public abstract class ShaderProgram {
                 didChange = true;
             }
             if (fragmentModified) {
-                sharedFragmentSource = GlslSource.joinChunks(readFile(fragmentShaderFile));
+                sharedFragmentSource = GLSLSource.joinChunks(readFile(fragmentShaderFile));
                 fragmentShaderSource = normalizeSharedGlslForBackend(
                         new CharSequence[] { fragmentJoin.apply(sharedFragmentSource) });
                 fragmentLastModified = fragmentShaderFile.lastModified();
@@ -570,15 +570,15 @@ public abstract class ShaderProgram {
         if (gl.usesWebGlsl()) {
             return new CharSequence[] { src };
         }
-        return new CharSequence[] { GlslSource.adaptEs300SharedForDesktopCore330(src) + NUL_TERMINATOR };
+        return new CharSequence[] { GLSLSource.adaptEs300SharedForDesktopCore330(src) + NUL_TERMINATOR };
     }
 
     private CharSequence[] normalizeSharedGlslForBackend(CharSequence[] raw) {
         if (raw == null || gl.usesWebGlsl()) {
             return raw;
         }
-        String joined = GlslSource.joinChunks(raw);
-        return new CharSequence[] { GlslSource.adaptEs300SharedForDesktopCore330(joined) };
+        String joined = GLSLSource.joinChunks(raw);
+        return new CharSequence[] { GLSLSource.adaptEs300SharedForDesktopCore330(joined) };
     }
 
     private void reapplyUniforms() {

@@ -26,7 +26,7 @@ import ixdar.gui.terminal.Terminal;
 import ixdar.gui.ui.Drawing;
 import ixdar.gui.ui.ToolbarPane;
 import ixdar.gui.ui.actions.Action;
-import ixdar.gui.ui.code.ShaderCodePane;
+import ixdar.glsl.ShaderCodePane;
 import ixdar.gui.ui.menu.MenuBox;
 import ixdar.gui.ui.menu.MenuScrollBox;
 import ixdar.gui.ui.text.HyperString;
@@ -457,7 +457,7 @@ public abstract class Scene extends SceneDrawable {
      */
     public void drawUI() {
         if (codePane != null) {
-            codePane.draw(camera2D);
+            codePane.drawWithPreview(camera2D);
         }
         if (sceneTerminal != null) {
             sceneTerminal.draw(camera2D);
@@ -728,7 +728,7 @@ public abstract class Scene extends SceneDrawable {
             panes.add(sceneTerminal.scrollBox);
         }
         if (codePane != null) {
-            panes.add(codePane.codeBox);
+            panes.add(codePane.scrollBox);
         }
         return panes;
     }

@@ -1,5 +1,7 @@
 package ixdar.geometry.mesh.data.bundle;
 
+import ixdar.glsl.SurfaceFunction;
+
 /**
  * One PBR material for a whole {@link GeometryBundle}: decoded RGBA8 images plus the glTF metallic
  * roughness factors. Whole-bundle data, not per-element, so it is a plain value class rather than a

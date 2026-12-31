@@ -3,7 +3,7 @@
 #include "lib/glsl/fractal.glsl"
 #include "lib/glsl/raised.glsl"
 
-void surface(vec3 position, vec3 normal, int label, inout Surface s) {
+Surface surface(vec3 position, vec3 normal, int label, Surface s) {
     vec4 clay = fractalRelief(position / 0.01, 4);
     s.baseColor = vec3(0.35, 0.16, 0.08) * (1.0 + 0.4 * clay.w);
     s.roughness = 0.9;
@@ -15,4 +15,5 @@ void surface(vec3 position, vec3 normal, int label, inout Surface s) {
         s.roughness = 0.12;
         s.normal = raised(normal, 0.02 * fractalRelief(position / 0.04, 2).xyz);
     }
+    return s;
 }

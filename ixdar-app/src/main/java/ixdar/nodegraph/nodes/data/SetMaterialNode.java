@@ -13,8 +13,8 @@ import ixdar.annotations.meshnode.NodeCategory;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.MaterialData;
 import ixdar.geometry.mesh.data.bundle.MaterialSet;
-import ixdar.geometry.mesh.data.bundle.SurfaceFile;
-import ixdar.geometry.mesh.data.bundle.SurfaceFunction;
+import ixdar.glsl.SurfaceFile;
+import ixdar.glsl.SurfaceFunction;
 import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
@@ -28,7 +28,7 @@ import ixdar.nodegraph.api.PortType;
 import ixdar.nodegraph.field.FieldBroadcast;
 import ixdar.nodegraph.field.IntField;
 import ixdar.nodegraph.field.Vector3Value;
-import ixdar.nodegraph.runtime.GlslImports;
+import ixdar.glsl.GLSLImports;
 import ixdar.numeric.noise.GradientNoise;
 
 /**
@@ -141,7 +141,8 @@ public class SetMaterialNode implements MeshNode {
                         + " lib/glsl/stone.glsl, found like an import: beside the DSL file, in a folder"
                         + " above, or in Ixdar's bundled dsl/. The GLSL itself also works, as a string."
                         + " It defines `" + SurfaceFunction.SIGNATURE + "`, which changes s.baseColor,"
-                        + " s.metallic, s.roughness and s.normal from what the number inputs say;"
+                        + " s.metallic, s.roughness and s.normal from what the number inputs say and ends"
+                        + " in `return s;`;"
                         + " `label == LABEL_rim` is true on faces labelled or tagged rim: label is the"
                         + " smallest of the names the function mentions that covers the face, else -1."
                         + " Helpers come from library files it includes, found the same way:"
@@ -249,15 +250,15 @@ public class SetMaterialNode implements MeshNode {
             if (written) {
                 file = new SurfaceFile(material.name + " glsl", null, glsl);
             } else if (Files.isRegularFile(path)) {
-                file = GlslImports.read(glsl, path, new HashMap<>());
+                file = GLSLImports.read(glsl, path, new HashMap<>());
             } else {
-                file = GlslImports.find(ctx.sourceFolder(), null, glsl, new HashMap<>());
+                file = GLSLImports.find(ctx.sourceFolder(), null, glsl, new HashMap<>());
             }
             if (file == null) {
                 throw new IllegalArgumentException("set_material '" + material.name + "': no GLSL file '" + glsl
                         + "' beside the DSL file, in a folder above it, or in Ixdar's bundled dsl/");
             }
-            material.surface = GlslImports.load(file, ctx.sourceFolder(), seed,
+            material.surface = GLSLImports.load(file, ctx.sourceFolder(), seed,
                     new float[] { color.x(), color.y(), color.z() }, number(ctx, METALLIC), roughness,
                     new HashMap<>());
         }

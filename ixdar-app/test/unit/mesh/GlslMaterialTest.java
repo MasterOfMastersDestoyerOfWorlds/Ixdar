@@ -33,7 +33,7 @@ import ixdar.nodegraph.nodes.data.TagGeometryNode;
 class GlslMaterialTest {
 
     private static final String SOURCE =
-            "void surface(vec3 position, vec3 normal, int label, inout Surface s) { s.metallic = 1.0; }";
+            "Surface surface(vec3 position, vec3 normal, int label, Surface s) { s.metallic = 1.0; return s; }";
 
     private static final String STEEL = "steel";
 

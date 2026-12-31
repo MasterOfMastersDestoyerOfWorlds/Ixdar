@@ -1,7 +1,6 @@
 package ixdar.gui.ui.text;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.function.Supplier;
 
@@ -26,7 +25,6 @@ public class HyperString {
     public static final int TOOLTIP_CHAR_WRAP = 30;
 
     public ArrayList<HyperWord> words;
-    public HashMap<Integer, String> strMap;
     public ArrayList<Integer> lineStartMap;
     public ArrayList<HyperString> children;
     /** Colour of words added without one: the active palette's text when the string is built. */
@@ -60,31 +58,27 @@ public class HyperString {
     public boolean shown = true;
 
     private int wrappedLines;
-    private Font font;
+    private Font font = Font.DEFAULT_FONT;
 
     /**
-     * Build an empty rich-text string with one blank starting line, using
-     * the global drawing font.
+     * Build an empty rich-text string without requiring a graphics context.
      */
     public HyperString() {
         words = new ArrayList<>();
-        strMap = new HashMap<>();
         lineStartMap = new ArrayList<>();
         children = new ArrayList<>();
         lineStartMap.add(0);
-        strMap.put(0, "");
-        font = Drawing.getDrawing().font;
     }
 
     /**
-     * Replace the font on this string and propagate to every word.
+     * Choose a layout font, or pass null to use the current drawing font.
      *
      * @param font font to use for layout and rendering
      */
     public void setFont(Font font) {
-        this.font = font;
-        for (HyperWord w : words) {
-            w.setFont(font);
+        this.font = font == null ? Font.DEFAULT_FONT : font;
+        for (HyperWord word : words) {
+            word.inheritedFont = this.font;
         }
     }
 
@@ -175,9 +169,9 @@ public class HyperString {
      * @param clickAction action invoked on click
      */
     public void addDynamicWordClick(Supplier<ColorText<?>> wordAction, Color c, Action clickAction) {
-        words.add(new HyperWord(wordAction, c, () -> {
+        addWordExact(new HyperWord(wordAction, c, () -> {
         }, () -> {
-        }, clickAction, font));
+        }, clickAction));
     }
 
     /**
@@ -204,15 +198,15 @@ public class HyperString {
      * @param click optional click action
      */
     public void addWordExact(String text, Color color, Action hover, Action clear, Action click) {
-        addWordExact(new HyperWord(text, color, hover, clear, click, font));
+        addWordExact(new HyperWord(text, color, hover, clear, click));
     }
 
     /**
-     * Append an already measured word without changing its whitespace or placement.
-     * @param word measured text
+     * Append an existing word without changing its whitespace or placement.
+     * @param word text and actions
      */
     public void addWordExact(HyperWord word) {
-        strMap.computeIfPresent(lines - 1, (key, val) -> val + word.charSequence);
+        word.inheritedFont = font;
         words.add(word);
     }
 
@@ -222,9 +216,9 @@ public class HyperString {
      * @param wordAction supplier returning the up-to-date colored phrase
      */
     public void addDynamicWord(Supplier<ColorText<?>> wordAction) {
-        words.add(new HyperWord(wordAction, defaultColor, () -> {
+        addWordExact(new HyperWord(wordAction, defaultColor, () -> {
         }, () -> {
-        }, null, font));
+        }, null));
     }
 
     /**
@@ -234,9 +228,9 @@ public class HyperString {
      * @param c default color
      */
     public void addDynamicWord(Supplier<ColorText<?>> wordAction, Color c) {
-        words.add(new HyperWord(wordAction, c, () -> {
+        addWordExact(new HyperWord(wordAction, c, () -> {
         }, () -> {
-        }, null, font));
+        }, null));
     }
 
     /**
@@ -250,7 +244,7 @@ public class HyperString {
      */
     public void addDynamicWord(Supplier<ColorText<?>> wordAction, Color c, Action hoverAction, Action clearHover,
             Action clickAction) {
-        words.add(new HyperWord(wordAction, c, hoverAction, clearHover, clickAction, font));
+        addWordExact(new HyperWord(wordAction, c, hoverAction, clearHover, clickAction));
     }
 
     /**
@@ -284,8 +278,8 @@ public class HyperString {
      */
     public void addTooltip(String word, Color c, HyperString toolTipText, Action clickAction) {
         for (String w : word.split(" ")) {
-            words.add(new HyperWord(w + " ", c, () -> Scene.instance.setTooltipText(toolTipText),
-                    () -> Scene.instance.clearTooltipText(), clickAction, font));
+            addWordExact(new HyperWord(w + " ", c, () -> Scene.instance.setTooltipText(toolTipText),
+                    () -> Scene.instance.clearTooltipText(), clickAction));
         }
     }
 
@@ -299,8 +293,8 @@ public class HyperString {
      */
     public void addDynamicTooltip(Supplier<ColorText<?>> wordAction, Color c, HyperString toolTipText,
             Action clickAction) {
-        words.add(new HyperWord(wordAction, c, () -> Scene.instance.setTooltipText(toolTipText),
-                () -> Scene.instance.clearTooltipText(), clickAction, font));
+        addWordExact(new HyperWord(wordAction, c, () -> Scene.instance.setTooltipText(toolTipText),
+                () -> Scene.instance.clearTooltipText(), clickAction));
     }
 
     /**
@@ -320,13 +314,13 @@ public class HyperString {
         children.add(knotText);
         knotText.addWord(hoverKnot.toString() + " FlatID: " + hoverKnot.id, c);
         knotText.setWrap(true, TOOLTIP_CHAR_WRAP);
-        words.add(new HyperWord(word, c, () -> {
+        addWordExact(new HyperWord(word, c, () -> {
             highlight.perform();
             Scene.instance.setTooltipText(knotText);
         }, () -> {
             clearHighlight.perform();
             Scene.instance.clearTooltipText();
-        }, clickAction, font));
+        }, clickAction));
     }
 
     /**
@@ -345,13 +339,13 @@ public class HyperString {
         HyperString segmentInfo = new HyperString();
         children.add(segmentInfo);
         segmentInfo.addDistance(segment.distance, c);
-        words.add(new HyperWord(str, c, () -> {
+        addWordExact(new HyperWord(str, c, () -> {
             highlight.perform();
             Scene.instance.setTooltipText(segmentInfo);
         }, () -> {
             clearHighlight.perform();
             Scene.instance.clearTooltipText();
-        }, clickAction, font));
+        }, clickAction));
     }
 
     /**
@@ -396,9 +390,8 @@ public class HyperString {
      */
     public void newLine() {
         lines++;
-        words.add(new HyperWord(true, font));
+        addWordExact(new HyperWord(true));
         lineStartMap.add(words.size() - 1);
-        strMap.put(lines - 1, "");
     }
 
 
@@ -409,32 +402,30 @@ public class HyperString {
      * @return max line width in pixels at the configured font height
      */
     public float getWidthPixels() {
-
         float max = 0;
         wrappedLines = 0;
-        for (String str : strMap.values()) {
-
-            int chars = 0;
-            float lineWidth = 0;
-            for (String w : str.split(" ")) {
-                String r = w + " ";
-                float width = Drawing.FONT_HEIGHT_PIXELS / font.fontHeight * font.getWidth(r);
-                chars += r.length();
-                if (wrap && chars > charWrap) {
-                    if (max < lineWidth) {
-                        max = lineWidth;
-                    }
+        int chars = 0;
+        float lineWidth = 0;
+        for (HyperWord word : words) {
+            if (word.newLine) {
+                max = Math.max(max, lineWidth);
+                chars = 0;
+                lineWidth = 0;
+                continue;
+            }
+            for (HyperWord part : word.parts()) {
+                int length = part.charSequence.length();
+                if (wrap && chars > 0 && chars + length > charWrap) {
+                    max = Math.max(max, lineWidth);
                     wrappedLines++;
-                    chars = r.length();
+                    chars = 0;
                     lineWidth = 0;
                 }
-                lineWidth += width;
-            }
-            if (max < lineWidth) {
-                max = lineWidth;
+                chars += length;
+                lineWidth += part.advance(Drawing.FONT_HEIGHT_PIXELS);
             }
         }
-        return max;
+        return Math.max(max, lineWidth);
     }
 
     /**
@@ -533,13 +524,17 @@ public class HyperString {
      * @return total rows occupied (including wrap-induced extras)
      */
     public int setLineOffsetFromTopRow(Camera2D camera, int row, float scrollOffsetY, float rowHeight) {
-        float scale = rowHeight / font.fontHeight;
         float widthPixels = camera.getWidth();
         for (int index = 0; wrap && index < words.size(); index++) {
             HyperWord word = words.get(index);
-            if (word.newLine || word.wordAction != null || !(word.width * scale > widthPixels)) {
+            if (word.newLine || word.wordAction != null || word.charSequence.length() <= 1) {
                 continue;
             }
+            if (word.advance(rowHeight) <= widthPixels) {
+                continue;
+            }
+            Font font = word.getFont();
+            float scale = rowHeight / font.fontHeight;
             ArrayList<HyperWord> pieces = new ArrayList<>();
             String rest = word.charSequence.toString();
             while (rest.length() > 1 && font.getWidth(rest) * scale > widthPixels) {
@@ -549,12 +544,14 @@ public class HyperString {
                     fitting++;
                 }
                 pieces.add(new HyperWord(rest.substring(0, fitting), word.color, word.hoverAction,
-                        word.clearHover, word.clickAction, font));
+                        word.clearHover, word.clickAction));
                 rest = rest.substring(fitting);
             }
             pieces.add(new HyperWord(rest, word.color, word.hoverAction, word.clearHover,
-                    word.clickAction, font));
+                    word.clickAction));
             for (HyperWord piece : pieces) {
+                piece.inheritedFont = this.font;
+                piece.font = word.font;
                 piece.borderColor = word.borderColor;
                 piece.borderPixels = word.borderPixels;
             }
@@ -594,20 +591,12 @@ public class HyperString {
         if (lineNumber < lines - 1) {
             idxEnd = lineStartMap.get(lineNumber + 1);
         }
-        float scale = rowHeight / font.fontHeight;
         float offset = 0;
         float charLength = 0;
         wrappedLines = 0;
         boolean groupFits = false;
         for (int j = idxStart; j < idxEnd; j++) {
             HyperWord w = words.get(j);
-            ArrayList<HyperWord> subWords;
-            if (w.wordAction == null) {
-                subWords = new ArrayList<>();
-                subWords.add(w);
-            } else {
-                subWords = w.subWords();
-            }
             boolean joined = w.wordAction == null && w.joinsPrevious && groupFits;
             float groupWidth = 0;
             int groupChars = 0;
@@ -616,18 +605,18 @@ public class HyperString {
                 if (k > j && (member.wordAction != null || !member.joinsPrevious)) {
                     break;
                 }
-                groupWidth += scale * member.width;
-                groupChars += member.text == null ? 0 : member.text.size();
+                groupWidth += member.advance(rowHeight);
+                groupChars += member.charSequence.length();
             }
             if (!joined) {
                 groupFits = w.wordAction == null && groupWidth <= camera.getWidth();
             }
-            for (HyperWord subWord : subWords) {
-                charLength += subWord.text.size();
+            for (HyperWord subWord : w.parts()) {
+                charLength += subWord.charSequence.length();
                 float wordX = offset;
-                float wordWidth = scale * subWord.width;
+                float wordWidth = subWord.advance(rowHeight);
                 float fitWidth = groupFits ? groupWidth : wordWidth;
-                float fitChars = groupFits ? charLength - subWord.text.size() + groupChars : charLength;
+                float fitChars = groupFits ? charLength - subWord.charSequence.length() + groupChars : charLength;
 
                 if (wrap && offset > 0 && !joined
                         && (wordX + fitWidth > camera.getWidth() || fitChars > charWrap)) {
@@ -654,42 +643,31 @@ public class HyperString {
      * @param camera 2D camera providing screen offset
      * @param x desired center x in world coordinates
      * @param y desired center y in world coordinates
-     * @param font font to measure with
      * @param height glyph height the line is drawn at, in pixels
      * @param lineNumber index of the line to lay out
      */
-    public void setLineOffsetCentered(Camera2D camera, float x, float y, Font font, float height,
+    public void setLineOffsetCentered(Camera2D camera, float x, float y, float height,
             int lineNumber) {
-        String lineText = strMap.get(lineNumber);
-        float scale = height / font.fontHeight;
-        float centerX = scale * font.getWidth(lineText) / 2;
-        float centerY = scale * font.getHeight(lineText) / 2;
-        int idxStart = lineStartMap.get(lineNumber);
-        int idxEnd = words.size();
-        if (lineNumber < lines - 1) {
-            idxEnd = lineStartMap.get(lineNumber + 1);
+        List<HyperWord> parts = new ArrayList<>();
+        float lineWidth = 0;
+        for (HyperWord word : getLine(lineNumber)) {
+            if (!word.newLine) {
+                for (HyperWord part : word.parts()) {
+                    part.drawnWidth = part.advance(height);
+                    lineWidth += part.drawnWidth;
+                    parts.add(part);
+                }
+            }
         }
-        float offset = 0;
-        for (int j = idxStart; j < idxEnd; j++) {
-            HyperWord w = words.get(j);
-            if (w.newLine) {
-                continue;
-            }
-            ArrayList<HyperWord> subWords;
-            if (w.wordAction == null) {
-                subWords = new ArrayList<>();
-                subWords.add(w);
-            } else {
-                subWords = w.subWords();
-            }
-            for (HyperWord subWord : subWords) {
-                float wordX = x + offset - centerX;
-                float wordY = y - centerY;
-                float wordWidth = scale * subWord.width;
-                subWord.setBounds(wordX, wordY, camera.getScreenOffsetX() + wordX, camera.getScreenOffsetY() + wordY,
-                        wordWidth, scale * font.getHeight(subWord.charSequence), camera.viewBounds);
-                offset += wordWidth;
-            }
+        float wordX = x - lineWidth / 2;
+        for (HyperWord part : parts) {
+            Font selected = part.getFont();
+            float drawnHeight = selected.fontHeight > 0
+                    ? height / selected.fontHeight * selected.getHeight(part.charSequence) : 0;
+            float wordY = y - drawnHeight / 2;
+            part.setBounds(wordX, wordY, camera.getScreenOffsetX() + wordX, camera.getScreenOffsetY() + wordY,
+                    part.drawnWidth, drawnHeight, camera.viewBounds);
+            wordX += part.drawnWidth;
         }
     }
 
@@ -713,7 +691,9 @@ public class HyperString {
             }
         }
         if (shown) {
-            setLineOffsetCentered(screen, x, y, font, rowHeight, 0);
+            for (int line = 0; line < lines; line++) {
+                setLineOffsetCentered(screen, x, y - line * rowHeight, rowHeight, line);
+            }
         }
     }
 
@@ -737,11 +717,16 @@ public class HyperString {
         for (HyperWord w : h.words) {
             if (w.newLine) {
                 this.newLine();
-            } else if (w.wordAction != null) {
-                this.addDynamicWord(w.wordAction, w.color, w.hoverAction, w.clearHover, w.clickAction);
+                continue;
+            }
+            if (w.wordAction != null) {
+                addDynamicWord(w.wordAction, w.color, w.hoverAction, w.clearHover, w.clickAction);
             } else {
-                this.addWord(w.charSequence.toString(), w.color, w.hoverAction, w.clearHover, w.clickAction);
+                addWordExact(w.charSequence.toString(), w.color, w.hoverAction, w.clearHover, w.clickAction);
                 getLastWord().joinsPrevious = w.joinsPrevious;
+            }
+            if (w.font != null || w.getFont() != Font.DEFAULT_FONT) {
+                getLastWord().font = w.getFont();
             }
         }
     }

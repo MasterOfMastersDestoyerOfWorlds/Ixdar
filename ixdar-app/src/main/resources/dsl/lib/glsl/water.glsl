@@ -2,7 +2,8 @@
 #include "lib/glsl/fractal.glsl"
 #include "lib/glsl/raised.glsl"
 
-void surface(vec3 position, vec3 normal, int label, inout Surface s) {
+Surface surface(vec3 position, vec3 normal, int label, Surface s) {
     const float SIZE = 0.05;
     s.normal = raised(normal, 0.002 / SIZE * fractalRelief(position / SIZE, 3).xyz);
+    return s;
 }

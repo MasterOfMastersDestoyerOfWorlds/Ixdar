@@ -1,32 +1,29 @@
-package ixdar.nodegraph.runtime;
+package ixdar.glsl;
 
-import java.io.File;
+import ixdar.nodegraph.runtime.DslImports;
+import ixdar.platform.Platforms;
+
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
-import ixdar.geometry.mesh.data.bundle.SurfaceFile;
-import ixdar.geometry.mesh.data.bundle.SurfaceFunction;
 
 /**
  * Finds the GLSL files a material's {@code #include} lines name, where {@link DslImports} finds a
  * DSL module. The browser has no files on disk and reads Ixdar's own from the bundle instead.
  */
-public final class GlslImports {
+public final class GLSLImports {
 
-    private static final String BUNDLED = "dsl/";
+    private static final String BUNDLED = "dsl";
 
     private static final String AT_LINE = ":";
 
     private static final String UNREADABLE = ": cannot be read: ";
 
-    private GlslImports() {
+    private GLSLImports() {
     }
 
     /**
@@ -39,10 +36,10 @@ public final class GlslImports {
      * @return the file
      */
     public static SurfaceFile read(String name, Path path, Map<String, Long> watched) {
-        watched.put(path.toString(), new File(path.toString()).lastModified());
+        watched.put(path.toString(), Platforms.get().lastModified(path.toString()));
         try {
             return new SurfaceFile(name, path.toString(),
-                    new String(Files.readAllBytes(path), StandardCharsets.UTF_8));
+                    String.join("\n", Platforms.get().loadExternalFile(path.toString()).getLines()));
         } catch (IOException unreadable) {
             throw new IllegalArgumentException(name + UNREADABLE + unreadable.getMessage(), unreadable);
         }
@@ -70,14 +67,9 @@ public final class GlslImports {
         do {
             place = place.substring(0, Math.max(0, place.lastIndexOf('/')));
             String bundledName = place.isEmpty() ? name : place + "/" + name;
-            try (InputStream bundled = GlslImports.class.getClassLoader()
-                    .getResourceAsStream(BUNDLED + bundledName)) {
-                if (bundled != null) {
-                    return new SurfaceFile(bundledName, null,
-                            new String(bundled.readAllBytes(), StandardCharsets.UTF_8));
-                }
-            } catch (IOException unreadable) {
-                throw new IllegalArgumentException(name + UNREADABLE + unreadable.getMessage(), unreadable);
+            String source = Platforms.get().trySyncLoadSource(BUNDLED, bundledName);
+            if (source != null) {
+                return new SurfaceFile(bundledName, null, source);
             }
         } while (!place.isEmpty());
         if (folder != null) {

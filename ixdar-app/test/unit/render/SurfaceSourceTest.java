@@ -11,10 +11,10 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-import ixdar.geometry.mesh.data.bundle.SurfaceFile;
-import ixdar.geometry.mesh.data.bundle.SurfaceFunction;
+import ixdar.glsl.SurfaceFile;
+import ixdar.glsl.SurfaceFunction;
 import ixdar.geometry.mesh.data.labels.FaceLabels;
-import ixdar.graphics.render.shaders.SurfaceSource;
+import ixdar.glsl.SurfaceSource;
 
 /**
  * A material's surface function and its library files joined into the shared mesh shader: where
@@ -34,8 +34,10 @@ class SurfaceSourceTest {
 
     private static final String TIME = "time";
 
-    private static final String PLAIN = "void surface(vec3 position, vec3 normal, int label, inout Surface s) {\n"
-            + "    s.metallic = " + VALUE + ";\n}\n";
+    private static final String RETURN = "    return s;\n";
+
+    private static final String PLAIN = "Surface surface(vec3 position, vec3 normal, int label, Surface s) {\n"
+            + "    s.metallic = " + VALUE + ";\n" + RETURN + "}\n";
 
     private static final String LIBRARY = "float noise(vec3 p) {\n    return 0.0;\n}\n";
 
@@ -135,7 +137,7 @@ class SurfaceSourceTest {
         assertEquals("hammer.glsl:1: '{' is never closed",
                 source(PLAIN, LIBRARY.replace(BRACE, "")).located("ERROR: 1:1: syntax error"));
         assertEquals("steel.glsl:1: '{' is never closed", source(PLAIN.replace(BRACE, ""), LIBRARY).located(log));
-        assertEquals("steel.glsl:4: '}' closes nothing", source(PLAIN + "}\n", LIBRARY).located(log));
+        assertEquals("steel.glsl:5: '}' closes nothing", source(PLAIN + "}\n", LIBRARY).located(log));
         assertEquals("hammer.glsl:2: ; is missing at the end",
                 source(PLAIN, "\nconst float SIZE = 2.0\n// metres\n").located(log));
     }
@@ -166,6 +168,16 @@ class SurfaceSourceTest {
         String message = assertThrows(IllegalArgumentException.class,
                 () -> function(1, "void shade() {}")).getMessage();
         assertTrue(message.contains(SurfaceFunction.SIGNATURE), message);
+    }
+
+    @Test
+    void aSurfaceFunctionThatDoesNotReturnTheMaterialIsRefusedOnItsLine() {
+        String old = PLAIN.replace("Surface surface", "void surface").replace("Surface s)", "inout Surface s)");
+        for (String text : List.of(old, old.replace(RETURN, ""), PLAIN.replace(RETURN, ""))) {
+            String message = assertThrows(IllegalArgumentException.class, () -> function(1, "\n" + text)).getMessage();
+            assertEquals("steel.glsl:2: surface does not return the material; write "
+                    + "Surface surface(vec3 position, vec3 normal, int label, Surface s) { ... return s; }", message);
+        }
     }
 
     @Test

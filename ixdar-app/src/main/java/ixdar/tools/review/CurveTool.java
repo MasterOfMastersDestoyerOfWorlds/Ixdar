@@ -130,7 +130,7 @@ final class CurveTool extends Tool {
             float left = review.left + gutter + review.row / 2;
             float span = review.width - left - review.row;
             plot.bounds.update(left, bottom, span, height);
-            plot.visible = axisY >= review.pane.codeBox.bounds.offsetY && bottom + height <= review.height - 2 * review.row
+            plot.visible = axisY >= review.pane.scrollBox.bounds.offsetY && bottom + height <= review.height - 2 * review.row
                     && Math.min(span, height) > 2 * plot.padding;
             if (!plot.visible) {
                 continue;

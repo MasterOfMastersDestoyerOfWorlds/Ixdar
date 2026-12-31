@@ -1,12 +1,13 @@
-package ixdar.graphics.render.shaders;
+package ixdar.glsl;
 
+import ixdar.graphics.render.shaders.ShaderProgram;
+
+import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import ixdar.geometry.mesh.data.bundle.SurfaceFile;
-import ixdar.geometry.mesh.data.bundle.SurfaceFunction;
 import ixdar.geometry.mesh.data.labels.FaceLabels;
 import ixdar.numeric.noise.GradientNoise;
 
@@ -34,6 +35,12 @@ public final class SurfaceSource {
     public List<String> labels;
 
     /**
+     * The statement whose value is drawn in place of the material, {@code null} for the material.
+     * Each {@link #joined} finds it again in the function as saved, {@code null} once it is gone.
+     */
+    public GlslAssignment shown;
+
+    /**
      * Prepare one material's text.
      *
      * @param function the material's surface function
@@ -57,8 +64,12 @@ public final class SurfaceSource {
         if (marker < 0) {
             return shared;
         }
+        shown = shown == null ? null : reselect(shown, function);
         StringBuilder text = new StringBuilder(shared.substring(0, marker));
         int nextSharedLine = text.toString().split(ShaderProgram.N, -1).length + 1;
+        if (shown != null) {
+            text.insert(text.indexOf(ShaderProgram.N) + 1, "#define SHOWS_VALUE\n#line 2 0\n");
+        }
         text.append("#define SURFACE_FUNCTION\n");
         if (function.readsPermutation) {
             int[] permutation = new GradientNoise(function.seed).permutation;
@@ -74,10 +85,12 @@ public final class SurfaceSource {
                     + (number < 0 ? LABEL_NOT_ON_MESH : number) + ";\n");
         }
         for (int library = 0; library < function.libraries.size(); library++) {
+            SurfaceFile file = function.libraries.get(library);
             text.append("#line 1 " + (FIRST_LIBRARY_STRING + library) + "\n"
-                    + function.libraries.get(library).body + "\n");
+                    + (shown != null && shown.file == file ? ShaderBranchInjector.preview(shown) : file.body) + "\n");
         }
-        return text.append("#line 1 " + FUNCTION_STRING + "\n" + function.file.body
+        return text.append("#line 1 " + FUNCTION_STRING + "\n"
+                + (shown != null && shown.file == function.file ? ShaderBranchInjector.preview(shown) : function.file.body)
                 + "\n#line " + nextSharedLine + " 0")
                 .append(shared.substring(marker + MARKER.length())).toString();
     }
@@ -129,5 +142,34 @@ public final class SurfaceSource {
             return file + ":" + error.group(2) + ": " + error.group(3);
         }
         return driverLog.trim();
+    }
+
+    /**
+     * This statement in a material whose files may have been saved since: the one in the same
+     * function setting the same thing, unchanged if one is, else the nearest by line.
+     *
+     * @param selected the statement selected before reloading
+     * @param saved the material as it is now
+     * @return the statement there, or {@code null} when it is gone
+     */
+    public static GlslAssignment reselect(GlslAssignment selected, SurfaceFunction saved) {
+        List<SurfaceFile> files = new ArrayList<>(saved.libraries);
+        files.add(saved.file);
+        GlslAssignment nearest = null;
+        for (SurfaceFile current : files) {
+            if (!current.isSameFile(selected.file)) {
+                continue;
+            }
+            for (GlslAssignment candidate : GLSLExpressionParser.parse(current.body, current)) {
+                boolean same = candidate.statement.equals(selected.statement);
+                boolean nearestSame = nearest != null && nearest.statement.equals(selected.statement);
+                if (candidate.target.equals(selected.target) && candidate.function.equals(selected.function)
+                        && (nearest == null || same && !nearestSame || same == nearestSame
+                                && Math.abs(candidate.line - selected.line) < Math.abs(nearest.line - selected.line))) {
+                    nearest = candidate;
+                }
+            }
+        }
+        return nearest == null || !nearest.refusal.isEmpty() ? null : nearest;
     }
 }

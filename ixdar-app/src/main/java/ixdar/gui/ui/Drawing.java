@@ -64,7 +64,8 @@ public class Drawing {
     public Drawing() {
         sdfLine = new SDFLine();
         circle = new SDFCircle();
-        font = new Font();
+        font = Font.DEFAULT_FONT;
+        font.loadMetrics();
         platformId = Platforms.gl().getPlatformID();
         drawing.put(platformId, this);
     }

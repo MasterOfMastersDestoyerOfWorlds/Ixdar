@@ -12,6 +12,61 @@ struct Surface {
     vec3 normal;
 };
 
+// ShaderBranchInjector inserts a call here for the selected statement's value.
+#ifdef SHOWS_VALUE
+// The value as a colour, its alpha 1 once the statement has run at this pixel; the last run stays.
+vec4 shownValue = vec4(0.0);
+
+// Black 0 to white 1; below 0 turns blue and above 1 orange, so neither passes for an end.
+void showValue(float value) {
+    vec3 grey = mix(vec3(clamp(value, 0.0, 1.0)), vec3(0.1, 0.3, 1.0), clamp(-value, 0.0, 1.0));
+    shownValue = vec4(mix(grey, vec3(1.0, 0.45, 0.0), clamp(value - 1.0, 0.0, 1.0)), 1.0);
+}
+
+void showValue(bool value) {
+    showValue(value ? 1.0 : 0.0);
+}
+
+// A linear colour, as the base-colour look shows one.
+void showValue(vec3 value) {
+    shownValue = vec4(pow(clamp(value, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0);
+}
+
+void showValue(vec2 value) {
+    shownValue = vec4(clamp(value, 0.0, 1.0), 0.0, 1.0);
+}
+
+// A relief by its height w: -1 black, 0 mid grey, 1 white.
+void showValue(vec4 value) {
+    shownValue = vec4(vec3(clamp(0.5 + 0.5 * value.w, 0.0, 1.0)), 1.0);
+}
+
+// Whole numbers get a shade each, neighbours far apart.
+void showValue(ivec4 value) {
+    shownValue = vec4(fract(vec3(value.xyz) * 0.618034 + 0.2), 1.0);
+}
+
+void showValue(int value) {
+    showValue(ivec4(value));
+}
+
+void showValue(uint value) {
+    showValue(ivec4(int(value)));
+}
+
+void showValue(ivec2 value) {
+    showValue(ivec4(value, 0, 0));
+}
+
+void showValue(ivec3 value) {
+    showValue(ivec4(value, 0));
+}
+
+void showNormal(vec3 value) {
+    shownValue = vec4(value * 0.5 + 0.5, 1.0);
+}
+#endif
+
 // SurfaceSource replaces the next line with a material's own surface function and the files it
 // includes. They sit above every input so that a function can read none of them.
 // SURFACE_FUNCTION
@@ -213,7 +268,7 @@ Surface shadedSurface(vec3 viewNormal) {
     Surface s = Surface(toLinear(solidColor.rgb), metallicFactor, roughnessFactor, viewNormal);
 #ifdef SURFACE_FUNCTION
     s.normal = normalize(ModelNormal);
-    surface(ModelPosition, s.normal, surfaceLabel, s);
+    s = surface(ModelPosition, s.normal, surfaceLabel, s);
     s.baseColor = clamp(s.baseColor, 0.0, 1.0);
     s.metallic = clamp(s.metallic, 0.0, 1.0);
     s.roughness = clamp(s.roughness, 0.0, 1.0);
@@ -274,6 +329,13 @@ vec4 materialColor(vec3 viewNormal) {
 void main() {
     vec3 n = normalize(Normal);
     vec3 viewNormal = normalize(mat3(view) * n);
+#ifdef SHOWS_VALUE
+    shadedSurface(viewNormal);
+    // Hatched where the statement never ran.
+    float stripe = step(6.0, mod(gl_FragCoord.x + gl_FragCoord.y, 12.0));
+    FragColor = shownValue.a > 0.0 ? shownValue : vec4(vec3(0.16 + 0.1 * stripe), 1.0);
+    return;
+#endif
     // Derivatives are taken before any branch, where every fragment of the quad still runs.
     float curvature = meanCurvature(viewNormal) * meshRadius;
     if (lighting >= 3) {

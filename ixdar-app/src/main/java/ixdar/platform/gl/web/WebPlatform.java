@@ -484,18 +484,6 @@ public class WebPlatform implements Platform {
     /**
      * {@inheritDoc}.
      *
-     * @param resourceFolder ignored; synchronous loading is unsupported on web
-     * @param filename       ignored; synchronous loading is unsupported on web
-     * @return always {@code null}; callers must use the async variant
-     */
-    @Override
-    public String trySyncLoadSource(String resourceFolder, String filename) {
-        return null;
-    }
-
-    /**
-     * {@inheritDoc}.
-     *
      * @param path ignored; the browser has no filesystem to probe
      * @return always {@code false}
      */

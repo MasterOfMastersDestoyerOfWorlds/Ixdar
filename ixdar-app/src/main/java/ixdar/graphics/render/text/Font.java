@@ -5,16 +5,14 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import org.joml.Vector2f;
 
 import ixdar.graphics.cameras.Camera;
 import ixdar.graphics.cameras.Camera2D;
-import ixdar.graphics.render.Texture;
 import ixdar.graphics.render.color.Color;
 import ixdar.graphics.render.sdf.SDFTexture;
-import ixdar.graphics.render.shaders.ShaderProgram;
-import ixdar.graphics.render.shaders.ShaderProgram.ShaderType;
 import ixdar.gui.ui.text.HyperString;
 import ixdar.gui.ui.text.HyperWord;
 import ixdar.platform.Platforms;
@@ -28,18 +26,21 @@ public class Font {
     public static final double FLOOR_EPSILON = 0.0001;
     public static final float MEDIAN_MAX_MIP_LEVEL = 4f;
 
+    public static final Font DEFAULT_FONT = new Font();
     private static final String ATLAS_JSON_PATH = "opensans.json";
     private static final String ATLAS_IMAGE_PATH = "opensans.png";
     private static final String KEY_GLYPHS_JSON_PATH = "keyglyphs.json";
     private static final String KEY_GLYPHS_IMAGE_PATH = "keyglyphs.png";
     public Map<Character, Glyph> glyphs;
-    public Texture texture;
-
     public float fontHeight;
     public float fontWidth;
-    public ShaderProgram shader;
     public int maxTextWidth;
-    private SDFTexture sdfTexture;
+    private final String jsonPath;
+    private final String imagePath;
+    private boolean metricsRequested;
+    private float distanceRange;
+    private final Map<Integer, SDFTexture> textures = new HashMap<>();
+
     private float pxPerEm;
     private float ascenderPx;
     private float descenderPx;
@@ -53,62 +54,67 @@ public class Font {
     private Font keyGlyphs;
 
     /**
-     * Load the OpenSans MSDF atlas (synchronously when available, otherwise
-     * asynchronously) and finalize {@link #glyphs}, {@link #texture}, the
-     * SDF shader, and metric-derived {@link #fontHeight}/{@link #fontWidth}; then the
-     * {@link #keyGlyphs} atlas the same way.
+     * Describe OpenSans and its shortcut atlas without touching the platform.
      */
     public Font() {
         this(ATLAS_JSON_PATH, ATLAS_IMAGE_PATH);
         keyGlyphs = new Font(KEY_GLYPHS_JSON_PATH, KEY_GLYPHS_IMAGE_PATH);
     }
 
-    private Font(String jsonPath, String imagePath) {
-        String json = Platforms.get().trySyncLoadSource(RES, jsonPath);
-        if (json != null && !json.isEmpty()) {
-            finishFromAtlasJson(json, imagePath);
-            return;
-        }
-        int platformId = Platforms.gl().getPlatformID();
-        Platforms.get().loadSourceAsync(RES, jsonPath, platformId, loaded -> finishFromAtlasJson(loaded, imagePath));
+    /**
+     * Describe a standalone MSDF font from platform resources without a secondary shortcut atlas.
+     * @param jsonPath atlas metrics resource
+     * @param imagePath atlas texture resource
+     */
+    public Font(String jsonPath, String imagePath) {
+        this.jsonPath = jsonPath;
+        this.imagePath = imagePath;
     }
 
-    private void finishFromAtlasJson(String json, String imagePath) {
-        try {
-            if (json == null || json.isEmpty()) {
+    /** Request glyph metrics once. GPU textures are local to the rendering context. */
+    public void loadMetrics() {
+        if (metricsRequested || !Platforms.isInitialized()) {
+            return;
+        }
+        metricsRequested = true;
+        if (keyGlyphs != null) {
+            keyGlyphs.loadMetrics();
+        }
+        Consumer<String> finish = json -> {
+            try {
+                if (json == null || json.isEmpty()) {
+                    Platforms.get().log(FONT_ATLAS_INIT_FAILED);
+                    return;
+                }
+                FontAtlasDTO root = Platforms.get().parseFontAtlas(json);
+                if (root == null || root.atlas == null || root.metrics == null) {
+                    Platforms.get().log(FONT_ATLAS_INIT_FAILED);
+                    return;
+                }
+                FontAtlasData atlas = new FontAtlasData();
+                atlas.width = root.atlas.width;
+                atlas.height = root.atlas.height;
+                atlas.sizePx = (float) root.atlas.size;
+                float lineHeightEm = (float) root.metrics.lineHeight;
+                atlas.derivedLineHeight = (atlas.sizePx > 0f ? atlas.sizePx * lineHeightEm : DEFAULT_ATLAS_SIZE_PX * lineHeightEm);
+                this.glyphs = buildGlyphs(root);
+                this.pxPerEm = atlas.sizePx;
+                this.ascenderPx = (float) (atlas.sizePx * root.metrics.ascender);
+                this.descenderPx = (float) (atlas.sizePx * root.metrics.descender);
+                this.kerningEm = buildKerning(root);
+                this.fontHeight = atlas.derivedLineHeight;
+                this.fontWidth = atlas.sizePx;
+                distanceRange = (float) root.atlas.distanceRange;
+                this.maxTextWidth = DEFAULT_MAX_TEXT_WIDTH;
+            } catch (Throwable e) {
                 Platforms.get().log(FONT_ATLAS_INIT_FAILED);
-                return;
             }
-            FontAtlasDTO root = Platforms.get().parseFontAtlas(json);
-            if (root == null || root.atlas == null || root.metrics == null) {
-                Platforms.get().log(FONT_ATLAS_INIT_FAILED);
-                return;
-            }
-            FontAtlasData atlas = new FontAtlasData();
-            atlas.width = root.atlas.width;
-            atlas.height = root.atlas.height;
-            atlas.sizePx = (float) root.atlas.size;
-            float lineHeightEm = (float) root.metrics.lineHeight;
-            atlas.derivedLineHeight = (atlas.sizePx > 0f ? atlas.sizePx * lineHeightEm : DEFAULT_ATLAS_SIZE_PX * lineHeightEm);
-            this.glyphs = buildGlyphs(root);
-            this.pxPerEm = atlas.sizePx;
-            this.ascenderPx = (float) (atlas.sizePx * root.metrics.ascender);
-            this.descenderPx = (float) (atlas.sizePx * root.metrics.descender);
-            this.kerningEm = buildKerning(root);
-            this.fontHeight = atlas.derivedLineHeight;
-            this.fontWidth = atlas.sizePx;
-            final float distanceRange = (float) root.atlas.distanceRange;
-            Platforms.get().loadTexture(imagePath, Platforms.gl().getPlatformID(), t -> {
-                this.texture = t;
-                this.shader = ShaderType.TextureSDF.getShader();
-                this.sdfTexture = new SDFTexture(this.texture);
-                this.sdfTexture.setSharpCorners(true);
-                this.sdfTexture.setPxRange(distanceRange);
-                this.sdfTexture.setMedianMaxMipLevel(MEDIAN_MAX_MIP_LEVEL);
-            });
-            this.maxTextWidth = DEFAULT_MAX_TEXT_WIDTH;
-        } catch (Throwable e) {
-            Platforms.get().log(FONT_ATLAS_INIT_FAILED);
+        };
+        String source = Platforms.get().trySyncLoadSource(RES, jsonPath);
+        if (source != null && !source.isEmpty()) {
+            finish.accept(source);
+        } else {
+            Platforms.get().loadSourceAsync(RES, jsonPath, Platforms.gl().getPlatformID(), finish);
         }
     }
 
@@ -120,6 +126,7 @@ public class Font {
      * @return widest line's pixel width
      */
     public float getWidth(CharSequence text) {
+        loadMetrics();
         if (glyphs == null) {
             return 0f;
         }
@@ -129,9 +136,7 @@ public class Font {
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (c == '\n') {
-                float lineWidthPx = lineAdvanceEm * pxPerEm;
-                if (lineWidthPx > maxWidthPx)
-                    maxWidthPx = lineWidthPx;
+                maxWidthPx = Math.max(maxWidthPx, lineAdvanceEm * pxPerEm);
                 lineAdvanceEm = 0f;
                 prevCodePoint = -1;
                 continue;
@@ -140,18 +145,17 @@ public class Font {
                 continue;
             }
             Glyph g = glyph(c);
-            if (g == null)
+            if (g == null) {
+                prevCodePoint = -1;
                 continue;
+            }
             if (prevCodePoint != -1) {
                 lineAdvanceEm += getKerningEm(prevCodePoint, c);
             }
             lineAdvanceEm += g.advance;
             prevCodePoint = c;
         }
-        float lastLineWidthPx = lineAdvanceEm * pxPerEm;
-        if (lastLineWidthPx > maxWidthPx)
-            maxWidthPx = lastLineWidthPx;
-        return maxWidthPx;
+        return Math.max(maxWidthPx, lineAdvanceEm * pxPerEm);
     }
 
     /**
@@ -161,6 +165,7 @@ public class Font {
      * @return total pixel height for all lines
      */
     public int getHeight(CharSequence text) {
+        loadMetrics();
         if (glyphs == null) {
             return 0;
         }
@@ -178,7 +183,32 @@ public class Font {
      * Free the GL atlas texture.
      */
     public void dispose() {
-        texture.delete();
+        SDFTexture texture = textures.remove(Platforms.gl().getPlatformID());
+        if (texture != null) {
+            texture.texture.delete();
+        }
+        if (keyGlyphs != null) {
+            keyGlyphs.dispose();
+        }
+    }
+
+    private SDFTexture texture() {
+        loadMetrics();
+        if (glyphs == null) {
+            return null;
+        }
+        int id = Platforms.gl().getPlatformID();
+        if (!textures.containsKey(id)) {
+            textures.put(id, null);
+            Platforms.get().loadTexture(imagePath, id, image -> {
+                SDFTexture texture = new SDFTexture(image);
+                texture.setSharpCorners(true);
+                texture.setPxRange(distanceRange);
+                texture.setMedianMaxMipLevel(MEDIAN_MAX_MIP_LEVEL);
+                textures.put(id, texture);
+            });
+        }
+        return textures.get(id);
     }
 
     /**
@@ -192,20 +222,20 @@ public class Font {
      * @param camera 2D camera providing transform and z-index
      */
     public void drawHyperString(HyperString hyperString, float x, float y, float height, Camera2D camera) {
-        hyperString.setLineOffsetCentered(camera, x, y, this, height, 0);
-        sdfTexture.setup(camera);
+        for (int line = 0; line < hyperString.lines; line++) {
+            hyperString.setLineOffsetCentered(camera, x, y - line * height, height, line);
+        }
         ArrayList<HyperWord> words = new ArrayList<>();
         for (int lineNumber = 0; lineNumber < hyperString.lines; lineNumber++) {
             hyperString.draw();
             words.addAll(hyperString.getLine(lineNumber));
         }
         drawWords(words, height, camera);
-        sdfTexture.cleanup(camera);
     }
 
     /**
      * Lay out and draw multiple {@link HyperString}s at parallel positions
-     * inside a single SDF shader pass.
+     * in consecutive runs of the same font.
      *
      * @param hyperStrings strings to render
      * @param xLoc center positions, one per string (must match length)
@@ -223,7 +253,7 @@ public class Font {
 
     /**
      * Lay out each string centred on its anchor ({@link HyperString#layoutAtAnchor}) and draw the
-     * shown ones in one SDF shader pass; a hidden string is neither drawn nor registered for hover
+     * shown ones in font runs; a hidden string is neither drawn nor registered for hover
      * and clicks.
      *
      * @param hyperStrings strings to render, each anchored in 2D or 3D
@@ -231,10 +261,6 @@ public class Font {
      * @param camera       2D camera the strings are drawn through
      */
     public void drawAnchoredStrings(List<HyperString> hyperStrings, float height, Camera2D camera) {
-        if (sdfTexture == null) {
-            return;
-        }
-        sdfTexture.setup(camera);
         ArrayList<HyperWord> words = new ArrayList<>();
         for (HyperString hyperString : hyperStrings) {
             hyperString.layoutAtAnchor(camera, height);
@@ -247,13 +273,12 @@ public class Font {
             }
         }
         drawWords(words, height, camera);
-        sdfTexture.cleanup(camera);
     }
 
     /**
      * Lay out a {@link HyperString} top-down starting at {@code row} with a
      * vertical scroll offset, draw the visible (non-culled, non-newline)
-     * words inside a single SDF shader pass.
+     * words in consecutive runs of the same font.
      *
      * @param hyperString text to render
      * @param row row index of the first line from the top
@@ -263,11 +288,7 @@ public class Font {
      */
     public void drawHyperStringRows(HyperString hyperString, int row, float scrollOffsetY, float height,
             Camera2D camera) {
-        if (sdfTexture == null) {
-            return;
-        }
 
-        sdfTexture.setup(camera);
         hyperString.setLineOffsetFromTopRow(camera, row, scrollOffsetY, height);
         hyperString.draw();
         ArrayList<HyperWord> words = new ArrayList<>();
@@ -279,11 +300,10 @@ public class Font {
             }
         }
         drawWords(words, height, camera);
-        sdfTexture.cleanup(camera);
     }
 
     /**
-     * Draw laid-out words in a pass already set up. If any is outlined, draw all outlines first, then all
+     * Draw laid-out words in consecutive runs of the same font. If any is outlined, draw all outlines first, then all
      * fills, so no outline lands on a neighbouring glyph's fill.
      *
      * @param words  the words, laid out
@@ -295,72 +315,84 @@ public class Font {
         boolean outlined = false;
         for (HyperWord word : words) {
             for (HyperWord part : word.subWords != null ? word.subWords : List.of(word)) {
+                if (part.newLine) {
+                    continue;
+                }
                 parts.add(part);
                 outlined |= part.borderPixels > 0 && part.borderColor.toVector4f().w > 0;
             }
         }
         int[] layers = outlined ? new int[] { SDFTexture.LAYER_BORDER_ONLY, SDFTexture.LAYER_FILL_ONLY }
                 : new int[] { SDFTexture.LAYER_FILL_OVER_BORDER };
-        drawLayers(this, parts, layers, height, camera);
-        boolean anyKeyGlyph = keyGlyphs.sdfTexture != null && parts.stream()
-                .flatMap(part -> part.text.stream())
-                .anyMatch(ch -> keyGlyphs.glyphs.containsKey(ch.c) && !glyphs.containsKey(ch.c));
-        if (anyKeyGlyph) {
-            sdfTexture.cleanup(camera);
-            keyGlyphs.sdfTexture.setup(camera);
-            drawLayers(keyGlyphs, parts, layers, height, camera);
-            keyGlyphs.sdfTexture.cleanup(camera);
-            sdfTexture.setup(camera);
+        for (int layer : layers) {
+            int start = 0;
+            while (start < parts.size()) {
+                Font font = parts.get(start).getFont();
+                int end = start + 1;
+                while (end < parts.size() && parts.get(end).getFont() == font) {
+                    end++;
+                }
+                if (font.texture() != null) {
+                    List<HyperWord> run = parts.subList(start, end);
+                    font.drawLayer(font, run, layer, height, camera);
+                    if (font.keyGlyphs != null && font.keyGlyphs.texture() != null && run.stream()
+                            .flatMapToInt(part -> part.charSequence.chars())
+                            .anyMatch(ch -> font.keyGlyphs.glyphs.containsKey((char) ch)
+                                    && !font.glyphs.containsKey((char) ch))) {
+                        font.drawLayer(font.keyGlyphs, run, layer, height, camera);
+                    }
+                }
+                start = end;
+            }
         }
     }
 
     /**
-     * In the pass {@code atlas} has set up, lay out each word with kerning and newlines and draw,
-     * layer by layer, the glyphs that atlas holds; the other atlas's glyphs only advance the pen.
-     *
-     * @param atlas  this font or its {@link #keyGlyphs}, whose texture the pass samples
-     * @param parts  the words, laid out
-     * @param layers the SDF layers to draw, in order
+     * Draw a run using this font's metrics. Glyphs on the other atlas only advance the pen.
+     * @param atlas text or shortcut atlas
+     * @param parts consecutive words sharing a font
+     * @param layer SDF layer to draw
      * @param height row height in pixels
      * @param camera camera providing the z-index
      */
-    private void drawLayers(Font atlas, List<HyperWord> parts, int[] layers, float height, Camera camera) {
+    private void drawLayer(Font atlas, List<HyperWord> parts, int layer, float height, Camera camera) {
         float scale = height / fontHeight;
         float emPx = pxPerEm * scale;
-        for (int layer : layers) {
-            atlas.sdfTexture.setLayer(layer);
-            for (HyperWord part : parts) {
-                atlas.sdfTexture.setWordBorder(part.borderColor, part.borderPixels);
-                float originX = part.glyphX();
-                float baselineY = part.glyphY() + ascenderPx * scale * BASELINE_OFFSET_RATIO;
-                float penEm = 0f;
-                int prevCodePoint = -1;
-                for (HyperChar hyperChar : part.text) {
-                    char ch = hyperChar.c;
-                    if (ch == '\n') {
-                        baselineY -= fontHeight * scale;
-                        penEm = 0f;
-                        prevCodePoint = -1;
-                        continue;
-                    }
-                    Glyph g = ch == '\r' ? null : glyph(ch);
-                    if (g == null) {
-                        prevCodePoint = ch == '\r' ? prevCodePoint : -1;
-                        continue;
-                    }
-                    penEm += prevCodePoint == -1 ? 0f : getKerningEm(prevCodePoint, ch);
-                    float width = (g.planeRight - g.planeLeft) * emPx;
-                    float glyphHeight = (g.planeTop - g.planeBottom) * emPx;
-                    if (width > 0 && glyphHeight > 0 && atlas.glyphs.get(ch) == g) {
-                        atlas.sdfTexture.drawRegionNoSetup(originX + (penEm + g.planeLeft) * emPx,
-                                baselineY + g.planeBottom * emPx, width, glyphHeight,
-                                g.x, g.y, g.width, g.height, part.color, camera);
-                    }
-                    penEm += g.advance;
-                    prevCodePoint = ch;
+        SDFTexture sdfTexture = atlas.texture();
+        sdfTexture.setup(camera);
+        sdfTexture.setLayer(layer);
+        for (HyperWord part : parts) {
+            sdfTexture.setWordBorder(part.borderColor, part.borderPixels);
+            float originX = part.glyphX();
+            float baselineY = part.glyphY() + ascenderPx * scale * BASELINE_OFFSET_RATIO;
+            float penEm = 0f;
+            int prevCodePoint = -1;
+            for (int i = 0; i < part.charSequence.length(); i++) {
+                char ch = part.charSequence.charAt(i);
+                if (ch == '\n') {
+                    baselineY -= fontHeight * scale;
+                    penEm = 0f;
+                    prevCodePoint = -1;
+                    continue;
                 }
+                Glyph g = ch == '\r' ? null : glyph(ch);
+                if (g == null) {
+                    prevCodePoint = ch == '\r' ? prevCodePoint : -1;
+                    continue;
+                }
+                penEm += prevCodePoint == -1 ? 0f : getKerningEm(prevCodePoint, ch);
+                float width = (g.planeRight - g.planeLeft) * emPx;
+                float glyphHeight = (g.planeTop - g.planeBottom) * emPx;
+                if (width > 0 && glyphHeight > 0 && atlas.glyphs.get(ch) == g) {
+                    sdfTexture.drawRegionNoSetup(originX + (penEm + g.planeLeft) * emPx,
+                            baselineY + g.planeBottom * emPx, width, glyphHeight,
+                            g.x, g.y, g.width, g.height, part.color, camera);
+                }
+                penEm += g.advance;
+                prevCodePoint = ch;
             }
         }
+        sdfTexture.cleanup(camera);
     }
 
     /**

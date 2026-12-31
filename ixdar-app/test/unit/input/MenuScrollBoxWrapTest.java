@@ -12,13 +12,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import ixdar.graphics.cameras.Camera2D;
-import ixdar.graphics.render.color.Color;
 import ixdar.gui.ui.Drawing;
 import ixdar.gui.ui.menu.MenuScrollBox;
 import ixdar.gui.ui.menu.model.SceneModelMenu;
 import ixdar.gui.ui.text.HyperWord;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.GL;
+import ixdar.scenes.Scene;
 import ixdar.platform.Platform;
 import unit.GlStandIn;
 
@@ -75,8 +75,8 @@ class MenuScrollBoxWrapTest {
     @Test
     void rowsThatFitTakeOneBoxRowEach() {
         MenuScrollBox box = box(10);
-        box.addRow("ctrl+S  save", Color.TEAL_DARK, null);
-        box.addRow("R  rings", Color.TEAL_DARK, null);
+        box.addRow("ctrl+S  save", Scene.activePalette().text, null);
+        box.addRow("R  rings", Scene.activePalette().text, null);
         box.layout(camera);
         assertEquals(2, box.rowsUsed);
         assertEquals(1, rowsOf(box, 0).size());
@@ -86,16 +86,16 @@ class MenuScrollBoxWrapTest {
     void longRowWrapsAndEveryRowOfItClicksThatRow() {
         MenuScrollBox box = box(20);
         int[] clicks = new int[3];
-        box.addRow("short", Color.TEAL_DARK, () -> clicks[0]++);
-        box.addRow(LONG_ROW, Color.TEAL_DARK, () -> clicks[1]++);
-        box.addRow("not clickable", Color.GREY_DARK, null);
+        box.addRow("short", Scene.activePalette().text, () -> clicks[0]++);
+        box.addRow(LONG_ROW, Scene.activePalette().text, () -> clicks[1]++);
+        box.addRow("not clickable", Scene.activePalette().mutedText, null);
         box.layout(camera);
 
         TreeSet<Float> wrappedRows = rowsOf(box, 1);
         assertTrue(wrappedRows.size() >= 3, "rows of the long row: " + wrappedRows);
         assertEquals(1 + wrappedRows.size() + 1, box.rowsUsed);
         for (HyperWord word : wordsOf(box, 1)) {
-            assertTrue(word.x + scaledWidth(word) <= BOX_WIDTH + 1e-3f, word + " sticks out");
+            assertTrue(word.x + word.drawnWidth <= BOX_WIDTH + 1e-3f, word + " sticks out");
         }
         for (float rowY : wrappedRows) {
             HyperWord last = null;
@@ -119,8 +119,8 @@ class MenuScrollBoxWrapTest {
     void oneClickOnAModelRowRunsItsActionOnce() {
         MenuScrollBox box = box(10);
         int[] loads = new int[2];
-        box.addRow(SceneModelMenu.OTHER_MARKER + "botijo in tri", Color.TEAL_DARK, () -> loads[0]++);
-        box.addRow(SceneModelMenu.CURRENT_MARKER + "kitten", Color.GREEN_TEAL_LIGHT, () -> loads[1]++);
+        box.addRow(SceneModelMenu.OTHER_MARKER + "botijo in tri", Scene.activePalette().text, () -> loads[0]++);
+        box.addRow(SceneModelMenu.CURRENT_MARKER + "kitten", Scene.activePalette().text, () -> loads[1]++);
         box.layout(camera);
 
         List<HyperWord> words = wordsOf(box, 0);
@@ -140,7 +140,7 @@ class MenuScrollBoxWrapTest {
     void unbrokenTokenIsCutToFitWithNoBlankRowBeforeIt() {
         MenuScrollBox box = box(20);
         String token = "abcdefghijklmnopqrstuvwxyz".repeat(3) + ".dsl";
-        box.addRow(token, Color.TEAL_DARK, null);
+        box.addRow(token, Scene.activePalette().text, null);
         box.layout(camera);
 
         List<HyperWord> pieces = wordsOf(box, 0);
@@ -148,7 +148,7 @@ class MenuScrollBoxWrapTest {
         StringBuilder joined = new StringBuilder();
         for (HyperWord piece : pieces) {
             joined.append(piece.charSequence);
-            assertTrue(piece.x + scaledWidth(piece) <= BOX_WIDTH + 1e-3f, piece + " sticks out");
+            assertTrue(piece.x + piece.drawnWidth <= BOX_WIDTH + 1e-3f, piece + " sticks out");
         }
         assertEquals(token + " ", joined.toString());
         assertEquals(pieces.size(), box.rowsUsed);
@@ -159,7 +159,7 @@ class MenuScrollBoxWrapTest {
     void scrollLimitAndCentringCountWrappedRows() {
         MenuScrollBox box = box(4);
         for (int row = 0; row < 6; row++) {
-            box.addRow(row == 2 ? LONG_ROW : "row " + row, Color.TEAL_DARK, null);
+            box.addRow(row == 2 ? LONG_ROW : "row " + row, Scene.activePalette().text, null);
         }
         box.layout(camera);
         int wrappedRows = rowsOf(box, 2).size();
@@ -209,7 +209,7 @@ class MenuScrollBoxWrapTest {
         hidden.bounds.update(0, 0, BOX_WIDTH, 4 * ROW);
         hidden.clearRows();
         for (int row = 0; row < 20; row++) {
-            hidden.addRow("row " + row, Color.TEAL_DARK, null);
+            hidden.addRow("row " + row, Scene.activePalette().text, null);
         }
         hidden.layout(camera);
         assertTrue(!hidden.claimsWheel());
@@ -233,7 +233,7 @@ class MenuScrollBoxWrapTest {
         MenuScrollBox box = box(4);
         for (int row = 0; row < clicks.length; row++) {
             int clicked = row;
-            box.addRow("row " + row, Color.TEAL_DARK, () -> clicks[clicked]++);
+            box.addRow("row " + row, Scene.activePalette().text, () -> clicks[clicked]++);
         }
         box.layout(camera);
         box.onScrollDelta(0, -1.5f * ROW / PER_UNIT, 0, 0, 0);
@@ -263,7 +263,7 @@ class MenuScrollBoxWrapTest {
     private MenuScrollBox rowsBox(int rowsTall, int rowCount) {
         MenuScrollBox box = box(rowsTall);
         for (int row = 0; row < rowCount; row++) {
-            box.addRow("row " + row, Color.TEAL_DARK, null);
+            box.addRow("row " + row, Scene.activePalette().text, null);
         }
         box.layout(camera);
         return box;
@@ -292,9 +292,5 @@ class MenuScrollBoxWrapTest {
             rowYs.add(word.y);
         }
         return rowYs;
-    }
-
-    private static float scaledWidth(HyperWord word) {
-        return ROW / Drawing.getDrawing().font.fontHeight * word.width;
     }
 }

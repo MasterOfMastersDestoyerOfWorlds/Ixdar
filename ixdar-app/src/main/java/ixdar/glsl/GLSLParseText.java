@@ -1,4 +1,4 @@
-package ixdar.gui.ui.code.glsl;
+package ixdar.glsl;
 
 import java.util.ArrayList;
 import java.util.Map;
@@ -277,36 +277,5 @@ public class GLSLParseText extends ColorText<Vector4f> {
                 var);
 
         env.put(var, vectorString);
-    }
-
-    /**
-     * Concatenate the components of each entry in {@code dv} (up to 4 floats total)
-     * and bind the result via {@link #put}. Aborts silently if the combined length
-     * exceeds 4 or any entry has an invalid {@code vectorLength}.
-     *
-     * @param env environment map to mutate
-     * @param var variable name to bind
-     * @param dv ordered list of scalar/vector tokens whose components are packed
-     */
-    public static void putVec(Map<String, GLSLParseText> env, String var, ArrayList<GLSLParseText> dv) {
-        Float[] data = new Float[VEC4_COMPONENTS];
-        int vectorLength = 0;
-        for (int i = 0; i < dv.size(); i++) {
-            GLSLParseText pt = dv.get(i);
-            Vector4f vec = dv.get(i).getData();
-            for(int k = vectorLength; k < vectorLength + pt.vectorLength; k ++){
-                data[k] = vec.get(k - vectorLength);
-            }
-            vectorLength += pt.vectorLength;
-
-            if(pt.vectorLength < 1 || vectorLength > VEC4_COMPONENTS){
-                return;
-            }
-        }
-        Float[] finalData = new Float[vectorLength];
-        for (int i = 0; i < finalData.length; i++) {
-            finalData[i] = data[i];
-        }
-        put(env, var, finalData);
     }
 }

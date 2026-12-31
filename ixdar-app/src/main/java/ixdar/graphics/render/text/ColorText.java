@@ -3,7 +3,6 @@ package ixdar.graphics.render.text;
 import java.util.ArrayList;
 
 import ixdar.graphics.render.color.Color;
-import ixdar.gui.ui.text.HyperWord;
 import ixdar.scenes.Scene;
 
 public class ColorText<T> {
@@ -11,7 +10,7 @@ public class ColorText<T> {
     public ArrayList<Color> color;
     public T data;
     public boolean dirty = true;
-    public ArrayList<HyperWord> subWords;
+    private int revision;
 
     /**
      * Build a colored phrase by splitting {@code text} on spaces; every word gets
@@ -122,6 +121,7 @@ public class ColorText<T> {
      * Clear all words and per-word colors.
      */
     public void resetText() {
+        dirty = true;
         text = new ArrayList<>();
         color = new ArrayList<>();
     }
@@ -133,7 +133,20 @@ public class ColorText<T> {
      * @param wordColor color for this word
      */
     public void addWord(String word, Color wordColor) {
+        dirty = true;
         text.add(word);
         color.add(wordColor);
+    }
+
+    /**
+     * Let each view of this phrase invalidate its own word positions and metrics.
+     * @return the current content revision
+     */
+    public int revision() {
+        if (dirty) {
+            revision++;
+            dirty = false;
+        }
+        return revision;
     }
 }
