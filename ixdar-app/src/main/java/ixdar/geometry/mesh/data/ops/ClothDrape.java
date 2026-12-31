@@ -16,6 +16,7 @@ import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.representation.TriangleGeometry;
 import ixdar.numeric.graph.Dijkstra;
 import ixdar.numeric.graph.ShortestPathForest;
+import ixdar.numeric.graph.UnionFind;
 
 /**
  * A one-off position-based settle of a sheet (Muller et al. 2007): gravity, then edge, diagonal
@@ -184,7 +185,9 @@ public final class ClothDrape {
     }
 
     /**
-     * Lets a sheet fall and settle.
+     * Lets a sheet fall and settle. A gathered seam shares endpoints across stitches, so its
+     * connected vertices settle at one mean position. Pinned vertices alone set that mean
+     * when present and remain fixed.
      *
      * @param sheet    the sheet at rest; its edge lengths are the lengths to keep
      * @param pinned   per active vertex, whether it stays where it is
@@ -253,14 +256,25 @@ public final class ClothDrape {
         }
         previous.copyFrom(positions);
         solver.collide(pinned, previous, settings, FINAL_TRIANGLE_PASSES);
-        for (int[] seam : seams) {
-            float weightA = pinned[seam[0]] ? 0f : 1f;
-            float weightB = pinned[seam[1]] ? 0f : 1f;
-            if (weightA + weightB > 0f) {
-                positions.get(seam[0], point).mul(weightB).fma(weightA, positions.get(seam[1], before))
-                        .div(weightA + weightB);
-                positions.set(seam[0], point);
-                positions.set(seam[1], point);
+        if (seams.length > 0) {
+            int[] groups = UnionFind.singletons(count);
+            for (int[] seam : seams) {
+                UnionFind.union(groups, seam[0], seam[1]);
+            }
+            boolean[] anchored = new boolean[count];
+            for (int vertex = 0; vertex < count; vertex++) {
+                groups[vertex] = UnionFind.find(groups, vertex);
+                anchored[groups[vertex]] |= pinned[vertex];
+            }
+            int[] contributors = new int[count];
+            for (int vertex = 0; vertex < count; vertex++) {
+                contributors[vertex] = anchored[groups[vertex]] && !pinned[vertex] ? -1 : groups[vertex];
+            }
+            PackedPoints means = positions.groupMeans(contributors, count);
+            for (int vertex = 0; vertex < count; vertex++) {
+                if (!pinned[vertex]) {
+                    positions.set(vertex, means.get(groups[vertex], point));
+                }
             }
         }
         return positions;

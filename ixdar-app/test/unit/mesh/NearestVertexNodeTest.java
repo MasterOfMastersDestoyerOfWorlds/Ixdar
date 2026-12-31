@@ -22,7 +22,6 @@ import ixdar.nodegraph.nodes.selection.NearestVertexNode;
  */
 class NearestVertexNodeTest {
 
-    /** Grid tiles per axis; vertices sit on integer coordinates in x and z. */
     private static final int TILES = 4;
 
     @Test
@@ -31,7 +30,7 @@ class NearestVertexNodeTest {
         MapNodeContext ctx = run(carrier, new Vector3Value(1.2f, 0f, -0.7f));
 
         BoolField selection = ctx.getOutput("selection", BoolField.class);
-        int index = ctx.getOutput("index", Integer.class);
+        int index = ctx.getOutput("vertex_index", Integer.class);
         assertEquals(carrier.vertexCount(), selection.length(),
                 "the selection is a per-vertex field over the carrier");
         int selectedCount = 0;

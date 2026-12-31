@@ -1161,8 +1161,7 @@ public class MeshNodeViewerScene extends ModelScene {
                 shown.add(lastNode + NodeGraphRuntime.PORT_SEPARATOR + port.name);
             }
         }
-        List<String> probed = List.of(finalPort, NodeGraphRuntime.MESH, NodeGraphRuntime.GEOMETRY,
-                NodeGraphRuntime.RESULT);
+        List<String> probed = NodeGraphRuntime.resultPorts(finalPort);
         GraphNodeContext statement = run.root.lastDeclaredWithOutput(probed);
         if (statement != null) {
             for (OutputPort port : statement.node.outputs()) {

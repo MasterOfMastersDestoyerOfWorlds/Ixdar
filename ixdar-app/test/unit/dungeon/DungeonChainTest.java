@@ -27,6 +27,7 @@ import ixdar.procgen.dungeon.values.CellType;
 class DungeonChainTest {
 
     private static final String ROOMS = "rooms";
+    private static final String POINTS = "points";
     private static final String TRIANGULATION = "tri";
     private static final String SPANNING_TREE = "mst";
     private static final String SELECTION = "selection";
@@ -43,7 +44,7 @@ class DungeonChainTest {
     void the2dChainFlowsPointsEdgesSelectionAndGridFaces() {
         NodeGraphRuntime runtime = NodeGraphRuntime.executeResource("dsl/dungeon_2d.dsl", Map.of());
 
-        GeometryBundle rooms = (GeometryBundle) runtime.getNodeOutput(ROOMS, NodeGraphRuntime.GEOMETRY);
+        GeometryBundle rooms = (GeometryBundle) runtime.getNodeOutput(ROOMS, POINTS);
         assertNotNull(rooms, ROOMS_PUBLISHED);
         int n = rooms.mesh().vertexCount();
         assertTrue(n >= 3, "enough rooms placed to triangulate, got " + n);
@@ -102,7 +103,7 @@ class DungeonChainTest {
     void the3dChainFlowsPointsEdgesSelectionAndLattice() {
         NodeGraphRuntime runtime = NodeGraphRuntime.executeResource("dsl/dungeon_3d.dsl", Map.of());
 
-        GeometryBundle rooms = (GeometryBundle) runtime.getNodeOutput(ROOMS, NodeGraphRuntime.GEOMETRY);
+        GeometryBundle rooms = (GeometryBundle) runtime.getNodeOutput(ROOMS, POINTS);
         assertNotNull(rooms, ROOMS_PUBLISHED);
         MeshTopology roomsMesh = rooms.mesh();
         int n = roomsMesh.vertexCount();

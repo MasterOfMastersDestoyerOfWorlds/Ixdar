@@ -26,7 +26,7 @@ public class QuadCylinderMeshNode implements MeshNode {
     public static final InputPort SEGMENTS = new InputPort("segments", PortType.INT, 8, (float) 3, (float) 128);
     public static final InputPort RINGS = new InputPort("rings", PortType.INT, 1, (float) 1, (float) 64);
     public static final InputPort CAP_RINGS = new InputPort("cap_rings", PortType.INT, 2, (float) 0, (float) 16);
-    public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
+    public static final OutputPort MESH = new OutputPort("mesh", PortType.GEOMETRY_BUNDLE);
 
     @Override
     public List<InputPort> inputs() {
@@ -35,7 +35,7 @@ public class QuadCylinderMeshNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(GEOMETRY);
+        return List.of(MESH);
     }
 
     @Override
@@ -54,7 +54,7 @@ public class QuadCylinderMeshNode implements MeshNode {
                         + " so an even boundary. An open barrel (cap_rings=0) takes any count.",
                 RINGS.name, "Number of quad rings along the barrel length (between the two caps). Default 1.",
                 CAP_RINGS.name, "Concentric quad rings per cap, evenly spaced toward the center, which a fan of quads round one center vertex closes. 0 leaves the cap open; higher values give cleaner subdivision at the cap. Default 2.",
-                GEOMETRY.name, "All-quad cylinder, Y-aligned, centered at origin; closed unless cap_rings is 0."
+                MESH.name, "All-quad cylinder, Y-aligned, centered at origin; closed unless cap_rings is 0."
         );
     }
 
@@ -83,7 +83,7 @@ public class QuadCylinderMeshNode implements MeshNode {
 
         HalfEdgeMesh mesh = buildQuadCylinder(radius, height, segments, rings, capRings);
         mesh.computeNormals();
-        ctx.setOutput(GEOMETRY.name, GeometryBundle.ofMesh(mesh));
+        ctx.setOutput(MESH.name, GeometryBundle.ofMesh(mesh));
     }
 
     private static HalfEdgeMesh buildQuadCylinder(float radius, float height, int segments, int rings, int capRings) {

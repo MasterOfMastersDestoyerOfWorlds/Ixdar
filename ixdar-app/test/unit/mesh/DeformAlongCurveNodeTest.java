@@ -44,7 +44,7 @@ class DeformAlongCurveNodeTest {
                 .with(CircleCurveNode.START_ANGLE, 0f)
                 .with(CircleCurveNode.END_ANGLE, -sweepDegrees)
                 .eval()
-                .output(CircleCurveNode.GEOMETRY, GeometryBundle.class);
+                .output(CircleCurveNode.CURVE, GeometryBundle.class);
     }
 
     private static MeshTopology strip(int columns, float arcLength) {

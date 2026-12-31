@@ -140,7 +140,7 @@ class ViewCaptureTest {
                 corners = cube(size=4.0)
                 brick = cube(size=0.5)
                 placed = instance_on_points(points=corners.mesh, instance=brick.mesh)
-                real = realize_instances(geometry=placed.geometry)
+                real = realize_instances(geometry=placed.instances)
                 """;
         String chained = JOINED + """
                 c = cube(size=3.0)

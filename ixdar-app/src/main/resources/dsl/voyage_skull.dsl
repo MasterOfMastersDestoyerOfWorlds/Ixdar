@@ -35,7 +35,7 @@ scaled = transform_geometry(geometry=watertight.geometry, scale=scale_vec.vector
 
 fidx = input_face_index(geometry=scaled.geometry)
 pos = input_position(geometry=scaled.geometry)
-pos_xyz = separate_xyz(vector=pos.vector)
+pos_xyz = separate_xyz(vector=pos.position)
 
 eye_x_left = compare(a=pos_xyz.x, b=0.3, mode=LESS)
 eye_x_right = compare(a=pos_xyz.x, b=0.3, mode=GREATER)

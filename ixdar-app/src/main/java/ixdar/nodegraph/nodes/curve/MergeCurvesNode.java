@@ -30,7 +30,7 @@ public class MergeCurvesNode implements MeshNode {
             new InputPort("e", PortType.GEOMETRY_BUNDLE, null), new InputPort("f", PortType.GEOMETRY_BUNDLE, null),
             new InputPort("g", PortType.GEOMETRY_BUNDLE, null), new InputPort("h", PortType.GEOMETRY_BUNDLE, null));
 
-    public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
+    public static final OutputPort CURVE = new OutputPort("curve", PortType.GEOMETRY_BUNDLE);
 
     @Override
     public List<InputPort> inputs() {
@@ -39,7 +39,7 @@ public class MergeCurvesNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(GEOMETRY);
+        return List.of(CURVE);
     }
 
     @Override
@@ -55,7 +55,7 @@ public class MergeCurvesNode implements MeshNode {
         for (InputPort input : CURVE_INPUTS) {
             docs.put(input.name, "A curve set; only its curve geometry is read.");
         }
-        docs.put(GEOMETRY.name, "Every input's curves in input order, alone in the bundle.");
+        docs.put(CURVE.name, "Every input's curves in input order, alone in the bundle.");
         return docs;
     }
 
@@ -69,7 +69,7 @@ public class MergeCurvesNode implements MeshNode {
             }
         }
         CurveGeometry result = merge(sets);
-        ctx.setOutput(GEOMETRY.name, result == null ? GeometryBundle.empty()
+        ctx.setOutput(CURVE.name, result == null ? GeometryBundle.empty()
                 : GeometryBundle.empty().withSlot(CurveGeometry.SLOT, result));
     }
 

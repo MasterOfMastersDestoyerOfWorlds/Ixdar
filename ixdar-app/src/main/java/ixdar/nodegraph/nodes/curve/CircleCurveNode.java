@@ -50,7 +50,7 @@ public class CircleCurveNode implements MeshNode {
     public static final InputPort START = new InputPort("start", PortType.VECTOR3, DEFAULT_START);
     public static final InputPort MIDDLE = new InputPort("middle", PortType.VECTOR3, DEFAULT_MIDDLE);
     public static final InputPort END = new InputPort("end", PortType.VECTOR3, DEFAULT_END);
-    public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
+    public static final OutputPort CURVE = new OutputPort("curve", PortType.GEOMETRY_BUNDLE);
 
     private static final Vector3d XZ_PLANE_NORMAL = new Vector3d(0.0, -1.0, 0.0);
 
@@ -76,7 +76,7 @@ public class CircleCurveNode implements MeshNode {
                 Map.entry(MIDDLE.name, "A point the arc passes through between its ends, THREE_POINTS mode; it fixes"
                         + " the plane and which way round the arc goes."),
                 Map.entry(END.name, "Last point of the arc in THREE_POINTS mode."),
-                Map.entry(GEOMETRY.name, "Curve geometry bundle: closed for a full circle, open for an arc."));
+                Map.entry(CURVE.name, "Curve geometry bundle: closed for a full circle, open for an arc."));
     }
 
     @Override
@@ -86,7 +86,7 @@ public class CircleCurveNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(GEOMETRY);
+        return List.of(CURVE);
     }
 
     @Override
@@ -121,7 +121,7 @@ public class CircleCurveNode implements MeshNode {
         CurveGeometry curve = CurveGeometry.singlePolyline(positions, closed, shape.build());
         GeometryBundle curveBundle = GeometryBundle.empty().withSlot(CurveGeometry.SLOT, curve);
 
-        ctx.setOutput(GEOMETRY.name, curveBundle);
+        ctx.setOutput(CURVE.name, curveBundle);
     }
 
     private static Vector3d vector(NodeContext ctx, InputPort port, Vector3Value fallback) {

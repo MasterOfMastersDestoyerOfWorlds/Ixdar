@@ -74,7 +74,7 @@ class CurveToMeshTest {
     }
 
     static MeshTopology mesh(MapNodeContext context) {
-        return context.eval().output(CurveToMeshNode.GEOMETRY, GeometryBundle.class).mesh();
+        return context.eval().output(CurveToMeshNode.MESH, GeometryBundle.class).mesh();
     }
 
     private static long count(MeshTopology mesh, Predicate<Vector3f> wanted) {

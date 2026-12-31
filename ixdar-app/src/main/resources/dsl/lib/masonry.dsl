@@ -55,7 +55,7 @@ def stone_sheet(region: GEOMETRY_BUNDLE, pitch: FLOAT, length: FLOAT, seed: FLOA
     centre_x = float_math(operation=MULTIPLY, a=hi.x + lo.x, b=0.5)
     grid = mesh_grid(u_tiles=across.result, v_tiles=bands.result, u_total_size=across.result * length, v_total_size=bands.result * pitch)
     pos = input_position(geometry=grid.mesh)
-    p = separate_xyz(vector=pos.vector)
+    p = separate_xyz(vector=pos.position)
     # Points go to the mirror image of the grid's columns (x -> -x) so that moving them flat leaves the faces counter-clockwise
     # seen from +Z, the way the wall faces; the sheet's corners land where they always did.
     mirrored = float_math(operation=NEGATE, a=p.x)
@@ -73,8 +73,8 @@ def stone_sheet(region: GEOMETRY_BUNDLE, pitch: FLOAT, length: FLOAT, seed: FLOA
     # mesh_grid numbers its faces column by column, a column's bands bottom to top, and the bands per column are even, so every
     # even face is a stone and every odd face a mortar band.
     face = input_face_index(geometry=placed.geometry)
-    band_pair = floor_of(value=(face.result + 0.25) * 0.5)
-    band_odd = float_math(operation=SUBTRACT, a=face.result, b=band_pair.out * 2.0)
+    band_pair = floor_of(value=(face.face_index + 0.25) * 0.5)
+    band_odd = float_math(operation=SUBTRACT, a=face.face_index, b=band_pair.out * 2.0)
     is_stone = compare(a=band_odd.result, b=0.5, mode=LESS)
     stones = separate_geometry(geometry=placed.geometry, selection=is_stone.value)
     return(geometry=stones.selected)
@@ -94,10 +94,10 @@ def sheet_footprints(sheet: GEOMETRY_BUNDLE, region: GEOMETRY_BUNDLE, openings: 
     split = extrude_mesh(geometry=sheet, offset=0.0001)
     loose = separate_geometry(geometry=split.geometry, selection=split.generated)
     loops = mesh_to_curve(geometry=loose.selected, source=BOUNDARY)
-    inside = curve_boolean(a=loops.geometry, b=region, operation=INTERSECTION, min_width=min_width)
-    cut = curve_boolean(a=inside.geometry, b=openings, operation=DIFFERENCE, min_width=min_width)
-    faces = fill_curve(curves=cut.geometry, inset=gap)
-    return(geometry=faces.geometry)
+    inside = curve_boolean(a=loops.curve, b=region, operation=INTERSECTION, min_width=min_width)
+    cut = curve_boolean(a=inside.curve, b=openings, operation=DIFFERENCE, min_width=min_width)
+    faces = fill_curve(curves=cut.curve, inset=gap)
+    return(geometry=faces.mesh)
 end
 
 # Quoin stones along both ends of a region as a flat sheet: one stone per course at each end, alternately long and short so they
@@ -111,7 +111,7 @@ def quoin_sheet(region: GEOMETRY_BUNDLE, pitch: FLOAT, long: FLOAT, short: FLOAT
     bands = integer_math(a=courses.result, b=2, operation=MULTIPLY)
     grid = mesh_grid(u_tiles=4, v_tiles=bands.result, u_total_size=4.0, v_total_size=bands.result * pitch)
     pos = input_position(geometry=grid.mesh)
-    p = separate_xyz(vector=pos.vector)
+    p = separate_xyz(vector=pos.position)
     course = course_of(z=p.z, pitch=pitch, courses=courses.result)
     rise_y = course_y(z=p.z, pitch=pitch, courses=courses.result, base=lo.y, seed=seed)
     half_row = float_math(operation=MULTIPLY, a=course.out, b=0.5)
@@ -138,10 +138,10 @@ def quoin_sheet(region: GEOMETRY_BUNDLE, pitch: FLOAT, long: FLOAT, short: FLOAT
     move = combine_xyz(x=move_x.result, y=rise_y.out, z=move_z.result)
     placed = set_position(geometry=grid.mesh, offset=move.vector)
     face = input_face_index(geometry=placed.geometry)
-    band_pair = floor_of(value=(face.result + 0.25) * 0.5)
-    band_odd = float_math(operation=SUBTRACT, a=face.result, b=band_pair.out * 2.0)
+    band_pair = floor_of(value=(face.face_index + 0.25) * 0.5)
+    band_odd = float_math(operation=SUBTRACT, a=face.face_index, b=band_pair.out * 2.0)
     is_stone = compare(a=band_odd.result, b=0.5, mode=LESS)
-    face_column = floor_of(value=(face.result + 0.25) / bands.result)
+    face_column = floor_of(value=(face.face_index + 0.25) / bands.result)
     end_gap = float_math(operation=MULTIPLY, a=face_column.out, b=3.0 - face_column.out)
     is_end = compare(a=end_gap.result, b=0.5, mode=LESS)
     keep = boolean_math(a=is_stone.value, b=is_end.value, operation=AND)
@@ -156,8 +156,8 @@ def quoined_footprints(region: GEOMETRY_BUNDLE, openings: GEOMETRY_BUNDLE, pitch
     split = extrude_mesh(geometry=quoins.geometry, offset=0.0001)
     loose = separate_geometry(geometry=split.geometry, selection=split.generated)
     zone = mesh_to_curve(geometry=loose.selected, source=BOUNDARY)
-    rest = curve_boolean(a=region, b=zone.geometry, operation=DIFFERENCE)
-    courses = wall_footprints(region=rest.geometry, openings=openings, pitch=pitch, length=length, seed=seed, min_width=min_width, gap=gap)
+    rest = curve_boolean(a=region, b=zone.curve, operation=DIFFERENCE)
+    courses = wall_footprints(region=rest.curve, openings=openings, pitch=pitch, length=length, seed=seed, min_width=min_width, gap=gap)
     both = join_geometry(a=quoin_faces.geometry, b=courses.geometry)
     return(geometry=both.geometry)
 end

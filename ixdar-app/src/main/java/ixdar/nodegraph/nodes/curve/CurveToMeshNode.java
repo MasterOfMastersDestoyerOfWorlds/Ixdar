@@ -54,7 +54,7 @@ public class CurveToMeshNode implements MeshNode {
     public static final InputPort ROLL = new InputPort("roll", PortType.CLOSURE, null);
     public static final InputPort SHEAR = new InputPort("shear", PortType.CLOSURE, null);
     public static final InputPort TWIST = new InputPort("twist", PortType.FLOAT, 0f);
-    public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
+    public static final OutputPort MESH = new OutputPort("mesh", PortType.GEOMETRY_BUNDLE);
 
     @Override
     public String description() {
@@ -73,7 +73,7 @@ public class CurveToMeshNode implements MeshNode {
                 RADIUS_CLOSURE.name, "Optional float closure mapping t∈[0,1] along the path to a per-station radius multiplier. null = uniform.",
                 RADIUS_PROFILE.name, "Optional curve whose points are (radius, distance along the path from its first point), one ring per point in order, so corners are exact and two rings may sit at one distance (a flat step). Past either end of the path the end tangent continues. The cross-section (`profile_face`, else `profile_curve`, a closing repeat of its first point dropped; the face's plane axes are U and V) is then drawn for radius 1 and scaled by each ring's radius (`radius`, `radius_closure` are ignored, and only the first curve of `curve` is swept). A point at radius 0 is one pole vertex; with fill_caps an end off the axis gets a flat polygon. Along +Y the cross-section's x is world +X and its y is world -Z.",
                 TWIST.name, "With radius_profile: rotation of each ring about the path in radians (counterclockwise looking against the path), one value for all rings or a float field with one value per radius_profile point (build it with a `geometry` port naming that curve). Rings twisted against each other join in triangles along the shorter diagonal.",
-                GEOMETRY.name, "Tube mesh as a geometry bundle, without the path curve, so field and placement nodes read the tube's vertices."
+                MESH.name, "Tube mesh as a geometry bundle, without the path curve, so field and placement nodes read the tube's vertices."
         ));
         docs.put(WIDTH.name, "Positive local X scale over normalized station index, multiplied by radius_closure.");
         docs.put(DEPTH.name, "Positive local Y scale over normalized station index, multiplied by radius_closure.");
@@ -90,7 +90,7 @@ public class CurveToMeshNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(GEOMETRY);
+        return List.of(MESH);
     }
 
     @Override
@@ -98,7 +98,7 @@ public class CurveToMeshNode implements MeshNode {
         GeometryBundle curveGb = ctx.getInput(CURVE.name, GeometryBundle.class);
         CurveGeometry cg = CurveGeometry.of(curveGb);
         if (cg == null || cg.curveCount() == 0) {
-            ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
+            ctx.setOutput(MESH.name, GeometryBundle.empty());
             return;
         }
 
@@ -129,7 +129,7 @@ public class CurveToMeshNode implements MeshNode {
             section = new float[][] { circleU(resolution, radius), circleV(resolution, radius) };
         }
         if (section == null) {
-            ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
+            ctx.setOutput(MESH.name, GeometryBundle.empty());
             return;
         }
 
@@ -166,7 +166,7 @@ public class CurveToMeshNode implements MeshNode {
             }
             HalfEdgeMesh revolved = new ProfileSweep(path, sectionU, sectionV, ringRadius, ringDistance, ringTwist,
                     fillCaps).build();
-            ctx.setOutput(GEOMETRY.name, GeometryBundle.empty().withMesh(revolved));
+            ctx.setOutput(MESH.name, GeometryBundle.empty().withMesh(revolved));
             return;
         }
 
@@ -188,7 +188,7 @@ public class CurveToMeshNode implements MeshNode {
         HalfEdgeMesh mesh = CurveSweep.sweep(cg, section, faceNormal, faceUAxis,
                 radiusClosure == null ? null : station -> radiusClosure.evaluate((float) station), fillCaps, transform);
         mesh.computeNormals();
-        ctx.setOutput(GEOMETRY.name, curveGb.withoutSlot(CurveGeometry.SLOT).withMesh(mesh));
+        ctx.setOutput(MESH.name, curveGb.withoutSlot(CurveGeometry.SLOT).withMesh(mesh));
     }
 
     private static float[] circleU(int n, float radius) {

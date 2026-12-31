@@ -1059,7 +1059,7 @@ class SculptSnapshotTest(unittest.TestCase):
         dsl = os.path.join(layer, "skull.dsl")
         with open(dsl, "w", encoding="utf-8") as handle:
             handle.write('base = load_mesh(path="dsl/skull/base.ply")\n'
-                         'sculpt = stroke_sculpt(geometry=base.geometry, svg="dsl/skull/skull.svg", symmetry="x")\n')
+                         'sculpt = stroke_sculpt(geometry=base.mesh, svg="dsl/skull/skull.svg", symmetry="x")\n')
         return dsl
 
     def test_the_sidecar_beside_a_stroke_svg_is_copied_with_it(self):

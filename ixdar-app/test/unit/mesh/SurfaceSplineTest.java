@@ -445,7 +445,7 @@ class SurfaceSplineTest {
         assertEquals(appended, RingDslWriter.appendSpline(graph, anchors,
                 SplineAnchorFit.STARTING_ANCHORS), "the writer is not byte-stable");
         String id = RingDslWriter.nextRingId(graph);
-        assertTrue(appended.contains(id + " = spline_ring(geometry=carrier.geometry"), appended);
+        assertTrue(appended.contains(id + " = spline_ring(geometry=carrier.mesh"), appended);
         List<Vector3f> moved = new ArrayList<>(anchors);
         moved.add(new Vector3f(0f, 0.5f, 0f));
         String rewritten = RingDslWriter.replaceSpline(appended, id, moved,

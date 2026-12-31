@@ -74,7 +74,7 @@ class LoadMeshNodeTest {
         assertEquals(1, MeshLoader.load(file.toString()).faceCount());
         String source = "surface = " + LOAD_MESH_CALL + "quad.ply\", triangulate_ply=true)\n";
         NodeGraphRuntime runtime = NodeGraphRuntime.fromSource(source, folder.resolve("quad.dsl"));
-        MeshTopology actual = runtime.executeGraphToMesh("surface", LoadMeshNode.GEOMETRY.name);
+        MeshTopology actual = runtime.executeGraphToMesh("surface", LoadMeshNode.MESH.name);
         assertEquals(expected.faceCount(), actual.faceCount());
         for (int face = 0; face < expected.faceCount(); face++) {
             for (int corner = 0; corner < expected.faceVertexCount(face); corner++) {
@@ -91,7 +91,7 @@ class LoadMeshNodeTest {
         MapNodeContext context = new MapNodeContext(node);
         context.setInput(LoadMeshNode.PATH.name, OFF_PATH);
         node.evaluate(context);
-        GeometryBundle bundle = context.getOutput(LoadMeshNode.GEOMETRY.name, GeometryBundle.class);
+        GeometryBundle bundle = context.getOutput(LoadMeshNode.MESH.name, GeometryBundle.class);
 
         assertEquals(expected.vertexCount(), bundle.mesh().vertexCount(),
                 "the node loads the same vertices as the loader");
@@ -105,7 +105,7 @@ class LoadMeshNodeTest {
         LoadMeshNode node = new LoadMeshNode();
         MapNodeContext context = new MapNodeContext(node);
         node.evaluate(context);
-        GeometryBundle bundle = context.getOutput(LoadMeshNode.GEOMETRY.name, GeometryBundle.class);
+        GeometryBundle bundle = context.getOutput(LoadMeshNode.MESH.name, GeometryBundle.class);
 
         assertEquals(0, bundle.mesh().vertexCount(), "no path loads nothing");
     }
@@ -135,7 +135,7 @@ class LoadMeshNodeTest {
         Files.writeString(dsl, source);
 
         NodeGraphRuntime runtime = NodeGraphRuntime.fromSource(source, dsl);
-        GeometryBundle bundle = (GeometryBundle) runtime.executeGraphResult("mesh", LoadMeshNode.GEOMETRY.name);
+        GeometryBundle bundle = (GeometryBundle) runtime.executeGraphResult("mesh", LoadMeshNode.MESH.name);
 
         assertEquals(MeshLoader.load(OFF_PATH).faceCount(), bundle.mesh().faceCount(),
                 "the path resolves from the DSL file's folder");
@@ -201,7 +201,7 @@ class LoadMeshNodeTest {
             context.setInput(LoadMeshNode.PATH.name,
                     MeshLoader.DATA_ROOT_PLACEHOLDER + "/" + BELOW_DATA_ROOT);
             node.evaluate(context);
-            GeometryBundle bundle = context.getOutput(LoadMeshNode.GEOMETRY.name, GeometryBundle.class);
+            GeometryBundle bundle = context.getOutput(LoadMeshNode.MESH.name, GeometryBundle.class);
 
             assertEquals(MeshLoader.load(OFF_PATH).faceCount(), bundle.mesh().faceCount(),
                     "the placeholder path loads the same file as its working-directory path");

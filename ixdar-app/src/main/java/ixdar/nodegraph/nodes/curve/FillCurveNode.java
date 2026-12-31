@@ -30,9 +30,9 @@ public class FillCurveNode implements MeshNode {
 
     public static final InputPort INSET = new InputPort("inset", PortType.FLOAT, 0f, 0f, 1f);
 
-    public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
+    public static final OutputPort MESH = new OutputPort("mesh", PortType.GEOMETRY_BUNDLE);
 
-    public static final OutputPort RESULT = new OutputPort("result", PortType.FLOAT);
+    public static final OutputPort SHAPE_INDEX = new OutputPort("shape_index", PortType.FLOAT);
 
     @Override
     public List<InputPort> inputs() {
@@ -41,7 +41,7 @@ public class FillCurveNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(GEOMETRY, RESULT);
+        return List.of(MESH, SHAPE_INDEX);
     }
 
     @Override
@@ -56,8 +56,8 @@ public class FillCurveNode implements MeshNode {
         Map<String, String> docs = new TreeMap<>();
         docs.put(CURVES.name, "Closed planar curves in one plane: outlines winding counter-clockwise round one side of it, and loops winding the other way inside them as holes, as curve_boolean writes them. The first curve fixes the plane; the side the curves wind counter-clockwise round, summed over all of them, is the side of the faces' right-hand normal.");
         docs.put(INSET.name, "Fraction in 0..1 each shape is pulled toward its centre before filling, one gap round the whole shape however many faces fill it; 0 leaves the outlines as they are.");
-        docs.put(GEOMETRY.name, "One mesh island per shape, its faces wound the way the outline is, in any plane: the right-hand normal of each face points to the side the outline winds counter-clockwise round, so an outline counter-clockwise seen from +Y gives faces whose right-hand normal is +Y and a clockwise one -Y. A lone clockwise outline still fills, wound as it is. mesh_to_curve BOUNDARY and curve_boolean keep the winding, so faces filled from a mesh's boundary are wound like that mesh and extrude_mesh, solidify_mesh and the viewer treat them the same.");
-        docs.put(RESULT.name, "Per-face index of the shape the face fills, counted in the order the outlines come in the input.");
+        docs.put(MESH.name, "One mesh island per shape, its faces wound the way the outline is, in any plane: the right-hand normal of each face points to the side the outline winds counter-clockwise round, so an outline counter-clockwise seen from +Y gives faces whose right-hand normal is +Y and a clockwise one -Y. A lone clockwise outline still fills, wound as it is. mesh_to_curve BOUNDARY and curve_boolean keep the winding, so faces filled from a mesh's boundary are wound like that mesh and extrude_mesh, solidify_mesh and the viewer treat them the same.");
+        docs.put(SHAPE_INDEX.name, "Per-face index of the shape the face fills, counted in the order the outlines come in the input.");
         return docs;
     }
 
@@ -66,8 +66,8 @@ public class FillCurveNode implements MeshNode {
         CurveGeometry curves = CurveGeometry.of(ctx.getInput(CURVES.name, GeometryBundle.class));
         CurvePlane plane = CurvePlane.of(curves);
         if (plane == null) {
-            ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
-            ctx.setOutput(RESULT.name, new FloatField(new float[0]));
+            ctx.setOutput(MESH.name, GeometryBundle.empty());
+            ctx.setOutput(SHAPE_INDEX.name, new FloatField(new float[0]));
             return;
         }
         float inset = FieldBroadcast.floatScalarOrDefault(FieldBroadcast.getInputOrDefault(ctx, INSET.name, INSET.defaultValue), 0f);
@@ -80,7 +80,7 @@ public class FillCurveNode implements MeshNode {
         for (int face = 0; face < shape.length; face++) {
             shape[face] = faces.region[face];
         }
-        ctx.setOutput(GEOMETRY.name, GeometryBundle.ofMesh(faces.mesh));
-        ctx.setOutput(RESULT.name, new FloatField(shape));
+        ctx.setOutput(MESH.name, GeometryBundle.ofMesh(faces.mesh));
+        ctx.setOutput(SHAPE_INDEX.name, new FloatField(shape));
     }
 }

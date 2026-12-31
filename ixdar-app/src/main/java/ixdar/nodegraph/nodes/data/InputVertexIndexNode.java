@@ -23,7 +23,7 @@ import ixdar.nodegraph.field.PointDomain;
 @MeshNodeAnnotation(id = "input_vertex_index", category = NodeCategory.FIELD_DATA)
 public class InputVertexIndexNode implements MeshNode {
     public static final InputPort GEOMETRY = new InputPort("geometry", PortType.GEOMETRY_BUNDLE, null);
-    public static final OutputPort RESULT = new OutputPort("result", PortType.FLOAT);
+    public static final OutputPort VERTEX_INDEX = new OutputPort("vertex_index", PortType.FLOAT);
 
     @Override
     public String description() {
@@ -34,7 +34,7 @@ public class InputVertexIndexNode implements MeshNode {
     public Map<String, String> socketDocs() {
         return Map.of(
                 GEOMETRY.name, "Required. Geometry whose elements are counted: a curve's points, else the larger of a mesh's vertex and face counts, so the field indexes either domain.",
-                RESULT.name, "Per-vertex FloatField where result[i] = i. Feed into compare + boolean_math to build per-vertex selection masks."
+                VERTEX_INDEX.name, "Zero-based vertex indices as a FloatField. Feed into compare + boolean_math to build per-vertex selection masks."
         );
     }
 
@@ -45,14 +45,14 @@ public class InputVertexIndexNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(RESULT);
+        return List.of(VERTEX_INDEX);
     }
 
     @Override
     public void evaluate(NodeContext ctx) {
         GeometryBundle domain = PointDomain.required(ctx, GEOMETRY);
         if (domain != null) {
-            ctx.setOutput(RESULT.name, PointDomain.indices(domain));
+            ctx.setOutput(VERTEX_INDEX.name, PointDomain.indices(domain));
         }
     }
 }

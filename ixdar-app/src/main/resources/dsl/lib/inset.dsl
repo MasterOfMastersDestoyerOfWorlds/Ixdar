@@ -19,7 +19,7 @@ def seat_cutter(size: FLOAT = 0.25, depth: FLOAT = 0.1, overshoot: FLOAT = 0.1, 
     axis = gem_axis()
     shape = gem_outline(kind=outline, steps=steps, corner=corner, aspect=aspect)
     prism = curve_to_mesh(curve=axis.curve, profile_curve=shape.curve, radius_profile=wall.curve)
-    stretched = transform_geometry(geometry=prism.geometry, scale=<1.0, 1.0, aspect>)
+    stretched = transform_geometry(geometry=prism.mesh, scale=<1.0, 1.0, aspect>)
     return(mesh=stretched.geometry)
 end
 
@@ -30,9 +30,9 @@ end
 def inset_seats(surface: GEOMETRY_BUNDLE, points: GEOMETRY_BUNDLE, cutter: GEOMETRY_BUNDLE) -> GEOMETRY_BUNDLE:
     normals = input_normal(geometry=points)
     tangents = input_tangent(geometry=points)
-    stand = align_rotation_to_vector(vector=normals.vector, reference=tangents.vector)
+    stand = align_rotation_to_vector(vector=normals.normal, reference=tangents.tangent)
     placed = instance_on_points(points=points, instance=cutter, rotation=stand.rotation)
-    tools = realize_instances(geometry=placed.geometry)
+    tools = realize_instances(geometry=placed.instances)
     cut = mesh_boolean(mesh_a=surface, mesh_b=tools.mesh, operation="DIFFERENCE")
     return(mesh=cut.geometry)
 end
@@ -43,8 +43,8 @@ end
 def seat_stones(points: GEOMETRY_BUNDLE, stone: GEOMETRY_BUNDLE, sink: FLOAT = 0.0) -> GEOMETRY_BUNDLE:
     normals = input_normal(geometry=points)
     tangents = input_tangent(geometry=points)
-    stand = align_rotation_to_vector(vector=normals.vector, reference=tangents.vector)
+    stand = align_rotation_to_vector(vector=normals.normal, reference=tangents.tangent)
     lowered = transform_geometry(geometry=stone, translation=<0.0, sink, 0.0>)
     placed = instance_on_points(points=points, instance=lowered.geometry, rotation=stand.rotation)
-    return(mesh=placed.geometry)
+    return(mesh=placed.instances)
 end

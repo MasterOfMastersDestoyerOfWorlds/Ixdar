@@ -59,10 +59,10 @@ REPAIR_LAYOUT_GRAPH = "repair-layout"
 BUILT_IN_GRAPHS = {
     LAYOUT_GRAPH: (
         f'model = load_mesh(path="{MODEL_PLACEHOLDER}")\n'
-        "layout = quad_layout(geometry=model.geometry)\n"),
+        "layout = quad_layout(geometry=model.mesh)\n"),
     REPAIR_LAYOUT_GRAPH: (
         f'scan = load_mesh(path="{MODEL_PLACEHOLDER}")\n'
-        "repaired = repair_mesh(geometry=scan.geometry, weld_epsilon=0.0, max_hole_edges=4096,"
+        "repaired = repair_mesh(geometry=scan.mesh, weld_epsilon=0.0, max_hole_edges=4096,"
         " min_shell_faces=100, strict=false)\n"
         "layout = quad_layout(geometry=repaired.geometry, alpha_degrees=15.0,"
         " target_edge_length=1.0)\n"),

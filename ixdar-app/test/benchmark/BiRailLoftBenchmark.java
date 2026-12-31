@@ -61,7 +61,7 @@ public final class BiRailLoftBenchmark {
                 .with(BiRailLoftNode.Y_RESOLUTION, ROWS)
                 .with(BiRailLoftNode.THICKNESS, 0f);
         for (int repeat = 0; repeat < REPEATS; repeat++) {
-            GeometryBundle lofted = context.eval().output(BiRailLoftNode.GEOMETRY, GeometryBundle.class);
+            GeometryBundle lofted = context.eval().output(BiRailLoftNode.MESH, GeometryBundle.class);
             assertEquals(2 + (STATIONS - 2) * (ROWS - 1), lofted.mesh().vertexCount(),
                     "two apexes and a seam-welded ring at every other station");
         }

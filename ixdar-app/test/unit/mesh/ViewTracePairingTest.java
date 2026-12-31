@@ -121,7 +121,7 @@ class ViewTracePairingTest {
                 + "</svg>";
         MapNodeContext read = svgToCurves(svg, ViewTracePairing.MATCH_PATH);
 
-        CurveGeometry flat = (CurveGeometry) read.output(SvgToCurvesNode.GEOMETRY, GeometryBundle.class).slots()
+        CurveGeometry flat = (CurveGeometry) read.output(SvgToCurvesNode.CURVE, GeometryBundle.class).slots()
                 .get(CurveGeometry.SLOT);
         CurveGeometry paired = (CurveGeometry) read.output(SvgToCurvesNode.PAIRED, GeometryBundle.class).slots()
                 .get(CurveGeometry.SLOT);

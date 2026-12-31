@@ -42,7 +42,7 @@ class QuadLayoutNodeChainTest {
         MapNodeContext loadCtx = new MapNodeContext(load);
         loadCtx.setInput(LoadMeshNode.PATH.name, OFF_PATH);
         load.evaluate(loadCtx);
-        GeometryBundle bundle = loadCtx.getOutput(LoadMeshNode.GEOMETRY.name, GeometryBundle.class);
+        GeometryBundle bundle = loadCtx.getOutput(LoadMeshNode.MESH.name, GeometryBundle.class);
 
         NDirectionFieldNode crossField = new NDirectionFieldNode();
         MapNodeContext fieldCtx = new MapNodeContext(crossField);

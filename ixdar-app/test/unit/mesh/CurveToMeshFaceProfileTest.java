@@ -99,6 +99,6 @@ class CurveToMeshFaceProfileTest {
         if (radiusClosure != null) {
             context.with(CurveToMeshNode.RADIUS_CLOSURE, radiusClosure);
         }
-        return (HalfEdgeMesh) context.eval().output(CurveToMeshNode.GEOMETRY, GeometryBundle.class).mesh();
+        return (HalfEdgeMesh) context.eval().output(CurveToMeshNode.MESH, GeometryBundle.class).mesh();
     }
 }

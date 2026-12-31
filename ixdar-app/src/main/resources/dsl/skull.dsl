@@ -12,7 +12,7 @@ cranium = transform_geometry(geometry=base.mesh, translation=<0.0, -0.12, 0.0>, 
 
 # ── Displacement: shape the skull profile ─────────────────────────────
 pos = input_position(geometry=cranium.geometry)
-pos_xyz = separate_xyz(vector=pos.vector)
+pos_xyz = separate_xyz(vector=pos.position)
 nrm = input_normal(geometry=cranium.geometry)
 
 # Normalize coordinates to [-1, 1] range relative to skull center
@@ -58,7 +58,7 @@ temple_push = float_math(operation=MULTIPLY, a=temple_y_gate.result, b=temple_x_
 f1 = float_math(operation=ADD, a=back_gate.result * 0.1, b=temple_push.result)
 f2 = float_math(operation=ADD, a=cheek_y_gate.result * cheek_xz.result, b=f1.result)
 feature_disp = float_math(operation=ADD, a=brow_push.result, b=f2.result)
-nrm_xyz = separate_xyz(vector=nrm.vector)
+nrm_xyz = separate_xyz(vector=nrm.normal)
 disp_y = float_math(operation=ADD, a=jaw_push.result * -0.8, b=nrm_xyz.y * feature_disp.result)
 displacement = combine_xyz(x=nrm_xyz.x * feature_disp.result, y=disp_y.result, z=nrm_xyz.z * feature_disp.result)
 shaped_skull = set_position(geometry=cranium.geometry, offset=displacement.vector)

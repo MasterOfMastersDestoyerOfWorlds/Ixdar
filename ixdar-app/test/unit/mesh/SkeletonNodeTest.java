@@ -24,7 +24,7 @@ class SkeletonNodeTest {
 
     private static final String CYLINDER_GRAPH = "tube = quad_cylinder(radius=" + RADIUS
             + ", height=" + HEIGHT + ", segments=24, rings=12, cap_rings=2)\n"
-            + "bones = skeleton(geometry=tube.geometry, resolution=32)\n";
+            + "bones = skeleton(geometry=tube.mesh, resolution=32)\n";
 
     private static final float SPAN_FRACTION = 0.6f;
 

@@ -24,7 +24,13 @@ public final class FaceContributions {
      * @param node just evaluated statement
      */
     public void record(GraphNodeContext node) {
-        FloatField field = node.getOutput(NodeGraphRuntime.RESULT, FloatField.class);
+        String fieldPort = switch (node.type) {
+            case "input_face_index" -> "face_index";
+            case "input_vertex_index" -> "vertex_index";
+            case "fill_curve" -> "shape_index";
+            default -> NodeGraphRuntime.RESULT;
+        };
+        FloatField field = node.getOutput(fieldPort, FloatField.class);
         if (field != null) {
             BitSet mask = new BitSet(field.length());
             for (int index = 0; index < field.length(); index++) {

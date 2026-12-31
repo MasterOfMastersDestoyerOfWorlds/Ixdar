@@ -27,7 +27,7 @@ class GraphInvariantsTest {
     @Test
     void subdividingAQuadCylinderKeepsItsTopologyAndQuadruplesItsFaces() {
         NodeGraphRuntime graph = NodeGraphRuntime.executeResource("dsl/quad_cylinder_test.dsl", Map.of());
-        MeshTopology cylinder = ((GeometryBundle) graph.getNodeOutput("cyl", GEOMETRY)).mesh();
+        MeshTopology cylinder = ((GeometryBundle) graph.getNodeOutput("cyl", NodeGraphRuntime.MESH)).mesh();
         MeshTopology smooth = ((GeometryBundle) graph.lastOutput(GEOMETRY)).mesh();
         int growth = 1 << QUADRISECTIONS;
         assertEquals(cylinder.faceCount() * growth * growth, smooth.faceCount(), "faces quadruple per level");
@@ -41,7 +41,7 @@ class GraphInvariantsTest {
     void theSpheresQuadLayoutIsAClosedQuadMeshOverASphereShapedTMesh() {
         JsonObject outputs = Fingerprint.graphFingerprint(NodeGraphRuntime.executeResource(
                 "test/resources/dsl/quad_layout_sphere.dsl", Map.of())).getAsJsonObject("outputs");
-        JsonObject quads = outputs.getAsJsonObject(GEOMETRY);
+        JsonObject quads = outputs.getAsJsonObject(NodeGraphRuntime.MESH);
         JsonObject tmesh = outputs.getAsJsonObject("tmesh");
         assertEquals(0, quads.get("boundaryEdgeCount").getAsInt(), "the quad mesh is closed");
         assertEquals(2 * quads.get(FACES).getAsInt(), quads.get("triangleCount").getAsInt(), ALL_QUADS);

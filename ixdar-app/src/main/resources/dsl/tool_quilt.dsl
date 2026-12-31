@@ -20,15 +20,15 @@ norm = input_normal(geometry=subdivided.geometry)
 pos = input_position(geometry=subdivided.geometry)
 z_axis = combine_xyz(x=0.0, y=0.0, z=1.0)
 x_axis = combine_xyz(x=1.0, y=0.0, z=0.0)
-n_dot_z = vector_math(operation=DOT_PRODUCT, a=norm.vector, b=z_axis.vector)
+n_dot_z = vector_math(operation=DOT_PRODUCT, a=norm.normal, b=z_axis.vector)
 abs_ndz = float_math(operation=ABSOLUTE, a=n_dot_z.result, b=0.0)
 is_z_aligned = compare(a=abs_ndz.result, b=0.99, mode=GREATER_THAN)
 reference = switch_vector(switch=is_z_aligned.value, false=z_axis.vector, true=x_axis.vector)
-t1_raw = vector_math(operation=CROSS_PRODUCT, a=norm.vector, b=reference.vector)
+t1_raw = vector_math(operation=CROSS_PRODUCT, a=norm.normal, b=reference.vector)
 t1 = vector_math(operation=NORMALIZE, a=t1_raw.vector)
-t2 = vector_math(operation=CROSS_PRODUCT, a=norm.vector, b=t1.vector)
-local_u = vector_math(operation=DOT_PRODUCT, a=pos.vector, b=t1.vector)
-local_v = vector_math(operation=DOT_PRODUCT, a=pos.vector, b=t2.vector)
+t2 = vector_math(operation=CROSS_PRODUCT, a=norm.normal, b=t1.vector)
+local_u = vector_math(operation=DOT_PRODUCT, a=pos.position, b=t1.vector)
+local_v = vector_math(operation=DOT_PRODUCT, a=pos.position, b=t2.vector)
 
 # --- Rotation in tangent plane ---
 cos_a = float_math(operation=COSINE, a=rotation.result, b=0.0)
@@ -70,7 +70,7 @@ edge_factor = evaluate_closure(closure=edge_profile.closure, value=pos_along.res
 # --- Displacement: depth * (1 - (1-profile) * edge_factor) ---
 trench_factor = float_math(operation=MULTIPLY, a=1.0 - profile.result, b=edge_factor.result)
 displacement = float_math(operation=MULTIPLY, a=depth.result, b=1.0 - trench_factor.result)
-offset_vec = vector_math(operation=SCALE, a=norm.vector, scale=displacement.result)
+offset_vec = vector_math(operation=SCALE, a=norm.normal, scale=displacement.result)
 quilted = set_position(geometry=capture_pos.geometry, offset=offset_vec.vector)
 
 # --- Stitching: adaptive thresholds from bounding box ---
@@ -111,15 +111,15 @@ inv_stitch = boolean_math(a=stitch_sel.value, operation=NOT)
 deleted = delete_geometry(geometry=quilted.geometry, selection=inv_stitch.value, domain=EDGE)
 merged = merge_by_distance(geometry=deleted.geometry, distance=vert_spacing.result * 3.0)
 curve_geo = mesh_to_curve(geometry=merged.geometry)
-resampled = resample_curve(curve=curve_geo.geometry, length=stitch_size.result * 3.0)
+resampled = resample_curve(curve=curve_geo.curve, length=stitch_size.result * 3.0)
 
 # --- Stitch beads ---
 bead = icosphere(radius=1.0, subdivisions=2)
-tangent = input_tangent(geometry=resampled.geometry)
-align_rot = align_rotation_to_vector(vector=tangent.vector)
+tangent = input_tangent(geometry=resampled.curve)
+align_rot = align_rotation_to_vector(vector=tangent.tangent)
 stitch_scale = combine_xyz(x=stitch_size.result, y=stitch_size.result, z=stitch_size.result)
-instanced = instance_on_points(points=resampled.geometry, instance=bead.mesh, rotation=align_rot.rotation)
-realized = realize_instances(geometry=instanced.geometry)
+instanced = instance_on_points(points=resampled.curve, instance=bead.mesh, rotation=align_rot.rotation)
+realized = realize_instances(geometry=instanced.instances)
 joined = join_geometry(a=realized.mesh, b=quilted.geometry)
 
 # --- Output: switch on stitches toggle ---

@@ -126,8 +126,8 @@ pk_cap = segment_cap(geometry=pk_dist.geometry, segments=seg_count.result)
 
 # Face index field for pinky
 pk_fidx = input_face_index(geometry=pk_cap.geometry)
-pk_mid_sel = compare(a=pk_fidx.result, b=mid_face_thresh.result, mode=GREATER)
-pk_dist_sel = compare(a=pk_fidx.result, b=dist_face_thresh.result, mode=GREATER)
+pk_mid_sel = compare(a=pk_fidx.face_index, b=mid_face_thresh.result, mode=GREATER)
+pk_dist_sel = compare(a=pk_fidx.face_index, b=dist_face_thresh.result, mode=GREATER)
 
 # Paint per-phalanx weights: prox=all, mid=mid+dist+cap, dist=dist+cap
 pk_w1 = set_bone_weight(geometry=pk_cap.geometry, bone_name="pk_prox", weight=1.0)
@@ -168,8 +168,8 @@ rg_dist = dual_radial_segment(
 rg_cap = segment_cap(geometry=rg_dist.geometry, segments=seg_count.result)
 
 rg_fidx = input_face_index(geometry=rg_cap.geometry)
-rg_mid_sel = compare(a=rg_fidx.result, b=mid_face_thresh.result, mode=GREATER)
-rg_dist_sel = compare(a=rg_fidx.result, b=dist_face_thresh.result, mode=GREATER)
+rg_mid_sel = compare(a=rg_fidx.face_index, b=mid_face_thresh.result, mode=GREATER)
+rg_dist_sel = compare(a=rg_fidx.face_index, b=dist_face_thresh.result, mode=GREATER)
 
 rg_w1 = set_bone_weight(geometry=rg_cap.geometry, bone_name="rg_prox", weight=1.0)
 rg_w2 = set_bone_weight(geometry=rg_w1.geometry, bone_name="rg_mid", weight=1.0, selection=rg_mid_sel.value)
@@ -209,8 +209,8 @@ md_dist = dual_radial_segment(
 md_cap = segment_cap(geometry=md_dist.geometry, segments=seg_count.result)
 
 md_fidx = input_face_index(geometry=md_cap.geometry)
-md_mid_sel = compare(a=md_fidx.result, b=mid_face_thresh.result, mode=GREATER)
-md_dist_sel = compare(a=md_fidx.result, b=dist_face_thresh.result, mode=GREATER)
+md_mid_sel = compare(a=md_fidx.face_index, b=mid_face_thresh.result, mode=GREATER)
+md_dist_sel = compare(a=md_fidx.face_index, b=dist_face_thresh.result, mode=GREATER)
 
 md_w1 = set_bone_weight(geometry=md_cap.geometry, bone_name="md_prox", weight=1.0)
 md_w2 = set_bone_weight(geometry=md_w1.geometry, bone_name="md_mid", weight=1.0, selection=md_mid_sel.value)
@@ -250,8 +250,8 @@ ix_dist = dual_radial_segment(
 ix_cap = segment_cap(geometry=ix_dist.geometry, segments=seg_count.result)
 
 ix_fidx = input_face_index(geometry=ix_cap.geometry)
-ix_mid_sel = compare(a=ix_fidx.result, b=mid_face_thresh.result, mode=GREATER)
-ix_dist_sel = compare(a=ix_fidx.result, b=dist_face_thresh.result, mode=GREATER)
+ix_mid_sel = compare(a=ix_fidx.face_index, b=mid_face_thresh.result, mode=GREATER)
+ix_dist_sel = compare(a=ix_fidx.face_index, b=dist_face_thresh.result, mode=GREATER)
 
 ix_w1 = set_bone_weight(geometry=ix_cap.geometry, bone_name="ix_prox", weight=1.0)
 ix_w2 = set_bone_weight(geometry=ix_w1.geometry, bone_name="ix_mid", weight=1.0, selection=ix_mid_sel.value)
@@ -291,8 +291,8 @@ th_dist = dual_radial_segment(
 th_cap = segment_cap(geometry=th_dist.geometry, segments=seg_count.result)
 
 th_fidx = input_face_index(geometry=th_cap.geometry)
-th_mid_sel = compare(a=th_fidx.result, b=mid_face_thresh.result, mode=GREATER)
-th_dist_sel = compare(a=th_fidx.result, b=dist_face_thresh.result, mode=GREATER)
+th_mid_sel = compare(a=th_fidx.face_index, b=mid_face_thresh.result, mode=GREATER)
+th_dist_sel = compare(a=th_fidx.face_index, b=dist_face_thresh.result, mode=GREATER)
 
 th_w1 = set_bone_weight(geometry=th_cap.geometry, bone_name="th_prox", weight=1.0)
 th_w2 = set_bone_weight(geometry=th_w1.geometry, bone_name="th_mid", weight=1.0, selection=th_mid_sel.value)
@@ -326,10 +326,10 @@ th_finger = transform_geometry(geometry=th_tagged.geometry, translation=thumb_at
 
 fidx = input_face_index(geometry=th_finger.geometry)
 
-sel_2 = compare(a=fidx.result, b=2.0, mode=EQUAL)
-sel_3 = compare(a=fidx.result, b=3.0, mode=EQUAL)
-sel_4 = compare(a=fidx.result, b=4.0, mode=EQUAL)
-sel_5 = compare(a=fidx.result, b=5.0, mode=EQUAL)
+sel_2 = compare(a=fidx.face_index, b=2.0, mode=EQUAL)
+sel_3 = compare(a=fidx.face_index, b=3.0, mode=EQUAL)
+sel_4 = compare(a=fidx.face_index, b=4.0, mode=EQUAL)
+sel_5 = compare(a=fidx.face_index, b=5.0, mode=EQUAL)
 or_23 = boolean_math(a=sel_2.value, b=sel_3.value, operation=OR)
 or_234 = boolean_math(a=or_23.value, b=sel_4.value, operation=OR)
 forearm_sel = boolean_math(a=or_234.value, b=sel_5.value, operation=OR)
@@ -343,10 +343,10 @@ ext_a4 = extrude_mesh(geometry=ext_a3.geometry, offset=0.0 - forearm_4.result, s
 # PALM HOLES — inset top 4 faces (6,7,8,9) for fingers
 # ══════════════════════════════════════════════════════════════════════
 
-sel_6 = compare(a=fidx.result, b=6.0, mode=EQUAL)
-sel_7 = compare(a=fidx.result, b=7.0, mode=EQUAL)
-sel_8 = compare(a=fidx.result, b=8.0, mode=EQUAL)
-sel_9 = compare(a=fidx.result, b=9.0, mode=EQUAL)
+sel_6 = compare(a=fidx.face_index, b=6.0, mode=EQUAL)
+sel_7 = compare(a=fidx.face_index, b=7.0, mode=EQUAL)
+sel_8 = compare(a=fidx.face_index, b=8.0, mode=EQUAL)
+sel_9 = compare(a=fidx.face_index, b=9.0, mode=EQUAL)
 or_67 = boolean_math(a=sel_6.value, b=sel_7.value, operation=OR)
 or_89 = boolean_math(a=sel_8.value, b=sel_9.value, operation=OR)
 top_sel = boolean_math(a=or_67.value, b=or_89.value, operation=OR)

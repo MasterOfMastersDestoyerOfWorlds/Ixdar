@@ -22,7 +22,7 @@ class CurveSampleTest {
     void sampleNormal() throws Exception {
         NodeGraphRuntime runtime = NodeGraphRuntime.fromSource("""
                 path = circle_curve(radius=2)
-                sample = resample_curve(curve=path.geometry, mode=AT_FACTOR, at=0.25)
+                sample = resample_curve(curve=path.curve, mode=AT_FACTOR, at=0.25)
                 """);
         Vector3Value normal = (Vector3Value) runtime.executeGraphResult("sample", "normal");
         assertEquals(1f, normal.x() * normal.x() + normal.y() * normal.y() + normal.z() * normal.z(), 1e-5);

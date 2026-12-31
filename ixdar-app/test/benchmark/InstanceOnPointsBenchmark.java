@@ -23,7 +23,7 @@ public final class InstanceOnPointsBenchmark {
             beads = instance_on_points(points=base.mesh, instance=bead.mesh)
             """;
 
-    private static final String GEOMETRY_PORT = "geometry";
+    private static final String INSTANCES_PORT = "instances";
 
     private static final int ICOSPHERE_VERTICES = 42;
 
@@ -41,7 +41,7 @@ public final class InstanceOnPointsBenchmark {
             NodeGraphRuntime graph = NodeGraphRuntime.fromSource(GRAPH);
             GeometryBundle base = (GeometryBundle) graph.executeGraphResult("base", "mesh");
             points = base.mesh().vertexCount();
-            GeometryBundle beads = (GeometryBundle) graph.executeGraphResult(graph.lastId(), GEOMETRY_PORT);
+            GeometryBundle beads = (GeometryBundle) graph.executeGraphResult(graph.lastId(), INSTANCES_PORT);
             assertEquals(points * ICOSPHERE_VERTICES, beads.mesh().vertexCount(), "one bead per vertex");
         }
     }

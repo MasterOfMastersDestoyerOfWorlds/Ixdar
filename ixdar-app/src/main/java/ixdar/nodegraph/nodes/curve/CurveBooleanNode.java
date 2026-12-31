@@ -42,7 +42,7 @@ public class CurveBooleanNode implements MeshNode {
 
     public static final InputPort MIN_WIDTH = new InputPort("min_width", PortType.FLOAT, 0f, 0f, 100f);
 
-    public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
+    public static final OutputPort CURVE = new OutputPort("curve", PortType.GEOMETRY_BUNDLE);
 
     @Override
     public List<InputPort> inputs() {
@@ -51,7 +51,7 @@ public class CurveBooleanNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(GEOMETRY);
+        return List.of(CURVE);
     }
 
     @Override
@@ -73,7 +73,7 @@ public class CurveBooleanNode implements MeshNode {
         docs.put(MIN_WIDTH.name, "A result piece (an outline without holes) thinner than this, across its narrowest direction, is merged into the"
                 + " piece it shares the longest boundary with; one touching no other piece stays, and one with holes is never merged away."
                 + " 0 turns the cleanup off.");
-        docs.put(GEOMETRY.name, "The resulting closed curves: outlines winding counter-clockwise round the same side as the a curves did (right-hand rule, in any plane), and clockwise holes; a shape that nothing is left of gives no curve.");
+        docs.put(CURVE.name, "The resulting closed curves: outlines winding counter-clockwise round the same side as the a curves did (right-hand rule, in any plane), and clockwise holes; a shape that nothing is left of gives no curve.");
         return docs;
     }
 
@@ -83,7 +83,7 @@ public class CurveBooleanNode implements MeshNode {
         CurveGeometry cutters = CurveGeometry.of(ctx.getInput(B.name, GeometryBundle.class));
         CurvePlane plane = CurvePlane.of(shapes);
         if (plane == null) {
-            ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
+            ctx.setOutput(CURVE.name, GeometryBundle.empty());
             return;
         }
         List<List<double[]>> subjects = Polygons.regions(plane.loops(shapes));
@@ -106,6 +106,6 @@ public class CurveBooleanNode implements MeshNode {
                     : PolygonBoolean.difference(subjects.get(subject), area));
         }
         double minWidth = FieldBroadcast.floatScalarOrDefault(FieldBroadcast.getInputOrDefault(ctx, MIN_WIDTH.name, MIN_WIDTH.defaultValue), 0f);
-        ctx.setOutput(GEOMETRY.name, plane.bundle(minWidth > 0 ? SmallFaces.merge(result, minWidth) : result));
+        ctx.setOutput(CURVE.name, plane.bundle(minWidth > 0 ? SmallFaces.merge(result, minWidth) : result));
     }
 }

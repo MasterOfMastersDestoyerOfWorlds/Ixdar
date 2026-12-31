@@ -22,7 +22,7 @@ import ixdar.geometry.mesh.quadlayout.gridmap.GlobalGridMap;
 public class PatchSurfacesNode implements MeshNode {
 
     public static final InputPort UV = new InputPort("uv", PortType.UV_FIELD, null);
-    public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
+    public static final OutputPort MESH = new OutputPort("mesh", PortType.GEOMETRY_BUNDLE);
     public static final OutputPort COONS = new OutputPort("coons", PortType.GEOMETRY_BUNDLE);
 
     @Override
@@ -32,7 +32,7 @@ public class PatchSurfacesNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(GEOMETRY, COONS);
+        return List.of(MESH, COONS);
     }
 
     @Override
@@ -45,7 +45,7 @@ public class PatchSurfacesNode implements MeshNode {
     public Map<String, String> socketDocs() {
         return Map.of(
                 UV.name, "Global grid map after grid_map_quads extracted it.",
-                GEOMETRY.name, "Every live patch's extracted quad grid on the surface.",
+                MESH.name, "Every live patch's extracted quad grid on the surface.",
                 COONS.name, "The same grids as each patch's Coons blend of its boundary."
         );
     }
@@ -54,7 +54,7 @@ public class PatchSurfacesNode implements MeshNode {
     public void evaluate(NodeContext ctx) {
         GlobalGridMap gridMap = (GlobalGridMap) ctx.getInput(UV.name, Object.class);
         PatchGridExtraction grids = PatchGridExtraction.fromRelaxedMap(gridMap);
-        ctx.setOutput(GEOMETRY.name, PatchSurfaceGeometry.surfaceBundle(grids));
+        ctx.setOutput(MESH.name, PatchSurfaceGeometry.surfaceBundle(grids));
         ctx.setOutput(COONS.name, PatchSurfaceGeometry.coonsBundle(grids));
     }
 }

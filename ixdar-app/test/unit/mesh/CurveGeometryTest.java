@@ -112,10 +112,10 @@ class CurveGeometryTest {
         CurveGeometry circle = curveOf(new MapNodeContext(new CircleCurveNode())
                 .with(CircleCurveNode.RESOLUTION, CIRCLE_RESOLUTION)
                 .eval()
-                .output(CircleCurveNode.GEOMETRY, GeometryBundle.class));
+                .output(CircleCurveNode.CURVE, GeometryBundle.class));
         CurveGeometry bezier = curveOf(new MapNodeContext(new CurvePrimitiveBezierNode())
                 .eval()
-                .output(CurvePrimitiveBezierNode.GEOMETRY, GeometryBundle.class));
+                .output(CurvePrimitiveBezierNode.CURVE, GeometryBundle.class));
 
         assertTrue(circle.closed[0], "circle_curve is closed");
         assertEquals(CIRCLE_RESOLUTION, circle.pointCount(0), "its first point is not repeated");
@@ -188,7 +188,7 @@ class CurveGeometryTest {
                 .with(JoinCurvesNode.CURVE_A, bundle(left))
                 .with(JoinCurvesNode.CURVE_B, bundle(right))
                 .eval()
-                .output(JoinCurvesNode.GEOMETRY, GeometryBundle.class));
+                .output(JoinCurvesNode.CURVE, GeometryBundle.class));
 
         assertEquals(3, joined.pointCount(), "the shared point is kept once");
         assertArrayEquals(new float[] { 1f, 2f, 4f }, joined.pointAttributes.get(WIDTH));
@@ -204,7 +204,7 @@ class CurveGeometryTest {
                 .with(ResampleCurveNode.CURVE, bundle(square))
                 .with(ResampleCurveNode.LENGTH, 0.5f)
                 .eval()
-                .output(ResampleCurveNode.GEOMETRY_OUT, GeometryBundle.class));
+                .output(ResampleCurveNode.CURVE_OUT, GeometryBundle.class));
 
         assertTrue(resampled.closed[0]);
         assertEquals(SQUARE_SAMPLES, resampled.pointAttributes.get(WIDTH).length);
@@ -357,7 +357,7 @@ class CurveGeometryTest {
                 .with(BiRailLoftNode.Y_RESOLUTION, rows)
                 .with(BiRailLoftNode.THICKNESS, 0f)
                 .eval()
-                .output(BiRailLoftNode.GEOMETRY, GeometryBundle.class);
+                .output(BiRailLoftNode.MESH, GeometryBundle.class);
     }
 
 }

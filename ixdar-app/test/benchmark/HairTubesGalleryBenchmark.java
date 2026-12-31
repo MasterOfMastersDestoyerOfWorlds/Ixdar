@@ -210,7 +210,7 @@ public final class HairTubesGalleryBenchmark {
     void charlesCollisionKeepsTheRootsPartAndLength() throws Exception {
         NodeGraphRuntime graph = fixture("groom_ellipsoid");
         assertTrue(output(graph, "groom/preview", "geometry").mesh().faceCount() > 0);
-        CurveGeometry locks = curves(graph, "groom/locks", "geometry");
+        CurveGeometry locks = curves(graph, "groom/locks", "curve");
         CurveGeometry rooted = curves(graph, "groom/rooted", "geometry");
         assertFiniteCurves(rooted, 5910);
         CurveGeometry cleared = curves(graph, "groom/cleared", "geometry");
@@ -223,7 +223,7 @@ public final class HairTubesGalleryBenchmark {
         double originalLength = 0;
         int crossings = 0;
         assertArrayEquals(locks.curveOffsets, rooted.curveOffsets);
-        CurveGeometry follicles = curves(graph, "groom/follicles", "geometry");
+        CurveGeometry follicles = curves(graph, "groom/follicles", "points");
         var available = new HashSet<Vector3f>();
         for (int i = 0; i < follicles.pointCount(); i++) {
             available.add(follicles.positions.at(i));

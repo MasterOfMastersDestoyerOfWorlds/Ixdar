@@ -46,7 +46,7 @@ public class ResampleCurveNode implements MeshNode {
     public static final InputPort LENGTH = new InputPort("length", PortType.FLOAT, 0.1f, 0.001f, 100f);
     public static final InputPort MODE = new InputPort("mode", PortType.STRING, SUBDIVIDE, MODE_CONSTRAINT);
     public static final InputPort COUNT = new InputPort("count", PortType.INT, 8, 1f, 100000f);
-    public static final OutputPort GEOMETRY_OUT = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
+    public static final OutputPort CURVE_OUT = new OutputPort(CURVE.name, PortType.GEOMETRY_BUNDLE);
 
     @Override
     public String description() {
@@ -56,7 +56,7 @@ public class ResampleCurveNode implements MeshNode {
     @Override
     public Map<String, String> socketDocs() {
         return Map.of(
-                CURVE.name, "Input curve polyline.",
+                CURVE.name, "Input curve polyline and resampled output with the same splines.",
                 SPLINE.name, "Zero-based spline index for AT_FACTOR or AT_DISTANCE.",
                 AT.name, "AT_FACTOR measures a fraction of a lap, AT_DISTANCE measures world units. Open curves clamp, closed curves wrap.",
                 POSITION.name, "Point on the chosen spline in AT_FACTOR and AT_DISTANCE modes.",
@@ -64,8 +64,7 @@ public class ResampleCurveNode implements MeshNode {
                 NORMAL.name, "Unit normal parallel transported along the spline, matching the side of deform_along_curve.",
                 LENGTH.name, "Segment length in SUBDIVIDE mode (smaller = more points; never removes points) and the exact arc-length spacing in SPACING mode, where an open curve ends on its last point after a shorter final gap and a closed curve rounds to the nearest whole number of equal gaps. Unused by COUNT.",
                 MODE.name, "SUBDIVIDE (default): split segments, keep every input point. COUNT: `count` evenly spaced points per curve, removing points as needed. SPACING: points `length` apart along the curve, removing points as needed.",
-                COUNT.name, "Points per curve in COUNT mode. An open curve keeps its first and last point; a closed curve places `count` points around the loop without repeating the first.",
-                GEOMETRY_OUT.name, "Resampled curve polyline (same curves, resampled as MODE says)."
+                COUNT.name, "Points per curve in COUNT mode. An open curve keeps its first and last point; a closed curve places `count` points around the loop without repeating the first."
         );
     }
 
@@ -76,14 +75,14 @@ public class ResampleCurveNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(GEOMETRY_OUT, POSITION, TANGENT, NORMAL);
+        return List.of(CURVE_OUT, POSITION, TANGENT, NORMAL);
     }
 
     @Override
     public void evaluate(NodeContext ctx) {
         GeometryBundle gb = ctx.getInput(CURVE.name, GeometryBundle.class);
         if (gb == null) {
-            ctx.setOutput(GEOMETRY_OUT.name,GeometryBundle.empty());
+            ctx.setOutput(CURVE_OUT.name,GeometryBundle.empty());
             return;
         }
         float segLen = FieldBroadcast.floatScalarOrDefault(
@@ -110,17 +109,17 @@ public class ResampleCurveNode implements MeshNode {
             ctx.setOutput(POSITION.name, new Vector3Value(point.x, point.y, point.z));
             ctx.setOutput(TANGENT.name, new Vector3Value(tangent.x, tangent.y, tangent.z));
             ctx.setOutput(NORMAL.name, new Vector3Value(normal.x, normal.y, normal.z));
-            ctx.setOutput(GEOMETRY_OUT.name, gb);
+            ctx.setOutput(CURVE_OUT.name, gb);
             return;
         }
         if (segLen <= MIN_LENGTH && !COUNT_MODE.equals(mode)) {
-            ctx.setOutput(GEOMETRY_OUT.name,gb);
+            ctx.setOutput(CURVE_OUT.name,gb);
             return;
         }
 
         Object raw = gb.slots().get(CurveGeometry.SLOT);
         if (!(raw instanceof CurveGeometry cg)) {
-            ctx.setOutput(GEOMETRY_OUT.name,gb);
+            ctx.setOutput(CURVE_OUT.name,gb);
             return;
         }
 
@@ -142,6 +141,6 @@ public class ResampleCurveNode implements MeshNode {
         if (resampled.pointCount() == 0) {
             resampled = CurveGeometry.singlePolyline(new PackedPoints(), false);
         }
-        ctx.setOutput(GEOMETRY_OUT.name, gb.withSlot(CurveGeometry.SLOT, resampled));
+        ctx.setOutput(CURVE_OUT.name, gb.withSlot(CurveGeometry.SLOT, resampled));
     }
 }

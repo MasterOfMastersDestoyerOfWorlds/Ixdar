@@ -50,7 +50,7 @@ public final class CurveToMeshSweepBenchmark {
                     .with(CurveToMeshNode.CURVE, curve)
                     .with(CurveToMeshNode.RESOLUTION, RESOLUTION)
                     .eval()
-                    .output(CurveToMeshNode.GEOMETRY, GeometryBundle.class);
+                    .output(CurveToMeshNode.MESH, GeometryBundle.class);
             assertEquals(HELIX_SAMPLES * RESOLUTION + 2, swept.mesh().vertexCount(), "a ring per sample plus two caps");
         }
     }

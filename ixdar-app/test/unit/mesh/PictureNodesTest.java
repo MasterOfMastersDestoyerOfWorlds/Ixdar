@@ -77,7 +77,7 @@ class PictureNodesTest {
                 .with(MergeCurvesNode.CURVE_INPUTS.get(0), front)
                 .with(MergeCurvesNode.CURVE_INPUTS.get(2), loose)
                 .eval()
-                .output(MergeCurvesNode.GEOMETRY, GeometryBundle.class));
+                .output(MergeCurvesNode.CURVE, GeometryBundle.class));
 
         assertEquals(2, merged.curveCount());
         assertTrue(merged.closed[0] && !merged.closed[1]);
@@ -126,7 +126,7 @@ class PictureNodesTest {
         CurveGeometry read = curves(new MapNodeContext(new SvgToCurvesNode())
                 .with(SvgToCurvesNode.SVG, svg)
                 .eval()
-                .output(SvgToCurvesNode.GEOMETRY, GeometryBundle.class));
+                .output(SvgToCurvesNode.CURVE, GeometryBundle.class));
         String redrawn = new MapNodeContext(new CurvesToCellsNode())
                 .with(CurvesToCellsNode.CURVES, placed)
                 .eval()
@@ -204,7 +204,7 @@ class PictureNodesTest {
                 .with(MergeCurvesNode.CURVE_INPUTS.get(1), right)
                 .with(MergeCurvesNode.CURVE_INPUTS.get(2), top)
                 .eval()
-                .output(MergeCurvesNode.GEOMETRY, GeometryBundle.class);
+                .output(MergeCurvesNode.CURVE, GeometryBundle.class);
         return new MapNodeContext(new FitReferencesNode())
                 .with(FitReferencesNode.OUTLINES, outlines)
                 .with(FitReferencesNode.HEIGHT, HEIGHT)
@@ -227,7 +227,7 @@ class PictureNodesTest {
                 .with(TraceOutlineNode.IMAGE, picture)
                 .with(TraceOutlineNode.VIEW, view)
                 .eval()
-                .output(TraceOutlineNode.GEOMETRY, GeometryBundle.class);
+                .output(TraceOutlineNode.CURVE, GeometryBundle.class);
     }
 
     private static CurveGeometry curves(GeometryBundle bundle) {

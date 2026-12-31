@@ -65,7 +65,7 @@ public class QuadLayoutNode extends NodeGroup {
     public static final InputPort FEATURE_DIHEDRAL_COS = SplitFeatureCornersNode.FEATURE_DIHEDRAL_COS;
     public static final InputPort RELATIVE_GAP = QuantizedMeshGridNode.RELATIVE_GAP;
 
-    public static final OutputPort QUADS = new OutputPort(GEOMETRY.name, PortType.GEOMETRY_BUNDLE);
+    public static final OutputPort QUADS = new OutputPort("mesh", PortType.GEOMETRY_BUNDLE);
     public static final OutputPort UV = new OutputPort("uv", PortType.UV_FIELD);
     public static final OutputPort TMESH = new OutputPort("tmesh", PortType.ARC_NETWORK);
     public static final OutputPort FIELD = new OutputPort("field", PortType.CROSS_FIELD);
@@ -145,7 +145,8 @@ public class QuadLayoutNode extends NodeGroup {
     @Override
     public Map<String, String> socketDocs() {
         return Map.ofEntries(
-                Map.entry(GEOMETRY.name, "Triangle mesh in; the extracted pure quad mesh out."),
+                Map.entry(GEOMETRY.name, "Input triangle mesh."),
+                Map.entry(QUADS.name, "Extracted pure quad mesh."),
                 Map.entry(ALPHA_DEGREES.name, "Maximum separatrix deviation in degrees, the quality"
                         + " knob."),
                 Map.entry(TARGET_EDGE_LENGTH.name, "Parametric length one quad edge spans."),
@@ -223,7 +224,7 @@ public class QuadLayoutNode extends NodeGroup {
         GraphNodeContext surfaces = group.node(SURFACES.name, PatchSurfacesNode::new)
                 .input(PatchSurfacesNode.UV.name, quads, GridMapQuadsNode.UV_OUT.name);
 
-        group.output(QUADS.name, quads, GridMapQuadsNode.GEOMETRY.name);
+        group.output(QUADS.name, quads, GridMapQuadsNode.MESH.name);
         group.output(UV.name, quads, GridMapQuadsNode.UV_OUT.name);
         group.output(TMESH.name, contract, NetworkContractionNode.TMESH_OUT.name);
         group.output(FIELD.name, field, NDirectionFieldNode.FIELD.name);
@@ -232,7 +233,7 @@ public class QuadLayoutNode extends NodeGroup {
         group.output(MOTORCYCLE.name, motorcycle, MotorcycleGraphNode.GRAPH.name);
         group.output(SKELETON.name, quantize, QuantizedMeshGridNode.SKELETON.name);
         group.output(EMBEDDED.name, embed, LayoutEmbeddingNode.TMESH.name);
-        group.output(SURFACES.name, surfaces, PatchSurfacesNode.GEOMETRY.name);
+        group.output(SURFACES.name, surfaces, PatchSurfacesNode.MESH.name);
         group.output(COONS.name, surfaces, PatchSurfacesNode.COONS.name);
     }
 

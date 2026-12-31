@@ -13,7 +13,7 @@
 
 # The horizontal direction straight away from the vertical axis through `axis`, at every point of `geometry`.
 def away_from_axis(geometry: GEOMETRY_BUNDLE, axis: VECTOR3 = <0.0, 0.0, 0.0>) -> VECTOR3:
-    at = separate_xyz(vector=input_position(geometry=geometry).vector)
+    at = separate_xyz(vector=input_position(geometry=geometry).position)
     centre = separate_xyz(vector=axis)
     outward = combine_xyz(x=at.x - centre.x, y=0.0, z=at.z - centre.z)
     unit = vector_math(operation=NORMALIZE, a=outward.vector)
@@ -22,14 +22,14 @@ end
 
 # The angle round the axis of every point of a flat pattern, in degrees: 0 straight ahead, positive toward +X.
 def pattern_angle(pattern: GEOMETRY_BUNDLE, unroll: FLOAT = 0.17) -> FLOAT:
-    at = separate_xyz(vector=input_position(geometry=pattern).vector)
+    at = separate_xyz(vector=input_position(geometry=pattern).position)
     degrees = float_math(operation=MULTIPLY, a=at.x / unroll, b=57.29578)
     return(degrees=degrees.result)
 end
 
 # A flat pattern (or a line or points drawn on it) rolled onto the cylinder of `radius` round the axis.
 def roll_pattern(pattern: GEOMETRY_BUNDLE, radius: FLOAT, axis: VECTOR3 = <0.0, 0.0, 0.0>, unroll: FLOAT = 0.17) -> GEOMETRY_BUNDLE:
-    at = separate_xyz(vector=input_position(geometry=pattern).vector)
+    at = separate_xyz(vector=input_position(geometry=pattern).position)
     centre = separate_xyz(vector=axis)
     across = float_math(operation=SINE, a=at.x / unroll)
     ahead = float_math(operation=COSINE, a=at.x / unroll)
@@ -51,7 +51,7 @@ end
 def lay_on(geometry: GEOMETRY_BUNDLE, target: GEOMETRY_BUNDLE, axis: VECTOR3 = <0.0, 0.0, 0.0>, lift: FLOAT = 0.0, unroll: FLOAT = 0.17, outside: FLOAT = 1.0) -> GEOMETRY_BUNDLE:
     rolled = roll_pattern(pattern=geometry, radius=outside, axis=axis, unroll=unroll)
     pressed = press_round(geometry=rolled.mesh, target=target, axis=axis, lift=lift)
-    height = separate_xyz(vector=input_position(geometry=geometry).vector)
+    height = separate_xyz(vector=input_position(geometry=geometry).position)
     raised = push_out(geometry=pressed.mesh, amount=height.z, axis=axis)
     return(mesh=raised.mesh)
 end
@@ -75,7 +75,7 @@ def fit_round(pattern: GEOMETRY_BUNDLE, body: GEOMETRY_BUNDLE, trunk: GEOMETRY_B
     hull = convex_hull(geometry=trunk)
     on_hull = press_round(geometry=rolled.mesh, target=hull.mesh, axis=axis)
     outward = away_from_axis(geometry=on_body.mesh, axis=axis)
-    span = vector_math(operation=SUBTRACT, a=input_position(geometry=on_hull.mesh).vector, b=input_position(geometry=on_body.mesh).vector)
+    span = vector_math(operation=SUBTRACT, a=input_position(geometry=on_hull.mesh).position, b=input_position(geometry=on_body.mesh).position)
     gap = vector_math(operation=DOT, a=span.vector, b=outward.direction)
     bridged = float_math(operation=MAXIMUM, a=gap.result, b=0.0)
     lift = vector_math(operation=SCALE, a=outward.direction, scale=bridged.result * closed)

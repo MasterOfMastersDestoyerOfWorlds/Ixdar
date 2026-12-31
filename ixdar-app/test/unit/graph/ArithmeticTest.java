@@ -52,7 +52,7 @@ class ArithmeticTest {
 
     private static final String SOURCE_NODE = "s = float_math(a=5.0, b=0.0)\n";
 
-    private static final String FIELD_SOURCE = "p = input_position()\nsep = separate_xyz(vector=p.vector)\n";
+    private static final String FIELD_SOURCE = "p = input_position()\nsep = separate_xyz(vector=p.position)\n";
 
     private static final String UNIT_VECTOR = "<1.0, 2.0, 3.0>";
 

@@ -65,7 +65,7 @@ def mannequin(arm_angle: FLOAT = 0.45) -> GEOMETRY_BUNDLE:
     side = mannequin_left_side(arm_angle=arm_angle)
     both = mirror_geometry(geometry=side.mesh, axis=X, merge_distance=0.0)
     position = input_position(geometry=both.geometry)
-    axes = separate_xyz(vector=position.vector)
+    axes = separate_xyz(vector=position.position)
     left = compare(a=axes.x, b=0.0, mode=GREATER)
     right_side = delete_geometry(geometry=both.geometry, selection=left.value, domain=POINT)
     a = mesh_boolean(mesh_a=torso.mesh, mesh_b=neck.mesh, operation=UNION)

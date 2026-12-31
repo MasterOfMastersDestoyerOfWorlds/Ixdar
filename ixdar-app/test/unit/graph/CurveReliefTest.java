@@ -32,10 +32,10 @@ class CurveReliefTest {
     @Test
     void independentHalfWidthsOnFlatAndCurvedStock() throws Exception {
         var graph = NodeGraphRuntime.fromSource(GUIDE + """
-                result = stroke_sculpt(geometry=stock.mesh, curve=guide.geometry, width=width.closure, depth=depth.closure, profile=section.closure)
+                result = stroke_sculpt(geometry=stock.mesh, curve=guide.curve, width=width.closure, depth=depth.closure, profile=section.closure)
                 ball = sphere(size=2.0, resolution=48)
                 arc = curve_through_points(points="-0.6,0,0.8; 0,0,1; 0.6,0,0.8")
-                carved = stroke_sculpt(geometry=ball.mesh, curve=arc.geometry, width=width.closure, depth=depth.closure, profile=section.closure)
+                carved = stroke_sculpt(geometry=ball.mesh, curve=arc.curve, width=width.closure, depth=depth.closure, profile=section.closure)
                 """);
         boolean bead = false;
         boolean gouge = false;

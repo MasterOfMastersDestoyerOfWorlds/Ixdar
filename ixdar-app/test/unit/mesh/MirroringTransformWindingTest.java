@@ -255,7 +255,7 @@ class MirroringTransformWindingTest {
                     .with(InstanceOnPointsNode.POINTS, points)
                     .with(InstanceOnPointsNode.INSTANCE, GeometryBundle.ofMesh(tetrahedron()))
                     .with(InstanceOnPointsNode.SCALE, scale)
-                    .eval().output(InstanceOnPointsNode.GEOMETRY, GeometryBundle.class).mesh();
+                    .eval().output(InstanceOnPointsNode.INSTANCES, GeometryBundle.class).mesh();
             assertEquals(2 * TETRAHEDRON_VOLUME, placed.signedVolume(), TOLERANCE);
         }
     }

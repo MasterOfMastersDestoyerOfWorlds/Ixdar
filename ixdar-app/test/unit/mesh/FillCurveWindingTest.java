@@ -72,7 +72,7 @@ class FillCurveWindingTest {
                 context.setInput(CurveBooleanNode.B.name, curves(List.of(loop(HOLE, frame, !reversed))));
                 context.setInput(CurveBooleanNode.OPERATION.name, CurveBooleanNode.INTERSECTION);
                 clip.evaluate(context);
-                MeshTopology mesh = fill(context.getOutput(CurveBooleanNode.GEOMETRY.name, GeometryBundle.class));
+                MeshTopology mesh = fill(context.getOutput(CurveBooleanNode.CURVE.name, GeometryBundle.class));
                 float[] expected = frame.normal(reversed);
                 assertEquals(1, mesh.faceCount(), frame + " reversed=" + reversed);
                 assertEquals(0f, mesh.faceNormal(mesh.faceIdAt(0)).distance(expected[0], expected[1], expected[2]), 1e-4f,
@@ -149,6 +149,6 @@ class FillCurveWindingTest {
         MapNodeContext context = new MapNodeContext(node);
         context.setInput(FillCurveNode.CURVES.name, curves);
         node.evaluate(context);
-        return context.getOutput(FillCurveNode.GEOMETRY.name, GeometryBundle.class).mesh();
+        return context.getOutput(FillCurveNode.MESH.name, GeometryBundle.class).mesh();
     }
 }

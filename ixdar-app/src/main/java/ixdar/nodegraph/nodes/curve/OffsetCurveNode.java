@@ -39,7 +39,7 @@ public class OffsetCurveNode implements MeshNode {
 
     public static final InputPort ARC_RESOLUTION = new InputPort("arc_resolution", PortType.INT, 8, 1f, 64f);
 
-    public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
+    public static final OutputPort CURVE = new OutputPort("curve", PortType.GEOMETRY_BUNDLE);
 
     @Override
     public List<InputPort> inputs() {
@@ -48,7 +48,7 @@ public class OffsetCurveNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(GEOMETRY);
+        return List.of(CURVE);
     }
 
     @Override
@@ -71,7 +71,7 @@ public class OffsetCurveNode implements MeshNode {
         docs.put(MITRE_LIMIT.name, "Longest mitre point kept, as a multiple of the distance (the SVG and Clipper convention, 2 by default);"
                 + " a sharper corner is bevelled. Only used by MITRE.");
         docs.put(ARC_RESOLUTION.name, "Straight segments in an arc of a quarter turn. Only used by ROUND.");
-        docs.put(GEOMETRY.name, "The offset closed curves: outlines winding counter-clockwise round the same side as the input curves did (right-hand rule, in any plane) and clockwise holes, never crossing themselves.");
+        docs.put(CURVE.name, "The offset closed curves: outlines winding counter-clockwise round the same side as the input curves did (right-hand rule, in any plane) and clockwise holes, never crossing themselves.");
         return docs;
     }
 
@@ -80,7 +80,7 @@ public class OffsetCurveNode implements MeshNode {
         CurveGeometry curves = CurveGeometry.of(ctx.getInput(CURVES.name, GeometryBundle.class));
         CurvePlane plane = CurvePlane.of(curves);
         if (plane == null) {
-            ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
+            ctx.setOutput(CURVE.name, GeometryBundle.empty());
             return;
         }
         double distance = FieldBroadcast.floatScalarOrDefault(FieldBroadcast.getInputOrDefault(ctx, DISTANCE.name, DISTANCE.defaultValue), 0f);
@@ -90,6 +90,6 @@ public class OffsetCurveNode implements MeshNode {
         int quarterSegments = Math.max(1, arcInput == null ? (Integer) ARC_RESOLUTION.defaultValue : arcInput.intValue());
         Object joinInput = FieldBroadcast.getInputOrDefault(ctx, JOIN.name, JOIN.defaultValue);
         boolean round = !(joinInput instanceof String text && MITRE.equalsIgnoreCase(text));
-        ctx.setOutput(GEOMETRY.name, plane.bundle(PolygonOffset.offset(plane.loops(curves), distance, round, mitreLimit, quarterSegments)));
+        ctx.setOutput(CURVE.name, plane.bundle(PolygonOffset.offset(plane.loops(curves), distance, round, mitreLimit, quarterSegments)));
     }
 }

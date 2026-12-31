@@ -60,7 +60,7 @@ public class CurveIntersections extends AutomationEndpoint implements Automation
                         values[i] = scene.graph.getNodeOutput(path, port);
                         var node = scene.graph.node(path);
                         if (i == 1 && values[i] == null && node != null && node.node instanceof LoadMeshNode
-                                && port.equals(LoadMeshNode.GEOMETRY.name)
+                                && port.equals(LoadMeshNode.MESH.name)
                                 && node.getInputValue(LoadMeshNode.PATH.name) instanceof String input) {
                             values[i] = MeshLoader.resolve(node, input);
                         }

@@ -26,7 +26,7 @@ SHUTDOWN_GRACE_SECONDS = 60
 
 # The same chain as Ixdar's fertility_quad_layout.dsl: weld and repair the mesh before laying it out.
 LAYOUT_GRAPH = """tri = load_mesh(path="{path}")
-repaired = repair_mesh(geometry=tri.geometry, weld_epsilon=0.0, max_hole_edges=4096, min_shell_faces=100, strict=false)
+repaired = repair_mesh(geometry=tri.mesh, weld_epsilon=0.0, max_hole_edges=4096, min_shell_faces=100, strict=false)
 layout = quad_layout(geometry=repaired.geometry, alpha_degrees={alpha}, target_edge_length={edge})
 """
 

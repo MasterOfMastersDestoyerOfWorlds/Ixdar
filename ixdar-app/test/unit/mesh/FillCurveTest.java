@@ -55,7 +55,7 @@ class FillCurveTest {
         context.setInput(FillCurveNode.CURVES.name, PlanarFixtures.curves(List.of(PlanarFixtures.rectangle(0, 0, 4, 2))));
         context.setInput(FillCurveNode.INSET.name, 0.25f);
         node.evaluate(context);
-        MeshTopology mesh = context.getOutput(FillCurveNode.GEOMETRY.name, GeometryBundle.class).mesh();
+        MeshTopology mesh = context.getOutput(FillCurveNode.MESH.name, GeometryBundle.class).mesh();
         assertEquals(4.5, PlanarFixtures.faceAreas(mesh)[0], AREA_TOLERANCE);
     }
 
@@ -74,7 +74,7 @@ class FillCurveTest {
         MapNodeContext context = new MapNodeContext(new FillCurveNode());
         context.setInput(FillCurveNode.CURVES.name, PlanarFixtures.curves(List.of(PlanarFixtures.rectangle(0, 0, 1, 1), PlanarFixtures.rectangle(5, 0, 6, 1))));
         new FillCurveNode().evaluate(context);
-        FloatField shape = context.getOutput(FillCurveNode.RESULT.name, FloatField.class);
+        FloatField shape = context.getOutput(FillCurveNode.SHAPE_INDEX.name, FloatField.class);
         assertEquals(List.of(0f, 1f), List.of(shape.get(0), shape.get(1)));
     }
 
@@ -112,6 +112,6 @@ class FillCurveTest {
         MapNodeContext context = new MapNodeContext(node);
         context.setInput(FillCurveNode.CURVES.name, PlanarFixtures.curves(loops));
         node.evaluate(context);
-        return context.getOutput(FillCurveNode.GEOMETRY.name, GeometryBundle.class);
+        return context.getOutput(FillCurveNode.MESH.name, GeometryBundle.class);
     }
 }

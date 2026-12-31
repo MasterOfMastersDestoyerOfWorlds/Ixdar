@@ -25,7 +25,7 @@ public class RandomRoomsNode implements MeshNode {
     public static final InputPort MIN_SIZE = new InputPort("min_size", PortType.INT, 3, 1f, 100f);
     public static final InputPort MAX_SIZE = new InputPort("max_size", PortType.INT, 8, 1f, 100f);
     public static final InputPort MAX_ATTEMPTS = new InputPort("max_attempts", PortType.INT, 2000, 1f, 100_000f);
-    public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
+    public static final OutputPort POINTS = new OutputPort("points", PortType.GEOMETRY_BUNDLE);
 
     @Override
     public List<InputPort> inputs() {
@@ -34,7 +34,7 @@ public class RandomRoomsNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(GEOMETRY);
+        return List.of(POINTS);
     }
 
     @Override
@@ -57,7 +57,7 @@ public class RandomRoomsNode implements MeshNode {
                 MIN_SIZE.name, "Minimum room edge length in cells (inclusive).",
                 MAX_SIZE.name, "Maximum room edge length in cells (inclusive).",
                 MAX_ATTEMPTS.name, "Cap on total placement attempts. Result may contain fewer than 'count' rooms if exceeded.",
-                GEOMETRY.name, "Point cloud of room centers with the per-vertex 'half_extent' Vector3Field slot.");
+                POINTS.name, "Point cloud of room centers with the per-vertex 'half_extent' Vector3Field slot.");
     }
 
     @Override
@@ -74,7 +74,7 @@ public class RandomRoomsNode implements MeshNode {
         GeometryBundle rooms = gridD <= 0
                 ? RoomPlacer.place(seed, gridW, gridH, count, minSize, maxSize, maxAttempts)
                 : RoomPlacer3D.place(seed, gridW, gridH, gridD, count, minSize, maxSize, maxAttempts);
-        ctx.setOutput(GEOMETRY.name, rooms);
+        ctx.setOutput(POINTS.name, rooms);
     }
 
     private static int intInput(NodeContext ctx, String name) {

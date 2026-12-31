@@ -7,7 +7,7 @@ raw = sphere(size=1.0, resolution=256)
 base = merge_by_distance(geometry=raw.mesh, distance=0.0001)
 
 pos = input_position(geometry=base.geometry)
-xyz = separate_xyz(vector=pos.vector)
+xyz = separate_xyz(vector=pos.position)
 # Unit direction components (the sphere's radius is 0.5).
 ux = float_math(operation=MULTIPLY, a=xyz.x, b=2.0)
 uy = float_math(operation=MULTIPLY, a=xyz.y, b=2.0)

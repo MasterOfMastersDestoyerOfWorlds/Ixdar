@@ -17,6 +17,8 @@ public final class CanonicalPortNames {
 
     private static final String VALUE = "value";
     private static final String RESULT = "result";
+    private static final String FACE_INDEX = "face_index";
+    private static final String VERTEX_INDEX = "vertex_index";
 
     static {
         CANONICAL.put(PortType.GEOMETRY_BUNDLE, "geometry");
@@ -27,16 +29,19 @@ public final class CanonicalPortNames {
         CANONICAL.put(PortType.ROTATION, "rotation");
         CANONICAL.put(PortType.CLOSURE, "closure");
         CANONICAL.put(PortType.STRING, VALUE);
-        ROLE_NAMES.put(PortType.GEOMETRY_BUNDLE, Set.of("mesh"));
+        ROLE_NAMES.put(PortType.GEOMETRY_BUNDLE, Set.of("mesh", "points", "curve", "instances"));
         ROLE_NAMES.put(PortType.BOOLEAN,
                 Set.of("selection", "generated", "injective", "separation_violated",
-                        "feature_edges"));
-        ROLE_NAMES.put(PortType.FLOAT, Set.of("float_out", "total_cost"));
+                        "feature_edges", "hit", "valid", "visible", "inside"));
+        ROLE_NAMES.put(PortType.FLOAT, Set.of("float_out", "total_cost", "distance", "length",
+                "angle", "factor", "weight", "area", "volume", FACE_INDEX, VERTEX_INDEX, "shape_index"));
         ROLE_NAMES.put(PortType.INT,
                 Set.of("index", "int_out", "next_vertex", "singularity_count",
-                        "flipped_triangles", "id", "singularities"));
-        ROLE_NAMES.put(PortType.STRING, Set.of("report", "svg"));
-        ROLE_NAMES.put(PortType.VECTOR3, Set.of("light"));
+                        "flipped_triangles", "id", "singularities", "count", FACE_INDEX, "edge_index",
+                        VERTEX_INDEX));
+        ROLE_NAMES.put(PortType.STRING, Set.of("report", "svg", "names", "name", "path", "topology"));
+        ROLE_NAMES.put(PortType.VECTOR3, Set.of("light", "offset", "position", "normal", "direction",
+                "tangent", "scale", "velocity"));
     }
 
     private CanonicalPortNames() {

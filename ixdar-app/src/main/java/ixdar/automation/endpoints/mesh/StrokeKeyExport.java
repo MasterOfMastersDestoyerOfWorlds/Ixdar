@@ -71,7 +71,7 @@ public final class StrokeKeyExport {
             Files.write(out.resolve(Path.of(StrokeSidecar.sidecarPath(svg.toString())).getFileName()),
                     strokes.toText().getBytes(StandardCharsets.UTF_8));
             Path dsl = out.resolve(name + ".dsl");
-            Files.write(dsl, (baseDsl + "sculpt = stroke_sculpt(geometry=base.geometry, svg=\"" + svg.getFileName()
+            Files.write(dsl, (baseDsl + "sculpt = stroke_sculpt(geometry=base.mesh, svg=\"" + svg.getFileName()
                     + "\", symmetry=\"" + symmetry + "\")\n").getBytes(StandardCharsets.UTF_8));
             files.add(dsl.toString());
             JsonObject row = new JsonObject();

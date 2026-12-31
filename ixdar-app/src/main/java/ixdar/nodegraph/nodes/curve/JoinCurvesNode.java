@@ -45,7 +45,7 @@ public class JoinCurvesNode implements MeshNode {
             MAX_RESOLUTION);
     public static final InputPort CLOSE = new InputPort("close", PortType.BOOLEAN, false);
     public static final InputPort CLOSE_RADIUS = new InputPort("close_radius", PortType.FLOAT, 0f, 0f, MAX_RADIUS);
-    public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
+    public static final OutputPort CURVE = new OutputPort("curve", PortType.GEOMETRY_BUNDLE);
 
     @Override
     public String description() {
@@ -67,7 +67,7 @@ public class JoinCurvesNode implements MeshNode {
                         + " repeating the first is dropped).",
                 CLOSE_RADIUS.name, "With close, rounds the corner at the outline's first point, where it closes, like"
                         + " radius does at the join; 0 (default) leaves it sharp.",
-                GEOMETRY.name, "Combined curve. A rounding that needs more of a side than the side has, after any"
+                CURVE.name, "Combined curve. A rounding that needs more of a side than the side has, after any"
                         + " rounding already on it, is refused."
         );
     }
@@ -79,7 +79,7 @@ public class JoinCurvesNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(GEOMETRY);
+        return List.of(CURVE);
     }
 
     @Override
@@ -91,15 +91,15 @@ public class JoinCurvesNode implements MeshNode {
         CurveGeometry cgB = extractCurve(gbB);
 
         if (cgA == null && cgB == null) {
-            ctx.setOutput(GEOMETRY.name,GeometryBundle.empty());
+            ctx.setOutput(CURVE.name,GeometryBundle.empty());
             return;
         }
         if (cgA == null) {
-            ctx.setOutput(GEOMETRY.name,GeometryBundle.empty().withSlot(CurveGeometry.SLOT, cgB));
+            ctx.setOutput(CURVE.name,GeometryBundle.empty().withSlot(CurveGeometry.SLOT, cgB));
             return;
         }
         if (cgB == null) {
-            ctx.setOutput(GEOMETRY.name,GeometryBundle.empty().withSlot(CurveGeometry.SLOT, cgA));
+            ctx.setOutput(CURVE.name,GeometryBundle.empty().withSlot(CurveGeometry.SLOT, cgA));
             return;
         }
 
@@ -227,7 +227,7 @@ public class JoinCurvesNode implements MeshNode {
 
         CurveGeometry joined = new CurveGeometry(points, new int[] { 0, points.size() }, new boolean[] { close },
                 pointAttributes, curveAttributes, shape == null ? null : shape.build());
-        ctx.setOutput(GEOMETRY.name,GeometryBundle.empty().withSlot(CurveGeometry.SLOT, joined));
+        ctx.setOutput(CURVE.name,GeometryBundle.empty().withSlot(CurveGeometry.SLOT, joined));
     }
 
     private static Vector3d vector(PackedPoints points, int index) {

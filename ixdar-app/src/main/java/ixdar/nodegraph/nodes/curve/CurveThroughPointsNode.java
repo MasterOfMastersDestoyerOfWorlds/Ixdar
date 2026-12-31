@@ -33,7 +33,7 @@ public class CurveThroughPointsNode implements MeshNode {
     public static final InputPort CLOSED = new InputPort("closed", PortType.BOOLEAN, false);
     public static final InputPort RESOLUTION = new InputPort("resolution", PortType.INT, DEFAULT_RESOLUTION, 1f,
             (float) MAX_RESOLUTION);
-    public static final OutputPort CURVE = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
+    public static final OutputPort CURVE = new OutputPort("curve", PortType.GEOMETRY_BUNDLE);
 
     @Override
     public String description() {

@@ -3,5 +3,5 @@
 # SilhouetteHullNodeTest (tagged heavy) overrides hull.resolution and hull.misses and asserts no face folds.
 hull = silhouette_hull(svg="outlines.svg", resolution=48, misses=0)
 surface = volume_to_mesh(volume=hull.volume)
-part = keep_largest_part(geometry=surface.geometry)
+part = keep_largest_part(geometry=surface.mesh)
 smooth = smooth_mesh(geometry=part.geometry)

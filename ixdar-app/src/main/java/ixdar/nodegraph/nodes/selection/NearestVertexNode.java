@@ -31,7 +31,7 @@ public class NearestVertexNode implements MeshNode {
     public static final InputPort GEOMETRY = new InputPort("geometry", PortType.GEOMETRY_BUNDLE, null);
     public static final InputPort POINT = new InputPort("point", PortType.VECTOR3, new Vector3Value(0f, 0f, 0f));
     public static final OutputPort SELECTION = new OutputPort("selection", PortType.BOOLEAN);
-    public static final OutputPort INDEX = new OutputPort("index", PortType.INT);
+    public static final OutputPort VERTEX_INDEX = new OutputPort("vertex_index", PortType.INT);
 
     @Override
     public List<InputPort> inputs() {
@@ -40,7 +40,7 @@ public class NearestVertexNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(SELECTION, INDEX);
+        return List.of(SELECTION, VERTEX_INDEX);
     }
 
     @Override
@@ -56,7 +56,7 @@ public class NearestVertexNode implements MeshNode {
                 GEOMETRY.name, "Geometry bundle whose vertices are scanned.",
                 POINT.name, "World-space point resolved to its nearest vertex.",
                 SELECTION.name, "Per-vertex BOOLEAN mask with exactly the nearest vertex true.",
-                INDEX.name, "Index of the selected vertex, matching the selection field."
+                VERTEX_INDEX.name, "Index of the selected vertex, matching the selection field."
         );
     }
 
@@ -83,6 +83,6 @@ public class NearestVertexNode implements MeshNode {
             }
         }
         ctx.setOutput(SELECTION.name, new BoolField(sel));
-        ctx.setOutput(INDEX.name, index);
+        ctx.setOutput(VERTEX_INDEX.name, index);
     }
 }

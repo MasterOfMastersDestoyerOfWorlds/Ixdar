@@ -18,7 +18,7 @@ def strand_curve(length: FLOAT = 0.2, curl: FLOAT = 0.0, points: INT = 6) -> GEO
     second = combine_xyz(x=back.result, y=two_thirds.result, z=0.0)
     top = combine_xyz(x=0.0, y=length, z=0.0)
     path = curve_bezier(resolution=points, start=<0.0, 0.0, 0.0>, handle_start=first.vector, handle_end=second.vector, end=top.vector)
-    return(curve=path.geometry)
+    return(curve=path.curve)
 end
 
 # The radius profile of a taper: radius at the root, `tip` times it at the end of the strand.
@@ -27,7 +27,7 @@ def strand_taper(length: FLOAT = 0.2, radius: FLOAT = 0.005, tip: FLOAT = 0.0, c
     far = float_math(operation="MULTIPLY", a=length, b=reach.result)
     end_radius = float_math(operation="MULTIPLY", a=radius, b=tip)
     taper = curve_bezier(resolution=1, start=<radius, 0.0, 0.0>, end=combine_xyz(x=end_radius.result, y=far.result, z=0.0).vector)
-    return(curve=taper.geometry)
+    return(curve=taper.curve)
 end
 
 # A round strand: a tapered tube of `sides` sides along the strand curve, standing on +Y.
@@ -35,7 +35,7 @@ def hair_strand(length: FLOAT = 0.2, radius: FLOAT = 0.005, tip: FLOAT = 0.0, cu
     path = strand_curve(length=length, curl=curl, points=points)
     taper = strand_taper(length=length, radius=radius, tip=tip, curl=curl)
     tube = curve_to_mesh(curve=path.curve, radius_profile=taper.curve, resolution=sides)
-    return(mesh=tube.geometry)
+    return(mesh=tube.mesh)
 end
 
 # A flat strand: the same taper drawn with a cross-section of width twice the radius and a hair's thickness.
@@ -43,10 +43,10 @@ def hair_ribbon(length: FLOAT = 0.2, radius: FLOAT = 0.005, tip: FLOAT = 0.0, cu
     path = strand_curve(length=length, curl=curl, points=points)
     taper = strand_taper(length=length, radius=radius, tip=tip, curl=curl)
     diamond = circle_curve(radius=1.0, resolution=4)
-    upright = transform_geometry(geometry=diamond.geometry, rotation=<1.5707964, 0.0, 0.0>)
+    upright = transform_geometry(geometry=diamond.curve, rotation=<1.5707964, 0.0, 0.0>)
     flat = transform_geometry(geometry=upright.geometry, scale=<1.0, 0.1, 1.0>)
     strip = curve_to_mesh(curve=path.curve, profile_curve=flat.geometry, radius_profile=taper.curve)
-    return(mesh=strip.geometry)
+    return(mesh=strip.mesh)
 end
 
 # Fur over `surface`: `count` tapered tubes standing along the surface normal, each shortened by up to
@@ -55,26 +55,26 @@ def hair(surface: GEOMETRY_BUNDLE, count: INT = 500, length: FLOAT = 0.2, length
     roots = scatter_points(surface=surface, count=count, seed=seed)
     strand = hair_strand(length=length, radius=radius, tip=tip, curl=curl, sides=sides, points=points)
     lowest = float_math(operation="SUBTRACT", a=1.0, b=length_jitter)
-    shorten = random_value(mode="FLOAT", domain="POINT", geometry=roots.geometry, min=lowest.result, max=1.0, seed=seed)
+    shorten = random_value(mode="FLOAT", domain="POINT", geometry=roots.points, min=lowest.result, max=1.0, seed=seed)
     stand = align_rotation_to_vector(vector=roots.normal)
-    fur = instance_on_points(points=roots.geometry, instance=strand.mesh, rotation=stand.rotation, uniform_scale=shorten.float_out)
-    return(geometry=fur.geometry)
+    fur = instance_on_points(points=roots.points, instance=strand.mesh, rotation=stand.rotation, uniform_scale=shorten.float_out)
+    return(geometry=fur.instances)
 end
 
 # Give a bundle of open fibers thickness, tapering each toward its last point.
 def hair_lock(curves: GEOMETRY_BUNDLE, radius: FLOAT = 0.004, sides: INT = 4) -> GEOMETRY_BUNDLE:
     taper = float_curve(points="0,1, 0.75,0.85, 1,0.1")
     swept = curve_to_mesh(curve=curves, radius=radius, radius_closure=taper.closure, resolution=sides, fill_caps=false)
-    return(geometry=swept.geometry)
+    return(geometry=swept.mesh)
 end
 
 # Reconstruct a lock from a center path and a radius ramp before sampling the mesh.
 def lock_envelope(path: STRING, profile: STRING, stations: INT = 40, sides: INT = 12, width: FLOAT = 1.0) -> GEOMETRY_BUNDLE:
     guide = curve_through_points(points=path, resolution=8)
-    sampled = resample_curve(curve=guide.geometry, mode=COUNT, count=stations)
+    sampled = resample_curve(curve=guide.curve, mode=COUNT, count=stations)
     envelope_width = float_curve(points=profile)
-    skin = curve_to_mesh(curve=sampled.geometry, radius=width, radius_closure=envelope_width.closure, resolution=sides, fill_caps=false)
-    return(mesh=skin.geometry)
+    skin = curve_to_mesh(curve=sampled.curve, radius=width, radius_closure=envelope_width.closure, resolution=sides, fill_caps=false)
+    return(mesh=skin.mesh)
 end
 
 # The path describes the silhouette only. The strands use the resulting surface.
@@ -90,7 +90,7 @@ def curl_lock(path: STRING, seed: INT, width: FLOAT = 0.12, curl: FLOAT = 0.08, 
     tube = lock_envelope(path=path, stations=sections, width=width, sides=12, profile="0,0.63, 0.16,0.95, 0.4,0.84, 0.76,1, 0.91,0.86, 1,0.62")
     # An uncapped sweep stores each ring consecutively. Move all twelve corners together.
     index = input_vertex_index(geometry=tube.mesh)
-    ring = float_math(operation="DIVIDE", a=index.result, b=12)
+    ring = float_math(operation="DIVIDE", a=index.vertex_index, b=12)
     fraction = float_math(operation="FRACT", a=ring.result)
     station = float_math(operation="SUBTRACT", a=ring.result, b=fraction.result)
     last = float_math(operation="SUBTRACT", a=sections, b=1)

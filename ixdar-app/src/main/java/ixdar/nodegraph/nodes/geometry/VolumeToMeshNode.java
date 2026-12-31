@@ -20,7 +20,7 @@ import ixdar.nodegraph.field.FieldBroadcast;
 public class VolumeToMeshNode implements MeshNode {
     public static final InputPort VOLUME = new InputPort("volume", PortType.VOLUME, null);
     public static final InputPort LEVEL = new InputPort("level", PortType.FLOAT, 0f, -10f, 10f);
-    public static final OutputPort GEOMETRY_OUT = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
+    public static final OutputPort MESH = new OutputPort("mesh", PortType.GEOMETRY_BUNDLE);
 
     @Override
     public List<InputPort> inputs() {
@@ -29,7 +29,7 @@ public class VolumeToMeshNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(GEOMETRY_OUT);
+        return List.of(MESH);
     }
 
     @Override
@@ -43,7 +43,7 @@ public class VolumeToMeshNode implements MeshNode {
         return Map.of(
                 VOLUME.name, "Scalar volume, e.g. silhouette_hull's; values above the level are inside.",
                 LEVEL.name, "Value the surface passes through; 0 for a signed distance.",
-                GEOMETRY_OUT.name, "Triangle mesh wound outward, crossing points placed linearly along lattice edges.");
+                MESH.name, "Triangle mesh wound outward, crossing points placed linearly along lattice edges.");
     }
 
     @Override
@@ -51,7 +51,7 @@ public class VolumeToMeshNode implements MeshNode {
         VoxelGrid volume = ctx.getInput(VOLUME.name, VoxelGrid.class);
         float level = FieldBroadcast.floatScalarOrDefault(
                 FieldBroadcast.getInputOrDefault(ctx, LEVEL.name, LEVEL.defaultValue), 0f);
-        ctx.setOutput(GEOMETRY_OUT.name, volume == null ? GeometryBundle.empty()
+        ctx.setOutput(MESH.name, volume == null ? GeometryBundle.empty()
                 : GeometryBundle.ofMesh(MarchingTetrahedra.extract(volume, level)));
     }
 }

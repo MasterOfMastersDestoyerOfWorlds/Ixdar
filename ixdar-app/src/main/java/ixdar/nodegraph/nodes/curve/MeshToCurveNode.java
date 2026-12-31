@@ -35,7 +35,7 @@ public class MeshToCurveNode implements MeshNode {
 
     public static final InputPort GEOMETRY = new InputPort("geometry", PortType.GEOMETRY_BUNDLE, null);
     public static final InputPort SOURCE = new InputPort("source", PortType.STRING, ALL_EDGES);
-    public static final OutputPort GEOMETRY_OUT = new OutputPort(GEOMETRY.name, PortType.GEOMETRY_BUNDLE);
+    public static final OutputPort CURVE = new OutputPort("curve", PortType.GEOMETRY_BUNDLE);
 
     @Override
     public String description() {
@@ -45,7 +45,8 @@ public class MeshToCurveNode implements MeshNode {
     @Override
     public Map<String, String> socketDocs() {
         return Map.of(
-                GEOMETRY.name, "Input: source mesh to extract curves from. Output: extracted curve geometry bundle (polylines).",
+                GEOMETRY.name, "Source mesh to extract curves from.",
+                CURVE.name, "Extracted curve geometry bundle (polylines).",
                 SOURCE.name, "ALL_EDGES, BOUNDARY or SECTION. Each plane intersection gives separate closed loops or open paths. A miss returns empty geometry.",
                 ORIGIN.name, "Point on the first section plane.",
                 NORMAL.name, "Nonzero section plane normal. Its length is ignored.",
@@ -61,19 +62,19 @@ public class MeshToCurveNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(GEOMETRY_OUT);
+        return List.of(CURVE);
     }
 
     @Override
     public void evaluate(NodeContext ctx) {
         GeometryBundle gb = ctx.getInput(GEOMETRY.name, GeometryBundle.class);
         if (gb == null) {
-            ctx.setOutput(GEOMETRY.name,GeometryBundle.empty());
+            ctx.setOutput(CURVE.name,GeometryBundle.empty());
             return;
         }
         MeshTopology mesh = gb.mesh();
         if (mesh == null || mesh.edgeCount() == 0) {
-            ctx.setOutput(GEOMETRY.name,gb.withSlot(CurveGeometry.SLOT, CurveGeometry.singlePolyline(new PackedPoints(), false)));
+            ctx.setOutput(CURVE.name,gb.withSlot(CurveGeometry.SLOT, CurveGeometry.singlePolyline(new PackedPoints(), false)));
             return;
         }
 
@@ -162,13 +163,13 @@ public class MeshToCurveNode implements MeshNode {
                 }
             }
             GeometryBundle result = GeometryBundle.empty();
-            ctx.setOutput(GEOMETRY.name, contours.lines.isEmpty() ? result : result.withSlot(CurveGeometry.SLOT, contours.geometry()));
+            ctx.setOutput(CURVE.name, contours.lines.isEmpty() ? result : result.withSlot(CurveGeometry.SLOT, contours.geometry()));
             return;
         }
         if ("BOUNDARY".equalsIgnoreCase(source.trim())) {
             CurveGeometry boundary = boundaryPolyline(mesh);
             if (boundary != null && boundary.pointCount() >= 2) {
-                ctx.setOutput(GEOMETRY.name,gb.withSlot(CurveGeometry.SLOT, boundary));
+                ctx.setOutput(CURVE.name,gb.withSlot(CurveGeometry.SLOT, boundary));
                 return;
             }
         }
@@ -186,7 +187,7 @@ public class MeshToCurveNode implements MeshNode {
             off[i] = 2 * i;
         }
         CurveGeometry curve = new CurveGeometry(pts, off);
-        ctx.setOutput(GEOMETRY.name,gb.withSlot(CurveGeometry.SLOT, curve));
+        ctx.setOutput(CURVE.name,gb.withSlot(CurveGeometry.SLOT, curve));
     }
 
     /**

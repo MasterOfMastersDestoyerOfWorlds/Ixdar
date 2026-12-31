@@ -49,7 +49,7 @@ public class BiRailLoftNode implements MeshNode {
     public static final InputPort DEPTH_SCALE = new InputPort("depth_scale", PortType.FLOAT, 1f, -100f, 100f);
     public static final InputPort ISO_CURVE_T = new InputPort("iso_curve_t", PortType.FLOAT, -1f, -1f, 1f);
     public static final InputPort THICKNESS = new InputPort("thickness", PortType.FLOAT, 0.001f, 0f, 10f);
-    public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
+    public static final OutputPort MESH = new OutputPort("mesh", PortType.GEOMETRY_BUNDLE);
     public static final OutputPort ISO_CURVE = new OutputPort("iso_curve", PortType.GEOMETRY_BUNDLE);
     public static final OutputPort BOUNDARY_A = new OutputPort("boundary_a", PortType.GEOMETRY_BUNDLE);
     public static final OutputPort BOUNDARY_B = new OutputPort("boundary_b", PortType.GEOMETRY_BUNDLE);
@@ -72,7 +72,7 @@ public class BiRailLoftNode implements MeshNode {
                 Map.entry(DEPTH_SCALE.name, "Multiplier on profile depth. 1 = as-authored; 0 = flat sheet."),
                 Map.entry(ISO_CURVE_T.name, "If ≥ 0, also output an iso-curve at this U parameter. -1 = disabled."),
                 Map.entry(THICKNESS.name, "Solidify thickness for closed shells. 0 = open surface. Typical 0.001."),
-                Map.entry(GEOMETRY.name, "Generated surface (possibly solidified)."),
+                Map.entry(MESH.name, "Generated surface (possibly solidified)."),
                 Map.entry(ISO_CURVE.name, "U-isocurve at iso_curve_t (empty if disabled)."),
                 Map.entry(BOUNDARY_A.name, "Ordered boundary curve on the rail_a side of the surface (for bridging)."),
                 Map.entry(BOUNDARY_B.name, "Ordered boundary curve on the rail_b side.")
@@ -86,7 +86,7 @@ public class BiRailLoftNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(GEOMETRY, ISO_CURVE, BOUNDARY_A, BOUNDARY_B);
+        return List.of(MESH, ISO_CURVE, BOUNDARY_A, BOUNDARY_B);
     }
 
     @Override
@@ -96,7 +96,7 @@ public class BiRailLoftNode implements MeshNode {
         CurveGeometry profileCg = extractCurve(ctx.getInput(PROFILE.name, GeometryBundle.class));
         CurveGeometry profileBCg = extractCurve(ctx.getInput(PROFILE_B.name, GeometryBundle.class));
         if (railACg == null || railBCg == null) {
-            ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
+            ctx.setOutput(MESH.name, GeometryBundle.empty());
             return;
         }
         boolean ruled = profileCg == null;
@@ -110,7 +110,7 @@ public class BiRailLoftNode implements MeshNode {
 
         boolean closedRails = railACg.closed[0];
         if (closedRails != railBCg.closed[0]) {
-            ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
+            ctx.setOutput(MESH.name, GeometryBundle.empty());
             return;
         }
         PackedPoints railA = railACg.resampled(xRes).curvePositions(0);
@@ -231,19 +231,23 @@ public class BiRailLoftNode implements MeshNode {
         mesh.computeNormals();
 
         MeshTopology finalMesh = thickness > 0f ? SolidifyMeshNode.solidify(mesh, thickness) : mesh;
-        ctx.setOutput(GEOMETRY.name, GeometryBundle.empty().withMesh(finalMesh));
+        ctx.setOutput(MESH.name, GeometryBundle.empty().withMesh(finalMesh));
 
-        if (isoCurvePositions != null) {
-            ctx.setOutput(ISO_CURVE.name, GeometryBundle.empty().withSlot(CurveGeometry.SLOT,
-                    CurveGeometry.singlePolyline(isoCurvePositions, closedRails)));
-        } else {
-            ctx.setOutput(ISO_CURVE.name, GeometryBundle.empty());
-        }
+        ctx.setOutput(ISO_CURVE.name, railCurve(isoCurvePositions, closedRails));
+        ctx.setOutput(BOUNDARY_A.name, railCurve(boundaryAPositions, closedRails));
+        ctx.setOutput(BOUNDARY_B.name, railCurve(boundaryBPositions, closedRails));
+    }
 
-        ctx.setOutput(BOUNDARY_A.name, GeometryBundle.empty().withSlot(CurveGeometry.SLOT,
-                CurveGeometry.singlePolyline(boundaryAPositions, closedRails)));
-        ctx.setOutput(BOUNDARY_B.name, GeometryBundle.empty().withSlot(CurveGeometry.SLOT,
-                CurveGeometry.singlePolyline(boundaryBPositions, closedRails)));
+    /**
+     * Bundles one longitudinal curve of the loft.
+     *
+     * @param positions sampled points, or null for a disabled iso-curve
+     * @param closed whether the rails close
+     * @return a polyline bundle or an empty bundle when disabled
+     */
+    private static GeometryBundle railCurve(PackedPoints positions, boolean closed) {
+        return positions == null ? GeometryBundle.empty() : GeometryBundle.empty().withSlot(
+                CurveGeometry.SLOT, CurveGeometry.singlePolyline(positions, closed));
     }
 
     /**

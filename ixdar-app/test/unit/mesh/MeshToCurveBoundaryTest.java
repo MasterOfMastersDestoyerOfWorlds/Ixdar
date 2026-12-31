@@ -66,7 +66,7 @@ class MeshToCurveBoundaryTest {
         context.setInput(MeshToCurveNode.GEOMETRY.name, GeometryBundle.ofMesh(HalfEdgeMeshOps.bulkAllocateMixed(points, faceSizes, indices)));
         context.setInput(MeshToCurveNode.SOURCE.name, BOUNDARY);
         new MeshToCurveNode().evaluate(context);
-        return CurveGeometry.of(context.getOutput(MeshToCurveNode.GEOMETRY_OUT.name, GeometryBundle.class));
+        return CurveGeometry.of(context.getOutput(MeshToCurveNode.CURVE.name, GeometryBundle.class));
     }
 
     private static List<Double> areas(CurveGeometry curves) {

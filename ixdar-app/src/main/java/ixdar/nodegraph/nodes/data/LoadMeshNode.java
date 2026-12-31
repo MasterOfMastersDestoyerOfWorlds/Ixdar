@@ -27,7 +27,7 @@ public class LoadMeshNode implements MeshNode {
 
     public static final InputPort PATH = new InputPort("path", PortType.STRING, "");
     public static final InputPort TRIANGULATE_PLY = new InputPort("triangulate_ply", PortType.BOOLEAN, false);
-    public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
+    public static final OutputPort MESH = new OutputPort("mesh", PortType.GEOMETRY_BUNDLE);
 
     @Override
     public List<InputPort> inputs() {
@@ -36,7 +36,7 @@ public class LoadMeshNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(GEOMETRY);
+        return List.of(MESH);
     }
 
     @Override
@@ -57,7 +57,7 @@ public class LoadMeshNode implements MeshNode {
                         + " variable, else the home directory.",
                 TRIANGULATE_PLY.name, "Split PLY polygons into triangle fans as OBJ does, for triangle-only"
                         + " operations such as repair_mesh. Other formats are unaffected.",
-                GEOMETRY.name, "The loaded mesh as a geometry bundle; glTF files weld duplicate "
+                MESH.name, "The loaded mesh as a geometry bundle; glTF files weld duplicate "
                         + "positions and add the " + CornerUvField.SLOT
                         + " slot holding TEXCOORD_0 as a per-corner UvField."
         );
@@ -68,13 +68,13 @@ public class LoadMeshNode implements MeshNode {
         Object pathInput = FieldBroadcast.getInputOrDefault(ctx, PATH.name, PATH.defaultValue);
         String path = pathInput instanceof String text ? text : "";
         if (path.isEmpty()) {
-            ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
+            ctx.setOutput(MESH.name, GeometryBundle.empty());
             return;
         }
         try {
             boolean triangulate = FieldBroadcast.boolAt(FieldBroadcast.getInputOrDefault(ctx,
                     TRIANGULATE_PLY.name, TRIANGULATE_PLY.defaultValue), 0, false);
-            ctx.setOutput(GEOMETRY.name, triangulate
+            ctx.setOutput(MESH.name, triangulate
                     ? MeshLoader.loadBundle(MeshLoader.resolve(ctx, path).toString(), true)
                     : MeshLoader.loadBundle(ctx, path));
         } catch (IOException e) {

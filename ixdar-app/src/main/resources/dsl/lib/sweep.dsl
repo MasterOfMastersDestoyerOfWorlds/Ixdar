@@ -6,10 +6,10 @@
 # panel leaves them open so its rim is a boundary loop.
 def sweep_tube(start: VECTOR3 = <0.0, 0.0, 0.0>, end: VECTOR3 = <0.0, 1.0, 0.0>, ring: FLOAT = 0.05, depth: FLOAT = 1.0, profile: STRING = "0,1,1,1", segments: INT = 20, closed_ends: BOOLEAN = true, spacing: FLOAT = 0.04) -> GEOMETRY_BUNDLE:
     axis = curve_bezier(resolution=2, start=start, handle_start=start, handle_end=end, end=end, mode=CUBIC)
-    fine = resample_curve(curve=axis.geometry, length=spacing)
+    fine = resample_curve(curve=axis.curve, length=spacing)
     circle = circle_curve(radius=ring, resolution=segments)
-    section = transform_geometry(geometry=circle.geometry, scale=<1.0, 1.0, depth>, rotation=<-1.5707963, 0.0, 0.0>)
+    section = transform_geometry(geometry=circle.curve, scale=<1.0, 1.0, depth>, rotation=<-1.5707963, 0.0, 0.0>)
     taper = float_curve(points=profile)
-    tube = curve_to_mesh(curve=fine.geometry, profile_curve=section.geometry, radius_closure=taper.closure, fill_caps=closed_ends)
-    return(mesh=tube.geometry)
+    tube = curve_to_mesh(curve=fine.curve, profile_curve=section.geometry, radius_closure=taper.closure, fill_caps=closed_ends)
+    return(mesh=tube.mesh)
 end

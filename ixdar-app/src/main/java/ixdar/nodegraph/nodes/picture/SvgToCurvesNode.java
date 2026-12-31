@@ -34,7 +34,7 @@ public class SvgToCurvesNode implements MeshNode {
 
     public static final InputPort MATCH = new InputPort("match", PortType.STRING, ViewTracePairing.MATCH_PATH);
 
-    public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
+    public static final OutputPort CURVE = new OutputPort("curve", PortType.GEOMETRY_BUNDLE);
 
     public static final OutputPort PAIRED = new OutputPort("paired", PortType.GEOMETRY_BUNDLE);
 
@@ -45,7 +45,7 @@ public class SvgToCurvesNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(GEOMETRY, PAIRED);
+        return List.of(CURVE, PAIRED);
     }
 
     @Override
@@ -85,7 +85,7 @@ public class SvgToCurvesNode implements MeshNode {
                         + "paired stroke also appears flat. Exact for orthographic cells; a perspective cell "
                         + "lays its stroke on the plane through its orbit centre as `geometry` does.",
                 SVG.name, "SVG text, or a path resolved as stroke_sculpt resolves its svg.",
-                GEOMETRY.name, "One world curve per shape, closed for a polygon or a polyline ending where it "
+                CURVE.name, "One world curve per shape, closed for a polygon or a polyline ending where it "
                         + "starts, with curve attributes " + StrokeSketch.VIEW_ATTRIBUTE + " (its cell), "
                         + StrokeSketch.DEPTH_CURVE_ATTRIBUTE + " and " + StrokeSketch.RADIUS_CURVE_ATTRIBUTE
                         + " (data-depth and data-radius, 0 when absent) and " + StrokeSketch.SILHOUETTE_CURVE_ATTRIBUTE
@@ -96,7 +96,7 @@ public class SvgToCurvesNode implements MeshNode {
     public void evaluate(NodeContext ctx) {
         String source = ctx.getInputValue(SVG.name) instanceof String text ? text.trim() : "";
         if (source.isEmpty()) {
-            ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
+            ctx.setOutput(CURVE.name, GeometryBundle.empty());
             ctx.setOutput(PAIRED.name, GeometryBundle.empty());
             return;
         }
@@ -143,14 +143,14 @@ public class SvgToCurvesNode implements MeshNode {
             }
         }
         if (closed.length == 0) {
-            ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
+            ctx.setOutput(CURVE.name, GeometryBundle.empty());
             return;
         }
         CurveGeometry curves = new CurveGeometry(positions, offsets, closed, Map.of(), Map.of(
                 StrokeSketch.VIEW_ATTRIBUTE, attributes[0], StrokeSketch.DEPTH_CURVE_ATTRIBUTE, attributes[1],
                 StrokeSketch.RADIUS_CURVE_ATTRIBUTE, attributes[2], StrokeSketch.SILHOUETTE_CURVE_ATTRIBUTE,
                 attributes[3]));
-        ctx.setOutput(GEOMETRY.name, GeometryBundle.empty().withSlot(CurveGeometry.SLOT, curves)
+        ctx.setOutput(CURVE.name, GeometryBundle.empty().withSlot(CurveGeometry.SLOT, curves)
                 .withSlot(StrokeSketch.TEMPLATE_SLOT, sketch.text));
     }
 

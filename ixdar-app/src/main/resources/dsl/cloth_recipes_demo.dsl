@@ -8,7 +8,7 @@ from lib.cloth import *
 body = mannequin(arm_angle=0.3)
 
 wide = sweep_tube(start=<0.0, 0.8, 0.0>, end=<0.0, 1.4, 0.0>, ring=0.4, depth=0.7, profile="0,1.2,0.5,1.0,1,0.4", segments=48, closed_ends=false, spacing=0.03)
-height = separate_xyz(vector=input_position(geometry=wide.mesh).vector)
+height = separate_xyz(vector=input_position(geometry=wide.mesh).position)
 yoke_weight = float_math(operation=MINIMUM, a=float_math(operation=MAXIMUM, a=(height.y - 0.95) / 0.3, b=0.0).result, b=1.0)
 yoke = cloth_blend(sheet=wide.mesh, body=body.mesh, weight=yoke_weight.result, ease=0.015)
 yoke_shell = cloth_loose(sheet=yoke.sheet, thickness=0.004, tag="yoke")

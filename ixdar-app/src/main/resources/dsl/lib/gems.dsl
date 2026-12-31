@@ -17,25 +17,25 @@
 # A straight profile segment from (r0, y0) to (r1, y1) in the XY plane.
 def profile_segment(r0: FLOAT, y0: FLOAT, r1: FLOAT, y1: FLOAT) -> GEOMETRY_BUNDLE:
     line = curve_bezier(resolution=1, start=<r0, y0, 0.0>, end=<r1, y1, 0.0>)
-    return(curve=line.geometry)
+    return(curve=line.curve)
 end
 
 # A straight outline segment from (x0, y0) to (x1, y1) in the XY plane.
 def outline_segment(x0: FLOAT, y0: FLOAT, x1: FLOAT, y1: FLOAT) -> GEOMETRY_BUNDLE:
     line = curve_bezier(resolution=1, start=<x0, y0, 0.0>, end=<x1, y1, 0.0>)
-    return(curve=line.geometry)
+    return(curve=line.curve)
 end
 
 # The axis every stone is swept along: a unit line up +Y. Ring heights run past its ends.
 def gem_axis() -> GEOMETRY_BUNDLE:
     line = curve_bezier(resolution=1, start=<0.0, 0.0, 0.0>, end=<0.0, 1.0, 0.0>)
-    return(curve=line.geometry)
+    return(curve=line.curve)
 end
 
 # Round outline with `steps` corners, first corner on +X.
 def outline_round(steps: INT = 24) -> GEOMETRY_BUNDLE:
     circle = circle_curve(radius=1.0, resolution=steps)
-    flat = transform_geometry(geometry=circle.geometry, rotation=<1.5707964, 0.0, 0.0>)
+    flat = transform_geometry(geometry=circle.curve, rotation=<1.5707964, 0.0, 0.0>)
     return(curve=flat.geometry)
 end
 
@@ -45,8 +45,8 @@ def outline_square() -> GEOMETRY_BUNDLE:
     top = outline_segment(x0=1.0, y0=1.0, x1=-1.0, y1=1.0)
     left = outline_segment(x0=-1.0, y0=1.0, x1=-1.0, y1=-1.0)
     j1 = join_curves(curve_a=right.curve, curve_b=top.curve)
-    j2 = join_curves(curve_a=j1.geometry, curve_b=left.curve)
-    return(curve=j2.geometry)
+    j2 = join_curves(curve_a=j1.curve, curve_b=left.curve)
+    return(curve=j2.curve)
 end
 
 # Square with its four corners cut off, the emerald outline: `cut` along X and `cut_y` along Y, each
@@ -64,12 +64,12 @@ def outline_cut_corner(cut: FLOAT = 0.2, cut_y: FLOAT = 0.2) -> GEOMETRY_BUNDLE:
     s6 = outline_segment(x0=-1.0, y0=low_y.result, x1=low.result, y1=-1.0)
     s7 = outline_segment(x0=low.result, y0=-1.0, x1=inner.result, y1=-1.0)
     j1 = join_curves(curve_a=s1.curve, curve_b=s2.curve)
-    j2 = join_curves(curve_a=j1.geometry, curve_b=s3.curve)
-    j3 = join_curves(curve_a=j2.geometry, curve_b=s4.curve)
-    j4 = join_curves(curve_a=j3.geometry, curve_b=s5.curve)
-    j5 = join_curves(curve_a=j4.geometry, curve_b=s6.curve)
-    j6 = join_curves(curve_a=j5.geometry, curve_b=s7.curve)
-    return(curve=j6.geometry)
+    j2 = join_curves(curve_a=j1.curve, curve_b=s3.curve)
+    j3 = join_curves(curve_a=j2.curve, curve_b=s4.curve)
+    j4 = join_curves(curve_a=j3.curve, curve_b=s5.curve)
+    j5 = join_curves(curve_a=j4.curve, curve_b=s6.curve)
+    j6 = join_curves(curve_a=j5.curve, curve_b=s7.curve)
+    return(curve=j6.curve)
 end
 
 # Square with its corners rounded by `corner` (a fraction of the half width): the cushion outline.
@@ -84,14 +84,14 @@ def outline_cushion(corner: FLOAT = 0.35) -> GEOMETRY_BUNDLE:
     c3 = curve_bezier(resolution=4, start=<-1.0, low.result, 0.0>, handle_start=<-1.0, -1.0, 0.0>, handle_end=<-1.0, -1.0, 0.0>, end=<low.result, -1.0, 0.0>)
     s4 = outline_segment(x0=low.result, y0=-1.0, x1=inner.result, y1=-1.0)
     c4 = curve_bezier(resolution=4, start=<inner.result, -1.0, 0.0>, handle_start=<1.0, -1.0, 0.0>, handle_end=<1.0, -1.0, 0.0>, end=<1.0, low.result, 0.0>)
-    j1 = join_curves(curve_a=s1.curve, curve_b=c1.geometry)
-    j2 = join_curves(curve_a=j1.geometry, curve_b=s2.curve)
-    j3 = join_curves(curve_a=j2.geometry, curve_b=c2.geometry)
-    j4 = join_curves(curve_a=j3.geometry, curve_b=s3.curve)
-    j5 = join_curves(curve_a=j4.geometry, curve_b=c3.geometry)
-    j6 = join_curves(curve_a=j5.geometry, curve_b=s4.curve)
-    j7 = join_curves(curve_a=j6.geometry, curve_b=c4.geometry)
-    return(curve=j7.geometry)
+    j1 = join_curves(curve_a=s1.curve, curve_b=c1.curve)
+    j2 = join_curves(curve_a=j1.curve, curve_b=s2.curve)
+    j3 = join_curves(curve_a=j2.curve, curve_b=c2.curve)
+    j4 = join_curves(curve_a=j3.curve, curve_b=s3.curve)
+    j5 = join_curves(curve_a=j4.curve, curve_b=c3.curve)
+    j6 = join_curves(curve_a=j5.curve, curve_b=s4.curve)
+    j7 = join_curves(curve_a=j6.curve, curve_b=c4.curve)
+    return(curve=j7.curve)
 end
 
 # The outline a cut is swept with, by number: 0 round with `steps` corners, 1 square, 2 cushion
@@ -122,8 +122,8 @@ def gem_point(size: FLOAT = 1.0, aspect: FLOAT = 1.0, crown_height: FLOAT = 0.3,
     profile = join_curves(curve_a=upper.curve, curve_b=lower.curve)
     axis = gem_axis()
     shape = gem_outline(kind=outline, steps=4, corner=corner, aspect=aspect)
-    solid = curve_to_mesh(curve=axis.curve, profile_curve=shape.curve, radius_profile=profile.geometry)
-    stretched = transform_geometry(geometry=solid.geometry, scale=<1.0, 1.0, aspect>)
+    solid = curve_to_mesh(curve=axis.curve, profile_curve=shape.curve, radius_profile=profile.curve)
+    stretched = transform_geometry(geometry=solid.mesh, scale=<1.0, 1.0, aspect>)
     faceted = split_sharp_edges(geometry=stretched.geometry, angle=5.0)
     return(mesh=faceted.geometry)
 end
@@ -139,11 +139,11 @@ def gem_table(size: FLOAT = 1.0, sides: INT = 8, aspect: FLOAT = 1.0, table_frac
     crown_facets = profile_segment(r0=table_radius.result, y0=crown.result, r1=half.result, y1=0.0)
     pavilion_facets = profile_segment(r0=half.result, y0=0.0, r1=0.0, y1=depth.result)
     upper = join_curves(curve_a=top.curve, curve_b=crown_facets.curve)
-    profile = join_curves(curve_a=upper.geometry, curve_b=pavilion_facets.curve)
+    profile = join_curves(curve_a=upper.curve, curve_b=pavilion_facets.curve)
     axis = gem_axis()
     shape = gem_outline(kind=outline, steps=sides, corner=corner, aspect=aspect)
-    solid = curve_to_mesh(curve=axis.curve, profile_curve=shape.curve, radius_profile=profile.geometry)
-    stretched = transform_geometry(geometry=solid.geometry, scale=<1.0, 1.0, aspect>)
+    solid = curve_to_mesh(curve=axis.curve, profile_curve=shape.curve, radius_profile=profile.curve)
+    stretched = transform_geometry(geometry=solid.mesh, scale=<1.0, 1.0, aspect>)
     faceted = split_sharp_edges(geometry=stretched.geometry, angle=5.0)
     return(mesh=faceted.geometry)
 end
@@ -163,13 +163,13 @@ def gem_step(size: FLOAT = 1.0, aspect: FLOAT = 1.4, rows: INT = 3, corner_cut: 
     top = profile_segment(r0=0.0, y0=crown.result, r1=table_radius.result, y1=crown.result)
     crown_rows = curve_bezier(resolution=rows, start=<table_radius.result, crown.result, 0.0>, handle_start=<crown_control.result, crown.result, 0.0>, end=<half.result, 0.0, 0.0>, mode="QUADRATIC")
     pavilion_rows = curve_bezier(resolution=rows, start=<half.result, 0.0, 0.0>, handle_start=<pavilion_control.result, culet_depth.result, 0.0>, end=<0.0, culet_depth.result, 0.0>, mode="QUADRATIC")
-    j1 = join_curves(curve_a=top.curve, curve_b=crown_rows.geometry)
-    profile = join_curves(curve_a=j1.geometry, curve_b=pavilion_rows.geometry)
+    j1 = join_curves(curve_a=top.curve, curve_b=crown_rows.curve)
+    profile = join_curves(curve_a=j1.curve, curve_b=pavilion_rows.curve)
     corner_y = float_math(operation="DIVIDE", a=corner_cut, b=aspect)
     outline = outline_cut_corner(cut=corner_cut, cut_y=corner_y.result)
     axis = gem_axis()
-    solid = curve_to_mesh(curve=axis.curve, profile_curve=outline.curve, radius_profile=profile.geometry)
-    stretched = transform_geometry(geometry=solid.geometry, scale=<1.0, 1.0, aspect>)
+    solid = curve_to_mesh(curve=axis.curve, profile_curve=outline.curve, radius_profile=profile.curve)
+    stretched = transform_geometry(geometry=solid.mesh, scale=<1.0, 1.0, aspect>)
     faceted = split_sharp_edges(geometry=stretched.geometry, angle=5.0)
     return(mesh=faceted.geometry)
 end
@@ -183,8 +183,8 @@ def gem_rose_6(size: FLOAT = 1.0, aspect: FLOAT = 1.0, crown_height: FLOAT = 0.3
     profile = join_curves(curve_a=slope.curve, curve_b=back.curve)
     axis = gem_axis()
     shape = gem_outline(kind=outline, steps=6, corner=corner, aspect=aspect)
-    solid = curve_to_mesh(curve=axis.curve, profile_curve=shape.curve, radius_profile=profile.geometry)
-    stretched = transform_geometry(geometry=solid.geometry, scale=<1.0, 1.0, aspect>)
+    solid = curve_to_mesh(curve=axis.curve, profile_curve=shape.curve, radius_profile=profile.curve)
+    stretched = transform_geometry(geometry=solid.mesh, scale=<1.0, 1.0, aspect>)
     faceted = split_sharp_edges(geometry=stretched.geometry, angle=5.0)
     return(mesh=faceted.geometry)
 end
@@ -199,11 +199,11 @@ def gem_rose(size: FLOAT = 1.0, aspect: FLOAT = 1.0, crown_height: FLOAT = 0.3, 
     slope = profile_segment(r0=star_radius.result, y0=star_height.result, r1=half.result, y1=0.0)
     back = profile_segment(r0=half.result, y0=0.0, r1=0.0, y1=0.0)
     upper = join_curves(curve_a=apex.curve, curve_b=slope.curve)
-    profile = join_curves(curve_a=upper.geometry, curve_b=back.curve)
+    profile = join_curves(curve_a=upper.curve, curve_b=back.curve)
     axis = gem_axis()
     shape = gem_outline(kind=outline, steps=6, corner=corner, aspect=aspect)
-    solid = curve_to_mesh(curve=axis.curve, profile_curve=shape.curve, radius_profile=profile.geometry)
-    stretched = transform_geometry(geometry=solid.geometry, scale=<1.0, 1.0, aspect>)
+    solid = curve_to_mesh(curve=axis.curve, profile_curve=shape.curve, radius_profile=profile.curve)
+    stretched = transform_geometry(geometry=solid.mesh, scale=<1.0, 1.0, aspect>)
     faceted = split_sharp_edges(geometry=stretched.geometry, angle=5.0)
     return(mesh=faceted.geometry)
 end
@@ -223,17 +223,17 @@ def gem_rose_24(size: FLOAT = 1.0, aspect: FLOAT = 1.0, crown_height: FLOAT = 0.
     slope = profile_segment(r0=middle_radius.result, y0=middle_height.result, r1=half.result, y1=0.0)
     back = profile_segment(r0=half.result, y0=0.0, r1=0.0, y1=0.0)
     j1 = join_curves(curve_a=apex.curve, curve_b=star.curve)
-    j2 = join_curves(curve_a=j1.geometry, curve_b=slope.curve)
-    profile = join_curves(curve_a=j2.geometry, curve_b=back.curve)
-    ring = input_vertex_index(geometry=profile.geometry)
-    below_apex = float_math(operation="MAXIMUM", a=float_math(operation="SUBTRACT", a=ring.result, b=1.0).result, b=0.0)
+    j2 = join_curves(curve_a=j1.curve, curve_b=slope.curve)
+    profile = join_curves(curve_a=j2.curve, curve_b=back.curve)
+    ring = input_vertex_index(geometry=profile.curve)
+    below_apex = float_math(operation="MAXIMUM", a=float_math(operation="SUBTRACT", a=ring.vertex_index, b=1.0).result, b=0.0)
     turned = float_math(operation="MINIMUM", a=below_apex.result, b=1.0)
     half_turn = float_math(operation="DIVIDE", a=3.1415927, b=sides)
     half_facet = float_math(operation="MULTIPLY", a=turned.result, b=half_turn.result)
     axis = gem_axis()
     shape = gem_outline(kind=outline, steps=sides, corner=corner, aspect=aspect)
-    solid = curve_to_mesh(curve=axis.curve, profile_curve=shape.curve, radius_profile=profile.geometry, twist=half_facet.result)
-    stretched = transform_geometry(geometry=solid.geometry, scale=<1.0, 1.0, aspect>)
+    solid = curve_to_mesh(curve=axis.curve, profile_curve=shape.curve, radius_profile=profile.curve, twist=half_facet.result)
+    stretched = transform_geometry(geometry=solid.mesh, scale=<1.0, 1.0, aspect>)
     faceted = split_sharp_edges(geometry=stretched.geometry, angle=5.0)
     return(mesh=faceted.geometry)
 end
@@ -250,11 +250,11 @@ def gem_cabochon(size: FLOAT = 1.0, aspect: FLOAT = 1.0, crown_height: FLOAT = 0
     back_up = float_math(operation="MULTIPLY", a=below.result, b=0.5522848)
     arc = curve_bezier(resolution=12, start=<0.0, dome.result, 0.0>, handle_start=<across.result, dome.result, 0.0>, handle_end=<half.result, up.result, 0.0>, end=<half.result, 0.0, 0.0>)
     underside = curve_bezier(resolution=8, start=<half.result, 0.0, 0.0>, handle_start=<half.result, back_up.result, 0.0>, handle_end=<across.result, below.result, 0.0>, end=<0.0, below.result, 0.0>)
-    profile = join_curves(curve_a=arc.geometry, curve_b=underside.geometry)
+    profile = join_curves(curve_a=arc.curve, curve_b=underside.curve)
     axis = gem_axis()
     shape = gem_outline(kind=outline, steps=segments, corner=corner, aspect=aspect)
-    solid = curve_to_mesh(curve=axis.curve, profile_curve=shape.curve, radius_profile=profile.geometry)
-    stretched = transform_geometry(geometry=solid.geometry, scale=<1.0, 1.0, aspect>)
+    solid = curve_to_mesh(curve=axis.curve, profile_curve=shape.curve, radius_profile=profile.curve)
+    stretched = transform_geometry(geometry=solid.mesh, scale=<1.0, 1.0, aspect>)
     return(mesh=stretched.geometry)
 end
 
@@ -270,7 +270,7 @@ def gem_pearl_drop(size: FLOAT = 1.0, drop: FLOAT = 0.8, segments: INT = 24, rin
     half = float_math(operation="MULTIPLY", a=size, b=0.5)
     sphere = gem_pearl(size=size, segments=segments, rings=rings)
     position = input_position(geometry=sphere.mesh)
-    axes = separate_xyz(vector=position.vector)
+    axes = separate_xyz(vector=position.position)
     unit_up = float_math(operation="MAXIMUM", a=float_math(operation="DIVIDE", a=axes.y, b=half.result).result, b=0.0)
     pull = float_math(operation="MULTIPLY", a=unit_up.result, b=drop)
     waist = float_math(operation="MULTIPLY", a=pull.result, b=-0.5)
@@ -284,7 +284,7 @@ end
 def gem_pearl_baroque(size: FLOAT = 1.0, drop: FLOAT = 0.3, irregularity: FLOAT = 0.25, lobe_size: FLOAT = 0.6, seed: INT = 0, segments: INT = 24, rings: INT = 12) -> GEOMETRY_BUNDLE:
     base = gem_pearl_drop(size=size, drop=drop, segments=segments, rings=rings)
     position = input_position(geometry=base.mesh)
-    axes = separate_xyz(vector=position.vector)
+    axes = separate_xyz(vector=position.position)
     lobes = noise_field(geometry=base.mesh, scale=float_math(operation="MULTIPLY", a=size, b=lobe_size).result, seed=seed)
     grow = float_math(operation="MULTIPLY", a=lobes.result, b=irregularity)
     offset = combine_xyz(x=float_math(operation="MULTIPLY", a=axes.x, b=grow.result).result, y=float_math(operation="MULTIPLY", a=axes.y, b=grow.result).result, z=float_math(operation="MULTIPLY", a=axes.z, b=grow.result).result)

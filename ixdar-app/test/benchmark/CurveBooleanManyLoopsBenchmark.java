@@ -81,7 +81,7 @@ public final class CurveBooleanManyLoopsBenchmark {
                 .with(CurveBooleanNode.B, PlanarFixtures.curves(tools))
                 .with(CurveBooleanNode.OPERATION, CurveBooleanNode.INTERSECTION)
                 .eval()
-                .output(CurveBooleanNode.GEOMETRY, GeometryBundle.class);
+                .output(CurveBooleanNode.CURVE, GeometryBundle.class);
         double kept = PlanarFixtures.loops(clipped).stream().mapToDouble(Polygons::area).sum();
         assertEquals(expected, kept, AREA_TOLERANCE * toolCount);
     }

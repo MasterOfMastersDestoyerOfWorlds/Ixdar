@@ -90,13 +90,13 @@ class CurveSegmentsTest {
         assertOnCircle(full, CENTRE, RADIUS);
 
         CurveGeometry angles = curve(circleNode().with(CircleCurveNode.START_ANGLE, 30f)
-                .with(CircleCurveNode.END_ANGLE, 200f), CircleCurveNode.GEOMETRY);
+                .with(CircleCurveNode.END_ANGLE, 200f), CircleCurveNode.CURVE);
         assertOnCircle(angles, CENTRE, RADIUS);
         assertEquals(2, angles.segments.curveOffsets[1], "170 degrees is two pieces");
 
         CurveGeometry three = curve(circleNode().with(CircleCurveNode.MODE, CircleCurveNode.THREE_POINTS)
                 .with(CircleCurveNode.START, vector(ARC_POINTS[0])).with(CircleCurveNode.MIDDLE, vector(ARC_POINTS[1]))
-                .with(CircleCurveNode.END, vector(ARC_POINTS[2])), CircleCurveNode.GEOMETRY);
+                .with(CircleCurveNode.END, vector(ARC_POINTS[2])), CircleCurveNode.CURVE);
         Vector3d start = new Vector3d(three.segments.controls[0], three.segments.controls[1],
                 three.segments.controls[2]);
         assertEquals(0.0, start.distance(ARC_POINTS[0]), TOLERANCE, "the shape starts at the first point");
@@ -143,7 +143,7 @@ class CurveSegmentsTest {
         merge.with(MergeCurvesNode.CURVE_INPUTS.get(0), bundle(fullCircle()));
         merge.with(MergeCurvesNode.CURVE_INPUTS.get(1), bundle(plain));
         merge.with(MergeCurvesNode.CURVE_INPUTS.get(2), bundle(bezier(RESOLUTION)));
-        CurveGeometry merged = curve(merge, MergeCurvesNode.GEOMETRY);
+        CurveGeometry merged = curve(merge, MergeCurvesNode.CURVE);
         assertEquals(3, merged.curveCount());
         assertTrue(merged.segments.has(0));
         assertFalse(merged.segments.has(1), "a curve with no shape stays without one");
@@ -157,7 +157,7 @@ class CurveSegmentsTest {
         CurveGeometry falling = line(1f, 1f, 2f, 0f);
         CurveGeometry joined = curve(new MapNodeContext(new JoinCurvesNode())
                 .with(JoinCurvesNode.CURVE_A, bundle(rising)).with(JoinCurvesNode.CURVE_B, bundle(falling))
-                .with(JoinCurvesNode.RADIUS, 0.3f).with(JoinCurvesNode.RESOLUTION, RESOLUTION), JoinCurvesNode.GEOMETRY);
+                .with(JoinCurvesNode.RADIUS, 0.3f).with(JoinCurvesNode.RESOLUTION, RESOLUTION), JoinCurvesNode.CURVE);
         CurveSegments shape = joined.segments;
         assertEquals(CurveSegments.LINE, shape.kinds[0]);
         assertEquals(CurveSegments.RATIONAL_QUADRATIC, shape.kinds[1], "the rounding is an arc");
@@ -175,7 +175,7 @@ class CurveSegmentsTest {
     void joiningCurvesWithoutShapesGivesNoShape() {
         CurveGeometry joined = curve(new MapNodeContext(new JoinCurvesNode())
                 .with(JoinCurvesNode.CURVE_A, bundle(line(0f, 0f, 1f, 0f)))
-                .with(JoinCurvesNode.CURVE_B, bundle(CurveGeometry.planar(new float[] { 1f, 0f, 1f, 1f }, false))), JoinCurvesNode.GEOMETRY);
+                .with(JoinCurvesNode.CURVE_B, bundle(CurveGeometry.planar(new float[] { 1f, 0f, 1f, 1f }, false))), JoinCurvesNode.CURVE);
         assertFalse(joined.segments.any());
     }
 
@@ -184,7 +184,7 @@ class CurveSegmentsTest {
         CurveGeometry circle = fullCircle();
         CurveGeometry resampled = curve(new MapNodeContext(new ResampleCurveNode())
                 .with(ResampleCurveNode.CURVE, bundle(circle)).with(ResampleCurveNode.MODE, ResampleCurveNode.COUNT_MODE)
-                .with(ResampleCurveNode.COUNT, RESAMPLED + 1), ResampleCurveNode.GEOMETRY_OUT);
+                .with(ResampleCurveNode.COUNT, RESAMPLED + 1), ResampleCurveNode.CURVE_OUT);
         assertEquals(RESAMPLED + 1, resampled.pointCount(0));
         assertFalse(resampled.segments.any(), "samples are plain points");
         assertOnCircle(resampled, CENTRE, RADIUS);
@@ -207,10 +207,10 @@ class CurveSegmentsTest {
     void sweepingACurveWithAShapeUsesTheShapesTangentsAtEveryRing() {
         CurveGeometry arc = curve(circleNode().with(CircleCurveNode.START_ANGLE, 0f)
                 .with(CircleCurveNode.END_ANGLE, 90f).with(CircleCurveNode.RESOLUTION, TUBE_RESOLUTION),
-                CircleCurveNode.GEOMETRY);
+                CircleCurveNode.CURVE);
         MeshTopology tube = new MapNodeContext(new CurveToMeshNode()).with(CurveToMeshNode.CURVE, bundle(arc))
                 .with(CurveToMeshNode.RADIUS, 0.05f).with(CurveToMeshNode.RESOLUTION, TUBE_SIDES)
-                .with(CurveToMeshNode.FILL_CAPS, false).eval().output(CurveToMeshNode.GEOMETRY, GeometryBundle.class)
+                .with(CurveToMeshNode.FILL_CAPS, false).eval().output(CurveToMeshNode.MESH, GeometryBundle.class)
                 .mesh();
         for (int ring = 0; ring <= TUBE_RESOLUTION; ring++) {
             double angle = Math.PI / 2 * ring / TUBE_RESOLUTION;
@@ -229,7 +229,7 @@ class CurveSegmentsTest {
         CurveGeometry square = CurveGeometry.planar(new float[] { 0f, 0f, 2f, 0f, 2f, 2f, 0f, 2f }, true);
         CurveGeometry grown = curve(new MapNodeContext(new OffsetCurveNode())
                 .with(OffsetCurveNode.CURVES, bundle(square)).with(OffsetCurveNode.DISTANCE, 0.5f)
-                .with(OffsetCurveNode.ARC_RESOLUTION, RESOLUTION), OffsetCurveNode.GEOMETRY);
+                .with(OffsetCurveNode.ARC_RESOLUTION, RESOLUTION), OffsetCurveNode.CURVE);
         double[][] corners = { { 0, 0 }, { 2, 0 }, { 2, 2 }, { 0, 2 } };
         for (int point = 0; point < grown.pointCount(); point++) {
             double nearest = Double.MAX_VALUE;
@@ -242,7 +242,7 @@ class CurveSegmentsTest {
     }
 
     private static CurveGeometry fullCircle() {
-        return curve(circleNode(), CircleCurveNode.GEOMETRY);
+        return curve(circleNode(), CircleCurveNode.CURVE);
     }
 
     private static CurveGeometry curve(MapNodeContext context, OutputPort port) {
@@ -261,14 +261,14 @@ class CurveSegmentsTest {
                 .with(CurvePrimitiveBezierNode.START, new Vector3Value(0f, 0f, 0f))
                 .with(CurvePrimitiveBezierNode.HANDLE_START, new Vector3Value(0f, 1f, 0f))
                 .with(CurvePrimitiveBezierNode.HANDLE_END, new Vector3Value(1f, 1f, 0f))
-                .with(CurvePrimitiveBezierNode.END, new Vector3Value(1f, 0f, 0f)), CurvePrimitiveBezierNode.GEOMETRY);
+                .with(CurvePrimitiveBezierNode.END, new Vector3Value(1f, 0f, 0f)), CurvePrimitiveBezierNode.CURVE);
     }
 
     private static CurveGeometry line(float x0, float y0, float x1, float y1) {
         return curve(new MapNodeContext(new CurvePrimitiveBezierNode())
                 .with(CurvePrimitiveBezierNode.RESOLUTION, 1)
                 .with(CurvePrimitiveBezierNode.START, new Vector3Value(x0, y0, 0f))
-                .with(CurvePrimitiveBezierNode.END, new Vector3Value(x1, y1, 0f)), CurvePrimitiveBezierNode.GEOMETRY);
+                .with(CurvePrimitiveBezierNode.END, new Vector3Value(x1, y1, 0f)), CurvePrimitiveBezierNode.CURVE);
     }
 
     private static GeometryBundle bundle(CurveGeometry curve) {

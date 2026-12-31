@@ -31,7 +31,7 @@ class RingDslWriterTest {
     private static final String RINGS_ID = "rings";
 
     private static final String RINGS_GRAPH = CARRIER + RINGS_ID
-            + " = surface_metric(geometry=carrier.geometry)\n";
+            + " = surface_metric(geometry=carrier.mesh)\n";
 
     private static final String FIRST_RING = "ring_00";
 

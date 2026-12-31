@@ -17,7 +17,7 @@ import ixdar.nodegraph.field.Vector3Field;
 @MeshNodeAnnotation(id = "input_position", category = NodeCategory.FIELD_DATA)
 public class InputPositionNode implements MeshNode {
     public static final InputPort GEOMETRY = new InputPort("geometry", PortType.GEOMETRY_BUNDLE, null);
-    public static final OutputPort VECTOR = new OutputPort("vector", PortType.VECTOR3);
+    public static final OutputPort POSITION = new OutputPort("position", PortType.VECTOR3);
 
     @Override
     public String description() {
@@ -28,7 +28,7 @@ public class InputPositionNode implements MeshNode {
     public Map<String, String> socketDocs() {
         return Map.of(
                 GEOMETRY.name, "Required. Geometry whose points the field is over: name the geometry the field is used with (the mesh of set_position, the points of instance_on_points).",
-                VECTOR.name, "Per-point Vector3field of world-space positions."
+                POSITION.name, "Per-point Vector3field of world-space positions."
         );
     }
 
@@ -39,14 +39,14 @@ public class InputPositionNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(VECTOR);
+        return List.of(POSITION);
     }
 
     @Override
     public void evaluate(NodeContext ctx) {
         GeometryBundle domain = PointDomain.required(ctx, GEOMETRY);
         if (domain != null) {
-            ctx.setOutput(VECTOR.name, new Vector3Field(PointDomain.points(domain)));
+            ctx.setOutput(POSITION.name, new Vector3Field(PointDomain.points(domain)));
         }
     }
 }

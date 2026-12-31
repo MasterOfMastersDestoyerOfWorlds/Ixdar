@@ -134,7 +134,7 @@ class CurveBooleanTest {
     void noCurvesGiveNoCurves() {
         MapNodeContext context = new MapNodeContext(new CurveBooleanNode());
         new CurveBooleanNode().evaluate(context);
-        assertTrue(context.getOutput(CurveBooleanNode.GEOMETRY.name, GeometryBundle.class).slots().isEmpty());
+        assertTrue(context.getOutput(CurveBooleanNode.CURVE.name, GeometryBundle.class).slots().isEmpty());
     }
 
     /**
@@ -154,7 +154,7 @@ class CurveBooleanTest {
         context.setInput(CurveBooleanNode.OPERATION.name, operation);
         context.setInput(CurveBooleanNode.MIN_WIDTH.name, minWidth);
         node.evaluate(context);
-        return PlanarFixtures.loops(context.getOutput(CurveBooleanNode.GEOMETRY.name, GeometryBundle.class));
+        return PlanarFixtures.loops(context.getOutput(CurveBooleanNode.CURVE.name, GeometryBundle.class));
     }
 
     private static void assertArea(double area, List<double[]> shapes, List<double[]> tools, String operation) {

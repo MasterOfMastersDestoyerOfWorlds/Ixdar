@@ -26,6 +26,7 @@ public final class MeshMergeByDistance {
     public static final int CELL_COORD_MASK = 0x1fffff;
     public static final int CELL_COORD_BITS = 21;
     public static final int Z_AXIS_SHIFT = 42;
+    private static final int MIN_FACE_CORNERS = 3;
 
     /**
      * Output vertex each input vertex ended up in, indexed by the input's dense vertex index.
@@ -85,7 +86,8 @@ public final class MeshMergeByDistance {
 
     /**
      * Weld vertices that lie within {@code distance} of one another. Each cluster collapses to its
-     * average position, and degenerate faces (those that visit the same merged vertex twice) are dropped.
+     * average position. Collapsed edges lose one corner. Faces with fewer than three remaining
+     * corners or a repeated nonadjacent vertex are dropped.
      *
      * @param mesh source mesh; treated read-only
      * @param distance maximum Euclidean distance for two vertices to merge; values &lt;= 0 leave the mesh unchanged
@@ -221,20 +223,26 @@ public final class MeshMergeByDistance {
         int outCorners = 0;
         for (int fi = 0; fi < nf; fi++) {
             int faceId = mesh.faceIdAt(fi);
-            int size = faceSizes[fi];
-            for (int k = 0; k < size; k++) {
-                faceIdx[outCorners + k] = rootToOut[rootOf[activeVertexOfId[mesh.faceVertexAt(faceId, k)]]];
+            int size = 0;
+            for (int corner = 0; corner < faceSizes[fi]; corner++) {
+                int vertex = weldedVertex[activeVertexOfId[mesh.faceVertexAt(faceId, corner)]];
+                if (size == 0 || faceIdx[outCorners + size - 1] != vertex) {
+                    faceIdx[outCorners + size++] = vertex;
+                }
             }
-            boolean dup = false;
-            for (int a = 0; a < size && !dup; a++) {
+            if (size > 1 && faceIdx[outCorners] == faceIdx[outCorners + size - 1]) {
+                size--;
+            }
+            boolean degenerate = size < MIN_FACE_CORNERS;
+            for (int a = 0; a < size && !degenerate; a++) {
                 for (int b = a + 1; b < size; b++) {
                     if (faceIdx[outCorners + a] == faceIdx[outCorners + b]) {
-                        dup = true;
+                        degenerate = true;
                         break;
                     }
                 }
             }
-            if (!dup) {
+            if (!degenerate) {
                 faceSizes[outF] = size;
                 sourceFace[outF] = fi;
                 outF++;

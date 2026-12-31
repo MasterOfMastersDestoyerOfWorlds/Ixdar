@@ -185,7 +185,7 @@ class MixShapeDeltasTest {
         Path file = folder.resolve("keys.glb");
         Files.write(file, glb.array());
         var base = new MapNodeContext(new LoadMeshNode()).in(folder).with(LoadMeshNode.PATH, "keys.glb")
-                .eval().output(LoadMeshNode.GEOMETRY, GeometryBundle.class);
+                .eval().output(LoadMeshNode.MESH, GeometryBundle.class);
         assertEquals(5, base.mesh().vertexCount());
         var mix = new MapNodeContext(new MixShapeDeltasNode()).with(MixShapeDeltasNode.GEOMETRY, base)
                 .with(MixShapeDeltasNode.WEIGHTS, "lift=0.5;slide=1").eval();

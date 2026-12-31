@@ -37,7 +37,7 @@ public class TraceOutlineNode implements MeshNode {
 
     public static final InputPort SIMPLIFY = new InputPort("simplify", PortType.FLOAT, 0f, 0f, 20f);
 
-    public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
+    public static final OutputPort CURVE = new OutputPort("curve", PortType.GEOMETRY_BUNDLE);
 
     @Override
     public List<InputPort> inputs() {
@@ -46,7 +46,7 @@ public class TraceOutlineNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(GEOMETRY);
+        return List.of(CURVE);
     }
 
     @Override
@@ -68,7 +68,7 @@ public class TraceOutlineNode implements MeshNode {
                         + "counted as background.",
                 SIMPLIFY.name, "Douglas-Peucker tolerance in pixels; 0 (default) keeps every boundary pixel, as "
                         + "fit_references wants, which simplifies when it writes.",
-                GEOMETRY.name, "The outline as curve geometry, closed, with curve attributes " + PictureCurves.VIEW
+                CURVE.name, "The outline as curve geometry, closed, with curve attributes " + PictureCurves.VIEW
                         + ", " + PictureCurves.BOX_X + ", " + PictureCurves.BOX_Y + ", " + PictureCurves.BOX_WIDTH
                         + ", " + PictureCurves.BOX_HEIGHT + ", " + PictureCurves.PICTURE_WIDTH + " and "
                         + PictureCurves.PICTURE_HEIGHT + "; empty when nothing stands out.");
@@ -78,7 +78,7 @@ public class TraceOutlineNode implements MeshNode {
     public void evaluate(NodeContext ctx) {
         PixelImage picture = ctx.getInput(IMAGE.name, PixelImage.class);
         if (picture == null) {
-            ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
+            ctx.setOutput(CURVE.name, GeometryBundle.empty());
             return;
         }
         String view = ctx.getInputValue(VIEW.name) instanceof String text ? text.trim() : "";
@@ -97,10 +97,10 @@ public class TraceOutlineNode implements MeshNode {
         if (subject == null) {
             ctx.reportFailure(NODE_ID + ": no subject stands out from the background" + (view.isEmpty() ? ""
                     : " of the " + view + " picture"));
-            ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
+            ctx.setOutput(CURVE.name, GeometryBundle.empty());
             return;
         }
-        ctx.setOutput(GEOMETRY.name, GeometryBundle.empty().withSlot(CurveGeometry.SLOT,
+        ctx.setOutput(CURVE.name, GeometryBundle.empty().withSlot(CurveGeometry.SLOT,
                 PictureCurves.outline(subject, picture, cell)));
     }
 }

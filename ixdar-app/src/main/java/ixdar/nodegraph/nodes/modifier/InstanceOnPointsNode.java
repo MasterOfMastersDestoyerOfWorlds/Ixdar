@@ -41,7 +41,7 @@ public class InstanceOnPointsNode implements MeshNode {
     public static final InputPort ROTATION = new InputPort("rotation", PortType.ROTATION, NO_ROTATION);
     public static final InputPort SCALE = new InputPort("scale", PortType.VECTOR3, UNIT_SCALE);
     public static final InputPort UNIFORM_SCALE = new InputPort("uniform_scale", PortType.FLOAT, 1f, 0f, 1000f);
-    public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
+    public static final OutputPort INSTANCES = new OutputPort("instances", PortType.GEOMETRY_BUNDLE);
 
     @Override
     public List<InputPort> inputs() {
@@ -50,7 +50,7 @@ public class InstanceOnPointsNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(GEOMETRY);
+        return List.of(INSTANCES);
     }
 
     @Override
@@ -66,7 +66,7 @@ public class InstanceOnPointsNode implements MeshNode {
                 ROTATION.name, "Per-point rotation applied to each instance: a rotation or rotation field (align_rotation_to_vector), or Euler XYZ angles in radians as transform_geometry takes them, a vector or a Vector3 field; fields have one element per point.",
                 SCALE.name, "Per-point scale <x,y,z> applied before rotation: a single vector or a Vector3 field with one element per point. Default <1,1,1>.",
                 UNIFORM_SCALE.name, "Per-point uniform scale multiplying `scale`: a number or a float field with one element per point. Default 1.",
-                GEOMETRY.name, "Output bundle containing all instances, without the points' curve, so field nodes read its vertices. Call realize_instances to flatten to a single mesh."
+                INSTANCES.name, "Output bundle containing all instances, without the points' curve, so field nodes read its vertices. Call realize_instances to flatten to a single mesh."
         );
     }
 
@@ -78,12 +78,12 @@ public class InstanceOnPointsNode implements MeshNode {
         Object scale = FieldBroadcast.getInputOrDefault(ctx, SCALE.name, SCALE.defaultValue);
         Object uniform = FieldBroadcast.getInputOrDefault(ctx, UNIFORM_SCALE.name, UNIFORM_SCALE.defaultValue);
         if (pts == null || inst == null || inst.vertexCount() == 0) {
-            ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
+            ctx.setOutput(INSTANCES.name, GeometryBundle.empty());
             return;
         }
         PackedPoints points = PointDomain.points(pts);
         if (points.size() == 0) {
-            ctx.setOutput(GEOMETRY.name, pts.withSlot(INSTANCE_MESH, inst));
+            ctx.setOutput(INSTANCES.name, pts.withSlot(INSTANCE_MESH, inst));
             return;
         }
         int[] fieldLengths = {
@@ -157,6 +157,6 @@ public class InstanceOnPointsNode implements MeshNode {
         }
         HalfEdgeMesh out = HalfEdgeMeshOps.bulkAllocateMixed(placed, placedSizes, placedCorners);
         out.computeNormals();
-        ctx.setOutput(GEOMETRY.name, pts.withoutSlot(CurveGeometry.SLOT).withMesh(out).withSlot(INSTANCE_MESH, inst));
+        ctx.setOutput(INSTANCES.name, pts.withoutSlot(CurveGeometry.SLOT).withMesh(out).withSlot(INSTANCE_MESH, inst));
     }
 }

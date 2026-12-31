@@ -5,4 +5,4 @@
 # curve_to_mesh sweeps a tube along it.
 traced = svg_to_curves(svg="dsl/paired_traces_tube/traces.svg")
 even = resample_curve(curve=traced.paired, length=0.04)
-stem = curve_to_mesh(curve=even.geometry, radius=0.05, resolution=16, fill_caps=true)
+stem = curve_to_mesh(curve=even.curve, radius=0.05, resolution=16, fill_caps=true)

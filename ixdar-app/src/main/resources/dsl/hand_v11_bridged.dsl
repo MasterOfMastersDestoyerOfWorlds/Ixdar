@@ -235,10 +235,10 @@ palm = transform_geometry(geometry=palm_cut.geometry, scale=palm_scale.vector)
 
 fidx = input_face_index(geometry=palm.geometry)
 
-sel_2 = compare(a=fidx.result, b=2.0, mode=EQUAL)
-sel_3 = compare(a=fidx.result, b=3.0, mode=EQUAL)
-sel_4 = compare(a=fidx.result, b=4.0, mode=EQUAL)
-sel_5 = compare(a=fidx.result, b=5.0, mode=EQUAL)
+sel_2 = compare(a=fidx.face_index, b=2.0, mode=EQUAL)
+sel_3 = compare(a=fidx.face_index, b=3.0, mode=EQUAL)
+sel_4 = compare(a=fidx.face_index, b=4.0, mode=EQUAL)
+sel_5 = compare(a=fidx.face_index, b=5.0, mode=EQUAL)
 or_23 = boolean_math(a=sel_2.value, b=sel_3.value, operation=OR)
 or_234 = boolean_math(a=or_23.value, b=sel_4.value, operation=OR)
 forearm_sel = boolean_math(a=or_234.value, b=sel_5.value, operation=OR)
@@ -252,16 +252,16 @@ ext_a4 = extrude_mesh(geometry=ext_a3.geometry, offset=0.0 - forearm_4.result, s
 # PALM HOLES — inset top 4 faces (indices 6,7,8,9), remove inner faces
 # ══════════════════════════════════════════════════════════════════════
 
-sel_6 = compare(a=fidx.result, b=6.0, mode=EQUAL)
-sel_7 = compare(a=fidx.result, b=7.0, mode=EQUAL)
-sel_8 = compare(a=fidx.result, b=8.0, mode=EQUAL)
-sel_9 = compare(a=fidx.result, b=9.0, mode=EQUAL)
+sel_6 = compare(a=fidx.face_index, b=6.0, mode=EQUAL)
+sel_7 = compare(a=fidx.face_index, b=7.0, mode=EQUAL)
+sel_8 = compare(a=fidx.face_index, b=8.0, mode=EQUAL)
+sel_9 = compare(a=fidx.face_index, b=9.0, mode=EQUAL)
 or_67 = boolean_math(a=sel_6.value, b=sel_7.value, operation=OR)
 or_89 = boolean_math(a=sel_8.value, b=sel_9.value, operation=OR)
 top_sel = boolean_math(a=or_67.value, b=or_89.value, operation=OR)
 
 # Thumb hole: face 10 is +X side near -Z
-sel_10 = compare(a=fidx.result, b=10.0, mode=EQUAL)
+sel_10 = compare(a=fidx.face_index, b=10.0, mode=EQUAL)
 hole_sel = boolean_math(a=top_sel.value, b=sel_10.value, operation=OR)
 
 palm_inset = inset_faces(geometry=ext_a4.geometry, inset=0.12, selection=hole_sel.value)

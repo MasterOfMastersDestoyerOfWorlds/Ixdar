@@ -27,7 +27,7 @@ class ValueReleaseTest {
 
     private static final String GEOMETRY = "geometry";
 
-    private static final String VECTOR = "vector";
+    private static final String POSITION = "position";
 
     private static final String FIRST_JOIN = "w1";
 
@@ -110,8 +110,8 @@ class ValueReleaseTest {
      */
     @Test
     void aFieldNodesGeometryIsReleasedAfterItRuns() throws Exception {
-        NodeGraphRuntime released = releasedRun(DOMAIN_AFTER_JOINS, FIELD, FIELD, VECTOR);
-        Vector3Field positions = (Vector3Field) released.getNodeOutput(FIELD, VECTOR);
+        NodeGraphRuntime released = releasedRun(DOMAIN_AFTER_JOINS, FIELD, FIELD, POSITION);
+        Vector3Field positions = (Vector3Field) released.getNodeOutput(FIELD, POSITION);
         GeometryBundle lastJoin = (GeometryBundle) NodeGraphRuntime.fromSource(TOP_LEVEL_CHAIN)
                 .executeGraphResult(LAST_JOIN, GEOMETRY);
         assertTrue(released.node(LAST_JOIN).isReleased(GEOMETRY), DOMAIN_RELEASED);
@@ -125,15 +125,23 @@ class ValueReleaseTest {
      */
     @Test
     void aFieldNodesGeometryInsideAGroupIsReleasedAfterItRuns() throws Exception {
-        NodeGraphRuntime released = releasedRun(DOMAIN_INSIDE_GROUP, CALL, BODY_FIELD, VECTOR);
+        NodeGraphRuntime released = releasedRun(DOMAIN_INSIDE_GROUP, CALL, BODY_FIELD, POSITION);
         assertTrue(released.node(BODY_FIRST_JOIN).isReleased(GEOMETRY), DOMAIN_RELEASED);
+    }
+
+    @Test
+    void defaultOutputFindsTheFinalCurveBeforeAnEarlierMesh() throws Exception {
+        NodeGraphRuntime graph = NodeGraphRuntime.fromSource(GRID + "ring = circle_curve(radius=1.0)\n");
+        Object displayed = graph.executeGraphResult(graph.lastId(), GEOMETRY);
+        assertTrue(displayed instanceof GeometryBundle);
+        assertEquals(graph.getNodeOutput("ring", "curve"), displayed);
     }
 
     /** A field node without a geometry fails, naming the missing argument, instead of guessing a mesh. */
     @Test
     void aFieldNodeWithoutGeometryFails() {
         NodeGraphRuntime run = NodeGraphRuntime.fromSource(GRID + "p = input_position()\n");
-        String message = RootCause.messageOf(() -> run.executeGraphResult(FIELD, VECTOR));
+        String message = RootCause.messageOf(() -> run.executeGraphResult(FIELD, POSITION));
         assertTrue(message.contains("geometry="), message);
     }
 

@@ -140,7 +140,7 @@ class OffsetCurveTest {
     void noCurvesGiveNoCurves() {
         MapNodeContext context = new MapNodeContext(new OffsetCurveNode());
         new OffsetCurveNode().evaluate(context);
-        assertTrue(context.getOutput(OffsetCurveNode.GEOMETRY.name, GeometryBundle.class).slots().isEmpty());
+        assertTrue(context.getOutput(OffsetCurveNode.CURVE.name, GeometryBundle.class).slots().isEmpty());
     }
 
     private static List<double[]> run(List<double[]> loops, float distance, String join) {
@@ -155,7 +155,7 @@ class OffsetCurveTest {
         context.setInput(OffsetCurveNode.JOIN.name, join);
         context.setInput(OffsetCurveNode.ARC_RESOLUTION.name, arcResolution);
         node.evaluate(context);
-        return PlanarFixtures.loops(context.getOutput(OffsetCurveNode.GEOMETRY.name, GeometryBundle.class));
+        return PlanarFixtures.loops(context.getOutput(OffsetCurveNode.CURVE.name, GeometryBundle.class));
     }
 
     private static void assertShapes(int loops, double area, List<double[]> result) {

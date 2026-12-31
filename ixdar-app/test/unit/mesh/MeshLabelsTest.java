@@ -52,7 +52,7 @@ class MeshLabelsTest {
     private static final float ROW_HEIGHT = 0.5f;
 
     private static final String RINGS = "carrier = load_mesh(path=\"x.off\")\n"
-            + "ring_00 = spline_ring(geometry=carrier.geometry, points=\"0.000000,0.000000,"
+            + "ring_00 = spline_ring(geometry=carrier.mesh, points=\"0.000000,0.000000,"
             + "0.000000\", label=\"ring_00\")\n"
             + "label_old = add_label(geometry=ring_00.geometry, label=\"old\", points=\"9.000000,"
             + "9.000000,9.000000\")\n"

@@ -129,7 +129,7 @@ class CurveArcFilletTest {
                 .with(CircleCurveNode.RADIUS, CIRCLE_RADIUS)
                 .with(CircleCurveNode.RESOLUTION, CIRCLE_RESOLUTION)
                 .with(CircleCurveNode.CENTER, vector(CIRCLE_CENTRE))
-                .eval().output(CircleCurveNode.GEOMETRY, GeometryBundle.class).slots().get(CurveGeometry.SLOT);
+                .eval().output(CircleCurveNode.CURVE, GeometryBundle.class).slots().get(CurveGeometry.SLOT);
 
         assertTrue(circle.closed[0]);
         assertEquals(CIRCLE_RESOLUTION, circle.pointCount(0), "the first point is not repeated");
@@ -253,7 +253,7 @@ class CurveArcFilletTest {
                 .with(JoinCurvesNode.RESOLUTION, FILLET_SEGMENTS)
                 .with(JoinCurvesNode.CLOSE, close)
                 .with(JoinCurvesNode.CLOSE_RADIUS, (float) closeRadius)
-                .eval().output(JoinCurvesNode.GEOMETRY, GeometryBundle.class);
+                .eval().output(JoinCurvesNode.CURVE, GeometryBundle.class);
         return (CurveGeometry) joined.slots().get(CurveGeometry.SLOT);
     }
 
@@ -266,7 +266,7 @@ class CurveArcFilletTest {
 
     private static CurveGeometry circle(MapNodeContext context) {
         return (CurveGeometry) context.with(CircleCurveNode.RESOLUTION, ARC_SEGMENTS).eval()
-                .output(CircleCurveNode.GEOMETRY, GeometryBundle.class).slots().get(CurveGeometry.SLOT);
+                .output(CircleCurveNode.CURVE, GeometryBundle.class).slots().get(CurveGeometry.SLOT);
     }
 
     private static Vector3Value vector(Vector3d value) {

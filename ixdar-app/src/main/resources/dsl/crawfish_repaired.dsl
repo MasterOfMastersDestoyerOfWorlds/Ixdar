@@ -7,4 +7,4 @@
 # safety cap: the repaired scan has no boundary left, and the `open_boundary` edge-marks overlay
 # the mesh viewer draws is empty.
 scan = load_mesh(path="${IXDAR_DATA_ROOT}/crawfish/IMG_4109.glb")
-repaired = repair_mesh(geometry=scan.geometry, weld_epsilon=0.0, max_hole_edges=4096, min_shell_faces=100, strict=false)
+repaired = repair_mesh(geometry=scan.mesh, weld_epsilon=0.0, max_hole_edges=4096, min_shell_faces=100, strict=false)

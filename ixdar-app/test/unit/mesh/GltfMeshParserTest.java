@@ -176,7 +176,7 @@ class GltfMeshParserTest {
         MapNodeContext context = new MapNodeContext(node);
         context.setInput(LoadMeshNode.PATH.name, GLTF_PATH);
         node.evaluate(context);
-        GeometryBundle bundle = context.getOutput(LoadMeshNode.GEOMETRY.name, GeometryBundle.class);
+        GeometryBundle bundle = context.getOutput(LoadMeshNode.MESH.name, GeometryBundle.class);
 
         assertEquals(SQUARE_VERTICES, bundle.mesh().vertexCount(), "load_mesh loads the glTF");
         CornerUvField uv = assertInstanceOf(CornerUvField.class,

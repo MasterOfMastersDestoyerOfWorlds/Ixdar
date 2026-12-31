@@ -29,8 +29,6 @@ class PrimitiveWindingTest {
 
     private static final String MESH = "mesh";
 
-    private static final String GEOMETRY = "geometry";
-
     /**
      * One primitive's statement, the volume range its shape must reach, and whether every face is a
      * quad.
@@ -54,7 +52,7 @@ class PrimitiveWindingTest {
                 Shape.exact("cone_shape", MESH, polygonArea(CYLINDER_SEGMENTS, 1.0) / 3.0, false),
                 Shape.exact("torus_shape", MESH,
                         polygonArea(12, 0.35) * 24.0 * Math.sin(2.0 * Math.PI / 24.0), true),
-                Shape.exact("quad_cylinder_shape", GEOMETRY, polygonArea(8, 0.5) * 2.0, true),
+                Shape.exact("quad_cylinder_shape", MESH, polygonArea(8, 0.5) * 2.0, true),
                 new Shape("uv_sphere_shape", MESH, 0.95 * FOUR_THIRDS_PI, FOUR_THIRDS_PI, false),
                 new Shape("sphere_shape", MESH, 0.9 * FOUR_THIRDS_PI / 8.0, FOUR_THIRDS_PI / 8.0, true));
         return shapes.stream().map(shape -> dynamicTest(shape.id(), () -> {

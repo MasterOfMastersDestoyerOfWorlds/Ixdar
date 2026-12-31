@@ -10,6 +10,6 @@
 # heap, so 48 it is.
 hull = silhouette_hull(svg="silhouette_hull_skull/outlines.svg", resolution=48, misses=0, rounding=8.0)
 surface = volume_to_mesh(volume=hull.volume, level=0.0)
-part = keep_largest_part(geometry=surface.geometry)
+part = keep_largest_part(geometry=surface.mesh)
 smooth = smooth_mesh(geometry=part.geometry, passes=10, lambda=0.5, mu=-0.53)
 layout = quad_layout(geometry=smooth.geometry, alpha_degrees=15.0, target_edge_length=2.0)

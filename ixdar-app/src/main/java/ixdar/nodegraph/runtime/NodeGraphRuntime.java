@@ -502,6 +502,16 @@ public class NodeGraphRuntime {
     }
 
     /**
+     * Ports the viewer must retain for the same fallback order used by graph evaluation.
+     *
+     * @param requested output selected by the caller
+     * @return names to probe on each statement from last to first
+     */
+    public static List<String> resultPorts(String requested) {
+        return List.of(requested, MESH, GEOMETRY, "curve", "points", "instances", RESULT);
+    }
+
+    /**
      * Runs the graph and returns the final value on the given output port.
      *
      * @param finalOutputId id of the node to read the result from
@@ -548,7 +558,7 @@ public class NodeGraphRuntime {
             }
         }
 
-        String[] probeNames = { outputPortName, MESH, GEOMETRY, RESULT };
+        List<String> probeNames = resultPorts(outputPortName);
         for (int child = root.children.size() - 1; child >= 0; child--) {
             GraphNodeContext ctx = root.children.get(child);
             for (String port : probeNames) {

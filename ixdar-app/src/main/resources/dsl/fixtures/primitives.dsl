@@ -14,7 +14,7 @@ sphere_at = transform_geometry(geometry=sphere_shape.mesh, translation=<-5.0, 0.
 icosphere_at = transform_geometry(geometry=icosphere_shape.mesh, translation=<-3.0, 0.0, 0.0>)
 uv_sphere_at = transform_geometry(geometry=uv_sphere_shape.mesh, translation=<-1.0, 0.0, 0.0>)
 cylinder_at = transform_geometry(geometry=cylinder_shape.mesh, translation=<1.0, 0.0, 0.0>)
-quad_cylinder_at = transform_geometry(geometry=quad_cylinder_shape.geometry, translation=<3.0, 0.0, 0.0>)
+quad_cylinder_at = transform_geometry(geometry=quad_cylinder_shape.mesh, translation=<3.0, 0.0, 0.0>)
 cone_at = transform_geometry(geometry=cone_shape.mesh, translation=<5.0, 0.0, 0.0>)
 torus_at = transform_geometry(geometry=torus_shape.mesh, translation=<7.5, 0.0, 0.0>)
 row_1 = join_geometry(a=cube_at.geometry, b=sphere_at.geometry)

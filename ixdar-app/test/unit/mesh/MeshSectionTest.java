@@ -57,7 +57,7 @@ class MeshSectionTest {
         NodeGraphRuntime runtime = NodeGraphRuntime.fromSource(Files.readString(fixture), fixture);
         runtime.keepIntermediates = true;
         runtime.executeGraphResult(runtime.lastId(), NodeGraphRuntime.RESULT, Map.of());
-        CurveGeometry sections = CurveGeometry.of((GeometryBundle) runtime.node("sections").getOutputsSnapshot().get(MeshToCurveNode.GEOMETRY_OUT.name));
+        CurveGeometry sections = CurveGeometry.of((GeometryBundle) runtime.node("sections").getOutputsSnapshot().get(MeshToCurveNode.CURVE.name));
         assertEquals(18, sections.curveCount());
         for (int curve = 0; curve < sections.curveCount(); curve++) {
             assertTrue(sections.closed[curve]);
@@ -68,6 +68,6 @@ class MeshSectionTest {
     private static CurveGeometry cut(String shape, String options) throws Exception {
         NodeGraphRuntime runtime = NodeGraphRuntime.fromSource("body = " + shape
                 + "\nlines = mesh_to_curve(geometry=body.mesh, source=" + options + ")\n");
-        return CurveGeometry.of((GeometryBundle) runtime.executeGraphResult("lines", "geometry"));
+        return CurveGeometry.of((GeometryBundle) runtime.executeGraphResult("lines", "curve"));
     }
 }

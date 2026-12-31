@@ -733,7 +733,7 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "mesh",
           "portType": "GEOMETRY_BUNDLE",
           "description": "Generated surface (possibly solidified)."
         },
@@ -1057,7 +1057,7 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "curve",
           "portType": "GEOMETRY_BUNDLE",
           "description": "Curve geometry bundle: closed for a full circle, open for an arc."
         }
@@ -1751,7 +1751,7 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "curve",
           "portType": "GEOMETRY_BUNDLE",
           "description": "Bezier polyline as a geometry bundle."
         }
@@ -1800,7 +1800,7 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "curve",
           "portType": "GEOMETRY_BUNDLE",
           "description": "The resulting closed curves: outlines winding counter-clockwise round the same side as the a curves did (right-hand rule, in any plane), and clockwise holes; a shape that nothing is left of gives no curve."
         }
@@ -1928,7 +1928,7 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "curve",
           "portType": "GEOMETRY_BUNDLE",
           "description": "The curve as a polyline: every input point exactly, smooth tangent at each; repeated points are dropped, one point gives a single-point curve, none gives an empty geometry."
         }
@@ -2024,7 +2024,7 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "mesh",
           "portType": "GEOMETRY_BUNDLE",
           "description": "Tube mesh as a geometry bundle, without the path curve, so field and placement nodes read the tube\u0027s vertices."
         }
@@ -2693,12 +2693,12 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "mesh",
           "portType": "GEOMETRY_BUNDLE",
           "description": "One mesh island per shape, its faces wound the way the outline is, in any plane: the right-hand normal of each face points to the side the outline winds counter-clockwise round, so an outline counter-clockwise seen from +Y gives faces whose right-hand normal is +Y and a clockwise one -Y. A lone clockwise outline still fills, wound as it is. mesh_to_curve BOUNDARY and curve_boolean keep the winding, so faces filled from a mesh\u0027s boundary are wound like that mesh and extrude_mesh, solidify_mesh and the viewer treat them the same."
         },
         {
-          "name": "result",
+          "name": "shape_index",
           "portType": "FLOAT",
           "description": "Per-face index of the shape the face fills, counted in the order the outlines come in the input."
         }
@@ -2934,7 +2934,7 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "mesh",
           "portType": "GEOMETRY_BUNDLE",
           "description": "The extracted pure quad mesh."
         },
@@ -3023,9 +3023,9 @@
       ],
       "outputs": [
         {
-          "name": "result",
+          "name": "face_index",
           "portType": "FLOAT",
-          "description": "Per-face FloatField where result[i] \u003d i. Feed into compare + boolean_math to build per-face selection masks."
+          "description": "Zero-based face indices as a FloatField. Feed into compare + boolean_math to build per-face selection masks."
         }
       ],
       "description": "Outputs a per-element identity index field (data[i] \u003d i) for face-domain selection and filtering."
@@ -3160,7 +3160,7 @@
       ],
       "outputs": [
         {
-          "name": "vector",
+          "name": "normal",
           "portType": "VECTOR3",
           "description": "Per-point Vector3field of unit normals. For a curve: perpendicular to the tangent in the curve\u0027s plane, pointing away from its centroid."
         }
@@ -3184,7 +3184,7 @@
       ],
       "outputs": [
         {
-          "name": "vector",
+          "name": "position",
           "portType": "VECTOR3",
           "description": "Per-point Vector3field of world-space positions."
         }
@@ -3279,7 +3279,7 @@
       ],
       "outputs": [
         {
-          "name": "vector",
+          "name": "tangent",
           "portType": "VECTOR3",
           "description": "Per-point Vector3field of unit tangents (central difference along a curve; first outgoing half-edge on a mesh)."
         }
@@ -3339,9 +3339,9 @@
       ],
       "outputs": [
         {
-          "name": "result",
+          "name": "vertex_index",
           "portType": "FLOAT",
-          "description": "Per-vertex FloatField where result[i] \u003d i. Feed into compare + boolean_math to build per-vertex selection masks."
+          "description": "Zero-based vertex indices as a FloatField. Feed into compare + boolean_math to build per-vertex selection masks."
         }
       ],
       "description": "Outputs a per-element identity index field (data[i] \u003d i) for vertex-domain selection and filtering."
@@ -3437,7 +3437,7 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "instances",
           "portType": "GEOMETRY_BUNDLE",
           "description": "Output bundle containing all instances, without the points\u0027 curve, so field nodes read its vertices. Call realize_instances to flatten to a single mesh."
         }
@@ -3598,7 +3598,7 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "curve",
           "portType": "GEOMETRY_BUNDLE",
           "description": "Combined curve. A rounding that needs more of a side than the side has, after any rounding already on it, is refused."
         }
@@ -3720,7 +3720,7 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "mesh",
           "portType": "GEOMETRY_BUNDLE",
           "description": "The loaded mesh as a geometry bundle; glTF files weld duplicate positions and add the _uv slot holding TEXCOORD_0 as a per-corner UvField."
         }
@@ -4087,7 +4087,7 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "curve",
           "portType": "GEOMETRY_BUNDLE",
           "description": "Every input\u0027s curves in input order, alone in the bundle."
         }
@@ -4252,7 +4252,7 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Input: source mesh to extract curves from. Output: extracted curve geometry bundle (polylines).",
+          "description": "Source mesh to extract curves from.",
           "defaultValue": null
         },
         {
@@ -4296,9 +4296,9 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "curve",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Input: source mesh to extract curves from. Output: extracted curve geometry bundle (polylines)."
+          "description": "Extracted curve geometry bundle (polylines)."
         }
       ],
       "description": "Slice a mesh into ordered plane cross-sections (SECTION), extract open boundaries (BOUNDARY) or list edge segments (ALL_EDGES)."
@@ -4555,7 +4555,7 @@
           "description": "Per-vertex BOOLEAN mask with exactly the nearest vertex true."
         },
         {
-          "name": "index",
+          "name": "vertex_index",
           "portType": "INT",
           "description": "Index of the selected vertex, matching the selection field."
         }
@@ -4921,7 +4921,7 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "curve",
           "portType": "GEOMETRY_BUNDLE",
           "description": "The offset closed curves: outlines winding counter-clockwise round the same side as the input curves did (right-hand rule, in any plane) and clockwise holes, never crossing themselves."
         }
@@ -4946,7 +4946,7 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "mesh",
           "portType": "GEOMETRY_BUNDLE",
           "description": "Every live patch\u0027s extracted quad grid on the surface."
         },
@@ -5047,7 +5047,7 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "mesh",
           "portType": "GEOMETRY_BUNDLE",
           "description": "All-quad cylinder, Y-aligned, centered at origin; closed unless cap_rings is 0."
         }
@@ -5103,7 +5103,7 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Triangle mesh in; the extracted pure quad mesh out.",
+          "description": "Input triangle mesh.",
           "defaultValue": null
         },
         {
@@ -5139,9 +5139,9 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "mesh",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Triangle mesh in; the extracted pure quad mesh out."
+          "description": "Extracted pure quad mesh."
         },
         {
           "name": "uv",
@@ -5259,7 +5259,7 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "points",
           "portType": "GEOMETRY_BUNDLE",
           "description": "Point cloud of room centers with the per-vertex \u0027half_extent\u0027 Vector3Field slot."
         }
@@ -5587,7 +5587,7 @@
         {
           "name": "curve",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Input curve polyline.",
+          "description": "Input curve polyline and resampled output with the same splines.",
           "defaultValue": null
         },
         {
@@ -5632,9 +5632,9 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "curve",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Resampled curve polyline (same curves, resampled as MODE says)."
+          "description": "Input curve polyline and resampled output with the same splines."
         },
         {
           "name": "position",
@@ -5896,7 +5896,7 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "points",
           "portType": "GEOMETRY_BUNDLE",
           "description": "The points as single-point curves, with point attributes `face_index` and `index`; name this as the points of instance_on_points and as the `geometry` port of the fields built over them."
         },
@@ -7174,7 +7174,7 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "curve",
           "portType": "GEOMETRY_BUNDLE",
           "description": "One world curve per shape, closed for a polygon or a polyline ending where it starts, with curve attributes view (its cell), depth and radius (data-depth and data-radius, 0 when absent) and silhouette (1 for data-kind\u003d\"silhouette\"), and the SVG as the template that sees them."
         },
@@ -7452,7 +7452,7 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "curve",
           "portType": "GEOMETRY_BUNDLE",
           "description": "The outline as curve geometry, closed, with curve attributes view, box_x, box_y, box_width, box_height, picture_width and picture_height; empty when nothing stands out."
         }
@@ -7798,7 +7798,7 @@
       ],
       "outputs": [
         {
-          "name": "geometry",
+          "name": "mesh",
           "portType": "GEOMETRY_BUNDLE",
           "description": "Triangle mesh wound outward, crossing points placed linearly along lattice edges."
         }

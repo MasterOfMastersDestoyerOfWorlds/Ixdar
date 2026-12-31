@@ -47,7 +47,7 @@ public class CurvePrimitiveBezierNode implements MeshNode {
     public static final InputPort END = new InputPort("end", PortType.VECTOR3, DEFAULT_END);
     public static final InputPort MODE = new InputPort("mode", PortType.STRING, CUBIC,
             new ModeConstraint(CUBIC, List.of(CUBIC, QUADRATIC), Map.of()));
-    public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
+    public static final OutputPort CURVE = new OutputPort("curve", PortType.GEOMETRY_BUNDLE);
 
     @Override
     public String description() {
@@ -63,7 +63,7 @@ public class CurvePrimitiveBezierNode implements MeshNode {
                 HANDLE_END.name, "Second control handle. For CUBIC, this is the end's incoming tangent endpoint. Ignored for QUADRATIC.",
                 END.name, "Curve end point.",
                 MODE.name, "CUBIC (4 control points: start, handle_start, handle_end, end) or QUADRATIC (3 control points: start, handle_start, end).",
-                GEOMETRY.name, "Bezier polyline as a geometry bundle."
+                CURVE.name, "Bezier polyline as a geometry bundle."
         );
     }
 
@@ -74,7 +74,7 @@ public class CurvePrimitiveBezierNode implements MeshNode {
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(GEOMETRY);
+        return List.of(CURVE);
     }
 
     @Override
@@ -138,6 +138,6 @@ public class CurvePrimitiveBezierNode implements MeshNode {
         }
         shape.endCurve(false);
         CurveGeometry curve = CurveGeometry.singlePolyline(positions, false, shape.build());
-        ctx.setOutput(GEOMETRY.name, GeometryBundle.empty().withSlot(CurveGeometry.SLOT, curve));
+        ctx.setOutput(CURVE.name, GeometryBundle.empty().withSlot(CurveGeometry.SLOT, curve));
     }
 }

@@ -110,7 +110,7 @@ class SilhouetteHullNodeTest {
             int resolution = SKULL_RESOLUTIONS[run / 2];
             NodeGraphRuntime skull = NodeGraphRuntime.executeResource("dsl/silhouette_hull_skull/skull_fold.dsl",
                     Map.of("hull.resolution", resolution, HULL_MISSES, run % 2));
-            int[] folded = { foldedFaces(mesh(skull.getNodeOutput("surface", GEOMETRY))),
+            int[] folded = { foldedFaces(mesh(skull.getNodeOutput("surface", MESH))),
                     foldedFaces(mesh(skull.getNodeOutput("part", GEOMETRY))), foldedFaces(mesh(skull.lastOutput(GEOMETRY))) };
             report.append(String.format(Locale.ROOT, "resolution %d misses %d: %d extracted, %d kept, %d smoothed; ",
                     resolution, run % 2, folded[0], folded[1], folded[2]));
@@ -122,7 +122,7 @@ class SilhouetteHullNodeTest {
     @Test
     void volumeToMeshClosesASphere() {
         NodeGraphRuntime hull = NodeGraphRuntime.executeResource(FIXTURES + "sphere.dsl", Map.of());
-        MeshTopology sphere = mesh(hull.lastOutput(GEOMETRY));
+        MeshTopology sphere = mesh(hull.lastOutput(MESH));
         float spacing = ((VoxelGrid) hull.getNodeOutput(HULL, VOLUME)).spacing;
         assertTrue(assertClosedAndUnfolded(sphere) > 0f, WOUND_OUTWARD);
         assertTrue(Math.abs(meanRadius(sphere) - SPHERE_RADIUS) <= spacing, "radius " + meanRadius(sphere)
@@ -222,7 +222,7 @@ class SilhouetteHullNodeTest {
      */
     private static float mirrorDeviation(NodeGraphRuntime hull) {
         VoxelGrid volume = (VoxelGrid) hull.getNodeOutput(HULL, VOLUME);
-        MeshTopology surface = mesh(hull.lastOutput(GEOMETRY));
+        MeshTopology surface = mesh(hull.lastOutput(MESH));
         Vector3f position = new Vector3f();
         int[] base = new int[VoxelGrid.AXES];
         float[] fraction = new float[VoxelGrid.AXES];

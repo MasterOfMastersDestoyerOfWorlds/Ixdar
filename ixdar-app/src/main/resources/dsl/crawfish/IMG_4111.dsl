@@ -1,7 +1,7 @@
 # Segmentation of crawfish scan IMG_4111, edited in the ring tool (Ctrl+S saves rings here).
 # Repair settings match fixtures/crawfish_rings.dsl (IMG_4109).
 scan = load_mesh(path="${IXDAR_DATA_ROOT}/crawfish/IMG_4111.glb")
-repaired = repair_mesh(geometry=scan.geometry, weld_epsilon=0.0, max_hole_edges=4096, min_shell_faces=100, strict=false)
+repaired = repair_mesh(geometry=scan.mesh, weld_epsilon=0.0, max_hole_edges=4096, min_shell_faces=100, strict=false)
 surface = surface_metric(geometry=repaired.geometry)
 creases = surface_creases(geometry=surface.geometry)
 ring_00 = spline_ring(geometry=surface.geometry, metric=surface.metric, points="-0.295315,0.009256,-0.001948; -0.279592,-0.051779,0.068937; -0.280626,-0.077627,0.074777; -0.279678,-0.047514,0.050702; -0.301652,-0.053988,0.001589; -0.279826,-0.043536,-0.046901; -0.277321,-0.076207,-0.074804; -0.288084,-0.072177,-0.078497; -0.276567,-0.046018,-0.063226; -0.282812,-0.030104,-0.054947; -0.288991,-0.006846,-0.035096", normal="0.932595,0.317177,-0.172237", label="ring_00")

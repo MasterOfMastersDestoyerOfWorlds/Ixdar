@@ -50,7 +50,7 @@ class CurveResampleTest {
                 .with(ResampleCurveNode.MODE, mode)
                 .with(ResampleCurveNode.LENGTH, length)
                 .with(ResampleCurveNode.COUNT, count)
-                .eval().output(ResampleCurveNode.GEOMETRY_OUT, GeometryBundle.class);
+                .eval().output(ResampleCurveNode.CURVE_OUT, GeometryBundle.class);
         return (CurveGeometry) out.slots().get(CurveGeometry.SLOT);
     }
 
