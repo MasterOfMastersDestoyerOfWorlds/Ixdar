@@ -7,6 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 
+import java.util.List;
+import java.util.function.Function;
+
+import ixdar.graphics.render.model.SurfaceLook;
+import ixdar.tools.ControlHint;
+import ixdar.tools.Tool;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -56,6 +62,59 @@ class ModelSceneDefaultToolTest {
     void restoreSuitePlatform() {
         Platforms.init(suitePlatform, suiteGl);
         MenuBox.menuVisible = suiteMenuVisible;
+    }
+
+    @Test
+    void activeToolsContributeLooksInOrderAndReleaseThemOnExit() {
+        var scene = new MeshNodeViewerScene();
+        scene.initPoints();
+        scene.setTools();
+        scene.switchTool(scene.defaultTool);
+        var clay = scene.looks.named("clay");
+        scene.looks.picked = clay;
+        int count = scene.looks.registered.size();
+        Function<SurfaceLook, Tool> preview = look -> new Tool() {
+            @Override
+            public String toolName() {
+                return look.id;
+            }
+
+            @Override
+            public void activate() {
+            }
+
+            @Override
+            public void deactivate() {
+            }
+
+            @Override
+            public void addControls(List<ControlHint> controls) {
+            }
+
+            @Override
+            public void addLooks(List<SurfaceLook> looks) {
+                looks.add(look);
+            }
+        };
+        var parentLook = new SurfaceLook("parent", "tool look", SurfaceLook.Colour.CLAY, SurfaceLook.Light.CLAY, null);
+        var childLook = new SurfaceLook("child", "subtool look", SurfaceLook.Colour.CLAY, SurfaceLook.Light.CLAY, null);
+        var parent = preview.apply(parentLook);
+        var child = preview.apply(childLook);
+        parent.subTools.add(child);
+        scene.switchTool(parent);
+        assertEquals(count + 1, scene.looks.registered.size());
+        parent.switchSubTool(child);
+        scene.refreshControls();
+        scene.refreshControls();
+        assertEquals(List.of(parentLook, childLook), scene.looks.registered.subList(count, count + 2));
+        assertEquals(count + 2, scene.looks.registered.size());
+        scene.looks.picked = childLook;
+        parent.switchSubTool(null);
+        scene.refreshControls();
+        assertSame(clay, scene.looks.picked);
+        assertSame(parentLook, scene.looks.registered.getLast());
+        scene.switchTool(scene.defaultTool);
+        assertEquals(count, scene.looks.registered.size());
     }
 
     @Test

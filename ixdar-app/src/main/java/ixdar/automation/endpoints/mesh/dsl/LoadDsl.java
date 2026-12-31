@@ -14,6 +14,8 @@ import ixdar.automation.AutomationEndpoint;
 import ixdar.automation.AutomationRuntime;
 import ixdar.automation.endpoints.mesh.Fingerprint;
 import ixdar.platform.Platforms;
+import ixdar.geometry.mesh.sweep.SurfaceQuality;
+import ixdar.nodegraph.nodes.curve.ProfileLoftNode;
 import ixdar.scenes.mesh.MeshNodeViewerScene;
 
 /**
@@ -84,6 +86,12 @@ public class LoadDsl extends AutomationEndpoint implements AutomationRoute {
                     result.addProperty("vertices", mvs.getMeshVertexCount());
                     result.addProperty("faces", mvs.getMeshFaceCount());
                     result.add("fingerprint", Fingerprint.graphFingerprint(mvs.graph));
+                    var bundle = mvs.getGeometryBundle();
+                    if (bundle != null && bundle.slots().get(ProfileLoftNode.QUALITY) instanceof SurfaceQuality quality) {
+                        JsonObject metrics = new JsonObject();
+                        quality.report.forEach(metrics::addProperty);
+                        result.add("surfaceQuality", metrics);
+                    }
                     AutomationRuntime.appendTiming(mvs, result);
                     return result;
                 } finally {

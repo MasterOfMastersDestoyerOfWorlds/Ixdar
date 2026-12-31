@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import ixdar.graphics.cameras.Camera2D;
+import ixdar.graphics.render.model.SurfaceLook;
 import ixdar.gui.ui.text.HyperString;
 import ixdar.gui.ui.text.TextBox;
 import ixdar.platform.Platform.CursorShape;
@@ -93,6 +94,21 @@ public abstract class Tool {
      * @param controls the scene's control list, rebuilt whenever the active tool changes
      */
     public abstract void addControls(List<ControlHint> controls);
+
+    /**
+     * Offer surface looks while this tool is active.
+     * @param looks scene and parent tool looks, in cycle order
+     */
+    public void addLooks(List<SurfaceLook> looks) {
+    }
+
+    /** Prepare the active tool's surface and controls after model updates, before drawing. */
+    public void updateView() {
+    }
+
+    /** Draw guides while the surface depth buffer is still available. */
+    public void drawSurfaceOverlay() {
+    }
 
     /**
      * Identify the tool's current typing destination.

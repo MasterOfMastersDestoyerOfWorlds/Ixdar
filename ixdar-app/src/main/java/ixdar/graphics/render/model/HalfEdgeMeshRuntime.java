@@ -485,7 +485,11 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
         }
 
         updateProjection(camera);
-
+        if (look != null && look.surface != null) {
+            look.surface.accept(camera);
+            renderEdges(camera);
+            return;
+        }
         SurfaceLook.Colour colour = look == null ? SurfaceLook.Colour.SURFACE : look.colour;
         if (colour == SurfaceLook.Colour.FIELD && !scalarUploaded
                 || colour == SurfaceLook.Colour.TEXTURE && !hasTexturedDraw()) {
@@ -956,17 +960,6 @@ public class HalfEdgeMeshRuntime implements PointVisibility {
         float surfaceDistance = -surfaceAtPixel.z / surfaceAtPixel.w;
         return -pointInView.z <= surfaceDistance + DEPTH_LIFT_TIE * depthLift
                 && -pointInView.z >= surfaceDistance - ON_SURFACE_LIFTS * depthLift ? pixel : null;
-    }
-
-    /**
-     * Rebuild the camera's projection for the overlay passes, its far plane clearing the
-     * bounding-box diagonal rather than the surface pass's sphere diameter: the farther plane
-     * draws the same point nearer, which keeps lines lying on the surface in front of it.
-     *
-     * @param camera active camera
-     */
-    public void updateOverlayProjection(Camera3D camera) {
-        updateProjection(camera, getBoundingBoxMax().distance(getBoundingBoxMin()));
     }
 
     /**

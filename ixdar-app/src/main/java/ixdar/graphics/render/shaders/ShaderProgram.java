@@ -1148,6 +1148,8 @@ public abstract class ShaderProgram {
 
         MeshPick(MeshShader.class, "mesh_pick.vs", "mesh_pick.fs"),
 
+        MeshQuality(MeshShader.class, MESH_VS, "mesh_quality.fs"),
+
         MeshUv(MeshShader.class, "mesh_uv.vs", "mesh_uv.fs"),
 
         MeshUvTraces(MeshShader.class, "mesh_uv_traces.vs", "mesh_uv_traces.fs"),

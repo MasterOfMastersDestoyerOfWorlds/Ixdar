@@ -9,6 +9,7 @@ import ixdar.geometry.mesh.quadlayout.ChartAtlas;
 import ixdar.geometry.mesh.quadlayout.QuadLayout;
 import ixdar.geometry.mesh.data.fields.crossfield.CrossField;
 import ixdar.geometry.mesh.quadlayout.embedding.ArcNetwork;
+import ixdar.geometry.mesh.sweep.ProfileNetwork;
 import ixdar.geometry.volume.VoxelGrid;
 import ixdar.graphics.image.PixelImage;
 import ixdar.numeric.sparse.system.DofSystem;
@@ -43,6 +44,8 @@ public enum PortType {
     UV_FIELD(UvField.class),
     /** Node-arc-patch network on a surface. */
     ARC_NETWORK(ArcNetwork.class),
+    /** Named section and rail intersections before skin sampling. */
+    PROFILE_NETWORK(ProfileNetwork.class),
     /** A solve's degrees of freedom and their couplings. */
     DOF_SYSTEM(DofSystem.class),
     /** Atlas of charts covering a surface. */

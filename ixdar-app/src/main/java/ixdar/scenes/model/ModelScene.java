@@ -154,6 +154,9 @@ public abstract class ModelScene extends Scene {
 
     /** The looks {@link #setLooks} registered, the one picked and a tool's override. */
     public final SurfaceLooks looks = new SurfaceLooks();
+    public final List<SurfaceLook> sceneLooks = new ArrayList<>();
+    public SurfaceLook lastSceneLook;
+    public Tool registeredViewTool;
 
     /** The clay lights key straight from the camera instead of from its upper left. */
     public boolean headlight;
@@ -194,9 +197,12 @@ public abstract class ModelScene extends Scene {
     @Override
     public void setTools() {
         super.setTools();
+        sceneLooks.clear();
+        setLooks(sceneLooks);
         looks.registered.clear();
-        setLooks(looks.registered);
-        looks.picked = looks.registered.get(0);
+        looks.registered.addAll(sceneLooks);
+        lastSceneLook = sceneLooks.getFirst();
+        looks.picked = lastSceneLook;
         tools.add(orbitTool);
         defaultTool = orbitTool;
         graphTool = new DslGraphView(this);
@@ -231,12 +237,39 @@ public abstract class ModelScene extends Scene {
     }
 
     /**
+     * Show a graph output without changing the camera or evaluating the graph again.
+     * @param output value to display
+     * @param marks graph providing final edge marks, or null for an intermediate output
+     */
+    public void showGraphOutput(Object output, NodeGraphRuntime marks) {
+        showGraphValue(output, null);
+    }
+
+    /**
      * Shows a failure the graph debugger hit; the base leaves it to the tool's status line, and
      * scenes whose failures carry geometry draw it.
      *
      * @param failure what the failed move threw
      */
     public void showGraphFailure(Exception failure) {
+    }
+
+    @Override
+    public void refreshControls() {
+        if (sceneLooks.contains(looks.picked)) {
+            lastSceneLook = looks.picked;
+        }
+        looks.registered.clear();
+        looks.registered.addAll(sceneLooks);
+        registeredViewTool = activeTool;
+        for (Tool tool = activeTool; tool != null; tool = tool.activeSubTool) {
+            registeredViewTool = tool;
+            tool.addLooks(looks.registered);
+        }
+        if (!looks.registered.contains(looks.picked)) {
+            looks.picked = lastSceneLook;
+        }
+        super.refreshControls();
     }
 
     @Override
@@ -338,6 +371,14 @@ public abstract class ModelScene extends Scene {
         }
         applyPendingModel();
         updateScene();
+        Tool viewTool = activeTool;
+        for (Tool tool = activeTool; tool != null; tool = tool.activeSubTool) {
+            viewTool = tool;
+            tool.updateView();
+        }
+        if (viewTool != registeredViewTool) {
+            refreshControls();
+        }
         SurfaceLook shown = looks.shown();
         if (shown != null && shown.palette != null && palette != shown.palette) {
             paletteBeforeLook = paletteBeforeLook == null ? palette : paletteBeforeLook;
@@ -370,6 +411,9 @@ public abstract class ModelScene extends Scene {
             activeTool.drawView();
         } else {
             renderScene();
+            for (Tool tool = activeTool; tool != null; tool = tool.activeSubTool) {
+                tool.drawSurfaceOverlay();
+            }
         }
         super.drawScene();
     }

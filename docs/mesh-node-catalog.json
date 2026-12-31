@@ -2771,6 +2771,12 @@
           "portType": "STRING",
           "description": "Comma-separated x,y pairs: \u0027x0,y0,x1,y1,...\u0027. Linear interpolation between points; clamped outside.",
           "defaultValue": "0,0,1,1"
+        },
+        {
+          "name": "values",
+          "portType": "STRING",
+          "description": "Optional space-separated scalar samples at equal intervals from zero to one. Replaces the default points.",
+          "defaultValue": ""
         }
       ],
       "outputs": [
@@ -5005,6 +5011,262 @@
         }
       ],
       "description": "Places a picture\u0027s curves (trace_outline, shading_edges) in the world through one cell of a multiview template, such as a capture of the sculpt: scaled so the subject\u0027s box is `height` world units tall at the cell\u0027s orbit centre, its box centre on that centre, and unprojected through the cell\u0027s camera onto the plane through the centre facing it. curves_to_cells draws them back into any template\u0027s cells."
+    },
+    {
+      "id": "profile_anchor",
+      "category": "Curve Operations",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "network",
+          "portType": "PROFILE_NETWORK",
+          "description": "Network from profile_network.",
+          "defaultValue": null
+        },
+        {
+          "name": "section",
+          "portType": "STRING",
+          "description": "Section name, pole or insert path followed by /loopIndex.",
+          "defaultValue": ""
+        },
+        {
+          "name": "rail",
+          "portType": "STRING",
+          "description": "Rail name or zero-based spoke index for an insert loop.",
+          "defaultValue": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "x",
+          "portType": "FLOAT",
+          "description": "Lateral position."
+        },
+        {
+          "name": "y",
+          "portType": "FLOAT",
+          "description": "Elevation."
+        },
+        {
+          "name": "z",
+          "portType": "FLOAT",
+          "description": "Depth."
+        }
+      ],
+      "description": "Read the intersection of a named section and longitudinal rail in loft space."
+    },
+    {
+      "id": "profile_loft",
+      "category": "Curve Operations",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "network",
+          "portType": "PROFILE_NETWORK",
+          "description": "Connected sections and rails from profile_network.",
+          "defaultValue": null
+        },
+        {
+          "name": "samples",
+          "portType": "INT",
+          "description": "Intervals per landmark span and per profile gap.",
+          "defaultValue": 6
+        },
+        {
+          "name": "tags",
+          "portType": "STRING",
+          "description": "Space-separated radial regions, each from a named loop inward, e.g. row/rail/1. Use row/rail/paired/upper for the upper half of a paired insert.",
+          "defaultValue": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Closed loft with shared edges and requested regions available through input_tag."
+        }
+      ],
+      "description": "Tessellate the cubic network with Coons patches sharing one sample chain per arc."
+    },
+    {
+      "id": "profile_network",
+      "category": "Curve Operations",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "sections",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "One relative XYZ curve per named row. X and Z scale by silhouette radii, Y offsets by a fraction of total height. Use resolution 1.",
+          "defaultValue": null
+        },
+        {
+          "name": "landmarks",
+          "portType": "STRING",
+          "description": "Space-separated rail names in cyclic order.",
+          "defaultValue": ""
+        },
+        {
+          "name": "rows",
+          "portType": "STRING",
+          "description": "Space-separated names between base and tip.",
+          "defaultValue": ""
+        },
+        {
+          "name": "silhouette",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "One control per row including poles: width, elevation, depth. Zero radii at poles.",
+          "defaultValue": null
+        },
+        {
+          "name": "inserts",
+          "portType": "STRING",
+          "description": "Space-separated row/rail crossings. Each replaces four incident cells, mirrored with the network. Append /branch on the final insert for three circular guides with a six-point attachment. Radial stations define junctions in a local frame. Shared cubic edges bound the resulting patches.",
+          "defaultValue": ""
+        },
+        {
+          "name": "profiles",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "One curve per radial insert, outside to centre: lateral and vertical radius fractions and normal offset in lateral spans. End with zero radii. Use /paired for consecutive lower and upper profiles sharing widths and a closing point.",
+          "defaultValue": null
+        },
+        {
+          "name": "mirror",
+          "portType": "BOOLEAN",
+          "description": "Supply the positive X half from centre to centre. Reflected rail names have a minus prefix.",
+          "defaultValue": false
+        },
+        {
+          "name": "creases",
+          "portType": "STRING",
+          "description": "Sharp intact section names or insert paths followed by a zero-based loop index. The attachment loop is zero.",
+          "defaultValue": ""
+        },
+        {
+          "name": "boundaries",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Closed XZ loops starting at -Z toward +X. Eight points for radial inserts. A final six-point ellipse with sweeps uses fractions of height and needs no radial profile.",
+          "defaultValue": null
+        },
+        {
+          "name": "sweeps",
+          "portType": "CLOSURE",
+          "description": "Three circular sweeps in turns, sampled at 0, half and 1 for A-D, B-C and F-E. Supply only a six-point boundary and sweeps to preview the closed part.",
+          "defaultValue": null
+        },
+        {
+          "name": "upper_weight",
+          "portType": "CLOSURE",
+          "description": "Optional normalized influence of the upper paired profile by absolute lateral fraction from centre to edge.",
+          "defaultValue": null
+        },
+        {
+          "name": "paired_lift",
+          "portType": "CLOSURE",
+          "description": "Follow the section cubic for paired inserts. Lift by fractions of the vertical half-span versus absolute section fraction. A zero curve follows the section exactly. Requires boundaries.",
+          "defaultValue": null
+        },
+        {
+          "name": "replace",
+          "portType": "STRING",
+          "description": "Regular cells to replace, named by their lower starting row/rail corner. Mirrored with the sections.",
+          "defaultValue": ""
+        },
+        {
+          "name": "junctions",
+          "portType": "STRING",
+          "description": "Local points as name first second fraction, separated by semicolons. References are row/rail or earlier names.",
+          "defaultValue": ""
+        },
+        {
+          "name": "patches",
+          "portType": "STRING",
+          "description": "Four junctions in winding order per replacement quad, separated by semicolons. Keep the original perimeter and pair shared edges in reverse.",
+          "defaultValue": ""
+        },
+        {
+          "name": "branch_links",
+          "portType": "STRING",
+          "description": "Eight row/rail\u003dletter links from the surrounding junctions to the six branch roots A through F. Use positive half names for mirrored sections.",
+          "defaultValue": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "network",
+          "portType": "PROFILE_NETWORK",
+          "description": "Shared junctions and patch boundaries for profile_anchor and profile_loft."
+        }
+      ],
+      "description": "Build a cubic patch network from a silhouette, named sections, rails and optional radial inserts."
+    },
+    {
+      "id": "profile_span",
+      "category": "Curve Operations",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "mode",
+          "portType": "STRING",
+          "description": "section, silhouette or radial.",
+          "defaultValue": "section"
+        },
+        {
+          "name": "gaps",
+          "portType": "STRING",
+          "description": "Positive relative weights between successive stations.",
+          "defaultValue": ""
+        },
+        {
+          "name": "turn",
+          "portType": "INT",
+          "description": "Section station at maximum width, counted from zero.",
+          "defaultValue": 0
+        },
+        {
+          "name": "shape",
+          "portType": "CLOSURE",
+          "description": "Normalized depth magnitude, silhouette half width or radial radius.",
+          "defaultValue": null
+        },
+        {
+          "name": "rise",
+          "portType": "CLOSURE",
+          "description": "Normalized section lift, silhouette depth or radial reach.",
+          "defaultValue": null
+        },
+        {
+          "name": "aspect",
+          "portType": "CLOSURE",
+          "description": "Optional vertical radius for a radial profile. Defaults to shape.",
+          "defaultValue": null
+        },
+        {
+          "name": "gain",
+          "portType": "FLOAT",
+          "description": "Lift or reach ratio. For silhouettes, height of the complete span.",
+          "defaultValue": 1.0
+        }
+      ],
+      "outputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "A span for profile_network or merge_curves."
+        }
+      ],
+      "description": "Resolve profile landmarks from interval ratios and normalized float curves. Section and silhouette curves use station order, radial curves use cumulative spacing."
     },
     {
       "id": "quad_cylinder",

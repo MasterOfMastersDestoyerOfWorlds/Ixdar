@@ -1,5 +1,8 @@
 package ixdar.graphics.render.model;
 
+import java.util.function.Consumer;
+
+import ixdar.graphics.cameras.Camera3D;
 import ixdar.graphics.render.color.Palette;
 
 /**
@@ -70,6 +73,9 @@ public final class SurfaceLook {
     /** Id M's row, {@code ixdar-cli shading}, multiview and other code know the look by. */
     public final String id;
 
+    /** Optional surface pass, drawn with the current projection before edges and guides. */
+    public final Consumer<Camera3D> surface;
+
     /** One line saying what the look shows. */
     public final String description;
 
@@ -101,7 +107,7 @@ public final class SurfaceLook {
      * @param palette     the palette the scene wears with it, {@code null} for the scene's own
      */
     public SurfaceLook(String id, String description, Colour colour, Light light, Palette palette) {
-        this(id, description, colour, light, palette, null, Float.NaN, Float.NaN);
+        this(id, description, colour, light, palette, null, Float.NaN, Float.NaN, null);
     }
 
     /**
@@ -113,7 +119,7 @@ public final class SurfaceLook {
      * @param field       its values, read when the look is shown
      */
     public SurfaceLook(String id, String description, Light light, FieldSource field) {
-        this(id, description, Colour.FIELD, light, null, field, Float.NaN, Float.NaN);
+        this(id, description, Colour.FIELD, light, null, field, Float.NaN, Float.NaN, null);
     }
 
     /**
@@ -129,11 +135,23 @@ public final class SurfaceLook {
      */
     public SurfaceLook(String id, String description, Light light, FieldSource field,
             float fieldMin, float fieldMax) {
-        this(id, description, Colour.FIELD, light, null, field, fieldMin, fieldMax);
+        this(id, description, Colour.FIELD, light, null, field, fieldMin, fieldMax, null);
+    }
+
+    /**
+     * A tool-provided surface pass.
+     * @param id look id
+     * @param description control hint
+     * @param palette palette for the surrounding scene
+     * @param surface draw the tool's surface with the active camera
+     */
+    public SurfaceLook(String id, String description, Palette palette, Consumer<Camera3D> surface) {
+        this(id, description, Colour.SURFACE, Light.UNLIT, palette, null, Float.NaN, Float.NaN, surface);
     }
 
     private SurfaceLook(String id, String description, Colour colour, Light light, Palette palette,
-            FieldSource field, float fieldMin, float fieldMax) {
+            FieldSource field, float fieldMin, float fieldMax, Consumer<Camera3D> surface) {
+        this.surface = surface;
         this.id = id;
         this.description = description;
         this.colour = colour;

@@ -289,7 +289,7 @@ public class MeshOverlayRuntime extends HalfEdgeMeshRuntime {
         if (!drawLineGroups && drawn.isEmpty()) {
             return;
         }
-        updateOverlayProjection(camera);
+        updateProjection(camera);
         if (drawLineGroups) {
             Platforms.gl().depthMask(false);
             for (int group = 0; group + 1 < lineGroupSegmentStart.length; group++) {
@@ -326,7 +326,7 @@ public class MeshOverlayRuntime extends HalfEdgeMeshRuntime {
         if (!showDiagnostic || diagnosticLines.isEmpty()) {
             return;
         }
-        updateOverlayProjection(camera);
+        updateProjection(camera);
         for (int index = 0; index < diagnosticLines.size(); index++) {
             VertexBuffer lines = diagnosticLines.get(index);
             drawLines(camera, lines, 0, lines.vertexCount, diagnosticLineColors.get(index),

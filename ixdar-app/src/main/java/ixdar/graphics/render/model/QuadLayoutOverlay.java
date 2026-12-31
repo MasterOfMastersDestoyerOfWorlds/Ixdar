@@ -2,11 +2,13 @@ package ixdar.graphics.render.model;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.sweep.SurfaceQuality;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.representation.TriangleGeometry;
 import ixdar.geometry.mesh.data.fields.crossfield.CrossField;
@@ -26,6 +28,8 @@ import ixdar.graphics.render.color.RegionColouring;
 import ixdar.graphics.render.shaders.ShaderProgram;
 import ixdar.nodegraph.field.BoolField;
 import ixdar.nodegraph.field.IntField;
+import ixdar.nodegraph.field.FloatField;
+import ixdar.nodegraph.nodes.curve.ProfileLoftNode;
 import ixdar.nodegraph.field.UvField;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.Gl;
@@ -47,11 +51,12 @@ public class QuadLayoutOverlay extends MeshOverlayRuntime {
     public static final float SINGULARITY_ALPHA = 0.5f;
     public static final float COPY_WIREFRAME_ALPHA = 0.25f;
 
+    private static final VertexLayout QUALITY_LAYOUT = new VertexLayout(new int[] {0, 1, 2, 3}, new int[] {3, 3, 2, 1});
     private static final VertexLayout ISO_CORNER_LAYOUT = new VertexLayout(
             new int[] { 0, 1, 3, 4, 5, 6, 7, 8 }, new int[] { 3, 3, 2, 1, 4, 4, 4, 4 });
     private static final VertexLayout CROSS_GLYPH_LAYOUT = new VertexLayout(
             new int[] { 0, 1, 3, 4, 5, 6 }, new int[] { 3, 3, 3, 3, 3, 1 });
-    private static final int CORNERS_PER_FACE = 3;
+    private static final int CORNERS_PER_FACE = HalfEdgeMesh.TRIANGLE_CORNERS;
     private static final int TRACE_FLOATS_PER_FACE =
             MotorcycleGraph.MAX_TRACE_RECORDS_PER_FACE * 4;
     private static final int UV_OFFSET = 6;
@@ -71,6 +76,9 @@ public class QuadLayoutOverlay extends MeshOverlayRuntime {
     private static final float SINGULARITY_DOT_PIXELS = 12f;
     private static final String SINGULARITY_DOTS = "quad-singularities";
     private static final String GRAPH_NODE_DOTS = "quad-graph-nodes";
+    private static final String LOFT_POINTS = "loft-points";
+    private static final float PROFILE_DOT_PIXELS = 11f;
+    private static final String LOFT_JUNCTIONS = "loft-junctions";
     private static final String LAYOUT_CORNER_DOTS = "quad-layout-corners";
     private static final String EMBEDDED_NODE_DOTS = "quad-embedded-nodes";
 
@@ -99,6 +107,9 @@ public class QuadLayoutOverlay extends MeshOverlayRuntime {
     public boolean showTraces;
     public boolean showNodes;
     public boolean showFullIsoGrid;
+    public boolean showLoftPoints;
+    public boolean showLoftSections;
+    public boolean showLoftRails;
     public boolean showLayoutPatches;
     public boolean showLayoutBoundaries;
     public boolean showQuadGrid;
@@ -106,6 +117,8 @@ public class QuadLayoutOverlay extends MeshOverlayRuntime {
     public boolean showEmbeddedNodes = true;
     public boolean showCopyWireframe;
 
+    private final VertexBuffer qualityFill = new VertexBuffer();
+    private final ShaderProgram qualityShader;
     private ArcNetwork arrangement;
     private UvField seamlessParametrization;
     private HalfEdgeMesh seamlessMesh;
@@ -119,6 +132,7 @@ public class QuadLayoutOverlay extends MeshOverlayRuntime {
     private final VertexBuffer copyWireframe = new VertexBuffer();
     private final VertexBuffer embeddedArcs = new VertexBuffer();
     private final VertexBuffer embeddedZeroArcs = new VertexBuffer();
+    private int loftSectionEnd;
     private int layoutBoundaryVertexCount;
     private int[] constraintRangeStart;
     private int[] constraintRangeCount;
@@ -131,6 +145,8 @@ public class QuadLayoutOverlay extends MeshOverlayRuntime {
     /** Build the overlay and initialise the parametrization and cross-field shaders. */
     public QuadLayoutOverlay() {
         super();
+        qualityShader = ShaderProgram.ShaderType.MeshQuality.getShader();
+        qualityShader.init();
         this.uvShader = ShaderProgram.ShaderType.MeshUv.getShader();
         this.uvShader.init();
         this.traceUvShader = ShaderProgram.ShaderType.MeshUvTraces.getShader();
@@ -155,9 +171,11 @@ public class QuadLayoutOverlay extends MeshOverlayRuntime {
         constraints.delete();
         layoutLines.delete();
         layoutFill.delete();
+        qualityFill.delete();
         copyWireframe.delete();
         embeddedArcs.delete();
         embeddedZeroArcs.delete();
+        loftSectionEnd = 0;
         layoutBoundaryVertexCount = 0;
         constraintRangeStart = null;
         constraintRangeCount = null;
@@ -324,6 +342,128 @@ public class QuadLayoutOverlay extends MeshOverlayRuntime {
      */
     private static Color singularityColor(Palette palette, int index4) {
         return (index4 > 0 ? palette.success : palette.error).withAlpha(SINGULARITY_ALPHA);
+    }
+
+    /**
+     * Map shared patch boundaries onto the final vertices after smoothing and placement.
+     *
+     * @param bundle loft after smoothing, materials and placement
+     */
+    public void setLoftSurfaces(GeometryBundle bundle) {
+        MeshTopology mesh = bundle.mesh();
+        if (!(bundle.slots().get(ProfileLoftNode.PATCH_NETWORK) instanceof ArcNetwork layout)
+                || !(bundle.slots().get(ProfileLoftNode.PATCH_DOMAIN) instanceof MeshTopology domain)
+                || !(bundle.slots().get(ProfileLoftNode.PATHS) instanceof int[][] paths)
+                || !(bundle.slots().get(ProfileLoftNode.PATCH_IDS) instanceof int[] owners)
+                || !(bundle.slots().get(ProfileLoftNode.VERTEX_FIELD) instanceof FloatField source)
+                || source.length() != mesh.vertexCount()) {
+            return;
+        }
+        int[] mapped = new int[domain.vertexCount()];
+        int found = 0;
+        for (int i = 0; i < source.length(); i++) {
+            int original = (int) source.get(i) - 1;
+            if (original >= 0 && original < mapped.length) {
+                mapped[original] = mesh.vertexIdAt(i);
+                found++;
+            }
+        }
+        if (found != mapped.length) {
+            return;
+        }
+        int[] dense = new int[mesh.vertexIdBound()];
+        PackedPoints points = mesh.packedPositions(dense);
+        SurfaceDots junctions = new SurfaceDots();
+        SurfaceDots profilePoints = new SurfaceDots();
+        Palette palette = Scene.activePalette();
+        Set<?> splits = bundle.slots().get(ProfileLoftNode.GUIDE_SPLITS) instanceof Set<?> ids ? ids : Set.of();
+        for (EmbeddedNode node : layout.nodes) {
+            if (!splits.contains(node.nodeId)) {
+                profilePoints.addVertex(mesh, mapped[node.vertexId], palette.edgeMark[1], PROFILE_DOT_PIXELS);
+            }
+            if (layout.degree(node.nodeId) > 2) {
+                junctions.addVertex(mesh, mapped[node.vertexId], palette.edgeMark[0], CORNER_DOT_PIXELS);
+            }
+        }
+        setDots(LOFT_JUNCTIONS, 0, junctions);
+        setDots(LOFT_POINTS, 1, profilePoints);
+        IntIdList sections = new IntIdList(0);
+        IntIdList rails = new IntIdList(0);
+        for (EmbeddedArc arc : layout.arcs) {
+            if (!arc.alive) {
+                continue;
+            }
+            int[] path = paths[arc.arcId];
+            for (int step = 1; step < path.length; step++) {
+                int edge = mesh.edgeBetween(mapped[path[step - 1]], mapped[path[step]]);
+                if (edge == MeshTopology.NONE) {
+                    return;
+                }
+                (arc.traceId == 1 ? rails : sections).add(edge);
+            }
+        }
+        LineSet lines = new LineSet(sections.size + rails.size);
+        for (int i = 0; i < sections.size; i++) {
+            lines.edge(mesh, sections.get(i));
+        }
+        loftSectionEnd = lines.vertexCount();
+        for (int i = 0; i < rails.size; i++) {
+            lines.edge(mesh, rails.get(i));
+        }
+        layoutBoundaryVertexCount = lines.vertexCount();
+        layoutLines.upload(LineSet.LAYOUT, lines.vertices, null);
+        int total = layout.patches.size();
+        layoutPatchIndexStart = new int[total];
+        layoutPatchIndexCount = new int[total];
+        layoutPatchColors = new Color[total];
+        int[] sizes = new int[total];
+        for (int face = 0; face < owners.length; face++) {
+            sizes[owners[face]]++;
+        }
+        RegionColouring colouring = new RegionColouring();
+        colouring.colour(layout.patchNeighbours(), sizes, null, null, palette.categories);
+        int length = 0;
+        for (int face = 0; face < owners.length; face++) {
+            int count = (domain.faceVertexCount(face) - 2) * CORNERS_PER_FACE;
+            layoutPatchIndexCount[owners[face]] += count;
+            length += count;
+        }
+        int[] indices = new int[length];
+        int[] cursor = new int[total];
+        int offset = 0;
+        for (int patch = 0; patch < total; patch++) {
+            layoutPatchIndexStart[patch] = offset;
+            cursor[patch] = offset;
+            offset += layoutPatchIndexCount[patch];
+            layoutPatchColors[patch] = Palette.shadedEntry(palette.categories, colouring.colourByNode[patch]).withAlpha(LAYOUT_PATCH_ALPHA);
+        }
+        for (int face = 0; face < owners.length; face++) {
+            int patch = owners[face];
+            for (int i = 2; i < domain.faceVertexCount(face); i++) {
+                indices[cursor[patch]++] = dense[mapped[domain.faceVertexAt(face, 0)]];
+                indices[cursor[patch]++] = dense[mapped[domain.faceVertexAt(face, i - 1)]];
+                indices[cursor[patch]++] = dense[mapped[domain.faceVertexAt(face, i)]];
+            }
+        }
+        layoutFill.upload(POSITION_LAYOUT, points.array(), indices);
+        if (bundle.slots().get(ProfileLoftNode.QUALITY) instanceof SurfaceQuality quality) {
+            float[] data = new float[mesh.vertexCount() * QUALITY_LAYOUT.floatsPerVertex];
+            Vector3f normal = new Vector3f();
+            for (int i = 0; i < mapped.length; i++) {
+                int vertex = mapped[i];
+                int index = dense[vertex] * QUALITY_LAYOUT.floatsPerVertex;
+                System.arraycopy(points.array(), dense[vertex] * 3, data, index, 3);
+                index += 3;
+                mesh.vertexNormal(vertex, normal);
+                data[index++] = normal.x;
+                data[index++] = normal.y;
+                data[index++] = normal.z;
+                data[index++] = quality.curvature[i];
+                data[index++] = quality.seamDegrees[i];
+                data[index] = quality.distortion[i];
+            }
+            qualityFill.upload(QUALITY_LAYOUT, data, indices);
+        }
     }
 
     /**
@@ -515,6 +655,27 @@ public class QuadLayoutOverlay extends MeshOverlayRuntime {
         setPatchClouds(clouds);
     }
 
+    /** Whether this upload includes the surface measurements required by diagnostic looks.
+     * @return true when the diagnostic surface can be drawn
+     */
+    public boolean hasQualitySurface() {
+        return qualityFill.indexCount > 0 && qualityShader.ID >= 0;
+    }
+
+    /**
+     * Draw a measured surface in the current mesh projection.
+     * @param camera active view
+     * @param mode channel selected in the quality shader
+     */
+    public void drawQuality(Camera3D camera, float mode) {
+        qualityShader.use();
+        qualityShader.setMat4(VIEW, camera.view);
+        qualityShader.setMat4(PROJECTION, camera.projection);
+        qualityShader.setMat4(MODEL, identity.identity());
+        qualityShader.setFloat("qualityMode", mode);
+        drawTriangles(qualityFill, 0, qualityFill.indexCount);
+    }
+
     /**
      * Render the enabled pipeline views around the generic overlays: outlines, surface, patches
      * and arcs beneath them, glyphs and markers above. Call {@link #render(Camera3D)} first when
@@ -532,6 +693,8 @@ public class QuadLayoutOverlay extends MeshOverlayRuntime {
         showDots(SINGULARITY_DOTS, showSingularities);
         showDots(GRAPH_NODE_DOTS, showNodes);
         showDots(LAYOUT_CORNER_DOTS, showLayoutBoundaries);
+        showDots(LOFT_JUNCTIONS, showLoftRails && !showLoftPoints);
+        showDots(LOFT_POINTS, showLoftPoints);
         showDots(EMBEDDED_NODE_DOTS, showEmbeddedArcs && showEmbeddedNodes);
         boolean drawLayoutFill = showLayoutPatches
                 && layoutPatchIndexCount != null && layoutPatchIndexCount.length > 0;
@@ -540,9 +703,9 @@ public class QuadLayoutOverlay extends MeshOverlayRuntime {
         boolean drawEmbeddedArcs = showEmbeddedArcs && (embeddedArcs.vertexCount > 0
                 || embeddedZeroArcs.vertexCount > 0);
         boolean drawCopyWireframe = showCopyWireframe && copyWireframe.vertexCount > 0;
-        if (drawSurface || drawCross || drawConstraints || drawLayoutFill || drawLayoutBoundaries
+        if (showLoftPoints || showLoftSections || showLoftRails || drawSurface || drawCross || drawConstraints || drawLayoutFill || drawLayoutBoundaries
                 || drawQuadGrid || drawEmbeddedArcs || drawCopyWireframe) {
-            updateOverlayProjection(camera);
+            updateProjection(camera);
         }
         Palette palette = Scene.activePalette();
         Color uDirection = palette.categories[DIRECTION_U];
@@ -586,6 +749,12 @@ public class QuadLayoutOverlay extends MeshOverlayRuntime {
         if (drawLayoutBoundaries) {
             drawLines(camera, layoutLines, 0, layoutBoundaryVertexCount, palette.text,
                     LAYOUT_LINE_WIDTH);
+        }
+        if (showLoftSections) {
+            drawLines(camera, layoutLines, 0, loftSectionEnd, palette.edgeMark[1], LAYOUT_LINE_WIDTH);
+        }
+        if (showLoftRails) {
+            drawLines(camera, layoutLines, loftSectionEnd, layoutBoundaryVertexCount - loftSectionEnd, palette.edgeMark[0], LAYOUT_LINE_WIDTH);
         }
         if (drawEmbeddedArcs) {
             drawLines(camera, embeddedArcs, 0, embeddedArcs.vertexCount, palette.accent,

@@ -29,9 +29,11 @@ import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.runtime.GraphNodeContext;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.graphics.render.color.Palette;
+import ixdar.tools.graph.DslInspectorTool;
 import ixdar.graphics.render.model.HalfEdgeMeshRuntime;
 import ixdar.graphics.render.shaders.SurfaceShader;
 import ixdar.graphics.render.text.Font;
+import ixdar.graphics.render.model.SurfaceLook;
 import ixdar.gui.ui.Drawing;
 import ixdar.gui.ui.ErrorToasts;
 import ixdar.glsl.SurfaceCodePane;
@@ -79,11 +81,15 @@ public class MeshNodeViewerScene extends ModelScene {
     private static final String DEFAULT_DSL_FINAL_PORT = "geometry";
 
     private static final String TIMING_PREFIX = "[mesh-viewer]";
+    private static final String LOOK_HEADER = "# look:";
 
     private static final float HALF_EXTENT = 0.5f;
 
     /** The runtime the surface is drawn through, replaced by {@link #createRuntime} per model. */
     public volatile HalfEdgeMeshRuntime meshRuntime;
+
+    /** Inspect intermediate mesh outputs and profile construction. */
+    public final DslInspectorTool inspector = new DslInspectorTool(this);
 
     /** The tool drawing weighted strokes on the view into the graph's one stroke_sculpt pass. */
     public final StrokeSculptTool strokeSculptTool = new StrokeSculptTool(this);
@@ -104,6 +110,8 @@ public class MeshNodeViewerScene extends ModelScene {
     public String materialReadout = "";
 
     private MeshReview review;
+    private SurfaceLook modelLook;
+    private SurfaceLook previousLook;
     private final Matrix4f readoutView = new Matrix4f();
     private int readoutCursorX = Integer.MIN_VALUE;
     private int readoutCursorY = Integer.MIN_VALUE;
@@ -256,6 +264,8 @@ public class MeshNodeViewerScene extends ModelScene {
     @Override
     public void setTools() {
         super.setTools();
+        addToolSwitch(inspector, new ControlHint("dsl-inspector-tool", Keys.L, true,
+                "inspect DSL construction", () -> switchTool(inspector)));
         addToolSwitch(strokeSculptTool, new ControlHint("stroke-sculpt-tool", Keys.K, true,
                 "draw strokes into stroke_sculpt passes", () -> switchTool(strokeSculptTool)));
     }
@@ -320,6 +330,7 @@ public class MeshNodeViewerScene extends ModelScene {
                             e);
                 }
                 uploadGraphOutput(result, true);
+                applyModelLook(dslCode);
                 if (mesh != null) {
                     Platforms.get().log(
                             "[mesh-viewer] mesh ready " + dslResource + VERTS + mesh.vertexCount() + FACES
@@ -395,12 +406,12 @@ public class MeshNodeViewerScene extends ModelScene {
         if (overlayRuntime != null) {
             overlayRuntime.setSolidColor(palette.mutedText.toVector4f());
             Gl gl = Platforms.gl();
-            gl.enable(gl.BLEND());
-            gl.blendFunc(gl.SRC_ALPHA(), gl.ONE_MINUS_SRC_ALPHA());
             gl.depthMask(false);
-            overlayRuntime.render(camera);
-            gl.depthMask(true);
-            gl.disable(gl.BLEND());
+            try {
+                overlayRuntime.render(camera);
+            } finally {
+                gl.depthMask(true);
+            }
         }
     }
 
@@ -643,6 +654,7 @@ public class MeshNodeViewerScene extends ModelScene {
                 throw new IllegalStateException("Failed to execute DSL: " + resolvedDslName, e);
             }
             uploadGraphOutput(result, true);
+            applyModelLook(dslCode);
 
             if (mesh != null) {
                 Platforms.get().log(
@@ -666,10 +678,15 @@ public class MeshNodeViewerScene extends ModelScene {
      */
     public void showGraph(String dslSource, Map<String, Object> overrides) throws Exception {
         Object result = executeViewerGraph(dslSource, DEFAULT_DSL_FINAL_NODE, DEFAULT_DSL_FINAL_PORT, overrides);
-        disposeMeshRuntime();
-        uploadGraphOutput(result, false);
-        applyEdgeMarkOverlay(graph);
+        showGraphOutput(result, graph);
         logState();
+    }
+
+    @Override
+    public void showGraphOutput(Object output, NodeGraphRuntime marks) {
+        disposeMeshRuntime();
+        uploadGraphOutput(output, false);
+        applyEdgeMarkOverlay(marks);
     }
 
     /**
@@ -1161,6 +1178,20 @@ public class MeshNodeViewerScene extends ModelScene {
         logState();
     }
 
+    private void applyModelLook(String source) {
+        if (modelLook != null && looks.picked == modelLook) {
+            looks.picked = previousLook;
+        }
+        modelLook = null;
+        int newline = source.indexOf('\n');
+        String header = (newline < 0 ? source : source.substring(0, newline)).strip();
+        if (header.startsWith(LOOK_HEADER)) {
+            previousLook = looks.picked;
+            setLook(header.substring(LOOK_HEADER.length()).strip(), headlight);
+            modelLook = looks.picked;
+        }
+    }
+
     private void loadDslFromAbsolutePath(String absolutePath) {
         ModelChoice choice = new ModelChoice(absolutePath, absolutePath, ModelChoice.Kind.DSL);
         String file = choice.workingFile();
@@ -1171,6 +1202,7 @@ public class MeshNodeViewerScene extends ModelScene {
             meshBundle = null;
             uploadGraphOutput(executeViewerGraph(dslCode, DEFAULT_DSL_FINAL_NODE,
                     DEFAULT_DSL_FINAL_PORT, Map.of()), true);
+            applyModelLook(dslCode);
             if (mesh != null) {
                 noteMemberLoaded(absolutePath, mesh.vertexCount(), mesh.faceCount());
                 Platforms.get().log("[mesh-viewer] dsl loaded: " + file + VERTS + mesh.vertexCount()
@@ -1257,6 +1289,7 @@ public class MeshNodeViewerScene extends ModelScene {
             mesh = bundle.mesh();
             createRuntime();
             meshRuntime.uploadBundle(bundle);
+            applyModelLook("");
             meshRuntime.frameCamera(camera);
             noteMemberLoaded(absolutePath, mesh.vertexCount(), mesh.faceCount());
             Platforms.get().log("[mesh-viewer] mesh loaded: " + absolutePath
@@ -1316,6 +1349,7 @@ public class MeshNodeViewerScene extends ModelScene {
         return rt != null && rt.isOrthographic();
     }
 
+    /** Release the displayed surface and edge marks before replacing the graph output. */
     private void disposeMeshRuntime() {
         if (meshRuntime != null) {
             meshRuntime.dispose();
