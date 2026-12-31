@@ -11,9 +11,7 @@ import java.util.Map;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
-import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
-import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.rings.RegionExplosion;
 
 /**
@@ -26,10 +24,6 @@ class RegionExplosionTest {
     private static final float TOLERANCE = 1e-5f;
 
     private static final float QUARTER = 0.25f;
-
-    private static final float[] SQUARE_LEFT = { 0f, 2f, 4f };
-
-    private static final float[] SQUARE_SIDE = { 1f, 1f, 2f };
 
     @Test
     void centroidsAreAreaWeighted() {
@@ -166,19 +160,6 @@ class RegionExplosionTest {
 
     /** Three disjoint squares in the z = 0 plane, two triangles each, in region order. */
     private static MeshTopology threeSquares() {
-        PackedPoints positions = new PackedPoints(4 * SQUARE_LEFT.length);
-        int[] triangles = new int[3 * 2 * SQUARE_LEFT.length];
-        for (int square = 0; square < SQUARE_LEFT.length; square++) {
-            float left = SQUARE_LEFT[square];
-            float side = SQUARE_SIDE[square];
-            float[] corners = { left, 0f, left + side, 0f, left + side, side, left, side };
-            for (int corner = 0; corner < 4; corner++) {
-                positions.set(4 * square + corner, corners[2 * corner], corners[2 * corner + 1], 0f);
-            }
-            int base = 4 * square;
-            int[] squareTriangles = { base, base + 1, base + 2, base, base + 2, base + 3 };
-            System.arraycopy(squareTriangles, 0, triangles, 3 * 2 * square, squareTriangles.length);
-        }
-        return HalfEdgeMeshOps.buildFromIndexedMesh(positions, triangles);
+        return GeometryFixtures.geometry("three_squares.dsl").mesh();
     }
 }

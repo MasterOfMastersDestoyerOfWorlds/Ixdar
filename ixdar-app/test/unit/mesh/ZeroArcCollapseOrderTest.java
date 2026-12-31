@@ -42,7 +42,7 @@ class ZeroArcCollapseOrderTest {
     @Test
     void aChainCollapsesOntoItsCriticalEndShortestFirst() {
         EmbeddedMeshTopology topology = new EmbeddedMeshTopology(
-                GridMeshNode.triangulated(COLUMNS, ROWS));
+                GeometryFixtures.triangulatedGrid(COLUMNS, ROWS));
         ArcNetwork tmesh = new ArcNetwork(topology);
         int criticalVertex = vertex(topology, CRITICAL_COLUMN, MIDDLE_ROW);
         int critical = tmesh.addNode(ArcNetwork.NONE, criticalVertex, true, false);
@@ -100,7 +100,7 @@ class ZeroArcCollapseOrderTest {
     @Test
     void theShorterOfTwoZeroArcsIsChosen() {
         EmbeddedMeshTopology topology = new EmbeddedMeshTopology(
-                GridMeshNode.triangulated(COLUMNS, ROWS));
+                GeometryFixtures.triangulatedGrid(COLUMNS, ROWS));
         ArcNetwork tmesh = new ArcNetwork(topology);
         int longStart = tmesh.addNode(ArcNetwork.NONE, vertex(topology, CRITICAL_COLUMN, MIDDLE_ROW),
                 false, false);
@@ -130,7 +130,7 @@ class ZeroArcCollapseOrderTest {
     @Test
     void aZeroArcThatLengthenedIsReRanked() {
         EmbeddedMeshTopology topology = new EmbeddedMeshTopology(
-                GridMeshNode.triangulated(COLUMNS, ROWS));
+                GeometryFixtures.triangulatedGrid(COLUMNS, ROWS));
         ArcNetwork tmesh = new ArcNetwork(topology);
         int firstStart = tmesh.addNode(ArcNetwork.NONE,
                 vertex(topology, CRITICAL_COLUMN, MIDDLE_ROW), false, false);
@@ -168,7 +168,7 @@ class ZeroArcCollapseOrderTest {
     @Test
     void aZeroArcThatBecomesCollapsibleIsOfferedAgain() {
         EmbeddedMeshTopology topology = new EmbeddedMeshTopology(
-                GridMeshNode.triangulated(COLUMNS, ROWS));
+                GeometryFixtures.triangulatedGrid(COLUMNS, ROWS));
         ArcNetwork tmesh = new ArcNetwork(topology);
         int start = tmesh.addNode(ArcNetwork.NONE, vertex(topology, CRITICAL_COLUMN, MIDDLE_ROW),
                 true, false);

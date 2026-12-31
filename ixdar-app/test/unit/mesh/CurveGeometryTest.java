@@ -17,8 +17,6 @@ import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.field.Vector3Value;
 import ixdar.nodegraph.nodes.curve.BiRailLoftNode;
-import ixdar.nodegraph.nodes.curve.CircleCurveNode;
-import ixdar.nodegraph.nodes.curve.CurvePrimitiveBezierNode;
 import ixdar.nodegraph.nodes.curve.JoinCurvesNode;
 import ixdar.nodegraph.nodes.curve.ResampleCurveNode;
 import ixdar.nodegraph.nodes.transform.TransformGeometryNode;
@@ -91,11 +89,7 @@ class CurveGeometryTest {
 
     @Test
     void perCurveAccessReadsEachCurvesOwnPoints() {
-        float[] positions = new float[UNIT_SQUARE_IN_XZ.length + 6];
-        System.arraycopy(UNIT_SQUARE_IN_XZ, 0, positions, 0, UNIT_SQUARE_IN_XZ.length);
-        System.arraycopy(new float[] { 5f, 0f, 0f, 6f, 0f, 0f }, 0, positions, UNIT_SQUARE_IN_XZ.length, 6);
-        CurveGeometry curves = new CurveGeometry(points(positions), new int[] { 0, 4, 6 }, new boolean[] { true, false },
-                Map.of(), Map.of());
+        CurveGeometry curves = curveOf(GeometryFixtures.geometry("square_and_segment.dsl"));
 
         assertEquals(2, curves.curveCount());
         assertEquals(0, curves.firstPoint(0));
@@ -109,13 +103,8 @@ class CurveGeometryTest {
 
     @Test
     void primitivesSetTheClosedFlag() {
-        CurveGeometry circle = curveOf(new MapNodeContext(new CircleCurveNode())
-                .with(CircleCurveNode.RESOLUTION, CIRCLE_RESOLUTION)
-                .eval()
-                .output(CircleCurveNode.CURVE, GeometryBundle.class));
-        CurveGeometry bezier = curveOf(new MapNodeContext(new CurvePrimitiveBezierNode())
-                .eval()
-                .output(CurvePrimitiveBezierNode.CURVE, GeometryBundle.class));
+        CurveGeometry circle = curveOf(GeometryFixtures.geometry("circle.dsl", Map.of("ring.resolution", CIRCLE_RESOLUTION)));
+        CurveGeometry bezier = curveOf(GeometryFixtures.geometry("bezier.dsl"));
 
         assertTrue(circle.closed[0], "circle_curve is closed");
         assertEquals(CIRCLE_RESOLUTION, circle.pointCount(0), "its first point is not repeated");
@@ -165,7 +154,9 @@ class CurveGeometryTest {
 
     @Test
     void pictureOutlineRoundTripsThroughTheDrawnLoop() {
-        float[] drawnSquare = { 0f, 0f, 1f, 0f, 2f, 0f, 2f, 2f, 0f, 2f, 0f, 0f };
+        var drawing = GeometryFixtures.geometry("collinear_square.dsl");
+        float[] drawnSquare = CurveGeometry.of(drawing).drawnPlanar(0);
+        assertArrayEquals(new float[] {0, 0, 1, 0, 2, 0, 2, 2, 0, 2, 0, 0}, drawnSquare);
 
         CurveGeometry outline = CurveGeometry.planarLoop(drawnSquare);
         float[] simplified = outline.simplified(EPSILON).drawnPlanar(0);
@@ -328,12 +319,7 @@ class CurveGeometryTest {
      * @return a new buffer holding them
      */
     private static PackedPoints points(float... xyz) {
-        PackedPoints points = new PackedPoints(xyz.length / PackedPoints.XYZ);
-        for (int point = 0; point < points.size(); point++) {
-            points.set(point, xyz[point * PackedPoints.XYZ], xyz[point * PackedPoints.XYZ + 1],
-                    xyz[point * PackedPoints.XYZ + 2]);
-        }
-        return points;
+        return CurveGeometry.of(GeometryFixtures.polyline(xyz)).positions;
     }
 
     private static GeometryBundle bundle(CurveGeometry curve) {

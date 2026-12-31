@@ -240,16 +240,11 @@ class BisectorTest {
     @Test
     void aThreeEdgeNeckConfirmsAsARingThroughItsVertices() {
         int rows = TUBE_RINGS;
-        PackedPoints positions = new PackedPoints(PINCH_SIDES * rows);
+        PackedPoints positions = GeometryFixtures.axialRows(PINCH_SIDES, rows, TUBE_RADIUS, TUBE_HALF_LENGTH);
         int[] faces = new int[2 * COORDINATES * PINCH_SIDES * (rows - 1)];
         int corner = 0;
         for (int row = 0; row < rows; row++) {
             for (int side = 0; side < PINCH_SIDES; side++) {
-                double angle = 2.0 * Math.PI * side / PINCH_SIDES;
-                positions.set(PINCH_SIDES * row + side,
-                        -TUBE_HALF_LENGTH + 2f * TUBE_HALF_LENGTH * row / (rows - 1),
-                        (float) (TUBE_RADIUS * Math.cos(angle)),
-                        (float) (TUBE_RADIUS * Math.sin(angle)));
                 int next = (side + 1) % PINCH_SIDES;
                 if (row + 1 < rows) {
                     int here = PINCH_SIDES * row;
@@ -1164,18 +1159,18 @@ class BisectorTest {
      * {@link #GROOVE_BEND} sides round at the middle row.
      */
     private static MeshTopology tube(double grooveDepth) {
-        PackedPoints positions = new PackedPoints(TUBE_SIDES * TUBE_RINGS);
+        PackedPoints positions = GeometryFixtures.axialRows(TUBE_SIDES, TUBE_RINGS, TUBE_RADIUS, TUBE_HALF_LENGTH);
         for (int row = 0; row < TUBE_RINGS; row++) {
             float x = -TUBE_HALF_LENGTH + 2f * TUBE_HALF_LENGTH * row / (TUBE_RINGS - 1);
             double along = (row - FIRST_RING_ROW) / (double) (SECOND_RING_ROW - FIRST_RING_ROW);
             double grooveSide = TOP_SIDE + GROOVE_BEND * Math.sin(Math.PI * along);
             for (int side = 0; side < TUBE_SIDES; side++) {
-                double angle = 2.0 * Math.PI * side / TUBE_SIDES;
                 double fromGroove = (side - grooveSide) / GROOVE_HALF_WIDTH_SIDES;
                 double radius = TUBE_RADIUS - (along < 0.0 || along > 1.0 ? 0.0
                         : grooveDepth * Math.exp(-fromGroove * fromGroove));
-                positions.set(vertex(row, side), x, (float) (radius * Math.cos(angle)),
-                        (float) (radius * Math.sin(angle)));
+                int index = vertex(row, side);
+                positions.set(index, x, (float) (positions.get(index, 1) * radius / TUBE_RADIUS),
+                        (float) (positions.get(index, 2) * radius / TUBE_RADIUS));
             }
         }
         int[] faces = new int[2 * COORDINATES * TUBE_SIDES * (TUBE_RINGS - 1)];

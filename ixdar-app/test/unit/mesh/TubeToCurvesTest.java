@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Map;
 import java.util.Arrays;
 
 import org.joml.Vector3f;
@@ -16,6 +17,7 @@ import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.nodes.curve.TubeToCurvesNode;
+import ixdar.nodegraph.field.Vector3Value;
 
 /** Analytic cross sections, end orientation and cache invalidation for the tube sampler. */
 public final class TubeToCurvesTest {
@@ -29,13 +31,17 @@ public final class TubeToCurvesTest {
         HalfEdgeMesh mesh = new HalfEdgeMesh();
         int[] bottom = new int[SIDES];
         int[] top = new int[SIDES];
-        for (int layer = 0; layer <= STEPS; layer++) {
-            for (int j = 0; j < SIDES; j++) {
-                double angle = 2 * Math.PI * j / SIDES;
-                mesh.addVertex((float) Math.cos(angle), layer, (float) Math.sin(angle));
-                bottom[j] = SIDES - 1 - j;
-                top[j] = STEPS * SIDES + j;
-            }
+        var rows = GeometryFixtures.geometry("raised_tube.dsl", Map.of("tube.segments", SIDES,
+                "tube.rings", STEPS,
+                "tube.height", (float) STEPS,
+                "raised.translation", new Vector3Value(0f, STEPS / 2f, 0f)))
+                .mesh().packedPositions(null);
+        for (int vertex = 0; vertex < rows.size(); vertex++) {
+            mesh.addVertex(rows.at(vertex));
+        }
+        for (int j = 0; j < SIDES; j++) {
+            bottom[j] = SIDES - 1 - j;
+            top[j] = STEPS * SIDES + j;
         }
         for (int layer = 0; layer < STEPS; layer++) {
             for (int j = 0; j < SIDES; j++) {

@@ -136,6 +136,7 @@ class RegionFlatnessTest {
     private static MeshTopology bentTube() {
         int sideVertices = (ROWS + 1) * SEGMENTS_AROUND;
         PackedPoints positions = new PackedPoints(sideVertices + 2);
+        PackedPoints barrel = GeometryFixtures.cylinderRows(SEGMENTS_AROUND, ROWS, (float) TUBE_LENGTH);
         double[] centre = new double[3];
         double[] across = new double[3];
         for (int row = 0; row <= ROWS; row++) {
@@ -158,11 +159,10 @@ class RegionFlatnessTest {
                 across[2] = -1.0;
             }
             for (int segment = 0; segment < SEGMENTS_AROUND; segment++) {
-                double angle = 2 * Math.PI * segment / SEGMENTS_AROUND;
                 int vertex = row * SEGMENTS_AROUND + segment;
-                positions.set(vertex, (float) (TUBE_RADIUS * Math.cos(angle)),
-                        (float) (centre[1] + TUBE_RADIUS * Math.sin(angle) * across[1]),
-                        (float) (centre[2] + TUBE_RADIUS * Math.sin(angle) * across[2]));
+                positions.set(vertex, (float) (TUBE_RADIUS * barrel.get(vertex, 0)),
+                        (float) (centre[1] + TUBE_RADIUS * barrel.get(vertex, 1) * across[1]),
+                        (float) (centre[2] + TUBE_RADIUS * barrel.get(vertex, 1) * across[2]));
             }
             if (row == ROWS) {
                 positions.set(sideVertices + 1, 0f, (float) centre[1], (float) centre[2]);

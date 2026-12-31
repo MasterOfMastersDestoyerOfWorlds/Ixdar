@@ -13,9 +13,7 @@ import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.field.Vector3Value;
-import ixdar.nodegraph.nodes.modifier.MergeByDistanceNode;
 import ixdar.nodegraph.nodes.modifier.ShrinkwrapMeshNode;
-import ixdar.nodegraph.nodes.primitives.QuadSphereMeshNode;
 
 /**
  * Shrinkwrap: a small sphere wrapped onto a larger one lands on its surface, along its normals or along a given
@@ -39,11 +37,7 @@ class ShrinkwrapMeshNodeTest {
 
     @Test
     void projectionTracksPositionAndFaceChanges() {
-        HalfEdgeMesh target = new HalfEdgeMesh();
-        target.addVertex(-1f, -1f, 1f);
-        target.addVertex(1f, -1f, 1f);
-        target.addVertex(0f, 1f, 1f);
-        target.addFace(0, 1, 2);
+        HalfEdgeMesh target = (HalfEdgeMesh) GeometryFixtures.geometry("raised_triangle.dsl").mesh();
         PackedPoints origins = new PackedPoints(1);
         PackedPoints directions = new PackedPoints(1);
         directions.set(0, 0f, 0f, 1f);
@@ -96,12 +90,6 @@ class ShrinkwrapMeshNodeTest {
      * @return the sphere
      */
     static GeometryBundle sphere(float size, int resolution) {
-        GeometryBundle ball = new MapNodeContext(new QuadSphereMeshNode())
-                .with(QuadSphereMeshNode.SIZE, size).with(QuadSphereMeshNode.RESOLUTION, resolution).eval()
-                .output(QuadSphereMeshNode.MESH, GeometryBundle.class);
-        return new MapNodeContext(new MergeByDistanceNode())
-                .with(MergeByDistanceNode.GEOMETRY, ball)
-                .with(MergeByDistanceNode.DISTANCE, 1e-4f).eval()
-                .output(MergeByDistanceNode.GEOMETRY_OUT, GeometryBundle.class);
+        return GeometryFixtures.weldedSphere(size, resolution);
     }
 }

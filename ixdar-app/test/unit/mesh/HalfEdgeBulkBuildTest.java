@@ -138,12 +138,8 @@ public class HalfEdgeBulkBuildTest {
      */
     @Test
     void everyCollidingHalfEdgeIsReported() {
-        PackedPoints positions = new PackedPoints(6);
-        positions.set(1, 1, 0, 0);
-        positions.set(2, 0, 1, 0);
-        positions.set(3, 0, -1, 0);
-        positions.set(4, 0, 0, 1);
-        positions.set(5, 0, 0, -1);
+        PackedPoints positions = GeometryFixtures.points(0, 0, 0, 1, 0, 0, 0, 1, 0,
+                0, -1, 0, 0, 0, 1, 0, 0, -1);
         int[] triangles = {0, 1, 2, 1, 0, 3, 0, 1, 4, 1, 0, 5};
         InvalidMeshTopologyException failure = assertThrows(InvalidMeshTopologyException.class,
                 () -> HalfEdgeMeshOps.buildFromIndexedMesh(positions, triangles));
@@ -270,19 +266,8 @@ public class HalfEdgeBulkBuildTest {
     }
 
     private static PackedPoints torusPositions() {
-        PackedPoints positions = new PackedPoints();
-        for (int major = 0; major < TORUS_MAJOR_SEGMENTS; major++) {
-            double ringAngle = FULL_TURN * major / TORUS_MAJOR_SEGMENTS;
-            for (int minor = 0; minor < TORUS_MINOR_SEGMENTS; minor++) {
-                double tubeAngle = FULL_TURN * minor / TORUS_MINOR_SEGMENTS;
-                double distanceFromAxis = TORUS_MAJOR_RADIUS
-                        + TORUS_MINOR_RADIUS * Math.cos(tubeAngle);
-                positions.append((float) (distanceFromAxis * Math.cos(ringAngle)),
-                        (float) (TORUS_MINOR_RADIUS * Math.sin(tubeAngle)),
-                        (float) (distanceFromAxis * Math.sin(ringAngle)));
-            }
-        }
-        return positions;
+        return GeometryFixtures.torus(TORUS_MAJOR_RADIUS, TORUS_MINOR_RADIUS, TORUS_MAJOR_SEGMENTS,
+                TORUS_MINOR_SEGMENTS).mesh().packedPositions(null);
     }
 
     private static int[] torusFaces(boolean triangulate) {
@@ -313,13 +298,13 @@ public class HalfEdgeBulkBuildTest {
 
     /** Grid positions plus one trailing vertex that no face uses. */
     private static PackedPoints gridPositions() {
-        PackedPoints positions = new PackedPoints(GRID_COLUMNS * GRID_ROWS + 1);
-        for (int row = 0; row < GRID_ROWS; row++) {
-            for (int column = 0; column < GRID_COLUMNS; column++) {
-                positions.set(row * GRID_COLUMNS + column, column, row, (column * row) % 3 * 0.25f);
-            }
+        PackedPoints positions = GeometryFixtures.xyGrid(GRID_COLUMNS, GRID_ROWS);
+        for (int index = 0; index < positions.size(); index++) {
+            float x = positions.get(index, 0);
+            float y = positions.get(index, 1);
+            positions.set(index, x, y, (x * y) % 3 * 0.25f);
         }
-        positions.set(GRID_COLUMNS * GRID_ROWS, 0f, 0f, -1f);
+        positions.append(0, 0, -1);
         return positions;
     }
 }

@@ -84,12 +84,7 @@ class QuadRingToolTest {
 
     @Test
     void aGeodesicOnAQuadGridIsTheStraightLineThroughItsQuads() {
-        PackedPoints positions = new PackedPoints((GRID_COLUMNS + 1) * (GRID_ROWS + 1));
-        for (int row = 0; row <= GRID_ROWS; row++) {
-            for (int column = 0; column <= GRID_COLUMNS; column++) {
-                positions.set(gridVertexId(column, row), column, row, 0f);
-            }
-        }
+        PackedPoints positions = GeometryFixtures.xyGrid(GRID_COLUMNS + 1, GRID_ROWS + 1);
         int[] cornerCounts = new int[GRID_COLUMNS * GRID_ROWS];
         int[] corners = new int[QUAD_CORNERS * cornerCounts.length];
         int cursor = 0;
@@ -157,10 +152,7 @@ class QuadRingToolTest {
 
     @Test
     void aQuadSplitsOnItsShorterDiagonal() {
-        PackedPoints rhombus = new PackedPoints(QUAD_CORNERS);
-        rhombus.set(1, 2f, 0f, 0f);
-        rhombus.set(2, 3f, 1f, 0f);
-        rhombus.set(3, 1f, 1f, 0f);
+        PackedPoints rhombus = GeometryFixtures.points(0, 0, 0, 2, 0, 0, 3, 1, 0, 1, 1, 0);
         MeshTopology quad = HalfEdgeMeshOps.bulkAllocateMixed(rhombus,
                 new int[] { QUAD_CORNERS }, new int[] { 0, 1, 2, 3 });
         SurfaceMetric metric = SurfaceMetric.of(quad);
@@ -462,14 +454,7 @@ class QuadRingToolTest {
      * @return the half-edge mesh, quads on the sides and two polygon caps
      */
     private static MeshTopology quadCylinder() {
-        PackedPoints positions = new PackedPoints((SIDE_ROWS + 1) * SEGMENTS_AROUND);
-        for (int row = 0; row <= SIDE_ROWS; row++) {
-            for (int segment = 0; segment < SEGMENTS_AROUND; segment++) {
-                double angle = 2 * Math.PI * segment / SEGMENTS_AROUND;
-                positions.set(row * SEGMENTS_AROUND + segment, (float) Math.cos(angle),
-                        (float) Math.sin(angle), rowHeight(row));
-            }
-        }
+        PackedPoints positions = GeometryFixtures.cylinderRows(SEGMENTS_AROUND, SIDE_ROWS, CYLINDER_HEIGHT);
         int sideQuads = SIDE_ROWS * SEGMENTS_AROUND;
         int[] cornerCounts = new int[sideQuads + 2];
         int[] corners = new int[QUAD_CORNERS * sideQuads + 2 * SEGMENTS_AROUND];

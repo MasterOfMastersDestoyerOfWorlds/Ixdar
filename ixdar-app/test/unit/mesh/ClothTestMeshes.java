@@ -1,5 +1,6 @@
 package unit.mesh;
 
+import java.util.Map;
 import java.util.Set;
 
 import org.joml.Vector3f;
@@ -8,6 +9,7 @@ import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.representation.TriangulationRule;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
+import ixdar.nodegraph.field.Vector3Value;
 
 /** Small meshes for cloth tests and benchmarks: a flat quad sheet, an outward-wound box and sphere. */
 public final class ClothTestMeshes {
@@ -43,13 +45,11 @@ public final class ClothTestMeshes {
      */
     public static MeshTopology gridWithHoles(int cells, float size, float y, Set<Integer> holes) {
         int side = cells + 1;
-        PackedPoints positions = new PackedPoints(side * side);
-        for (int row = 0; row < side; row++) {
-            for (int column = 0; column < side; column++) {
-                positions.set(row * side + column, (column / (float) cells - 0.5f) * size, y,
-                        (row / (float) cells - 0.5f) * size);
-            }
-        }
+        PackedPoints positions = GeometryFixtures.geometry("cloth.dsl", Map.of("sheet.u_tiles", cells,
+                "sheet.v_tiles", cells,
+                "sheet.u_total_size", size,
+                "sheet.v_total_size", size,
+                "raised.translation", new Vector3Value(0f, y, 0f))).mesh().packedPositions(null);
         int kept = cells * cells - holes.size();
         int[] sizes = new int[kept];
         int[] corners = new int[kept * 4];
@@ -121,11 +121,9 @@ public final class ClothTestMeshes {
      * @return the box
      */
     public static MeshTopology box(float half) {
-        PackedPoints positions = new PackedPoints(BOX_CORNERS);
-        for (int corner = 0; corner < BOX_CORNERS; corner++) {
-            positions.set(corner, (corner & 1) == 0 ? -half : half, (corner >> 1 & 1) == 0 ? -half : half,
-                    (corner >> 2 & 1) == 0 ? -half : half);
-        }
+        PackedPoints positions = GeometryFixtures.points(-half, -half, -half, half, -half, -half,
+                -half, half, -half, half, half, -half, -half, -half, half, half, -half, half,
+                -half, half, half, half, half, half);
         int[] sizes = new int[BOX_FACES.length];
         int[] corners = new int[BOX_FACES.length * 4];
         for (int face = 0; face < BOX_FACES.length; face++) {
@@ -144,17 +142,9 @@ public final class ClothTestMeshes {
      */
     public static MeshTopology sphere(float radius, int segments) {
         int rings = segments / 2 - 1;
-        PackedPoints positions = new PackedPoints(rings * segments + 2);
-        positions.set(0, 0f, radius, 0f);
-        positions.set(1, 0f, -radius, 0f);
-        for (int ring = 0; ring < rings; ring++) {
-            double polar = Math.PI * (ring + 1) / (rings + 1);
-            for (int column = 0; column < segments; column++) {
-                double azimuth = 2 * Math.PI * column / segments;
-                positions.set(2 + ring * segments + column, (float) (radius * Math.sin(polar) * Math.cos(azimuth)),
-                        (float) (radius * Math.cos(polar)), (float) (radius * Math.sin(polar) * Math.sin(azimuth)));
-            }
-        }
+        PackedPoints positions = GeometryFixtures.geometry("uv_sphere.dsl", Map.of("ball.radius", radius,
+                "ball.segments", segments,
+                "ball.rings", rings + 1)).mesh().packedPositions(null);
         int faces = segments * 2 + (rings - 1) * segments;
         int[] sizes = new int[faces];
         int[] corners = new int[segments * 6 + (rings - 1) * segments * 4];

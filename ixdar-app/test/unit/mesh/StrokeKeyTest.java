@@ -16,10 +16,7 @@ import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.sculpt.AnchoredStroke;
 import ixdar.geometry.mesh.data.sculpt.StrokeKey;
 import ixdar.geometry.mesh.data.sculpt.StrokeSketch;
-import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.field.Vector3Field;
-import ixdar.nodegraph.nodes.modifier.MergeByDistanceNode;
-import ixdar.nodegraph.nodes.primitives.QuadSphereMeshNode;
 
 /**
  * The stroke key on hand-made goals over a unit sphere base: one known dent comes back as one fill
@@ -143,11 +140,6 @@ class StrokeKeyTest {
     }
 
     private static GeometryBundle sphere() {
-        MapNodeContext ball = new MapNodeContext(new QuadSphereMeshNode())
-                .with(QuadSphereMeshNode.SIZE, 2f).with(QuadSphereMeshNode.RESOLUTION, 32).eval();
-        return new MapNodeContext(new MergeByDistanceNode())
-                .with(MergeByDistanceNode.GEOMETRY, ball.output(QuadSphereMeshNode.MESH, GeometryBundle.class))
-                .with(MergeByDistanceNode.DISTANCE, 1e-4f).eval()
-                .output(MergeByDistanceNode.GEOMETRY_OUT, GeometryBundle.class);
+        return GeometryFixtures.weldedSphere(2f, 32);
     }
 }

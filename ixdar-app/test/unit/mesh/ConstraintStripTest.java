@@ -6,9 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
-import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
-import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
-import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.numeric.exact.ExactBarycentricOrient;
 import ixdar.geometry.mesh.quadlayout.embedding.FaceStripPath;
 import ixdar.geometry.mesh.quadlayout.embedding.model.EmbeddedMeshTopology;
@@ -142,9 +139,8 @@ class ConstraintStripTest {
         double atLow = ExactBarycentricOrient.area(from, to, low);
         double atHigh = ExactBarycentricOrient.area(from, to, high);
 
-        assertEquals(-ExactBarycentricOrient.sign(from, to, high),
-            ExactBarycentricOrient.sign(from, to, low),
-            "the fixture no longer has the segment separating the edge's endpoints");
+        assertEquals(1, ExactBarycentricOrient.sign(from, to, low));
+        assertEquals(-1, ExactBarycentricOrient.sign(from, to, high));
         assertTrue(Math.signum(atLow) == Math.signum(atHigh),
             "the fixture no longer has the two areas rounding to one sign");
         assertTrue(atLow / (atLow - atHigh) > 1.0,
@@ -210,11 +206,6 @@ class ConstraintStripTest {
      * @return a working copy of it
      */
     private EmbeddedMeshTopology triangle() {
-        PackedPoints positions = new PackedPoints(3);
-        positions.set(1, EDGE_LENGTH, 0.0f, 0.0f);
-        positions.set(2, 0.0f, EDGE_LENGTH, 0.0f);
-        HalfEdgeMesh mesh = HalfEdgeMeshOps.buildFromIndexedMesh(positions,
-            new int[] { 0, 1, 2 });
-        return new EmbeddedMeshTopology(mesh);
+        return new EmbeddedMeshTopology(GeometryFixtures.rightTriangle(EDGE_LENGTH));
     }
 }

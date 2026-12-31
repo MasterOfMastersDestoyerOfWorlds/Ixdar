@@ -10,8 +10,6 @@ import ixdar.geometry.mesh.csg.BooleanOperation;
 import ixdar.geometry.mesh.csg.MeshBooleanResult;
 import ixdar.geometry.mesh.csg.QuadTriangulation;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
-import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
-import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.platform.Platforms;
 
 /**
@@ -35,7 +33,6 @@ public class MeshBooleanProvenanceTest {
     private static final float HALF = 0.5f;
     private static final int THREE = 3;
     private static final int QUAD_CORNERS = 4;
-    private static final int SIX = 6;
 
     /**
      * Cube A spans [-0.5, 0.5]^3 and cube B spans [0, 1]^3, so B's corner sits exactly on A's
@@ -266,25 +263,7 @@ public class MeshBooleanProvenanceTest {
      * @return the cube as a six-quad mesh
      */
     private static HalfEdgeMesh unitCube(float offset) {
-        float low = -HALF + offset;
-        float high = HALF + offset;
-        PackedPoints positions = new PackedPoints(2 * QUAD_CORNERS);
-        for (int corner = 0; corner < 2 * QUAD_CORNERS; corner++) {
-            int around = corner % QUAD_CORNERS;
-            positions.set(corner, (around + 1) % QUAD_CORNERS < 2 ? low : high,
-                    around < 2 ? low : high, corner < QUAD_CORNERS ? low : high);
-        }
-        int[] quads = {
-            0, THREE, 2, 1,
-            4, 5, SIX, 7,
-            0, 1, 5, 4,
-            THREE, 7, SIX, 2,
-            1, 2, SIX, 5,
-            0, 4, 7, THREE,
-        };
-        HalfEdgeMesh cube = HalfEdgeMeshOps.bulkAllocate(positions, quads, QUAD_CORNERS);
-        cube.computeNormals();
-        return cube;
+        return (HalfEdgeMesh) GeometryFixtures.translatedCube(offset).mesh();
     }
 
     /**

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Map;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -220,20 +221,16 @@ class SurfaceSplineTest {
     /** A sphere of latitude rings between two poles, fine enough to carry a smooth ring. */
     private static MeshTopology sphere() {
         int interiorRings = SPHERE_RINGS - 2;
-        PackedPoints positions = new PackedPoints(2 + interiorRings * SPHERE_SIDES);
-        positions.set(0, 0f, SPHERE_RADIUS, 0f);
-        for (int ring = 0; ring < interiorRings; ring++) {
-            double latitude = Math.PI * (ring + 1) / (SPHERE_RINGS - 1);
-            for (int side = 0; side < SPHERE_SIDES; side++) {
-                double longitude = 2.0 * Math.PI * side / SPHERE_SIDES;
-                positions.set(1 + SPHERE_SIDES * ring + side,
-                        (float) (SPHERE_RADIUS * Math.sin(latitude) * Math.cos(longitude)),
-                        (float) (SPHERE_RADIUS * Math.cos(latitude)),
-                        (float) (SPHERE_RADIUS * Math.sin(latitude) * Math.sin(longitude)));
-            }
+        var ball = GeometryFixtures.geometry("uv_sphere.dsl", Map.of("ball.radius", SPHERE_RADIUS,
+                "ball.segments", SPHERE_SIDES,
+                "ball.rings", SPHERE_RINGS - 1)).mesh();
+        PackedPoints positions = ball.packedPositions(null);
+        int south = positions.size() - 1;
+        Vector3f pole = positions.at(1);
+        for (int vertex = 1; vertex < south; vertex++) {
+            positions.set(vertex, positions.at(vertex + 1));
         }
-        int south = 1 + interiorRings * SPHERE_SIDES;
-        positions.set(south, 0f, -SPHERE_RADIUS, 0f);
+        positions.set(south, pole);
         int[] faces =
                 new int[COORDINATES * SPHERE_SIDES * (2 * interiorRings)];
         int corner = 0;
@@ -272,12 +269,14 @@ class SurfaceSplineTest {
     /**
      * A tube along x whose radius grows linearly from {@link #TUBE_RADIUS} to that times
      * {@code growth}, so {@code growth == 1} is the straight tube.
+     * Keep angles in double precision until the final sample to avoid changing spline knots.
      */
     private static MeshTopology tube(float growth) {
+        PackedPoints axis = GeometryFixtures.points(-TUBE_HALF_LENGTH, 0, 0, TUBE_HALF_LENGTH, 0, 0);
         PackedPoints positions = new PackedPoints(TUBE_SIDES * TUBE_RINGS);
         for (int ring = 0; ring < TUBE_RINGS; ring++) {
             float along = (float) ring / (TUBE_RINGS - 1);
-            float x = -TUBE_HALF_LENGTH + 2f * TUBE_HALF_LENGTH * along;
+            float x = axis.get(0, 0) + (axis.get(1, 0) - axis.get(0, 0)) * along;
             float radius = TUBE_RADIUS * (1f + (growth - 1f) * along);
             for (int side = 0; side < TUBE_SIDES; side++) {
                 double angle = 2.0 * Math.PI * side / TUBE_SIDES;

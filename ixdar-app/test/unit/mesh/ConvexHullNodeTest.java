@@ -26,13 +26,9 @@ class ConvexHullNodeTest {
 
     @Test
     void theHullOfACubeAndPointsInsideItIsTheCubesEightCornersAndTwelveTriangles() {
-        PackedPoints points = new PackedPoints();
-        for (int corner = 0; corner < CUBE_CORNERS; corner++) {
-            points.append(corner & 1, corner >> 1 & 1, corner >> 2 & 1);
-        }
-        points.append(0.5f, 0.5f, 0.5f);
-        points.append(0.2f, 0.7f, 0.4f);
-        points.append(0.5f, 0.5f, 1f);
+        PackedPoints points = GeometryFixtures.points(0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0,
+                0, 0, 1, 1, 0, 1, 0, 1, 1, 1, 1, 1,
+                0.5f, 0.5f, 0.5f, 0.2f, 0.7f, 0.4f, 0.5f, 0.5f, 1f);
         MeshTopology hull = hull(points);
         assertEquals(CUBE_CORNERS, hull.vertexCount());
         assertEquals(CUBE_TRIANGLES, hull.faceCount());
@@ -41,12 +37,7 @@ class ConvexHullNodeTest {
 
     @Test
     void theHullOfATetrahedronAndAPointInsideItIsTheTetrahedron() {
-        PackedPoints points = new PackedPoints();
-        points.append(0f, 0f, 0f);
-        points.append(0.25f, 0.25f, 0.25f);
-        points.append(1f, 0f, 0f);
-        points.append(0f, 1f, 0f);
-        points.append(0f, 0f, 1f);
+        PackedPoints points = GeometryFixtures.points(0, 0, 0, 0.25f, 0.25f, 0.25f, 1, 0, 0, 0, 1, 0, 0, 0, 1);
         MeshTopology hull = hull(points);
         assertEquals(4, hull.vertexCount());
         assertEquals(4, hull.faceCount());
@@ -55,11 +46,7 @@ class ConvexHullNodeTest {
 
     @Test
     void pointsOnOnePlaneCannotEncloseASolid() {
-        PackedPoints points = new PackedPoints();
-        points.append(0f, 0f, 0f);
-        points.append(1f, 0f, 0f);
-        points.append(0f, 1f, 0f);
-        points.append(1f, 1f, 0f);
+        PackedPoints points = GeometryFixtures.points(0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0);
         assertThrows(IllegalArgumentException.class, () -> hull(points));
     }
 

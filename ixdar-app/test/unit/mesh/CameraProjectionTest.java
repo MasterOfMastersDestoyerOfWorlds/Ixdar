@@ -65,7 +65,12 @@ class CameraProjectionTest {
 
     @Test
     void updateProjectionRebuildsTheCameraMatrix() {
+        camera.frameBounds(new Bounds(0, 0, 800, 400, "projection"), 800, 400);
+        assertSame(camera.projection, camera.updateProjection(false, NEAR_PLANE, FAR_PLANE));
+        assertEquals(0f, camera.projection.m33(), NDC_TOLERANCE);
         assertSame(camera.projection, camera.updateProjection(true, NEAR_PLANE, FAR_PLANE));
+        assertEquals(1f, camera.projection.m33(), NDC_TOLERANCE);
+        assertEquals(0f, camera.projection.m23(), NDC_TOLERANCE);
     }
 
     private Vector4f clip(boolean orthographic, Vector3f world) {

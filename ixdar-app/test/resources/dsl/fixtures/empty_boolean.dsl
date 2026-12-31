@@ -1,0 +1,1 @@
+empty = curve_boolean()

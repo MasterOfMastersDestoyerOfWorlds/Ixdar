@@ -1,0 +1,5 @@
+block = cube(size=1)
+shell = triangulate_mesh(geometry=block.mesh)
+edge = curve_through_points(points="-0.5,-0.5,-0.5; 0.5,-0.5,-0.5; 0,-1,-1", resolution=1, closed=true)
+fin = fill_curve(curves=edge.curve)
+joined = join_geometry(a=shell.geometry, b=fin.mesh)

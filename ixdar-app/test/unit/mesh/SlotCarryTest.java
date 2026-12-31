@@ -401,11 +401,7 @@ class SlotCarryTest {
      * @return its three corners, the right angle first
      */
     private static PackedPoints triangle(float left) {
-        PackedPoints positions = new PackedPoints(TRIANGLE_CORNERS);
-        positions.set(0, left, 0f, 0f);
-        positions.set(1, left + 1f, 0f, 0f);
-        positions.set(2, left, 1f, 0f);
-        return positions;
+        return GeometryFixtures.points(left, 0, 0, left + 1, 0, 0, left, 1, 0);
     }
 
     /**
@@ -414,10 +410,8 @@ class SlotCarryTest {
      * @return the strip, vertices 0..2 along y = 0 and 3..5 along y = 1
      */
     private static HalfEdgeMesh quadStrip() {
-        PackedPoints positions = new PackedPoints(2 * TRIANGLE_CORNERS);
-        for (int vertex = 0; vertex < 2 * TRIANGLE_CORNERS; vertex++) {
-            positions.set(vertex, vertex % TRIANGLE_CORNERS, vertex / TRIANGLE_CORNERS, 0f);
-        }
+        PackedPoints positions = GeometryFixtures.points(0, 0, 0, 1, 0, 0, 2, 0, 0,
+                0, 1, 0, 1, 1, 0, 2, 1, 0);
         HalfEdgeMesh strip = HalfEdgeMeshOps.bulkAllocate(positions,
                 new int[] {0, 1, 4, TRIANGLE_CORNERS, 1, 2, 5, 4}, QUAD_CORNERS);
         strip.computeNormals();

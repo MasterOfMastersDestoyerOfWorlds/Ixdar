@@ -3,6 +3,8 @@ package unit.mesh;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Map;
+
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -12,7 +14,6 @@ import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.field.Vector3Value;
 import ixdar.nodegraph.nodes.curve.CircleCurveNode;
 import ixdar.nodegraph.nodes.modifier.DeformAlongCurveNode;
-import ixdar.nodegraph.nodes.primitives.GridMeshNode;
 
 /**
  * {@code deform_along_curve} on hand-built flat strips and a circle: vertices land on the circle's
@@ -48,7 +49,10 @@ class DeformAlongCurveNodeTest {
     }
 
     private static MeshTopology strip(int columns, float arcLength) {
-        return GridMeshNode.build(columns, ROWS, arcLength / columns, HEIGHT / ROWS, false);
+        return GeometryFixtures.geometry("strip.dsl", Map.of("strip.u_tiles", columns,
+                "strip.v_tiles", ROWS,
+                "strip.u_tile_size", arcLength / columns,
+                "strip.v_tile_size", HEIGHT / ROWS)).mesh();
     }
 
     private static MeshTopology bend(MeshTopology flat, GeometryBundle curve) {

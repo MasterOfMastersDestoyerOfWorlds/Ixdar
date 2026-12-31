@@ -1,0 +1,6 @@
+first = curve_through_points(points="0,0,0;1,0,0;1,1,0;0,1,0", closed=true, resolution=1)
+second = curve_through_points(points="2,0,0;3,0,0;3,1,0;2,1,0", closed=true, resolution=1)
+large = curve_through_points(points="4,0,0;6,0,0;6,2,0;4,2,0", closed=true, resolution=1)
+all = merge_curves(a=first.curve, b=second.curve, c=large.curve)
+squares = fill_curve(curves=all.curve)
+faces = triangulate_mesh(geometry=squares.mesh)

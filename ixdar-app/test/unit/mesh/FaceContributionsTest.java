@@ -26,10 +26,14 @@ class FaceContributionsTest {
     private static final String SPARSE = "sparse";
 
     private HalfEdgeMesh triangles() {
+        PackedPoints corners = GeometryFixtures.planar(new float[] {0, 0, 1, 0, 0, 1, 2, 0, 3, 0, 2, 1}, false).positions;
         HalfEdgeMesh mesh = new HalfEdgeMesh();
         int unused = mesh.addVertex(0, 0, 0);
-        for (int x = 0; x <= 2; x += 2) {
-            mesh.addFace(mesh.addVertex(x, 0, 0), mesh.addVertex(x + 1, 0, 0), mesh.addVertex(x, 1, 0));
+        for (int start : new int[] {0, 3}) {
+            int a = mesh.addVertex(corners.at(start));
+            int b = mesh.addVertex(corners.at(start + 1));
+            int c = mesh.addVertex(corners.at(start + 2));
+            mesh.addFace(a, b, c);
         }
         mesh.removeVertex(unused);
         return mesh;

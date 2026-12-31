@@ -10,7 +10,6 @@ import java.util.List;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
-import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.paths.geodesic.FlipGeodesics;
 import ixdar.geometry.mesh.data.paths.geodesic.GeodesicSeedPath;
@@ -21,9 +20,6 @@ import ixdar.geometry.mesh.data.paths.geodesic.SurfaceMetric;
 import ixdar.geometry.mesh.data.paths.geodesic.TracedSurfacePath;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
-import ixdar.nodegraph.api.MapNodeContext;
-import ixdar.nodegraph.nodes.primitives.IcosphereMeshNode;
-import ixdar.nodegraph.nodes.primitives.TorusMeshNode;
 
 /**
  * FlipOut on procedurally built surfaces: a torus tube loop reaches the meridian, a sphere path
@@ -224,24 +220,11 @@ class FlipGeodesicsTest {
     }
 
     private static MeshTopology torus() {
-        TorusMeshNode node = new TorusMeshNode();
-        MapNodeContext ctx = new MapNodeContext(node);
-        ctx.setInput("major_radius", MAJOR_RADIUS);
-        ctx.setInput("minor_radius", MINOR_RADIUS);
-        ctx.setInput("major_segments", MAJOR_SEGMENTS);
-        ctx.setInput("minor_segments", MINOR_SEGMENTS);
-        ctx.setInput("triangulate", true);
-        node.evaluate(ctx);
-        return ctx.getOutput(MESH_PORT, GeometryBundle.class).mesh();
+        return GeometryFixtures.torus(MAJOR_RADIUS, MINOR_RADIUS, MAJOR_SEGMENTS, MINOR_SEGMENTS).mesh();
     }
 
     private static MeshTopology icosphere() {
-        IcosphereMeshNode node = new IcosphereMeshNode();
-        MapNodeContext ctx = new MapNodeContext(node);
-        ctx.setInput("radius", SPHERE_RADIUS);
-        ctx.setInput("subdivisions", SPHERE_SUBDIVISIONS);
-        node.evaluate(ctx);
-        return ctx.getOutput(MESH_PORT, GeometryBundle.class).mesh();
+        return GeometryFixtures.icosphere(SPHERE_RADIUS, SPHERE_SUBDIVISIONS).mesh();
     }
 
     /**
@@ -253,14 +236,15 @@ class FlipGeodesicsTest {
         int columns = 40;
         int rows = 3;
         long randomState = 0x5DEECE66DL;
+        var seed = GeometryFixtures.xyGrid(columns, rows);
         int[][] grid = new int[columns][rows];
         for (int column = 0; column < columns; column++) {
             for (int row = 0; row < rows; row++) {
                 randomState = randomState * 6364136223846793005L + 1442695040888963407L;
                 double jitter = ((randomState >>> 11) / (double) (1L << 53)) - 0.5;
                 boolean interior = column > 0 && column < columns - 1 && row > 0 && row < rows - 1;
-                float x = (float) (column + (interior ? 0.98 * jitter : 0.0));
-                float z = (float) (0.02 * row + (interior ? 0.0015 * jitter : 0.0));
+                float x = (float) (seed.get(row * columns + column, 0) + (interior ? 0.98 * jitter : 0.0));
+                float z = (float) (0.02 * seed.get(row * columns + column, 1) + (interior ? 0.0015 * jitter : 0.0));
                 grid[column][row] = mesh.addVertex(x, 0f, z);
             }
         }

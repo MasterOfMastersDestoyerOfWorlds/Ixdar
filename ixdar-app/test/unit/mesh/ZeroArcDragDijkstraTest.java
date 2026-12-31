@@ -40,7 +40,7 @@ class ZeroArcDragDijkstraTest {
     @Test
     void eachDraggedArcStaysInsideTheTwoPatchesItSeparates() {
         EmbeddedMeshTopology topology = new EmbeddedMeshTopology(
-                GridMeshNode.triangulated(COLUMNS, ROWS));
+                GeometryFixtures.triangulatedGrid(COLUMNS, ROWS));
         ArcNetwork tmesh = new ArcNetwork(topology);
         int moving = tmesh.addNode(ArcNetwork.NONE, vertex(topology, MOVING_COLUMN, MIDDLE_ROW),
                 false, false);
@@ -81,7 +81,7 @@ class ZeroArcDragDijkstraTest {
     @Test
     void aRouteDetoursRatherThanTouchAnotherArc() {
         EmbeddedMeshTopology topology = new EmbeddedMeshTopology(
-                GridMeshNode.triangulated(COLUMNS, ROWS));
+                GeometryFixtures.triangulatedGrid(COLUMNS, ROWS));
         ArcNetwork tmesh = new ArcNetwork(topology);
         int bottom = tmesh.addNode(ArcNetwork.NONE, vertex(topology, WALL_COLUMN, 0), false, false);
         int wallTop = TOP_ROW - 1;
@@ -117,7 +117,7 @@ class ZeroArcDragDijkstraTest {
     @Test
     void aWalledRegionIsOpenedByAnEdgeSplit() {
         EmbeddedMeshTopology topology = new EmbeddedMeshTopology(
-                GridMeshNode.triangulated(COLUMNS, ROWS));
+                GeometryFixtures.triangulatedGrid(COLUMNS, ROWS));
         ArcNetwork tmesh = new ArcNetwork(topology);
         for (int wallRow = 0; wallRow < ROWS; wallRow++) {
             tmesh.addNode(ArcNetwork.NONE, vertex(topology, WALL_COLUMN, wallRow), false, false);

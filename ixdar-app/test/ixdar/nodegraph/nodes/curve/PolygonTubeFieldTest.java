@@ -1,5 +1,7 @@
 package ixdar.nodegraph.nodes.curve;
 
+import unit.mesh.GeometryFixtures;
+
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -11,11 +13,7 @@ import ixdar.geometry.mesh.data.representation.PackedPoints;
 
 public final class PolygonTubeFieldTest {
     private static TubeField quad(float height, int... order) {
-        PackedPoints p = new PackedPoints(4);
-        p.set(0, 0, 0, 0);
-        p.set(1, 2, 0, 0);
-        p.set(2, 2, 1, height);
-        p.set(3, 0, 1, 0);
+        PackedPoints p = GeometryFixtures.points(0, 0, 0, 2, 0, 0, 2, 1, height, 0, 1, 0);
         return new TubeField(p, null, new int[][] { { order.length }, order });
     }
 
@@ -54,6 +52,7 @@ public final class PolygonTubeFieldTest {
     @Test
     void squarePrismRecoversTheLongitudinalNeumannMode() {
         int steps = 12;
+        PackedPoints square = GeometryFixtures.points(0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 1);
         PackedPoints p = new PackedPoints(4 * (steps + 1));
         int[] sizes = new int[4 * steps];
         int[] corners = new int[4 * sizes.length];
@@ -61,7 +60,7 @@ public final class PolygonTubeFieldTest {
             for (int side = 0; side < 4; side++) {
                 int a = layer * 4 + side;
                 int b = layer * 4 + (side + 1) % 4;
-                p.set(a, side == 0 || side == 3 ? 0 : 1, layer, side < 2 ? 0 : 1);
+                p.set(a, square.get(side, 0), layer, square.get(side, 2));
                 if (layer < steps) {
                     sizes[a] = 4;
                     corners[4 * a] = a;

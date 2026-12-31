@@ -62,9 +62,6 @@ public final class InteriorPointQp {
     /** Right-hand side c of {@code Ax ≥ c}. */
     public final double[] constraintBound;
 
-    /** When true, use the pure-Java EJML backend even if PARDISO loads. */
-    public boolean forcePureJavaBackend;
-
     /** Newton iterations taken by the last {@link #solve}. */
     public int iterationCount;
 
@@ -613,7 +610,7 @@ public final class InteriorPointQp {
         for (int i = 0; i < n; i++) {
             inversePermutation[permutation[i]] = i;
         }
-        NativeCholeskyBackend nativeBackend = forcePureJavaBackend ? null : CholeskyBackend.nativeBackend();
+        NativeCholeskyBackend nativeBackend = CholeskyBackend.nativeBackend();
         if (nativeBackend != null) {
             CompressedSparseRowArrays upperCsr = condensed.toPermutedUpperCompressedSparseRow(
                     n, noneFixed, identityIndices, identityIndices, permutation, inversePermutation);

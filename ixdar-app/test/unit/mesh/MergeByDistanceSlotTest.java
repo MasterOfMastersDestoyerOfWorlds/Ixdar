@@ -127,13 +127,8 @@ class MergeByDistanceSlotTest {
      * @return the unwelded strip
      */
     private static ArrayMesh splitStrip() {
-        PackedPoints positions = new PackedPoints();
-        positions.append(0f, 0f, 0f);
-        positions.append(1f, 0f, 0f);
-        positions.append(1f, 1f, 0f);
-        positions.append(1f + GAP, 0f, 0f);
-        positions.append(1f, 1f + GAP, 0f);
-        positions.append(0f, 1f, 0f);
+        PackedPoints positions = GeometryFixtures.points(0, 0, 0, 1, 0, 0, 1, 1, 0,
+                1f + GAP, 0, 0, 1, 1f + GAP, 0, 0, 1, 0);
         int[] indices = { 0, 1, 2, 4, 3, 5 };
         ArrayMesh mesh = new ArrayMesh(positions, null, indices, CornerUvField.CORNERS_PER_FACE);
         mesh.computeNormals();

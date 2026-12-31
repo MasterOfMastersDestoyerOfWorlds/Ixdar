@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Map;
+
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -226,13 +228,13 @@ public class SurfacePickerTest {
      * @return the open diamond tube as a quad half-edge mesh
      */
     private static HalfEdgeMesh diamondTube() {
-        PackedPoints positions = new PackedPoints(DIAMOND_SIDES * DIAMOND_ROWS_ODD_FOR_A_CREASE_ROW);
+        float[] coordinates = new float[3 * DIAMOND_SIDES * DIAMOND_ROWS_ODD_FOR_A_CREASE_ROW];
         for (int row = 0; row < DIAMOND_ROWS_ODD_FOR_A_CREASE_ROW; row++) {
             for (int side = 0; side < DIAMOND_SIDES; side++) {
-                float[] vertex = diamondVertex(row, side);
-                positions.set(DIAMOND_SIDES * row + side, vertex[0], vertex[1], vertex[2]);
+                System.arraycopy(diamondVertex(row, side), 0, coordinates, 3 * (DIAMOND_SIDES * row + side), 3);
             }
         }
+        PackedPoints positions = GeometryFixtures.points(coordinates);
         int[] faces =
                 new int[QUAD_CORNERS * DIAMOND_SIDES * (DIAMOND_ROWS_ODD_FOR_A_CREASE_ROW - 1)];
         int corner = 0;
@@ -256,12 +258,8 @@ public class SurfacePickerTest {
      * @return the cube as a half-edge mesh
      */
     private static HalfEdgeMesh unitCube() {
-        PackedPoints positions = new PackedPoints(8);
-        for (int corner = 0; corner < 8; corner++) {
-            float x = (corner + 1) % 4 < 2 ? -HALF_SIDE : HALF_SIDE;
-            float y = corner % 4 < 2 ? -HALF_SIDE : HALF_SIDE;
-            positions.set(corner, x, y, corner < 4 ? -HALF_SIDE : HALF_SIDE);
-        }
+        PackedPoints positions = GeometryFixtures.geometry("cube.dsl", Map.of("box.size", 2 * HALF_SIDE))
+                .mesh().packedPositions(null);
         int[] faces = {
             0, 2, 1, 0, 3, 2,
             4, 5, 6, 4, 6, 7,
@@ -278,32 +276,6 @@ public class SurfacePickerTest {
      * @return the tube as a half-edge mesh
      */
     private static HalfEdgeMesh tube() {
-        PackedPoints positions = new PackedPoints(TUBE_SIDES * TUBE_RINGS);
-        for (int ring = 0; ring < TUBE_RINGS; ring++) {
-            float x = -HALF_SIDE * TUBE_LENGTH + TUBE_LENGTH * ring / (TUBE_RINGS - 1);
-            for (int side = 0; side < TUBE_SIDES; side++) {
-                double angle = 2.0 * Math.PI * side / TUBE_SIDES;
-                positions.set(TUBE_SIDES * ring + side, x, (float) (TUBE_RADIUS * Math.cos(angle)),
-                        (float) (TUBE_RADIUS * Math.sin(angle)));
-            }
-        }
-        int[] faces = new int[2 * COORDINATES_PER_POINT * TUBE_SIDES * (TUBE_RINGS - 1)];
-        int corner = 0;
-        for (int ring = 0; ring + 1 < TUBE_RINGS; ring++) {
-            for (int side = 0; side < TUBE_SIDES; side++) {
-                int next = (side + 1) % TUBE_SIDES;
-                int here = TUBE_SIDES * ring + side;
-                int ahead = TUBE_SIDES * ring + next;
-                int over = TUBE_SIDES * (ring + 1) + side;
-                int overAhead = TUBE_SIDES * (ring + 1) + next;
-                faces[corner++] = here;
-                faces[corner++] = over;
-                faces[corner++] = overAhead;
-                faces[corner++] = here;
-                faces[corner++] = overAhead;
-                faces[corner++] = ahead;
-            }
-        }
-        return HalfEdgeMeshOps.buildFromIndexedMesh(positions, faces);
+        return GeometryFixtures.roundTube(TUBE_SIDES, TUBE_RINGS, TUBE_RADIUS, TUBE_LENGTH);
     }
 }

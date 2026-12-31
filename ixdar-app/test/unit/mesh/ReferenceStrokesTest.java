@@ -20,9 +20,6 @@ import ixdar.graphics.image.PixelImage;
 import ixdar.graphics.image.ReferenceOutlines;
 import ixdar.graphics.image.ShadingEdges;
 import ixdar.graphics.image.SubjectOutline;
-import ixdar.nodegraph.api.MapNodeContext;
-import ixdar.nodegraph.nodes.modifier.MergeByDistanceNode;
-import ixdar.nodegraph.nodes.primitives.QuadSphereMeshNode;
 
 /**
  * reference_strokes' conversion (MESH-89) on hand-made pictures of a lit ball carrying a ridge, a
@@ -188,12 +185,7 @@ class ReferenceStrokesTest {
             names[view] = ReferenceOutlines.viewName(labels[cells[view]]);
         }
         assertEquals("", traced.fitAxisViews(2f));
-        GeometryBundle ball = new MapNodeContext(new QuadSphereMeshNode())
-                .with(QuadSphereMeshNode.SIZE, 2f).with(QuadSphereMeshNode.RESOLUTION, 16).eval()
-                .output(QuadSphereMeshNode.MESH, GeometryBundle.class);
-        GeometryBundle base = new MapNodeContext(new MergeByDistanceNode()).with(MergeByDistanceNode.GEOMETRY, ball)
-                .with(MergeByDistanceNode.DISTANCE, 1e-4f).eval().output(MergeByDistanceNode.GEOMETRY_OUT,
-                        GeometryBundle.class);
+        GeometryBundle base = GeometryFixtures.weldedSphere(2f, 16);
         ReferenceStrokes strokes = ReferenceStrokes.of(traced, shading, names, base.mesh(),
                 StrokeSketch.parse(ROOT, "template"));
         assertTrue(strokes.ridgesByView[0] > 0 && strokes.valleysByView[0] > 0 && strokes.fillsByView[0] > 0,

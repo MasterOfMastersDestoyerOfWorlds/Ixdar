@@ -139,11 +139,7 @@ class ArcLaneStripTest {
      * @return a working copy of that strip
      */
     private EmbeddedMeshTopology strip() {
-        PackedPoints positions = new PackedPoints(COLUMNS * 2);
-        for (int column = 0; column < COLUMNS; column++) {
-            positions.set(column, column, 0f, 0f);
-            positions.set(COLUMNS + column, column, 1.0f, 0f);
-        }
+        PackedPoints positions = GeometryFixtures.strip(COLUMNS, 0);
         List<Integer> faces = new ArrayList<>();
         for (int column = 0; column < COLUMNS - 1 && faces.size() / CORNERS < FACES; column++) {
             faces.add(column);

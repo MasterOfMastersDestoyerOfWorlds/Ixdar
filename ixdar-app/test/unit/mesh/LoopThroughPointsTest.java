@@ -20,7 +20,6 @@ import ixdar.geometry.mesh.data.paths.spline.SurfaceWaypoints;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.nodegraph.api.MapNodeContext;
-import ixdar.nodegraph.nodes.primitives.TorusMeshNode;
 import ixdar.nodegraph.nodes.selection.LoopThroughPointsNode;
 import ixdar.tools.ring.RingDslWriter;
 
@@ -259,10 +258,10 @@ class LoopThroughPointsTest {
      * the waist and a ring anywhere else has to be pinned to stay there.
      */
     private static MeshTopology waistedTube() {
-        PackedPoints positions = new PackedPoints(WAIST_TUBE_SIDES * WAIST_TUBE_RINGS);
+        PackedPoints positions = GeometryFixtures.axialRows(WAIST_TUBE_SIDES, WAIST_TUBE_RINGS, 1,
+                WAIST_TUBE_HALF_LENGTH);
         for (int ring = 0; ring < WAIST_TUBE_RINGS; ring++) {
-            float x = -WAIST_TUBE_HALF_LENGTH
-                    + 2f * WAIST_TUBE_HALF_LENGTH * ring / (WAIST_TUBE_RINGS - 1);
+            float x = positions.get(ring * WAIST_TUBE_SIDES, 0);
             float radius = waistRadius(x);
             for (int side = 0; side < WAIST_TUBE_SIDES; side++) {
                 double angle = 2.0 * Math.PI * side / WAIST_TUBE_SIDES;
@@ -291,14 +290,6 @@ class LoopThroughPointsTest {
     }
 
     private static MeshTopology torus() {
-        TorusMeshNode node = new TorusMeshNode();
-        MapNodeContext ctx = new MapNodeContext(node);
-        ctx.setInput("major_radius", MAJOR_RADIUS);
-        ctx.setInput("minor_radius", MINOR_RADIUS);
-        ctx.setInput("major_segments", MAJOR_SEGMENTS);
-        ctx.setInput("minor_segments", MINOR_SEGMENTS);
-        ctx.setInput("triangulate", true);
-        node.evaluate(ctx);
-        return ctx.getOutput("mesh", GeometryBundle.class).mesh();
+        return GeometryFixtures.torus(MAJOR_RADIUS, MINOR_RADIUS, MAJOR_SEGMENTS, MINOR_SEGMENTS).mesh();
     }
 }

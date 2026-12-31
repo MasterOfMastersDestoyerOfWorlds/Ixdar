@@ -15,7 +15,10 @@ import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.sculpt.StrokeSketch;
 import ixdar.graphics.image.ReferenceOutlines;
-import ixdar.nodegraph.api.MapNodeContext;
+import java.util.Map;
+
+import ixdar.nodegraph.runtime.GraphNodeContext;
+import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.nodegraph.nodes.picture.SvgToCurvesNode;
 import ixdar.nodegraph.nodes.picture.ViewTracePairing;
 
@@ -119,11 +122,11 @@ class ViewTracePairingTest {
         String svg = template() + stroke(PAIR, FRONT, HELIX, FRONT_SAMPLES, false)
                 + stroke(PAIR, RIGHT, HELIX, PARTNER_SAMPLES, false) + stroke(null, FRONT, S_CURVE, FRONT_SAMPLES, false)
                 + "</svg>";
-        MapNodeContext read = svgToCurves(svg, ViewTracePairing.MATCH_PATH);
+        GraphNodeContext read = svgToCurves(svg, ViewTracePairing.MATCH_PATH);
 
-        CurveGeometry flat = (CurveGeometry) read.output(SvgToCurvesNode.CURVE, GeometryBundle.class).slots()
+        CurveGeometry flat = (CurveGeometry) read.getOutput(SvgToCurvesNode.CURVE.name, GeometryBundle.class).slots()
                 .get(CurveGeometry.SLOT);
-        CurveGeometry paired = (CurveGeometry) read.output(SvgToCurvesNode.PAIRED, GeometryBundle.class).slots()
+        CurveGeometry paired = (CurveGeometry) read.getOutput(SvgToCurvesNode.PAIRED.name, GeometryBundle.class).slots()
                 .get(CurveGeometry.SLOT);
         assertEquals(3, flat.curveCount(), "every stroke stays a flat curve");
         assertEquals(1, paired.curveCount(), "one combined curve for the one pair");
@@ -152,13 +155,20 @@ class ViewTracePairingTest {
             boolean reversedPartner) {
         String svg = template() + stroke(PAIR, firstCell, curve, FRONT_SAMPLES, false)
                 + stroke(PAIR, secondCell, curve, PARTNER_SAMPLES, reversedPartner) + "</svg>";
-        return (CurveGeometry) svgToCurves(svg, match).output(SvgToCurvesNode.PAIRED, GeometryBundle.class).slots()
+        return (CurveGeometry) svgToCurves(svg, match).getOutput(SvgToCurvesNode.PAIRED.name, GeometryBundle.class).slots()
                 .get(CurveGeometry.SLOT);
     }
 
-    private static MapNodeContext svgToCurves(String svg, String match) {
-        return new MapNodeContext(new SvgToCurvesNode()).with(SvgToCurvesNode.SVG, svg)
-                .with(SvgToCurvesNode.MATCH, match).eval();
+    private static GraphNodeContext svgToCurves(String svg, String match) {
+        NodeGraphRuntime graph = GeometryFixtures.graph("svg_traces.dsl");
+        try {
+            graph.executeGraphResult("traces", SvgToCurvesNode.CURVE.name, Map.of("traces.svg", svg, "traces.match", match));
+            return graph.node("traces");
+        } catch (RuntimeException failure) {
+            throw failure;
+        } catch (Exception failure) {
+            throw new AssertionError(failure);
+        }
     }
 
     private static String template() {

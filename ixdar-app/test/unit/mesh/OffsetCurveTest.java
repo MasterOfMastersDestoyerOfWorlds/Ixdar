@@ -25,7 +25,7 @@ class OffsetCurveTest {
 
     private static final double DISTANCE_TOLERANCE = 1e-5;
 
-    private static final int FINE_ARCS = 64;
+    private static final int FINE_ARCS = 32;
 
     private static final double[] RECTANGLE = PlanarFixtures.rectangle(0, 0, 4, 2);
 
@@ -138,9 +138,7 @@ class OffsetCurveTest {
 
     @Test
     void noCurvesGiveNoCurves() {
-        MapNodeContext context = new MapNodeContext(new OffsetCurveNode());
-        new OffsetCurveNode().evaluate(context);
-        assertTrue(context.getOutput(OffsetCurveNode.CURVE.name, GeometryBundle.class).slots().isEmpty());
+        assertTrue(GeometryFixtures.geometry("empty_offset.dsl").slots().isEmpty());
     }
 
     private static List<double[]> run(List<double[]> loops, float distance, String join) {

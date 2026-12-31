@@ -35,16 +35,8 @@ class MeshUnfoldTest {
      */
     @Test
     void aTurnedOverSliverIsUnfoldedWithoutTouchingTheRestOfTheSurface() {
-        PackedPoints positions = new PackedPoints(GRID * GRID);
-        for (int row = 0; row < GRID; row++) {
-            for (int column = 0; column < GRID; column++) {
-                float x = column;
-                if (row == PLEATED_ROW && column == PLEATED_COLUMN) {
-                    x += PLEAT_OVERSHOOT;
-                }
-                positions.set(row * GRID + column, x, row, 0f);
-            }
-        }
+        PackedPoints positions = GeometryFixtures.xyGrid(GRID, GRID);
+        positions.set(PLEATED_ROW * GRID + PLEATED_COLUMN, 0, PLEATED_COLUMN + PLEAT_OVERSHOOT);
         int[] triangles = new int[(GRID - 1) * (GRID - 1) * 2 * 3];
         int slot = 0;
         for (int row = 0; row < GRID - 1; row++) {

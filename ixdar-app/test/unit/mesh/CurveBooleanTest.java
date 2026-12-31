@@ -132,9 +132,7 @@ class CurveBooleanTest {
 
     @Test
     void noCurvesGiveNoCurves() {
-        MapNodeContext context = new MapNodeContext(new CurveBooleanNode());
-        new CurveBooleanNode().evaluate(context);
-        assertTrue(context.getOutput(CurveBooleanNode.CURVE.name, GeometryBundle.class).slots().isEmpty());
+        assertTrue(GeometryFixtures.geometry("empty_boolean.dsl").slots().isEmpty());
     }
 
     /**

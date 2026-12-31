@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
-import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.nodes.curve.ResampleCurveNode;
 
@@ -28,20 +27,12 @@ class CurveResampleTest {
 
     /** A straight open curve along +X of length 1 with {@code DENSE_POINTS} points. */
     private static CurveGeometry denseLine() {
-        PackedPoints line = new PackedPoints(DENSE_POINTS);
-        for (int point = 0; point < DENSE_POINTS; point++) {
-            line.set(point, point / (float) (DENSE_POINTS - 1), 0f, 0f);
-        }
-        return CurveGeometry.singlePolyline(line, false);
+        return CurveGeometry.of(GeometryFixtures.geometry("sample_line.dsl", Map.of("line.resolution", DENSE_POINTS - 1)));
     }
 
     private static CurveGeometry circle() {
-        PackedPoints ring = new PackedPoints(CIRCLE_POINTS);
-        for (int point = 0; point < CIRCLE_POINTS; point++) {
-            double angle = 2.0 * Math.PI * point / CIRCLE_POINTS;
-            ring.set(point, (float) Math.cos(angle), 0f, (float) Math.sin(angle));
-        }
-        return CurveGeometry.singlePolyline(ring, true);
+        CurveGeometry ring = CurveGeometry.of(GeometryFixtures.geometry("circle.dsl", Map.of("ring.resolution", CIRCLE_POINTS)));
+        return ring.withPositions(ring.positions);
     }
 
     private static CurveGeometry resample(CurveGeometry curve, String mode, float length, int count) {

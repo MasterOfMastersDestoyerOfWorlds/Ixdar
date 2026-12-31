@@ -50,30 +50,13 @@ class LoadMeshNodeTest {
     private static final String DSL_EXTENSION = ".dsl";
 
     @Test
-    void plyTriangulationMatchesObjOnlyWhenRequested(@TempDir Path folder) throws Exception {
+    void plyTriangulationMatchesObjOnlyWhenRequested() throws Exception {
+        Path folder = Path.of("test/resources/geometry");
         Path file = folder.resolve("quad.ply");
-        Files.writeString(file, """
-                ply
-                format ascii 1.0
-                element vertex 4
-                property float x
-                property float y
-                property float z
-                element face 1
-                property list uchar int vertex_indices
-                end_header
-                0 0 0
-                1 0 0
-                1 1 0
-                0 1 0
-                4 0 1 2 3
-                """);
         Path obj = folder.resolve("quad.obj");
-        Files.writeString(obj, "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n");
         MeshTopology expected = MeshLoader.load(obj.toString());
         assertEquals(1, MeshLoader.load(file.toString()).faceCount());
-        String source = "surface = " + LOAD_MESH_CALL + "quad.ply\", triangulate_ply=true)\n";
-        NodeGraphRuntime runtime = NodeGraphRuntime.fromSource(source, folder.resolve("quad.dsl"));
+        NodeGraphRuntime runtime = NodeGraphRuntime.fromResource(folder.resolve("quad.dsl").toString());
         MeshTopology actual = runtime.executeGraphToMesh("surface", LoadMeshNode.MESH.name);
         assertEquals(expected.faceCount(), actual.faceCount());
         for (int face = 0; face < expected.faceCount(); face++) {
@@ -131,10 +114,8 @@ class LoadMeshNodeTest {
         Files.createDirectories(folder.resolve("scans"));
         Files.copy(Path.of(OFF_PATH), folder.resolve("scans/sphere.off"));
         Path dsl = folder.resolve("model.dsl");
-        String source = "mesh = " + LOAD_MESH_CALL + "scans/sphere.off\")\n";
-        Files.writeString(dsl, source);
-
-        NodeGraphRuntime runtime = NodeGraphRuntime.fromSource(source, dsl);
+        Files.copy(Path.of("test/resources/geometry/model.dsl"), dsl);
+        NodeGraphRuntime runtime = NodeGraphRuntime.fromResource(dsl.toString());
         GeometryBundle bundle = (GeometryBundle) runtime.executeGraphResult("mesh", LoadMeshNode.MESH.name);
 
         assertEquals(MeshLoader.load(OFF_PATH).faceCount(), bundle.mesh().faceCount(),

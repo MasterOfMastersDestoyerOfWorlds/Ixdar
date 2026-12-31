@@ -15,7 +15,6 @@ import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.quadlayout.extraction.ExtractedQuadMesh;
-import ixdar.nodegraph.runtime.NodeGraphRuntime;
 
 /**
  * {@code bevel} on a hand-built unit cube and on a flat strip: the cube's twelve edges become strips and its eight corners caps, the
@@ -116,13 +115,8 @@ class MeshBevelTest {
 
     @Test
     void flatStripWithNoSharpEdgeIsUnchanged() {
-        PackedPoints positions = new PackedPoints(0);
-        positions.append(0f, 0f, 0f);
-        positions.append(1f, 0f, 0f);
-        positions.append(2f, 0f, 0f);
-        positions.append(0f, 1f, 0f);
-        positions.append(1f, 1f, 0f);
-        positions.append(2f, 1f, 0f);
+        PackedPoints positions = GeometryFixtures.points(0, 0, 0, 1, 0, 0, 2, 0, 0,
+                0, 1, 0, 1, 1, 0, 2, 1, 0);
         int[] sizes = {ExtractedQuadMesh.QUAD_CORNERS, ExtractedQuadMesh.QUAD_CORNERS};
         int[] corners = {0, 1, 4, 3, 1, 2, 5, 4};
         MeshBevel bevel = new MeshBevel();
@@ -140,6 +134,7 @@ class MeshBevelTest {
      */
     @Test
     void narrowRingOfATiltedStoneKeepsEveryFaceOutward() {
+        PackedPoints profile = GeometryFixtures.points(-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0);
         for (float twist : new float[] {STONE_TWIST, 0f}) {
             PackedPoints positions = new PackedPoints(0);
             float[] depths = {0f, STONE_DEPTH, STONE_DEPTH, STONE_DEPTH + PANEL_RISE};
@@ -147,8 +142,8 @@ class MeshBevelTest {
             float[] halfHeights = {STONE_HALF_HEIGHT, STONE_HALF_HEIGHT, STONE_HALF_HEIGHT - RING_TOP, STONE_HALF_HEIGHT - RING_TOP};
             for (int layer = 0; layer < depths.length; layer++) {
                 for (int corner = 0; corner < ExtractedQuadMesh.QUAD_CORNERS; corner++) {
-                    float x = (corner == 1 || corner == 2 ? 1f : -1f) * halfWidths[layer];
-                    float y = (corner >= 2 ? 1f : -1f) * halfHeights[layer];
+                    float x = profile.get(corner, 0) * halfWidths[layer];
+                    float y = profile.get(corner, 1) * halfHeights[layer];
                     float bend = layer == 0 ? 0f : twist * x / STONE_HALF_WIDTH * y / STONE_HALF_HEIGHT;
                     positions.append(x, y, depths[layer] + bend);
                 }
@@ -205,10 +200,7 @@ class MeshBevelTest {
 
     @Test
     void scaledVaultCapHasNoFolds() throws Exception {
-        var graph = NodeGraphRuntime.fromSource("""
-                rounded = bevel(geometry=cube().mesh, width=0.31, segments=6)
-                cap = transform_geometry(geometry=rounded.geometry, translation=<0, -0.095, 0>, scale=<2.98, 1.67, 3.14>)
-                """);
+        var graph = GeometryFixtures.graph("beveled_cap.dsl");
         GeometryBundle cap = (GeometryBundle) graph.executeGraphResult("cap", "geometry");
         MeshTopologyAnalysis analysis = new MeshTopologyAnalysis();
         analysis.analyze(cap.mesh());
@@ -220,11 +212,8 @@ class MeshBevelTest {
     }
 
     private static PackedPoints cube() {
-        PackedPoints positions = new PackedPoints(0);
-        for (int vertex = 0; vertex < CUBE_VERTICES; vertex++) {
-            positions.append((vertex & 1) == 0 ? -1f : 1f, (vertex & 2) == 0 ? -1f : 1f, (vertex & 4) == 0 ? -1f : 1f);
-        }
-        return positions;
+        return GeometryFixtures.points(-1, -1, -1, 1, -1, -1, -1, 1, -1, 1, 1, -1,
+                -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1);
     }
 
     private static MeshBevel bevelled(PackedPoints positions, int[] quadCorners, float width, int segments, float angle) {

@@ -226,11 +226,14 @@ class RingAnchorOrderTest {
     }
 
     private static MeshTopology tube(float flatHalfWidth, float radius, int sides) {
+        if (flatHalfWidth == 0f) {
+            return GeometryFixtures.roundTube(sides, RINGS, radius, 2f * HALF_LENGTH);
+        }
         double flat = 2.0 * flatHalfWidth;
         double perimeter = 2.0 * flat + 2.0 * Math.PI * radius;
-        PackedPoints positions = new PackedPoints(sides * RINGS);
+        PackedPoints positions = GeometryFixtures.axialRows(sides, RINGS, radius, HALF_LENGTH);
         for (int ring = 0; ring < RINGS; ring++) {
-            float x = -HALF_LENGTH + 2f * HALF_LENGTH * ring / (RINGS - 1);
+            float x = positions.get(sides * ring, 0);
             for (int side = 0; side < sides; side++) {
                 double along = perimeter * side / sides;
                 double y;

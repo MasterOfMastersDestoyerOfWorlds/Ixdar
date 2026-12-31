@@ -12,7 +12,6 @@ import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.quadlayout.seamless.SeamlessUv;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.nodes.data.SceneModelNode;
-import ixdar.nodegraph.nodes.primitives.IcosphereMeshNode;
 import ixdar.nodegraph.nodes.quadlayout.QuadLayoutNode;
 import ixdar.nodegraph.nodes.quadlayout.SeamlessParameterizationNode;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
@@ -35,10 +34,7 @@ class TwoShellSeamlessTest {
      */
     @Test
     void twoShellsSolveWithoutASingularSystem() throws Exception {
-        MapNodeContext icosphere = new MapNodeContext(new IcosphereMeshNode())
-                .with(IcosphereMeshNode.SUBDIVISIONS, SUBDIVISIONS).eval();
-        HalfEdgeMesh sphere = (HalfEdgeMesh) icosphere.getOutput(IcosphereMeshNode.MESH.name, GeometryBundle.class)
-                .mesh();
+        HalfEdgeMesh sphere = (HalfEdgeMesh) GeometryFixtures.icosphere(1f, SUBDIVISIONS).mesh();
         int vertexCount = sphere.vertexCount();
         int faceCount = sphere.faceCount();
         PackedPoints positions = new PackedPoints(2 * vertexCount);

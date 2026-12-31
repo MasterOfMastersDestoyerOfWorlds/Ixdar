@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Map;
+
 import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
 
@@ -14,9 +16,8 @@ import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.bundle.CurveArc;
 import ixdar.nodegraph.api.MapNodeContext;
-import ixdar.nodegraph.field.Vector3Value;
-import ixdar.nodegraph.nodes.curve.CircleCurveNode;
 import ixdar.nodegraph.nodes.curve.JoinCurvesNode;
+import ixdar.nodegraph.field.Vector3Value;
 
 /**
  * {@code circle_curve}'s arc modes and {@code join_curves}' rounded corners on hand-built points:
@@ -25,6 +26,8 @@ import ixdar.nodegraph.nodes.curve.JoinCurvesNode;
  */
 class CurveArcFilletTest {
 
+    private static final String THREE_POINT_ARC = "three_point_arc.dsl";
+    private static final String ARC = "arc.dsl";
     private static final double TOLERANCE = 1e-6;
 
     private static final int ARC_SEGMENTS = 32;
@@ -58,11 +61,7 @@ class CurveArcFilletTest {
         Vector3d a = new Vector3d(2.0, 1.0, 0.5);
         Vector3d b = new Vector3d(3.0, 2.5, 0.75);
         Vector3d c = new Vector3d(1.0, 3.0, 1.0);
-        CurveGeometry arc = circle(new MapNodeContext(new CircleCurveNode())
-                .with(CircleCurveNode.MODE, CircleCurveNode.THREE_POINTS)
-                .with(CircleCurveNode.START, vector(a))
-                .with(CircleCurveNode.MIDDLE, vector(b))
-                .with(CircleCurveNode.END, vector(c)));
+        CurveGeometry arc = CurveGeometry.of(GeometryFixtures.geometry(THREE_POINT_ARC));
 
         CurveArc exact = CurveArc.throughThreePoints(a, b, c);
         Vector3d normal = new Vector3d(b).sub(a).cross(new Vector3d(c).sub(a)).normalize();
@@ -84,16 +83,12 @@ class CurveArcFilletTest {
     @Test
     void anglesAndThreePointsAgreeOnTheSameQuarterCircle() {
         double middle = Math.sqrt(2.0);
-        CurveGeometry byAngles = circle(new MapNodeContext(new CircleCurveNode())
-                .with(CircleCurveNode.CENTER, new Vector3Value(1f, 1f, 0f))
-                .with(CircleCurveNode.RADIUS, 2f)
-                .with(CircleCurveNode.START_ANGLE, 0f)
-                .with(CircleCurveNode.END_ANGLE, 90f));
-        CurveGeometry byPoints = circle(new MapNodeContext(new CircleCurveNode())
-                .with(CircleCurveNode.MODE, CircleCurveNode.THREE_POINTS)
-                .with(CircleCurveNode.START, new Vector3Value(3f, 1f, 0f))
-                .with(CircleCurveNode.MIDDLE, vector(new Vector3d(1.0 + middle, 1.0, middle)))
-                .with(CircleCurveNode.END, new Vector3Value(1f, 1f, 2f)));
+        CurveGeometry byAngles = CurveGeometry.of(GeometryFixtures.geometry(ARC, Map.of(
+                "arc.center", new Vector3Value(1, 1, 0), "arc.radius", 2f)));
+        CurveGeometry byPoints = CurveGeometry.of(GeometryFixtures.geometry(THREE_POINT_ARC, Map.of(
+                "arc.start", new Vector3Value(3, 1, 0),
+                "arc.middle", new Vector3Value((float) (1 + middle), 1, (float) middle),
+                "arc.end", new Vector3Value(1, 1, 2))));
 
         assertFalse(byAngles.closed[0], "a quarter is an open arc");
         assertEquals(ARC_SEGMENTS + 1, byAngles.pointCount(0));
@@ -125,11 +120,10 @@ class CurveArcFilletTest {
 
     @Test
     void theDefaultCircleIsStillTheClosedXzPolylineItAlwaysWas() {
-        CurveGeometry circle = (CurveGeometry) new MapNodeContext(new CircleCurveNode())
-                .with(CircleCurveNode.RADIUS, CIRCLE_RADIUS)
-                .with(CircleCurveNode.RESOLUTION, CIRCLE_RESOLUTION)
-                .with(CircleCurveNode.CENTER, vector(CIRCLE_CENTRE))
-                .eval().output(CircleCurveNode.CURVE, GeometryBundle.class).slots().get(CurveGeometry.SLOT);
+        CurveGeometry circle = CurveGeometry.of(GeometryFixtures.geometry("circle.dsl", Map.of("ring.radius", CIRCLE_RADIUS,
+                "ring.resolution", CIRCLE_RESOLUTION,
+                "ring.center", new Vector3Value((float) CIRCLE_CENTRE.x,
+                        (float) CIRCLE_CENTRE.y, (float) CIRCLE_CENTRE.z))));
 
         assertTrue(circle.closed[0]);
         assertEquals(CIRCLE_RESOLUTION, circle.pointCount(0), "the first point is not repeated");
@@ -146,16 +140,17 @@ class CurveArcFilletTest {
 
     @Test
     void collinearThreePointsAreRefused() {
-        Vector3d origin = new Vector3d(0.0, 0.0, 0.0);
-        assertThrows(IllegalArgumentException.class, () -> CurveArc.throughThreePoints(origin,
-                new Vector3d(1.0, 1.0, 1.0), new Vector3d(2.0, 2.0, 2.0)));
+        var line = GeometryFixtures.points(0, 0, 0, 1, 1, 1, 2, 2, 2);
+        assertThrows(IllegalArgumentException.class, () -> CurveArc.throughThreePoints(
+                point(line, 0), point(line, 1), point(line, 2)));
     }
 
     @Test
     void filletIsTangentToBothSidesAndOnItsCircle() {
-        Vector3d previous = new Vector3d(0.0, 0.0, 0.0);
-        Vector3d corner = new Vector3d(3.0, 0.5, 0.2);
-        Vector3d next = new Vector3d(4.0, 3.0, -1.0);
+        var path = GeometryFixtures.points(0, 0, 0, 3, 0.5f, 0.2f, 4, 3, -1);
+        Vector3d previous = point(path, 0);
+        Vector3d corner = point(path, 1);
+        Vector3d next = point(path, 2);
         CurveArc fillet = CurveArc.fillet(previous, corner, next, 0.4);
 
         PackedPoints points = fillet.sample(ARC_SEGMENTS);
@@ -178,16 +173,17 @@ class CurveArcFilletTest {
 
     @Test
     void straightCornersHaveNoFilletAndFoldedOnesAreRefused() {
-        Vector3d origin = new Vector3d(0.0, 0.0, 0.0);
-        Vector3d along = new Vector3d(1.0, 0.0, 0.0);
-        assertNull(CurveArc.fillet(origin, along, new Vector3d(2.0, 0.0, 0.0), 0.1));
+        var line = GeometryFixtures.row(3);
+        Vector3d origin = point(line, 0);
+        Vector3d along = point(line, 1);
+        assertNull(CurveArc.fillet(origin, along, point(line, 2), 0.1));
         assertThrows(IllegalArgumentException.class, () -> CurveArc.fillet(origin, along, origin, 0.1));
     }
 
     @Test
     void crownDipJoinedWithARadiusIsTheBottomOfACircleTangentIntoTwoRisingSides() {
-        CurveGeometry rising = CurveGeometry.planar(new float[] { 0.3f, 0.95f, 0f, 0.35f }, false);
-        CurveGeometry falling = CurveGeometry.planar(new float[] { 0f, 0.35f, -0.3f, 0.95f }, false);
+        CurveGeometry rising = GeometryFixtures.planar(new float[] { 0.3f, 0.95f, 0f, 0.35f }, false);
+        CurveGeometry falling = GeometryFixtures.planar(new float[] { 0f, 0.35f, -0.3f, 0.95f }, false);
         CurveGeometry rounded = join(rising, falling, DIP_RADIUS, false, 0.0);
 
         double halfInterior = Math.atan(DIP_RISE_RUN / DIP_RISE_HEIGHT);
@@ -212,10 +208,10 @@ class CurveArcFilletTest {
 
     @Test
     void appendingTheSidesOfASquareWithRadiiAndClosingGivesFourQuarterCircles() {
-        CurveGeometry outline = CurveGeometry.planar(new float[] { 0f, 0f, 2f, 0f }, false);
+        CurveGeometry outline = GeometryFixtures.planar(new float[] { 0f, 0f, 2f, 0f }, false);
         for (int side = 1; side < SQUARE.length / 2; side++) {
             int next = (side + 1) % (SQUARE.length / 2);
-            CurveGeometry edge = CurveGeometry.planar(new float[] { SQUARE[2 * side], SQUARE[2 * side + 1],
+            CurveGeometry edge = GeometryFixtures.planar(new float[] { SQUARE[2 * side], SQUARE[2 * side + 1],
                 SQUARE[2 * next], SQUARE[2 * next + 1] }, false);
             boolean last = next == 0;
             outline = join(outline, edge, SQUARE_FILLET, last, last ? SQUARE_FILLET : 0.0);
@@ -234,9 +230,9 @@ class CurveArcFilletTest {
 
     @Test
     void roundingsThatDoNotFitOrJoinsThatDoNotMeetAreRefused() {
-        CurveGeometry step = CurveGeometry.planar(new float[] { 0f, 0f, 1f, 0f, 1f, 0.1f }, false);
-        CurveGeometry onward = CurveGeometry.planar(new float[] { 1f, 0.1f, 2f, 0.1f }, false);
-        CurveGeometry apart = CurveGeometry.planar(new float[] { 1.5f, 0.1f, 2f, 0.1f }, false);
+        CurveGeometry step = GeometryFixtures.planar(new float[] { 0f, 0f, 1f, 0f, 1f, 0.1f }, false);
+        CurveGeometry onward = GeometryFixtures.planar(new float[] { 1f, 0.1f, 2f, 0.1f }, false);
+        CurveGeometry apart = GeometryFixtures.planar(new float[] { 1.5f, 0.1f, 2f, 0.1f }, false);
 
         assertThrows(IllegalArgumentException.class, () -> join(step, onward, 0.2, false, 0.0),
                 "a 0.2 rounding needs 0.2 of a side only 0.1 long");
@@ -258,19 +254,8 @@ class CurveArcFilletTest {
     }
 
     private static CurveGeometry unitArc(float startAngle, float endAngle) {
-        return circle(new MapNodeContext(new CircleCurveNode())
-                .with(CircleCurveNode.RADIUS, 1f)
-                .with(CircleCurveNode.START_ANGLE, startAngle)
-                .with(CircleCurveNode.END_ANGLE, endAngle));
-    }
-
-    private static CurveGeometry circle(MapNodeContext context) {
-        return (CurveGeometry) context.with(CircleCurveNode.RESOLUTION, ARC_SEGMENTS).eval()
-                .output(CircleCurveNode.CURVE, GeometryBundle.class).slots().get(CurveGeometry.SLOT);
-    }
-
-    private static Vector3Value vector(Vector3d value) {
-        return new Vector3Value((float) value.x, (float) value.y, (float) value.z);
+        return CurveGeometry.of(GeometryFixtures.geometry(ARC, Map.of(
+                "arc.start_angle", startAngle, "arc.end_angle", endAngle)));
     }
 
     private static Vector3d point(PackedPoints points, int index) {

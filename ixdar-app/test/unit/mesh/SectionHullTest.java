@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -15,16 +14,16 @@ import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.nodes.geometry.ConvexHullNode;
 
 class SectionHullTest {
-    private static final PackedPoints TETRAHEDRON = PackedPoints.view(new float[] {0,0,0, 1,0,0, 0,1,0, 0,0,1}, 0, 3);
+    private static final PackedPoints TETRAHEDRON = GeometryFixtures.points(0,0,0, 1,0,0, 0,1,0, 0,0,1);
 
     @Test
     void pointCannotBoundAnArea() {
-        rejectedOutline(new PackedPoints(1));
+        rejectedOutline(GeometryFixtures.points(0, 0, 0));
     }
 
     @Test
     void lineCannotBoundAnArea() {
-        var points = PackedPoints.view(new float[] {1,1,1, 2,2,2, 3,3,3}, 0, 3);
+        var points = GeometryFixtures.points(1,1,1, 2,2,2, 3,3,3);
         rejectedOutline(points);
     }
 
@@ -39,9 +38,7 @@ class SectionHullTest {
 
     @Test
     void independentPlanesKeepCornersAndOrientation() {
-        PackedPoints flat = PackedPoints.view(new float[] {0,0,0, 2,0,0, 1,1,0, 2,2,0, 0,2,0, 0,0,0}, 0, 3);
-        PackedPoints inclined = PackedPoints.view(new float[] {0,0,5, 0,2,5, 1,2,6, 1,0,6}, 0, 3);
-        CurveGeometry input = CurveGeometry.of(List.of(flat, inclined), new boolean[] {true, false});
+        CurveGeometry input = CurveGeometry.of(GeometryFixtures.geometry("section_outlines.dsl"));
         CurveGeometry result = CurveGeometry.of(hull(input).eval().output(ConvexHullNode.CURVES, GeometryBundle.class));
         assertEquals(2, result.curveCount());
         for (int curve = 0; curve < 2; curve++) {

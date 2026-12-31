@@ -66,7 +66,7 @@ class GemLibraryTest {
             NodeGraphRuntime graph = NodeGraphRuntime.fromSource("from lib.gems import *\nstone = " + call + "\n", probe);
             MeshTopology mesh = ((GeometryBundle) graph.executeGraphResult("stone", "mesh")).mesh();
             assertTrue(mesh.faceCount() > 0, call + " has faces");
-            assertTrue(CurveToMeshTest.signedVolume(mesh) > 0f, call + " winds outward");
+            assertTrue(mesh.signedVolume() > 0f, call + " winds outward");
             Map<String, Integer> directed = new HashMap<>();
             PackedPoints at = mesh.packedPositions(null);
             int[][] buffers = mesh.faceCornerBuffers(mesh.activeIndexById());
@@ -102,7 +102,7 @@ class GemLibraryTest {
         assertEquals(26, hard.vertexCount(), "each corner is three vertices, one per face direction, plus two poles");
         assertEquals(box.faceCount(), hard.faceCount(), "the faces are unchanged");
         assertEquals(10, MeshSharpEdgeSplit.split(box, 100f).vertexCount(), "right angles are below 100 degrees");
-        assertEquals(CurveToMeshTest.signedVolume(box), CurveToMeshTest.signedVolume(hard), FLAT,
+        assertEquals(box.signedVolume(), hard.signedVolume(), FLAT,
                 "same enclosed volume");
     }
 }

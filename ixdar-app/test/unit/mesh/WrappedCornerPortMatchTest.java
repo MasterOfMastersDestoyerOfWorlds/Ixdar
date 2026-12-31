@@ -249,16 +249,16 @@ class WrappedCornerPortMatchTest {
      * @return packed xyz per vertex
      */
     private static PackedPoints positions() {
+        PackedPoints circle = GeometryFixtures.axialRows(RING, 2, 1, 1);
         PackedPoints positions = new PackedPoints(VERTICES);
         positions.set(TOP_POLE, 0f, 0f, 2f);
         positions.set(BOTTOM_POLE, 0f, 0f, -2f);
         for (int step = 0; step < RING; step++) {
-            double angle = 2 * Math.PI * step / RING;
             int radius = step % 2 == 0 ? 1 : 2;
-            for (int ringStart : new int[] { TOP_RING, BOTTOM_RING }) {
-                positions.set(ringVertex(ringStart, step), (float) (radius * Math.cos(angle)),
-                        (float) (radius * Math.sin(angle)), ringStart == TOP_RING ? 1f : -1f);
-            }
+            float x = radius * circle.get(step, 1);
+            float y = radius * circle.get(step, 2);
+            positions.set(ringVertex(TOP_RING, step), x, y, 1);
+            positions.set(ringVertex(BOTTOM_RING, step), x, y, -1);
         }
         return positions;
     }

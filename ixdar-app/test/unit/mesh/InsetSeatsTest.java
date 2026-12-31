@@ -63,8 +63,8 @@ class InsetSeatsTest {
         assertEquals(0, analysis.duplicatePositionVertexCount, "the boolean's duplicate vertices are welded");
         assertEquals(1, analysis.shellCount, "the cutters leave one shell");
         assertEquals(0, analysis.eulerCharacteristic, "the band is still a torus");
-        assertTrue(CurveToMeshTest.signedVolume(seated) > 0f, "the seated band winds outward");
-        assertTrue(CurveToMeshTest.signedVolume(seated) < CurveToMeshTest.signedVolume(plain),
+        assertTrue(seated.signedVolume() > 0f, "the seated band winds outward");
+        assertTrue(seated.signedVolume() < plain.signedVolume(),
                 "recesses remove material");
     }
 

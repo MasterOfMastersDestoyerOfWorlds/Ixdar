@@ -26,11 +26,6 @@ import ixdar.nodegraph.runtime.NodeGraphRuntime;
  */
 class ManifoldInputPortTest {
 
-    private static final String GRAPH = """
-            carrier = cube()
-            surface = surface_metric(geometry=carrier.mesh)
-            """;
-
     private static final String SURFACE = "surface";
 
     private static final String METRIC_NODE = "surface_metric";
@@ -47,12 +42,10 @@ class ManifoldInputPortTest {
 
     @Test
     void indexedMeshOnAConcretePortIsRefusedNamingTheNode() {
-        PackedPoints positions = new PackedPoints(3);
-        positions.set(1, 1f, 0f, 0f);
-        positions.set(2, 0f, 1f, 0f);
+        PackedPoints positions = GeometryFixtures.rightTriangle(1).packedPositions(null);
         ArrayMesh indexed = new ArrayMesh(positions, null, TRIANGLE_CORNERS, HalfEdgeMesh.TRIANGLE_CORNERS);
         InvalidMeshTopologyException refused = assertThrows(InvalidMeshTopologyException.class,
-                () -> NodeGraphRuntime.fromSource(GRAPH.replace(METRIC_NODE, CROSS_FIELD))
+                () -> GeometryFixtures.graph("cube_field.dsl")
                         .executeGraphResult(SURFACE, "geometry",
                         Map.of(SURFACE_GEOMETRY, GeometryBundle.ofMesh(indexed))));
         assertEquals(CROSS_FIELD + NodeGraphRuntime.NEEDS_HALF_EDGE_MESH, refused.getMessage());
@@ -66,7 +59,7 @@ class ManifoldInputPortTest {
                 { 0, 1, 2, 1, 0, 3, 0, 1, 4 },
                 { 0, 1, 2, 0, 3, 4 },
                 { 0, 1, 2, 2, 1, 3, 0, 2, 3, 1, 0, 3, 0, 4, 5 } }) {
-            ArrayMesh indexed = new ArrayMesh(new PackedPoints(6), null, faces, HalfEdgeMesh.TRIANGLE_CORNERS);
+            ArrayMesh indexed = new ArrayMesh(GeometryFixtures.xyGrid(3, 2), null, faces, HalfEdgeMesh.TRIANGLE_CORNERS);
             InvalidMeshTopologyException refused = assertThrows(InvalidMeshTopologyException.class,
                     () -> measure(indexed));
             assertEquals(METRIC_NODE + NodeGraphRuntime.NEEDS_MANIFOLD_MESH, refused.getMessage());
@@ -76,8 +69,9 @@ class ManifoldInputPortTest {
     @Test
     void activeIndexInvertsSparseEdgeIds() {
         HalfEdgeMesh edited = new HalfEdgeMesh();
-        for (int i = 0; i < 4; i++) {
-            edited.addVertex(i, 0f, 0f);
+        var vertices = GeometryFixtures.row(4);
+        for (int i = 0; i < vertices.size(); i++) {
+            edited.addVertex(vertices.at(i));
         }
         int deleted = edited.addEdge(0, 1);
         edited.addEdge(2, 3);
@@ -89,25 +83,21 @@ class ManifoldInputPortTest {
 
     @Test
     void indexedRingSelectionMatchesHalfEdges() throws Exception {
-        String graph = GRAPH + """
-                waist = spline_ring(geometry=surface.geometry, metric=surface.metric, points="0,1,0; 1,0,0; 0,-1,0; -1,0,0", normal="0,0,1", label="waist")
-                """;
-        MeshTopology sphere = NodeGraphRuntime.fromSource("ball = icosphere(radius=1.0, subdivisions=2)")
+        String graph = "waist_ring.dsl";
+        MeshTopology sphere = GeometryFixtures.graph("icosphere.dsl")
                 .executeGraphToMesh("ball", "mesh");
         ArrayMesh indexed = new ArrayMesh(sphere.packedPositions(null), null,
                 sphere.triangulate(TriangulationRule.FAN, null), HalfEdgeMesh.TRIANGLE_CORNERS);
-        BoolField expected = (BoolField) NodeGraphRuntime.fromSource(graph).executeGraphResult(WAIST,
+        BoolField expected = (BoolField) GeometryFixtures.graph(graph).executeGraphResult(WAIST,
                 SELECTION, Map.of(SURFACE_GEOMETRY, GeometryBundle.ofMesh(sphere)));
-        BoolField actual = (BoolField) NodeGraphRuntime.fromSource(graph).executeGraphResult(WAIST,
+        BoolField actual = (BoolField) GeometryFixtures.graph(graph).executeGraphResult(WAIST,
                 SELECTION, Map.of(SURFACE_GEOMETRY, GeometryBundle.ofMesh(indexed)));
         assertArrayEquals(expected.data(), actual.data());
     }
 
     @Test
     void openTriangleHasTheSameBoundaryAndMetricInBothRepresentations() throws Exception {
-        PackedPoints positions = new PackedPoints(3);
-        positions.set(1, 1f, 0f, 0f);
-        positions.set(2, 0f, 1f, 0f);
+        PackedPoints positions = GeometryFixtures.rightTriangle(1).packedPositions(null);
         HalfEdgeMesh surface = HalfEdgeMesh.buildFromIndexedMesh(positions, TRIANGLE_CORNERS);
         ArrayMesh indexed = new ArrayMesh(positions, null, TRIANGLE_CORNERS, HalfEdgeMesh.TRIANGLE_CORNERS);
         SurfaceMetric actual = measure(indexed);
@@ -128,7 +118,7 @@ class ManifoldInputPortTest {
      * @throws Exception when the graph rejects the input
      */
     private static SurfaceMetric measure(MeshTopology mesh) throws Exception {
-        return (SurfaceMetric) NodeGraphRuntime.fromSource(GRAPH).executeGraphResult(SURFACE,
+        return (SurfaceMetric) GeometryFixtures.graph("cube_metric.dsl").executeGraphResult(SURFACE,
                 SurfaceMetricNode.METRIC.name, Map.of(SURFACE_GEOMETRY, GeometryBundle.ofMesh(mesh)));
     }
 }

@@ -51,17 +51,11 @@ class PatchRectangleMapCollinearTest {
      * @return the unsolved map
      */
     private PatchRectangleMap rightSideFanRegion() {
-        Vector3f[] positions = {
-            new Vector3f(0f, 0f, 0f),
-            new Vector3f(1f, 0f, 0f),
-            new Vector3f(2f, 0f, 0f),
-            new Vector3f(2f, 1f, 0f),
-            new Vector3f(2f, 2f, 0f),
-            new Vector3f(1f, 2f, 0f),
-            new Vector3f(0f, 2f, 0f),
-            new Vector3f(0f, 1f, 0f),
-            new Vector3f(1.9f, 1f, 0f),
-        };
+        var points = GeometryFixtures.planar(new float[] {
+            0, 0, 1, 0, 2, 0, 2, 1, 2, 2, 1, 2, 0, 2, 0, 1, 1.9f, 1
+        }, false).positions;
+        Vector3f[] positions = java.util.stream.IntStream.range(0, points.size())
+                .mapToObj(points::at).toArray(Vector3f[]::new);
         int[][] triangles = {
             { 2, 3, PINNED_INTERIOR },
             { 3, 4, PINNED_INTERIOR },

@@ -11,7 +11,6 @@ import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.ops.MeshTopologyAnalysis;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
-import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.sculpt.StrokeSculpt;
 
 /**
@@ -35,7 +34,7 @@ class StrokeSculptBaseTopologyTest {
 
     @Test
     void twoManifoldShellsAreSculptedWhole() {
-        MeshTopology base = MeshLoader.indexedMesh(PackedPoints.view(TWO_TETRAHEDRA_POSITIONS, 0, 3), null,
+        MeshTopology base = MeshLoader.indexedMesh(GeometryFixtures.points(TWO_TETRAHEDRA_POSITIONS), null,
                 TWO_TETRAHEDRA_FACES, 3);
         assertTrue(base instanceof HalfEdgeMesh, "two closed shells have a half-edge form");
         MeshTopologyAnalysis analysis = new MeshTopologyAnalysis();
@@ -51,7 +50,7 @@ class StrokeSculptBaseTopologyTest {
 
     @Test
     void aNonManifoldEdgeIsRefusedWithCountsPositionsAndTheFix() {
-        MeshTopology base = MeshLoader.indexedMesh(PackedPoints.view(BOOK_POSITIONS, 0, 3), null, BOOK_FACES, 3);
+        MeshTopology base = MeshLoader.indexedMesh(GeometryFixtures.points(BOOK_POSITIONS), null, BOOK_FACES, 3);
         assertTrue(!(base instanceof HalfEdgeMesh), "three faces on one edge have no half-edge form");
 
         IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
@@ -68,7 +67,7 @@ class StrokeSculptBaseTopologyTest {
     @Test
     void aBaseWithNoStrokesIsReturnedUntouchedWhateverItsTopology() {
         GeometryBundle base = GeometryBundle.ofMesh(
-                MeshLoader.indexedMesh(PackedPoints.view(BOOK_POSITIONS, 0, 3), null, BOOK_FACES, 3));
+                MeshLoader.indexedMesh(GeometryFixtures.points(BOOK_POSITIONS), null, BOOK_FACES, 3));
         assertEquals(base, new StrokeSculpt().apply(base, ""));
     }
 }

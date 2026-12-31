@@ -3,12 +3,11 @@ package unit.mesh;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Map;
+
 import org.junit.jupiter.api.Test;
 
-import ixdar.nodegraph.api.MapNodeContext;
-import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
-import ixdar.nodegraph.nodes.primitives.TorusMeshNode;
 
 /**
  * The torus is the substrate the quad-layout stages are tested on, so what matters here
@@ -83,13 +82,9 @@ class TorusMeshNodeTest {
      * @return the generated mesh
      */
     private static HalfEdgeMesh torus(boolean triangulate) {
-        TorusMeshNode node = new TorusMeshNode();
-        MapNodeContext context = new MapNodeContext(node);
-        context.setInput(TorusMeshNode.MAJOR_SEGMENTS.name, MAJOR_SEGMENTS);
-        context.setInput(TorusMeshNode.MINOR_SEGMENTS.name, MINOR_SEGMENTS);
-        context.setInput(TorusMeshNode.TRIANGULATE.name, triangulate);
-        node.evaluate(context);
-        return (HalfEdgeMesh) context.getOutput(TorusMeshNode.MESH.name, GeometryBundle.class).mesh();
+        return (HalfEdgeMesh) GeometryFixtures.geometry("torus.dsl", Map.of("surface.major_segments", MAJOR_SEGMENTS,
+                "surface.minor_segments", MINOR_SEGMENTS,
+                "surface.triangulate", triangulate)).mesh();
     }
 
     /**

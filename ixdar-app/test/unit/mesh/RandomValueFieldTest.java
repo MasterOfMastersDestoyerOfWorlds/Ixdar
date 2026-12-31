@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Map;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
@@ -14,10 +15,7 @@ import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 
-import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
-import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
-import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.field.FloatField;
 import ixdar.nodegraph.field.IntField;
@@ -35,18 +33,15 @@ class RandomValueFieldTest {
     private static final float EPSILON = 1e-6f;
 
     private static MapNodeContext pointRandom(String mode, int seed, int points) {
-        PackedPoints line = new PackedPoints(points);
-        for (int point = 0; point < points; point++) {
-            line.set(point, point, 0f, 0f);
-        }
+        GeometryBundle line = GeometryFixtures.geometry("sample_line.dsl", Map.of("line.points", "0,0,0; " + (points - 1) + ",0,0",
+                "line.resolution", points - 1));
         return new MapNodeContext(new RandomValueNode())
                 .with(RandomValueNode.MODE, mode)
                 .with(RandomValueNode.SEED, seed)
                 .with(RandomValueNode.MIN, 0f)
                 .with(RandomValueNode.MAX, RandomValueNode.FLOAT.equals(mode) ? 1f : 3f)
                 .with(RandomValueNode.DOMAIN, RandomValueNode.POINT)
-                .with(RandomValueNode.GEOMETRY, GeometryBundle.empty().withSlot(CurveGeometry.SLOT,
-                        CurveGeometry.singlePolyline(line, false)))
+                .with(RandomValueNode.GEOMETRY, line)
                 .eval();
     }
 
@@ -103,18 +98,11 @@ class RandomValueFieldTest {
 
     @Test
     void faceDomainHasOneValuePerFace() {
-        HalfEdgeMesh strip = new HalfEdgeMesh();
-        int a = strip.addVertex(0f, 0f, 0f);
-        int b = strip.addVertex(1f, 0f, 0f);
-        int c = strip.addVertex(1f, 1f, 0f);
-        int d = strip.addVertex(0f, 1f, 0f);
-        int e = strip.addVertex(2f, 0f, 0f);
-        strip.addFace(a, b, c, d);
-        strip.addFace(b, e, c);
+        var strip = GeometryFixtures.geometry("strip.dsl");
 
         FloatField perFace = new MapNodeContext(new RandomValueNode())
                 .with(RandomValueNode.DOMAIN, RandomValueNode.FACE)
-                .with(RandomValueNode.GEOMETRY, GeometryBundle.ofMesh(strip))
+                .with(RandomValueNode.GEOMETRY, strip)
                 .eval().output(RandomValueNode.OUT_FLOAT, FloatField.class);
         assertEquals(2, perFace.length(), "one value per face");
     }

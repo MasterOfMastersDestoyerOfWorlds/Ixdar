@@ -1,0 +1,8 @@
+tube = quad_cylinder(radius=1, height=4, segments=12, rings=8, cap_rings=0)
+sides = triangulate_mesh(geometry=tube.mesh)
+disk = mesh_disk(radius=1, rings=1, angular_segments=12)
+low = transform_geometry(geometry=disk.mesh, translation=<0,-2,0>)
+high = transform_geometry(geometry=disk.mesh, rotation=<3.14159265,0,0>, translation=<0,2,0>)
+caps = join_geometry(a=low.geometry, b=high.geometry)
+closed = join_geometry(a=sides.geometry, b=caps.geometry, merge_distance=0.00001)
+rows = transform_geometry(geometry=closed.geometry, scale=<1,-1,1>, rotation=<-1.57079633,0,0>, translation=<0,0,2>)

@@ -29,9 +29,7 @@ import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.sculpt.AnchoredStroke;
 import ixdar.geometry.mesh.data.sculpt.StrokeSidecar;
 import ixdar.nodegraph.api.MapNodeContext;
-import ixdar.nodegraph.nodes.modifier.MergeByDistanceNode;
 import ixdar.nodegraph.nodes.modifier.StrokeSculptNode;
-import ixdar.nodegraph.nodes.primitives.QuadSphereMeshNode;
 
 /**
  * ixdar-cli sculpt-sync's engine on a sphere base: strokes held on the base under stable ids, drawn
@@ -124,12 +122,7 @@ class SculptSyncTest {
 
     private static final Pattern POINT_INDICES = Pattern.compile("data-pts=\"([^\"]*)\"");
 
-    private static final GeometryBundle BALL = new MapNodeContext(new MergeByDistanceNode())
-            .with(MergeByDistanceNode.GEOMETRY, new MapNodeContext(new QuadSphereMeshNode())
-                    .with(QuadSphereMeshNode.SIZE, 2f).with(QuadSphereMeshNode.RESOLUTION, 32).eval()
-                    .output(QuadSphereMeshNode.MESH, GeometryBundle.class))
-            .with(MergeByDistanceNode.DISTANCE, 1e-4f).eval()
-            .output(MergeByDistanceNode.GEOMETRY_OUT, GeometryBundle.class);
+    private static final GeometryBundle BALL = GeometryFixtures.weldedSphere(2f, 32);
 
     @TempDir
     Path folder;

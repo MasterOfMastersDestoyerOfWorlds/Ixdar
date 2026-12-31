@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Map;
+
 import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
@@ -14,8 +16,6 @@ import ixdar.geometry.mesh.data.ops.MeshTopologyAnalysis;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.field.Vector3Value;
 import ixdar.nodegraph.nodes.geometry.JoinGeometryNode;
-import ixdar.nodegraph.nodes.primitives.CubeMeshNode;
-import ixdar.nodegraph.nodes.primitives.GridMeshNode;
 import ixdar.nodegraph.nodes.primitives.TorusMeshNode;
 import ixdar.nodegraph.nodes.transform.TransformGeometryNode;
 
@@ -164,13 +164,8 @@ class MeshTopologyAnalysisTest {
      * @return the torus mesh
      */
     private static MeshTopology torus() {
-        return new MapNodeContext(new TorusMeshNode())
-                .with(TorusMeshNode.MAJOR_SEGMENTS, TORUS_MAJOR_SEGMENTS)
-                .with(TorusMeshNode.MINOR_SEGMENTS, TORUS_MINOR_SEGMENTS)
-                .with(TorusMeshNode.TRIANGULATE, true)
-                .eval()
-                .output(TorusMeshNode.MESH, GeometryBundle.class)
-                .mesh();
+        return GeometryFixtures.geometry("torus.dsl", Map.of("surface.major_segments", TORUS_MAJOR_SEGMENTS,
+                "surface.minor_segments", TORUS_MINOR_SEGMENTS)).mesh();
     }
 
     /**
@@ -250,14 +245,9 @@ class MeshTopologyAnalysisTest {
      * @return the tile as a geometry bundle
      */
     private static GeometryBundle gridTileBundle(boolean triangulate) {
-        return new MapNodeContext(new GridMeshNode())
-                .with(GridMeshNode.U_TILES, 1)
-                .with(GridMeshNode.V_TILES, 1)
-                .with(GridMeshNode.U_TILE_SIZE, TILE_SIZE)
-                .with(GridMeshNode.V_TILE_SIZE, TILE_SIZE)
-                .with(GridMeshNode.TRIANGULATE, triangulate)
-                .eval()
-                .output(GridMeshNode.MESH, GeometryBundle.class);
+        return GeometryFixtures.geometry("tile.dsl", Map.of("tile.u_tile_size", TILE_SIZE,
+                "tile.v_tile_size", TILE_SIZE,
+                "tile.triangulate", triangulate));
     }
 
     /**
@@ -266,10 +256,7 @@ class MeshTopologyAnalysisTest {
      * @return the cube as a geometry bundle
      */
     private static GeometryBundle cube() {
-        return new MapNodeContext(new CubeMeshNode())
-                .with(CubeMeshNode.SIZE, TILE_SIZE)
-                .eval()
-                .output(CubeMeshNode.MESH, GeometryBundle.class);
+        return GeometryFixtures.geometry("cube.dsl", Map.of("box.size", TILE_SIZE));
     }
 
     /**

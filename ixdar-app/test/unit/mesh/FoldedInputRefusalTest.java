@@ -11,9 +11,7 @@ import org.junit.jupiter.api.Test;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
-import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.nodes.data.SceneModelNode;
-import ixdar.nodegraph.nodes.primitives.IcosphereMeshNode;
 import ixdar.nodegraph.nodes.quadlayout.QuadLayoutNode;
 import ixdar.nodegraph.runtime.GraphNodeContext;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
@@ -102,11 +100,6 @@ class FoldedInputRefusalTest {
      * @return an icosphere of {@link #SUBDIVISIONS} levels
      */
     private static HalfEdgeMesh icosphere() {
-        IcosphereMeshNode icosphere = new IcosphereMeshNode();
-        MapNodeContext ctx = new MapNodeContext(icosphere);
-        ctx.setInput(IcosphereMeshNode.SUBDIVISIONS.name, SUBDIVISIONS);
-        icosphere.evaluate(ctx);
-        return (HalfEdgeMesh) ctx.getOutput(IcosphereMeshNode.MESH.name, GeometryBundle.class)
-                .mesh();
+        return (HalfEdgeMesh) GeometryFixtures.icosphere(1f, SUBDIVISIONS).mesh();
     }
 }

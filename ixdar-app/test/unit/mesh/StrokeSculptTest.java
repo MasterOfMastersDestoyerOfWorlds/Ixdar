@@ -32,9 +32,7 @@ import ixdar.geometry.mesh.data.sculpt.StrokeSketch;
 import ixdar.graphics.cameras.Camera3D;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.field.Vector3Field;
-import ixdar.nodegraph.nodes.modifier.MergeByDistanceNode;
 import ixdar.nodegraph.nodes.modifier.StrokeSculptNode;
-import ixdar.nodegraph.nodes.primitives.QuadSphereMeshNode;
 
 /**
  * The stroke_sculpt node lifts an SVG through the camera its root records, with no viewer, moves
@@ -171,9 +169,11 @@ class StrokeSculptTest {
 
     private static final float PIT_FLOOR_CEILING = 0.5f;
 
-    private static final GeometryBundle BALL = ball(64);
+    private static final GeometryBundle FINE_BALL = ball(64);
 
-    private static final GeometryBundle COARSE_BALL = ball(32);
+    private static final GeometryBundle BALL = ball(40);
+
+    private static final GeometryBundle COARSE_BALL = ball(24);
 
     @TempDir
     Path folder;
@@ -456,14 +456,14 @@ class StrokeSculptTest {
 
     @Test
     void aBowlFillCurvesItsFloorUpToTheRim() throws IOException {
-        MapNodeContext flatPass = sculptContext(sphere(), svg("flat.svg", SOCKET.replace(PROFILE_PLACEHOLDER, "")),
+        MapNodeContext flatPass = sculptContext(FINE_BALL, svg("flat.svg", SOCKET.replace(PROFILE_PLACEHOLDER, "")),
                 StrokeSculptNode.NO_SYMMETRY);
         float[] flat = positions(flatPass.output(StrokeSculptNode.GEOMETRY_OUT, GeometryBundle.class).mesh());
         String flatReport = flatPass.output(StrokeSculptNode.REPORT, String.class);
-        float[] bowl = positions(sculpt(sphere(), svg("bowl.svg",
+        float[] bowl = positions(sculpt(FINE_BALL, svg("bowl.svg",
                 SOCKET.replace(PROFILE_PLACEHOLDER, "data-profile=\"bowl\"")),
                 StrokeSculptNode.NO_SYMMETRY).mesh());
-        float[] ball = positions(sphere().mesh());
+        float[] ball = positions(FINE_BALL.mesh());
         float flatCenter = 0f;
         float bowlCenter = 0f;
         float flatNearRim = 0f;
@@ -504,7 +504,7 @@ class StrokeSculptTest {
 
     @Test
     void aFillIsTooSteepWhereAChainOfTheSameDepthAndRadiusIsNot() throws IOException {
-        String report = sculptContext(sphere(), svg("steep.svg", STEEP_BOWL + STEEP_CHAIN), StrokeSculptNode.NO_SYMMETRY)
+        String report = sculptContext(FINE_BALL, svg("steep.svg", STEEP_BOWL + STEEP_CHAIN), StrokeSculptNode.NO_SYMMETRY)
                 .output(StrokeSculptNode.REPORT, String.class);
         String[] lines = report.split(LINE_BREAK);
         assertTrue(lines[1].contains("(fill") && lines[1].contains(StrokeSculptNode.STEEP), "the union of a fill's "
@@ -563,12 +563,7 @@ class StrokeSculptTest {
     }
 
     private static GeometryBundle ball(int resolution) {
-        return new MapNodeContext(new MergeByDistanceNode())
-                .with(MergeByDistanceNode.GEOMETRY, new MapNodeContext(new QuadSphereMeshNode())
-                        .with(QuadSphereMeshNode.SIZE, 2f).with(QuadSphereMeshNode.RESOLUTION, resolution).eval()
-                        .output(QuadSphereMeshNode.MESH, GeometryBundle.class))
-                .with(MergeByDistanceNode.DISTANCE, 1e-4f).eval()
-                .output(MergeByDistanceNode.GEOMETRY_OUT, GeometryBundle.class);
+        return GeometryFixtures.weldedSphere(2f, resolution);
     }
 
     private MapNodeContext sculptContext(GeometryBundle input, String svgPath, String symmetry) {

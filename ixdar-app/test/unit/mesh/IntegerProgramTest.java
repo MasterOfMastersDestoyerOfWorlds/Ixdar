@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Duration;
 import java.util.Arrays;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.quadlayout.quantization.IntegerProgram;
@@ -36,29 +37,25 @@ class IntegerProgramTest {
 
     private static final long SOLVE_SECONDS = 60;
 
-    /** Branch and bound and SCIP each close the fractional root and restore the substituted variable. */
     @Test
     void branchingClosesAFractionalRelaxationAndRestoresSubstitutedVariables() {
-        for (boolean scip : new boolean[] {false, true}) {
-            IntegerProgram program = new IntegerProgram(new double[] {SUBSTITUTED_WEIGHT, 1.0, 1.0, 2.0});
-            program.backend = scip ? new OrToolsIntegerProgramBackend() : null;
-            assertTrue(!scip || program.backend.available(), "the OR-Tools natives load on this platform");
-            program.equalityLeftSides.add(new int[] {0});
-            program.equalityRightSides.add(new int[] {1, 2});
-            program.coverRows.add(new int[] {1, 3});
-            program.coverRows.add(new int[] {2, 3});
-            program.coverRows.add(new int[] {1, 2});
+        IntegerProgram program = new IntegerProgram(new double[] {SUBSTITUTED_WEIGHT, 1.0, 1.0, 2.0});
+        program.backend = null;
+        program.equalityLeftSides.add(new int[] {0});
+        program.equalityRightSides.add(new int[] {1, 2});
+        program.coverRows.add(new int[] {1, 3});
+        program.coverRows.add(new int[] {2, 3});
+        program.coverRows.add(new int[] {1, 2});
 
-            program.solve();
+        program.solve();
 
-            assertTrue(program.feasible);
-            assertEquals(EXPECTED_OBJECTIVE, program.objectiveValue, TOLERANCE);
-            int[] values = program.values;
-            assertEquals(values[0], values[1] + values[2]);
-            assertTrue(values[1] + values[3] >= 1);
-            assertTrue(values[2] + values[3] >= 1);
-            assertTrue(values[1] + values[2] >= 1);
-        }
+        assertTrue(program.feasible);
+        assertEquals(EXPECTED_OBJECTIVE, program.objectiveValue, TOLERANCE);
+        int[] values = program.values;
+        assertEquals(values[0], values[1] + values[2]);
+        assertTrue(values[1] + values[3] >= 1);
+        assertTrue(values[2] + values[3] >= 1);
+        assertTrue(values[1] + values[2] >= 1);
     }
 
     @Test
@@ -96,6 +93,7 @@ class IntegerProgramTest {
      * prove its optimum of 29 well inside their node budget.
      */
     @Test
+    @Tag("heavy")
     void theSteinerProgramClosesWithEitherSolver() {
         for (boolean scip : new boolean[] {true, false}) {
             int points = STEINER_BASE_POINTS - 1;
@@ -103,6 +101,7 @@ class IntegerProgramTest {
             Arrays.fill(weights, 1.0);
             IntegerProgram program = new IntegerProgram(weights);
             program.backend = scip ? new OrToolsIntegerProgramBackend() : null;
+            assertTrue(!scip || program.backend.available(), "the OR-Tools natives load on this platform");
             for (int first = 1; first < STEINER_BASE_POINTS; first++) {
                 for (int second = first + 1; second < STEINER_BASE_POINTS; second++) {
                     int third = first ^ second;

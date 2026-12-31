@@ -9,7 +9,6 @@ import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.field.FloatField;
 import ixdar.nodegraph.nodes.modifier.DeformHandlesNode;
-import ixdar.nodegraph.nodes.primitives.GridMeshNode;
 
 class DeformHandlesNodeTest {
     private static final String CENTERS = "0,0,0;1,0,0";
@@ -18,7 +17,7 @@ class DeformHandlesNodeTest {
     private static final float EPSILON = 1e-6f;
 
     private final DeformHandlesNode node = new DeformHandlesNode();
-    private final GeometryBundle base = GeometryBundle.ofMesh(GridMeshNode.build(2, 2, 1f, 1f, false));
+    private final GeometryBundle base = GeometryFixtures.geometry("grid.dsl");
 
     @Test
     void honorsPinAndNewTargetsWithoutChangingTheSource() {

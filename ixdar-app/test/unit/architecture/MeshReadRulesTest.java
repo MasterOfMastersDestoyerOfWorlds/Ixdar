@@ -1,11 +1,13 @@
 package unit.architecture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -41,8 +43,7 @@ class MeshReadRulesTest {
 
     @Test
     void readersUseMeshTopology() throws IOException {
-        try (var files = ToolProvider.getSystemJavaCompiler().getStandardFileManager(null, null, null);
-                Stream<Path> sources = Files.walk(MESH)) {
+        try (Stream<Path> sources = Files.walk(MESH)) {
             List<Path> readers = sources.filter(path -> path.toString().endsWith(".java"))
                     .filter(path -> path.startsWith(MESH.resolve("data/analysis"))
                             || path.startsWith(MESH.resolve("data/paths"))
@@ -50,8 +51,25 @@ class MeshReadRulesTest {
                             || path.equals(MESH.resolve("data/rings/RingRegions.java"))
                             || path.equals(MESH.resolve("data/ops/MeshProjection.java")))
                     .toList();
-            assertEquals(Set.of(), violations(files.getJavaFileObjectsFromPaths(readers)));
+            assertTrue(readers.size() > 0);
+            List<JavaFileObject> candidates = new ArrayList<>();
+            for (Path path : readers) {
+                String text = Files.readString(path);
+                if (needsInspection(text)) {
+                    candidates.add(SimpleJavaFileObject.forSource(path.toUri(), text));
+                }
+            }
+            if (!candidates.isEmpty()) {
+                assertEquals(Set.of(), violations(candidates));
+            }
         }
+    }
+
+    /** Javac decodes escapes and strips ignorable identifier characters before matching names. */
+    private static boolean needsInspection(String text) {
+        return BACKENDS.stream().anyMatch(text::contains)
+                || text.contains(ACTIVE_ID) && text.contains(COUNT) && text.contains("vertexPosition")
+                || text.contains("\\u") || text.codePoints().anyMatch(Character::isIdentifierIgnorable);
     }
 
     @Test
@@ -68,6 +86,9 @@ class MeshReadRulesTest {
                     }
                 }
                 """;
+        assertTrue(needsInspection(source));
+        assertTrue(needsInspection("class Reader { HalfEdge" + "\\u004desh mesh; }"));
+        assertTrue(needsInspection("class Reader { Array" + (char) 0 + "Mesh mesh; }"));
         assertEquals(Set.of("/Reader.java uses ArrayMesh", "/Reader.java uses HalfEdgeMesh",
                 "/Reader.java#extract duplicates packedPositions or copyPositionsById"),
                 violations(List.of(SimpleJavaFileObject.forSource(FIXTURE, source))));

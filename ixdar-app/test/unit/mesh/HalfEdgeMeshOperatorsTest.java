@@ -236,11 +236,7 @@ public class HalfEdgeMeshOperatorsTest {
                 () -> strip.collapseEdge(strip.edgeBetween(0, 2), new Vector3f()));
         assertNull(firstInconsistency(strip));
 
-        PackedPoints fan = new PackedPoints(4);
-        fan.set(0, 0f, 0f, 1f);
-        fan.set(1, 1f, 0f, 0f);
-        fan.set(2, -1f, 1f, 0f);
-        fan.set(3, -1f, -1f, 0f);
+        PackedPoints fan = GeometryFixtures.points(0, 0, 1, 1, 0, 0, -1, 1, 0, -1, -1, 0);
         HalfEdgeMesh openFan = mesh(fan, new int[] { 0, 1, 2, 0, 2, 3, 0, 3, 1 });
         assertThrows(InvalidMeshTopologyException.class,
                 () -> openFan.collapseEdge(openFan.edgeBetween(1, 2), new Vector3f()));
@@ -412,13 +408,8 @@ public class HalfEdgeMeshOperatorsTest {
      * @return the closed mesh
      */
     private static HalfEdgeMesh octahedron() {
-        PackedPoints positions = new PackedPoints(6);
-        positions.set(0, 0f, 0f, 1f);
-        positions.set(1, 1f, 0f, 0f);
-        positions.set(2, 0f, 1f, 0f);
-        positions.set(3, -1f, 0f, 0f);
-        positions.set(4, 0f, -1f, 0f);
-        positions.set(5, 0f, 0f, -1f);
+        PackedPoints positions = GeometryFixtures.points(0, 0, 1, 1, 0, 0, 0, 1, 0,
+                -1, 0, 0, 0, -1, 0, 0, 0, -1);
         return mesh(positions,
                 new int[] { 0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 1, 5, 2, 1, 5, 3, 2, 5, 4, 3, 5, 1, 4 });
     }
@@ -429,11 +420,7 @@ public class HalfEdgeMeshOperatorsTest {
      * @return four points
      */
     private static PackedPoints unitSquare() {
-        PackedPoints positions = new PackedPoints(4);
-        positions.set(1, 1f, 0f, 0f);
-        positions.set(2, 1f, 1f, 0f);
-        positions.set(3, 0f, 1f, 0f);
-        return positions;
+        return GeometryFixtures.unitSquare();
     }
 
     /**
@@ -442,11 +429,7 @@ public class HalfEdgeMeshOperatorsTest {
      * @return the closed mesh
      */
     private static HalfEdgeMesh tetrahedron() {
-        PackedPoints positions = new PackedPoints(4);
-        positions.set(1, 1f, 0f, 0f);
-        positions.set(2, 0f, 1f, 0f);
-        positions.set(3, 0f, 0f, 1f);
-        return mesh(positions, new int[] { 0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3 });
+        return GeometryFixtures.simplex();
     }
 
     /**
@@ -456,10 +439,7 @@ public class HalfEdgeMeshOperatorsTest {
      * @return the open mesh
      */
     private static HalfEdgeMesh grid() {
-        PackedPoints positions = new PackedPoints(GRID_SIDE * GRID_SIDE);
-        for (int vertex = 0; vertex < GRID_SIDE * GRID_SIDE; vertex++) {
-            positions.set(vertex, vertex % GRID_SIDE, vertex / GRID_SIDE, 0f);
-        }
+        PackedPoints positions = GeometryFixtures.xyGrid(GRID_SIDE, GRID_SIDE);
         int[] triangles = new int[(GRID_SIDE - 1) * (GRID_SIDE - 1) * 2 * 3];
         int cursor = 0;
         for (int row = 0; row < GRID_SIDE - 1; row++) {

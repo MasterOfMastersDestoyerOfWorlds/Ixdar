@@ -1,5 +1,6 @@
 package unit.mesh;
 
+import java.util.Map;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -21,6 +22,7 @@ import ixdar.nodegraph.api.MeshNode;
  */
 public final class PlanarFixtures {
 
+    private static final String MERGE_CURVES = "merge_curves.dsl";
     private static final int ARC_SEGMENTS = 8;
 
     private static final int CIRCLE_SEGMENTS = 48;
@@ -35,7 +37,13 @@ public final class PlanarFixtures {
      * @return a bundle holding them as closed curves
      */
     public static GeometryBundle curves(List<double[]> polygons) {
-        return CurvePlane.of(CurveGeometry.planar(new float[] {0, 0, 1, 0, 0, 1}, true)).bundle(polygons);
+        GeometryBundle result = GeometryFixtures.geometry(MERGE_CURVES);
+        for (double[] polygon : polygons) {
+            GeometryBundle loop = GeometryFixtures.geometry("polyline.dsl", Map.of(
+                    "path.points", GeometryFixtures.planarPointsText(polygon), "path.closed", true));
+            result = GeometryFixtures.geometry(MERGE_CURVES, Map.of("joined.a", result, "joined.b", loop));
+        }
+        return result;
     }
 
     /**
@@ -59,10 +67,9 @@ public final class PlanarFixtures {
      * @return the mesh
      */
     public static HalfEdgeMesh islands(float[][] corners, int[] faceSizes) {
-        PackedPoints points = new PackedPoints(corners.length);
+        PackedPoints points = GeometryFixtures.planarPoints(corners);
         int[] indices = new int[corners.length];
         for (int corner = 0; corner < corners.length; corner++) {
-            points.set(corner, corners[corner][0], corners[corner][1], 0f);
             indices[corner] = corner;
         }
         return HalfEdgeMeshOps.bulkAllocateMixed(points, faceSizes, indices);

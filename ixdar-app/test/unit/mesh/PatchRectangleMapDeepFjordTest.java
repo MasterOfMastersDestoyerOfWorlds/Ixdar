@@ -62,7 +62,7 @@ class PatchRectangleMapDeepFjordTest {
      * @return the unsolved patch rectangle map
      */
     private PatchRectangleMap deepRightSideFjord() {
-        List<Vector3f> positions = new ArrayList<>();
+        List<float[]> positions = new ArrayList<>();
         int bottomLeft = addVertex(positions, 0f, 0f);
         int bottomRight = addVertex(positions, 1f, 0f);
         int topRight = addVertex(positions, 1f, 1f);
@@ -123,7 +123,12 @@ class PatchRectangleMapDeepFjordTest {
             { side3Start, side0Start }
         };
         int[][] sideBreakOffset = { { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 } };
-        return new PatchRectangleMap(positions.toArray(new Vector3f[0]),
+        var points = GeometryFixtures.planarPoints(positions.toArray(float[][]::new));
+        Vector3f[] vertices = new Vector3f[points.size()];
+        for (int index = 0; index < vertices.length; index++) {
+            vertices[index] = points.at(index);
+        }
+        return new PatchRectangleMap(vertices,
                 triangles.toArray(new int[0][]), boundaryLoop, sideBreakLoopIndex,
                 sideBreakOffset, 1.0, 1.0, null);
     }
@@ -136,9 +141,9 @@ class PatchRectangleMapDeepFjordTest {
      * @param y         y coordinate
      * @return the new vertex's dense index
      */
-    private int addVertex(List<Vector3f> positions, float x, float y) {
+    private int addVertex(List<float[]> positions, float x, float y) {
         int index = positions.size();
-        positions.add(new Vector3f(x, y, 0f));
+        positions.add(new float[] {x, y});
         return index;
     }
 }

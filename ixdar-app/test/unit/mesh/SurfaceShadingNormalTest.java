@@ -51,11 +51,7 @@ class SurfaceShadingNormalTest {
         int[][] fixtureTriangles = {CUBE_TRIANGLES, KNIFE_TRIANGLES};
         int[] cornersOfFlatFaces = {24, 18};
         for (int fixture = 0; fixture < fixturePoints.length; fixture++) {
-            PackedPoints points = new PackedPoints(fixturePoints[fixture].length / 3);
-            for (int point = 0; point < points.size(); point++) {
-                points.set(point, fixturePoints[fixture][3 * point], fixturePoints[fixture][3 * point + 1],
-                        fixturePoints[fixture][3 * point + 2]);
-            }
+            PackedPoints points = GeometryFixtures.points(fixturePoints[fixture]);
             HalfEdgeMesh mesh = HalfEdgeMeshOps.buildFromIndexedMesh(points, fixtureTriangles[fixture]);
             HalfEdgeCompiledMeshData compiled = HalfEdgeMeshRuntime.compileSurface(mesh);
             assertEquals(cornersOfFlatFaces[fixture], compiled.weldedVertexOfRender.length,
@@ -77,12 +73,7 @@ class SurfaceShadingNormalTest {
     /** A 24-sided tube: its sides meet at 15 degrees and share one smooth, radial normal per vertex. */
     @Test
     void finelyFacetedSidesStaySmooth() {
-        PackedPoints ring = new PackedPoints(2 * PRISM_SIDES);
-        for (int side = 0; side < PRISM_SIDES; side++) {
-            double angle = 2.0 * Math.PI * side / PRISM_SIDES;
-            ring.set(side, (float) Math.cos(angle), (float) Math.sin(angle), 0f);
-            ring.set(PRISM_SIDES + side, (float) Math.cos(angle), (float) Math.sin(angle), 1f);
-        }
+        PackedPoints ring = GeometryFixtures.cylinderRows(PRISM_SIDES, 1, 1);
         int[] sides = new int[PRISM_SIDES * 6];
         for (int side = 0, at = 0; side < PRISM_SIDES; side++) {
             int next = (side + 1) % PRISM_SIDES;

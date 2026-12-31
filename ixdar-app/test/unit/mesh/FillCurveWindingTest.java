@@ -118,13 +118,13 @@ class FillCurveWindingTest {
     }
 
     private static PackedPoints loop(float[][] corners, Frame frame, boolean reversed) {
-        PackedPoints points = new PackedPoints(corners.length);
+        float[] coordinates = new float[corners.length * 3];
         for (int corner = 0; corner < corners.length; corner++) {
             float[] source = corners[reversed ? corners.length - 1 - corner : corner];
             float[] at = frame.point(source[0], source[1]);
-            points.set(corner, at[0], at[1], at[2]);
+            System.arraycopy(at, 0, coordinates, corner * 3, 3);
         }
-        return points;
+        return GeometryFixtures.points(coordinates);
     }
 
     private static void assertFacing(PackedPoints outline, float x, float y, float z) {

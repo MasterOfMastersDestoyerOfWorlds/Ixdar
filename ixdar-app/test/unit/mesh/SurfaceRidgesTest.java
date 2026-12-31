@@ -12,15 +12,11 @@ import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.data.analysis.curvature.ImplicitFit;
 import ixdar.geometry.mesh.data.analysis.curvature.SurfaceRidges;
-import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.ops.MeshVertexOffset;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.data.sculpt.MidpointSplit;
-import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.field.Vector3Field;
-import ixdar.nodegraph.nodes.modifier.MergeByDistanceNode;
-import ixdar.nodegraph.nodes.primitives.QuadSphereMeshNode;
 
 /**
  * OBS04 on shapes whose curvature is known: a sphere's fit has curvature 1 / R, eq. 2's derivative
@@ -31,9 +27,9 @@ class SurfaceRidgesTest {
 
     private static final double[] AXES = { 3.0, 2.0, 1.2 };
 
-    private static final int SAMPLES = 20000;
+    private static final int SUBDIVISIONS = 5;
 
-    private static final int SPHERE_SAMPLES = 4000;
+    private static final int SPHERE_SUBDIVISIONS = 4;
 
     private static final int LEVELS = 4;
 
@@ -46,22 +42,11 @@ class SurfaceRidgesTest {
     private static final ImplicitFit ELLIPSOID_FIT;
 
     static {
-        PackedPoints[] shape = ellipsoid(AXES, SAMPLES);
-        ELLIPSOID_FIT = new ImplicitFit(shape[0], shape[1], FIRST_CELL, LEVELS, REGULARIZATION);
-    }
-
-    /**
-     * Points and normals of the ellipsoid x^2/a^2 + y^2/b^2 + z^2/c^2 = 1, the unit sphere's Fibonacci
-     * lattice stretched.
-     */
-    private static PackedPoints[] ellipsoid(double[] axes, int samples) {
-        PackedPoints xyz = new PackedPoints(samples);
-        PackedPoints normals = new PackedPoints(samples);
-        double golden = Math.PI * (3.0 - Math.sqrt(5.0));
-        for (int index = 0; index < samples; index++) {
-            double z = 1.0 - 2.0 * (index + 0.5) / samples;
-            double ring = Math.sqrt(1.0 - z * z);
-            double[] unit = { ring * Math.cos(golden * index), ring * Math.sin(golden * index), z };
+        double[] axes = AXES;
+        PackedPoints xyz = GeometryFixtures.icosphere(1, SUBDIVISIONS).mesh().packedPositions(null);
+        PackedPoints normals = new PackedPoints(xyz.size());
+        for (int index = 0; index < xyz.size(); index++) {
+            double[] unit = { xyz.get(index, 0), xyz.get(index, 1), xyz.get(index, 2) };
             double[] normal = new double[3];
             double length = 0.0;
             for (int axis = 0; axis < 3; axis++) {
@@ -72,7 +57,7 @@ class SurfaceRidgesTest {
             normals.set(index, (float) (normal[0] / Math.sqrt(length)), (float) (normal[1] / Math.sqrt(length)),
                     (float) (normal[2] / Math.sqrt(length)));
         }
-        return new PackedPoints[] { xyz, normals };
+        ELLIPSOID_FIT = new ImplicitFit(xyz, normals, FIRST_CELL, LEVELS, REGULARIZATION);
     }
 
     @Test
@@ -108,8 +93,12 @@ class SurfaceRidgesTest {
     @Test
     void sphereCurvatureIsOneOverRadius() {
         double radius = 2.0;
-        PackedPoints[] sphere = ellipsoid(new double[] { radius, radius, radius }, SPHERE_SAMPLES);
-        ImplicitFit fit = new ImplicitFit(sphere[0], sphere[1], FIRST_CELL, LEVELS, REGULARIZATION);
+        MeshTopology sphere = GeometryFixtures.icosphere((float) radius, SPHERE_SUBDIVISIONS).mesh();
+        PackedPoints normals = sphere.packedPositions(null);
+        for (int index = 0; index < normals.size(); index++) {
+            normals.set(index, normals.at(index).normalize());
+        }
+        ImplicitFit fit = new ImplicitFit(sphere.packedPositions(null), normals, FIRST_CELL, LEVELS, REGULARIZATION);
         double[] out = new double[ImplicitFit.CURVATURE_LENGTH];
         for (Vector3f point : new Vector3f[] { new Vector3f(1.9f, 0.3f, 0.2f), new Vector3f(-0.5f, 1.1f, -1.5f),
             new Vector3f(0.2f, -0.1f, 2.1f) }) {
@@ -153,12 +142,7 @@ class SurfaceRidgesTest {
     @Test
     @Tag("heavy")
     void ellipsoidLinesLieOnItsPrincipalSections() {
-        MapNodeContext ball = new MapNodeContext(new QuadSphereMeshNode())
-                .with(QuadSphereMeshNode.SIZE, 2f).with(QuadSphereMeshNode.RESOLUTION, 96).eval();
-        MeshTopology merged = new MapNodeContext(new MergeByDistanceNode())
-                .with(MergeByDistanceNode.GEOMETRY, ball.output(QuadSphereMeshNode.MESH, GeometryBundle.class))
-                .with(MergeByDistanceNode.DISTANCE, 1e-4f).eval()
-                .output(MergeByDistanceNode.GEOMETRY_OUT, GeometryBundle.class).mesh();
+        MeshTopology merged = GeometryFixtures.weldedSphere(2f, 96).mesh();
         boolean[] every = new boolean[merged.faceIdBound()];
         Arrays.fill(every, true);
         MeshTopology sphere = new MidpointSplit().split(merged, every);

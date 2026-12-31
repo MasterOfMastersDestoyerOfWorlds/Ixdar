@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Map;
 import java.util.Arrays;
 
 import org.joml.Quaternionf;
@@ -52,19 +53,10 @@ class OrnamentInstancingTest {
 
     private static final String LEAF = "leaf";
 
-    private static final String LEAF_AND_RING = """
-            ring = circle_curve(radius=2.0, resolution=24)
-            leaf = mesh_grid(u_tiles=1, v_tiles=1, u_tile_size=0.2, v_tile_size=0.2)
-            """;
-
     private static final Vector3f UP = new Vector3f(0f, 1f, 0f);
 
-    private static final HalfEdgeMesh TRIANGLE_WITH_DISTINCT_EDGES = new HalfEdgeMesh();
-
-    static {
-        TRIANGLE_WITH_DISTINCT_EDGES.addFace(TRIANGLE_WITH_DISTINCT_EDGES.addVertex(0f, 0f, 0f),
-                TRIANGLE_WITH_DISTINCT_EDGES.addVertex(1f, 0f, 0f), TRIANGLE_WITH_DISTINCT_EDGES.addVertex(0f, 2f, 0f));
-    }
+    private static final HalfEdgeMesh TRIANGLE_WITH_DISTINCT_EDGES =
+            (HalfEdgeMesh) GeometryFixtures.geometry("scalene_triangle.dsl").mesh();
 
     private static GeometryBundle polyline(PackedPoints points, boolean closed) {
         return GeometryBundle.empty().withSlot(CurveGeometry.SLOT, CurveGeometry.singlePolyline(points, closed));
@@ -100,11 +92,7 @@ class OrnamentInstancingTest {
 
     @Test
     void tangentFieldRotatesEveryInstanceNotOnlyTheFirstFew() throws Exception {
-        NodeGraphRuntime runtime = NodeGraphRuntime.fromSource(LEAF_AND_RING + """
-                tangent = input_tangent(geometry=ring.curve)
-                align = align_rotation_to_vector(vector=tangent.tangent)
-                placed = instance_on_points(points=ring.curve, instance=leaf.mesh, rotation=align.rotation)
-                """);
+        NodeGraphRuntime runtime = GeometryFixtures.graph("tangent_instances.dsl");
         runtime.executeGraphResult(PLACED, INSTANCES);
 
         Vector3f[] tangents = new Vector3f[RING_POINTS];
@@ -118,21 +106,14 @@ class OrnamentInstancingTest {
 
     @Test
     void aFieldOverAnotherMeshIsRefusedNotAppliedToTheWrongPoints() {
-        NodeGraphRuntime runtime = NodeGraphRuntime.fromSource(LEAF_AND_RING + """
-                tangent = input_tangent(geometry=leaf.mesh)
-                align = align_rotation_to_vector(vector=tangent.tangent)
-                placed = instance_on_points(points=ring.curve, instance=leaf.mesh, rotation=align.rotation)
-                """);
+        NodeGraphRuntime runtime = GeometryFixtures.graph("normal_instances.dsl");
         String message = RootCause.messageOf(() -> runtime.executeGraphResult(PLACED, INSTANCES));
         assertTrue(message.contains("name the points input as its geometry"), message);
     }
 
     @Test
     void perPointScaleAndRotationFieldsApplyToTheirOwnPoint() {
-        PackedPoints places = new PackedPoints(3);
-        places.set(0, 0f, 0f, 0f);
-        places.set(1, 10f, 0f, 0f);
-        places.set(2, 20f, 0f, 0f);
+        PackedPoints places = GeometryFixtures.points(0, 0, 0, 10, 0, 0, 20, 0, 0);
         GeometryBundle points = polyline(places, false);
         PackedPoints scales = new PackedPoints(3);
         scales.set(0, 1f, 1f, 1f);
@@ -160,17 +141,13 @@ class OrnamentInstancingTest {
 
     @Test
     void eulerAnglesTurnCopiesAsTransformGeometryDoes() throws Exception {
-        String[] rotations = { "<0.0, 1.5707964, 0.0>", "yaw.vector" };
+        String[] rotations = { "rotated_instances.dsl", "yaw_instances.dsl" };
         for (String rotation : rotations) {
-            NodeGraphRuntime runtime = NodeGraphRuntime.fromSource(LEAF_AND_RING + """
-                    index = input_vertex_index(geometry=ring.curve)
-                    yaw = combine_xyz(x=0.0, y=index.vertex_index, z=0.0)
-                    placed = instance_on_points(points=ring.curve, instance=leaf.mesh, rotation=%s)
-                    """.formatted(rotation));
+            NodeGraphRuntime runtime = GeometryFixtures.graph(rotation);
             runtime.executeGraphResult(PLACED, INSTANCES);
             Quaternionf[] turns = new Quaternionf[RING_POINTS];
             Arrays.setAll(turns, point -> new Quaternionf().rotationXYZ(0f,
-                    rotation.startsWith("<") ? (float) (Math.PI / 2) : point, 0f));
+                    rotation.equals(rotations[0]) ? (float) (Math.PI / 2) : point, 0f));
             assertCopiesFollow(((GeometryBundle) runtime.getNodeOutput(LEAF, MESH)).mesh(),
                     ((GeometryBundle) runtime.getNodeOutput(PLACED, INSTANCES)).mesh(), turns, EPSILON);
         }
@@ -180,7 +157,8 @@ class OrnamentInstancingTest {
     void alternatingMirrorsKeepPolygonBoundariesAndTheOriginalIndices() {
         PackedPoints places = TRIANGLE_WITH_DISTINCT_EDGES.packedPositions(null);
         int[] corners = {0, 1, 2, 3, 3, 2, 4};
-        ArrayMesh patch = new ArrayMesh(new PackedPoints(5), null, corners, new int[] {4, 3});
+        ArrayMesh patch = new ArrayMesh(GeometryFixtures.quadWithTip(),
+                null, corners, new int[] {4, 3});
         GeometryBundle placedGeometry = new MapNodeContext(new InstanceOnPointsNode())
                 .with(InstanceOnPointsNode.POINTS, polyline(places, false))
                 .with(InstanceOnPointsNode.INSTANCE, GeometryBundle.ofMesh(patch))
@@ -197,9 +175,7 @@ class OrnamentInstancingTest {
 
     @Test
     void uniformScaleFieldMultipliesTheVectorScale() {
-        PackedPoints places = new PackedPoints(2);
-        places.set(0, 0f, 0f, 0f);
-        places.set(1, 5f, 0f, 0f);
+        PackedPoints places = GeometryFixtures.points(0, 0, 0, 5, 0, 0);
         MapNodeContext run = instancing(polyline(places, false))
                 .with(InstanceOnPointsNode.SCALE, new Vector3Value(1f, 2f, 1f))
                 .with(InstanceOnPointsNode.UNIFORM_SCALE, new FloatField(new float[] { 1f, 4f }))
@@ -212,13 +188,7 @@ class OrnamentInstancingTest {
 
     @Test
     void stonesOnASphereStandOnItsNormals() throws Exception {
-        NodeGraphRuntime runtime = NodeGraphRuntime.fromSource("""
-                ball = icosphere(radius=1.0, subdivisions=1)
-                leaf = mesh_grid(u_tiles=1, v_tiles=1, u_tile_size=0.1, v_tile_size=0.1)
-                normals = input_normal(geometry=ball.mesh)
-                align = align_rotation_to_vector(vector=normals.normal)
-                placed = instance_on_points(points=ball.mesh, instance=leaf.mesh, rotation=align.rotation)
-                """);
+        NodeGraphRuntime runtime = GeometryFixtures.graph("instance_attributes.dsl");
         runtime.executeGraphResult(PLACED, INSTANCES);
 
         Vector3Field normals = (Vector3Field) runtime.getNodeOutput("normals", "normal");
@@ -234,18 +204,20 @@ class OrnamentInstancingTest {
 
     @Test
     void copiesOnATorusKnotLieAlongItsTangent() {
-        PackedPoints knot = new PackedPoints(KNOT_POINTS);
+        float[] samples = new float[3 * KNOT_POINTS];
         Vector3f[] tangents = new Vector3f[KNOT_POINTS];
         for (int point = 0; point < KNOT_POINTS; point++) {
             double t = 2.0 * Math.PI * point / KNOT_POINTS;
             double radius = 2.0 + Math.cos(3 * t);
-            knot.set(point, (float) (radius * Math.cos(2 * t)), (float) Math.sin(3 * t),
-                    (float) (radius * Math.sin(2 * t)));
+            samples[3 * point] = (float) (radius * Math.cos(2 * t));
+            samples[3 * point + 1] = (float) Math.sin(3 * t);
+            samples[3 * point + 2] = (float) (radius * Math.sin(2 * t));
             tangents[point] = new Vector3f(
                     (float) (-3 * Math.sin(3 * t) * Math.cos(2 * t) - 2 * radius * Math.sin(2 * t)),
                     (float) (3 * Math.cos(3 * t)),
                     (float) (-3 * Math.sin(3 * t) * Math.sin(2 * t) + 2 * radius * Math.cos(2 * t))).normalize();
         }
+        PackedPoints knot = GeometryFixtures.points(samples);
         GeometryBundle curve = polyline(knot, true);
 
         Vector3Field field = new MapNodeContext(new InputTangentNode()).with(InputTangentNode.GEOMETRY, curve).eval()
@@ -275,12 +247,8 @@ class OrnamentInstancingTest {
 
     @Test
     void curveNormalsPointOutOfTheRing() {
-        PackedPoints ring = new PackedPoints(RING_POINTS);
-        for (int point = 0; point < RING_POINTS; point++) {
-            double angle = 2.0 * Math.PI * point / RING_POINTS;
-            ring.set(point, (float) (3 * Math.cos(angle)), 1f, (float) (3 * Math.sin(angle)));
-        }
-        GeometryBundle curve = polyline(ring, true);
+        GeometryBundle curve = GeometryFixtures.geometry("ornament_ring.dsl", Map.of("ring.resolution", RING_POINTS));
+        PackedPoints ring = CurveGeometry.of(curve).positions;
         Vector3Field normals = new MapNodeContext(new InputNormalNode()).with(InputNormalNode.GEOMETRY, curve).eval()
                 .output(InputNormalNode.NORMAL, Vector3Field.class);
         for (int point = 0; point < RING_POINTS; point++) {

@@ -16,7 +16,6 @@ import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.quadlayout.NSmoothRefinement;
-import ixdar.nodegraph.nodes.primitives.GridMeshNode;
 
 /**
  * KCP13 Appendix B's n-smooth condition {@code |n κ_t| < π}: a triangulated cube breaks it at
@@ -25,10 +24,6 @@ import ixdar.nodegraph.nodes.primitives.GridMeshNode;
  * Poincaré-Hopf. A flat grid already complies and passes through as the same mesh.
  */
 class NSmoothRefinementTest {
-
-    private static final int CUBE_VERTICES = 8;
-
-    private static final int FIRST_TOP_VERTEX = 4;
 
     private static final int GRID = 4;
 
@@ -70,7 +65,7 @@ class NSmoothRefinementTest {
 
     @Test
     void aMeshThatAlreadyCompliesComesBackAsItself() {
-        HalfEdgeMesh grid = GridMeshNode.triangulated(GRID, GRID);
+        HalfEdgeMesh grid = GeometryFixtures.triangulatedGrid(GRID, GRID);
         grid.computeNormals();
         NSmoothRefinement refinement = NSmoothRefinement.of(grid, null);
         assertSame(grid, refinement.mesh);
@@ -83,13 +78,8 @@ class NSmoothRefinementTest {
      * @return the cube, its normals computed
      */
     private static HalfEdgeMesh cube() {
-        PackedPoints positions = new PackedPoints(CUBE_VERTICES);
-        for (int vertex = 0; vertex < CUBE_VERTICES; vertex++) {
-            int x = vertex == 1 || vertex == 2 || vertex == 5 || vertex == 6 ? 1 : 0;
-            int y = vertex == 2 || vertex == 3 || vertex == 6 || vertex == 7 ? 1 : 0;
-            int z = vertex >= FIRST_TOP_VERTEX ? 1 : 0;
-            positions.set(vertex, x, y, z);
-        }
+        PackedPoints positions = GeometryFixtures.geometry("translated_cube.dsl")
+                .mesh().packedPositions(null);
         HalfEdgeMesh cube = HalfEdgeMeshOps.buildFromIndexedMesh(positions, CUBE_FACES);
         cube.computeNormals();
         return cube;

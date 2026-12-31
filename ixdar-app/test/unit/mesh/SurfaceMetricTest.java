@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
-import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.paths.geodesic.FlipGeodesics;
 import ixdar.geometry.mesh.data.paths.geodesic.GeodesicSeedPath;
@@ -14,8 +13,6 @@ import ixdar.geometry.mesh.data.paths.geodesic.IntrinsicPathTracer;
 import ixdar.geometry.mesh.data.paths.geodesic.IntrinsicTriangulation;
 import ixdar.geometry.mesh.data.paths.geodesic.SurfaceGeodesics;
 import ixdar.geometry.mesh.data.paths.geodesic.SurfaceMetric;
-import ixdar.nodegraph.api.MapNodeContext;
-import ixdar.nodegraph.nodes.primitives.IcosphereMeshNode;
 
 /**
  * One surface metric shared by several geodesic users: interleaved users trace exactly what each
@@ -138,11 +135,6 @@ class SurfaceMetricTest {
     }
 
     private static MeshTopology icosphere() {
-        IcosphereMeshNode node = new IcosphereMeshNode();
-        MapNodeContext ctx = new MapNodeContext(node);
-        ctx.setInput(IcosphereMeshNode.RADIUS.name, 1f);
-        ctx.setInput(IcosphereMeshNode.SUBDIVISIONS.name, SPHERE_SUBDIVISIONS);
-        node.evaluate(ctx);
-        return ctx.getOutput(IcosphereMeshNode.MESH.name, GeometryBundle.class).mesh();
+        return GeometryFixtures.icosphere(1f, SPHERE_SUBDIVISIONS).mesh();
     }
 }

@@ -4,10 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;
 
-import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
-import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.field.FloatCurveKernel;
 import ixdar.nodegraph.nodes.curve.CurveToMeshNode;
@@ -77,14 +75,14 @@ class CurveToMeshFaceProfileTest {
      * @return the swept mesh
      */
     private static HalfEdgeMesh sweep(boolean fillCaps, FloatCurveKernel radiusClosure) {
-        PackedPoints points = new PackedPoints(HELIX_SAMPLES);
+        float[] xyz = new float[HELIX_SAMPLES * 3];
         for (int sample = 0; sample < HELIX_SAMPLES; sample++) {
             float angle = sample * HELIX_STEP;
-            points.set(sample, (float) (HELIX_RADIUS * Math.cos(angle)), (float) (HELIX_RADIUS * Math.sin(angle)),
-                    sample * HELIX_RISE);
+            xyz[3 * sample] = (float) (HELIX_RADIUS * Math.cos(angle));
+            xyz[3 * sample + 1] = (float) (HELIX_RADIUS * Math.sin(angle));
+            xyz[3 * sample + 2] = sample * HELIX_RISE;
         }
-        GeometryBundle curve = GeometryBundle.empty().withSlot(CurveGeometry.SLOT,
-                CurveGeometry.singlePolyline(points, false));
+        GeometryBundle curve = GeometryFixtures.polyline(xyz);
         HalfEdgeMesh square = new HalfEdgeMesh();
         int a = square.addVertex(-SQUARE_HALF_SIDE, -SQUARE_HALF_SIDE, 0f);
         int b = square.addVertex(SQUARE_HALF_SIDE, -SQUARE_HALF_SIDE, 0f);

@@ -18,8 +18,6 @@ import ixdar.geometry.mesh.data.paths.geodesic.SurfaceMetric;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.nodes.data.SurfaceMetricNode;
-import ixdar.nodegraph.nodes.primitives.GridMeshNode;
-import ixdar.nodegraph.nodes.primitives.IcosphereMeshNode;
 import ixdar.nodegraph.nodes.selection.SplineRingNode;
 import ixdar.tools.ring.RingDslWriter;
 
@@ -109,7 +107,7 @@ class SplineRingChainTest {
 
         GeometryBundle wiredRun = run(wired);
         for (String label : new String[] { FIRST_LABEL, SECOND_LABEL }) {
-            assertTrue(EdgeMarks.bools(wiredRun, label) != null, label + " left no marks");
+            RingAssertions.assertClosed(wiredRun.mesh(), EdgeMarks.bools(wiredRun, label), label);
         }
         IllegalArgumentException unwired = assertThrows(IllegalArgumentException.class,
                 () -> run(UNWIRED_GRAPH), "a spline_ring without a metric ran");
@@ -191,13 +189,7 @@ class SplineRingChainTest {
 
     @Test
     void theGriddedPickOnAFlatGridFindsTheNearestCornerAndRefusesTies() {
-        GridMeshNode gridNode = new GridMeshNode();
-        MapNodeContext gridContext = new MapNodeContext(gridNode);
-        gridContext.setInput("u_tiles", GRID_TILES);
-        gridContext.setInput("v_tiles", GRID_TILES);
-        gridContext.setInput("triangulate", true);
-        gridNode.evaluate(gridContext);
-        MeshTopology flat = gridContext.getOutput("mesh", GeometryBundle.class).mesh();
+        MeshTopology flat = GeometryFixtures.triangulatedGrid(GRID_TILES + 1, GRID_TILES + 1);
         NearestVertex grid = NearestVertex.over(flat);
         Vector3f picked = flat.vertexPosition(grid.find(new Vector3f(1.2f, 0f, -0.7f)));
         assertEquals(new Vector3f(1f, 0f, -1f), picked,
@@ -229,11 +221,6 @@ class SplineRingChainTest {
     }
 
     private static GeometryBundle icosphere() {
-        IcosphereMeshNode node = new IcosphereMeshNode();
-        MapNodeContext ctx = new MapNodeContext(node);
-        ctx.setInput(IcosphereMeshNode.RADIUS.name, 1f);
-        ctx.setInput(IcosphereMeshNode.SUBDIVISIONS.name, SPHERE_SUBDIVISIONS);
-        node.evaluate(ctx);
-        return ctx.getOutput(IcosphereMeshNode.MESH.name, GeometryBundle.class);
+        return GeometryFixtures.icosphere(1f, SPHERE_SUBDIVISIONS);
     }
 }

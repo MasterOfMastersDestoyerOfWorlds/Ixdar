@@ -196,11 +196,7 @@ class GltfMaterialSlotTest {
      * @return bundle carrying both texture slots
      */
     private static GeometryBundle texturedSquare() {
-        PackedPoints positions = new PackedPoints();
-        positions.append(0f, 0f, 0f);
-        positions.append(1f, 0f, 0f);
-        positions.append(1f, 1f, 0f);
-        positions.append(0f, 1f, 0f);
+        PackedPoints positions = GeometryFixtures.unitSquare();
         int[] indices = { 0, 1, 2, 0, 2, 3 };
         double[] cornerU = { 0, 1, 1, 0, 1, 0 };
         double[] cornerV = { 0, 0, 1, 0, 1, 1 };

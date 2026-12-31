@@ -2,10 +2,11 @@ package unit.mesh;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.Map;
+
 import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
-import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.field.BoolField;
 import ixdar.nodegraph.field.FloatField;
@@ -25,17 +26,13 @@ class RaycastNodeTest {
     }
 
     private static GeometryBundle sheets(float... heights) {
-        HalfEdgeMesh mesh = new HalfEdgeMesh();
-        for (float height : heights) {
-            int start = mesh.vertexCount();
+        return GeometryFixtures.joined(heights.length, index -> {
+            float height = heights[index];
             float radius = height == 0f ? 0.25f : 1f;
-            mesh.addVertex(-radius, -radius, height);
-            mesh.addVertex(radius, -radius, height);
-            mesh.addVertex(0f, radius, height);
-            mesh.addFace(start, start + 1, start + 2);
-        }
-        mesh.computeNormals();
-        return GeometryBundle.ofMesh(mesh);
+            return GeometryFixtures.geometry("sheet.dsl", Map.of("path.points",
+                    -radius + "," + -radius + "," + height + "; " + radius + "," + -radius + "," + height
+                            + "; 0," + radius + "," + height));
+        });
     }
 
     @Test

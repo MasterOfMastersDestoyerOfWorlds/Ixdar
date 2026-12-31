@@ -11,7 +11,6 @@ import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 import ixdar.numeric.cluster.EMeans;
-import ixdar.numeric.cluster.LloydKMeans;
 import ixdar.numeric.cluster.ThreeArmSpirals;
 import ixdar.numeric.cluster.VoronoiCells;
 
@@ -49,6 +48,7 @@ class EMeansTest {
         while (run.step()) {
             continue;
         }
+        assertClusterMeans(points, run);
         boolean[] taken = new boolean[blobs];
         for (int cluster = 0; cluster < blobs; cluster++) {
             int blob = 0;
@@ -79,11 +79,16 @@ class EMeansTest {
         run.begin(points, SPIRAL_POINTS, initial);
         assertTrue(run.step());
         assertTrue(run.finished);
-        LloydKMeans lloyd = new LloydKMeans(PLANE, SPIRAL_CLUSTERS);
-        lloyd.begin(points, SPIRAL_POINTS, initial);
-        lloyd.iterate();
-        assertArrayEquals(lloyd.centroids, run.centroids, EXACT);
-        assertArrayEquals(lloyd.labels, run.labels);
+        for (int point = 0; point < SPIRAL_POINTS; point++) {
+            double x = points[PLANE * point];
+            double y = points[PLANE * point + 1];
+            int chosen = PLANE * run.labels[point];
+            double distance = Math.hypot(x - initial[chosen], y - initial[chosen + 1]);
+            for (int other = 0; other < initial.length; other += PLANE) {
+                assertTrue(distance <= Math.hypot(x - initial[other], y - initial[other + 1]) + EXACT);
+            }
+        }
+        assertClusterMeans(points, run);
     }
 
     @Test
@@ -96,15 +101,19 @@ class EMeansTest {
             continue;
         }
         assertTrue(run.totalSteps > run.epochRows.length, "more than one batch per pass");
-        double[] sums = new double[PLANE * SPIRAL_CLUSTERS];
-        int[] counts = new int[SPIRAL_CLUSTERS];
-        for (int point = 0; point < SPIRAL_POINTS; point++) {
+        assertClusterMeans(points, run);
+    }
+
+    private static void assertClusterMeans(double[] points, EMeans run) {
+        double[] sums = new double[run.centroids.length];
+        int[] counts = new int[sums.length / PLANE];
+        for (int point = 0; point < points.length / PLANE; point++) {
             int cluster = run.labels[point];
             counts[cluster]++;
             sums[PLANE * cluster] += points[PLANE * point];
             sums[PLANE * cluster + 1] += points[PLANE * point + 1];
         }
-        for (int cluster = 0; cluster < SPIRAL_CLUSTERS; cluster++) {
+        for (int cluster = 0; cluster < sums.length / PLANE; cluster++) {
             assertTrue(counts[cluster] > 0);
             assertEquals(sums[PLANE * cluster] / counts[cluster], run.centroids[PLANE * cluster], EXACT);
             assertEquals(sums[PLANE * cluster + 1] / counts[cluster], run.centroids[PLANE * cluster + 1], EXACT);

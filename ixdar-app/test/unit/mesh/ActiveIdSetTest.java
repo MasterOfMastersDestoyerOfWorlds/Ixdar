@@ -18,7 +18,6 @@ import ixdar.geometry.mesh.data.analysis.segmentation.MeshSegmenter;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
-import ixdar.nodegraph.nodes.primitives.GridMeshNode;
 
 /**
  * Dense iteration visits each live ID once. Removing a slot can move the last ID
@@ -32,8 +31,9 @@ class ActiveIdSetTest {
     void positionCopiesKeepIdHolesDistinctFromDenseOrder() {
         HalfEdgeMesh mesh = new HalfEdgeMesh();
         assertEquals(new Vector3f(), mesh.vertexCentroid());
+        var vertices = GeometryFixtures.row(GRID);
         for (int id = 0; id < GRID; id++) {
-            mesh.addVertex(id, 1, 2);
+            mesh.addVertex(vertices.get(id, 0), 1, 2);
         }
         assertEquals(mesh.packedPositions(null).at(1), mesh.copyPositionsById().at(1));
         mesh.removeVertex(1);
@@ -96,8 +96,9 @@ class ActiveIdSetTest {
     void idsAddedBeyondTheInitialCapacityStayAddressable() {
         HalfEdgeMesh mesh = new HalfEdgeMesh();
         Set<Integer> created = new HashSet<>();
-        for (int index = 0; index < 200; index++) {
-            created.add(mesh.createVertexSlot(index, 0f, 0f));
+        var vertices = GeometryFixtures.row(200);
+        for (int index = 0; index < vertices.size(); index++) {
+            created.add(mesh.createVertexSlot(vertices.get(index, 0), 0f, 0f));
         }
         assertEquals(created.size(), mesh.vertexCount(),
                 "every vertex minted past the initial capacity is live");
@@ -141,6 +142,6 @@ class ActiveIdSetTest {
      * @return the grid as a half-edge mesh
      */
     private HalfEdgeMesh buildGrid() {
-        return GridMeshNode.triangulated(GRID, GRID);
+        return GeometryFixtures.triangulatedGrid(GRID, GRID);
     }
 }

@@ -2,12 +2,11 @@ package unit.mesh;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.Map;
+
 import org.junit.jupiter.api.Test;
 
-import ixdar.nodegraph.api.MapNodeContext;
-import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
-import ixdar.nodegraph.nodes.primitives.DiskMeshNode;
 
 /**
  * The polar disk is the substrate of the fan-collapse fixture, which relies on its documented
@@ -71,13 +70,9 @@ class DiskMeshNodeTest {
      * @return the generated mesh
      */
     private static HalfEdgeMesh disk(boolean triangulate) {
-        DiskMeshNode node = new DiskMeshNode();
-        MapNodeContext context = new MapNodeContext(node);
-        context.setInput(DiskMeshNode.RINGS.name, RINGS);
-        context.setInput(DiskMeshNode.ANGULAR_SEGMENTS.name, ANGULAR_SEGMENTS);
-        context.setInput(DiskMeshNode.TRIANGULATE.name, triangulate);
-        node.evaluate(context);
-        return (HalfEdgeMesh) context.getOutput(DiskMeshNode.MESH.name, GeometryBundle.class).mesh();
+        return (HalfEdgeMesh) GeometryFixtures.geometry("disk.dsl", Map.of("disk.rings", RINGS,
+                "disk.angular_segments", ANGULAR_SEGMENTS,
+                "disk.triangulate", triangulate)).mesh();
     }
 
     /**

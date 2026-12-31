@@ -134,7 +134,7 @@ class MeshHoleFillerTest {
     @Test
     void dihedralWeightChoosesSmootherDiagonalOverSmallerArea() {
         MeshHoleFiller withoutBorderNormals = new MeshHoleFiller();
-        withoutBorderNormals.loopPositions = PackedPoints.view(BENT_QUAD.clone(), 0, PackedPoints.XYZ);
+        withoutBorderNormals.loopPositions = GeometryFixtures.points(BENT_QUAD);
         withoutBorderNormals.loopLength = BENT_QUAD.length / PackedPoints.XYZ;
         withoutBorderNormals.loopSigma = new double[withoutBorderNormals.loopLength];
         Arrays.fill(withoutBorderNormals.loopSigma, COARSE_SIGMA);
@@ -142,7 +142,7 @@ class MeshHoleFillerTest {
         assertTrue(withoutBorderNormals.filled, FILLS);
 
         MeshHoleFiller withBorderNormals = new MeshHoleFiller();
-        withBorderNormals.loopPositions = PackedPoints.view(BENT_QUAD.clone(), 0, PackedPoints.XYZ);
+        withBorderNormals.loopPositions = GeometryFixtures.points(BENT_QUAD);
         withBorderNormals.loopLength = BENT_QUAD.length / PackedPoints.XYZ;
         withBorderNormals.loopEdgeNormals = PackedPoints.view(BENT_QUAD_WALL_NORMALS.clone(), 0, PackedPoints.XYZ);
         withBorderNormals.loopSigma = new double[withBorderNormals.loopLength];
@@ -209,11 +209,11 @@ class MeshHoleFillerTest {
      */
     private static MeshHoleFiller banded(float[] loop, float[] ring, double sigma) {
         MeshHoleFiller filler = new MeshHoleFiller();
-        filler.loopPositions = PackedPoints.view(loop, 0, PackedPoints.XYZ);
+        filler.loopPositions = GeometryFixtures.points(loop);
         filler.loopLength = POLYGON_SIDES;
         filler.loopSigma = new double[POLYGON_SIDES];
         Arrays.fill(filler.loopSigma, sigma);
-        filler.ringPositions = PackedPoints.view(ring, 0, PackedPoints.XYZ);
+        filler.ringPositions = GeometryFixtures.points(ring);
         filler.ringCount = POLYGON_SIDES;
         filler.surfaceTriangles = IntStream.range(0, POLYGON_SIDES).flatMap(index -> {
             int next = (index + 1) % POLYGON_SIDES;
@@ -276,7 +276,7 @@ class MeshHoleFillerTest {
 
     private static MeshHoleFiller fill(float[] loop, double[] loopSigma, long[] forbiddenChords) {
         MeshHoleFiller filler = new MeshHoleFiller();
-        filler.loopPositions = PackedPoints.view(loop.clone(), 0, PackedPoints.XYZ);
+        filler.loopPositions = GeometryFixtures.points(loop);
         filler.loopLength = filler.loopPositions.size();
         filler.loopSigma = loopSigma;
         filler.forbiddenChords = forbiddenChords;

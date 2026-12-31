@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Map;
+
 import org.joml.Vector3d;
 import org.junit.jupiter.api.Test;
 
@@ -11,8 +13,6 @@ import ixdar.geometry.curve.CatmullRomSpline;
 import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
-import ixdar.nodegraph.api.MapNodeContext;
-import ixdar.nodegraph.nodes.curve.CurveThroughPointsNode;
 
 /**
  * The centripetal Catmull-Rom spline behind {@code curve_through_points}: it passes through every
@@ -21,6 +21,8 @@ import ixdar.nodegraph.nodes.curve.CurveThroughPointsNode;
  */
 class CatmullRomSplineTest {
 
+
+    private static final String SPLINE_RESOLUTION = "spline.resolution";
     private static final double TOLERANCE = 1e-6;
 
     private static final int RESOLUTION = 8;
@@ -103,13 +105,9 @@ class CatmullRomSplineTest {
 
     @Test
     void nodeSweepsLiteralPointsIntoAnOpenAndAClosedCurve() {
-        String literal = "0,0,0; 1,2,0.5; 3,2.5,2; 4.5,1,3; 5,-1,1; 3.5,-2,0";
         for (boolean closed : new boolean[] {false, true}) {
-            GeometryBundle bundle = new MapNodeContext(new CurveThroughPointsNode())
-                    .with(CurveThroughPointsNode.POINTS, literal)
-                    .with(CurveThroughPointsNode.CLOSED, closed)
-                    .with(CurveThroughPointsNode.RESOLUTION, RESOLUTION)
-                    .eval().output(CurveThroughPointsNode.CURVE, GeometryBundle.class);
+            GeometryBundle bundle = GeometryFixtures.geometry("spline.dsl", Map.of("spline.closed", closed,
+                SPLINE_RESOLUTION, RESOLUTION));
             CurveGeometry curve = CurveGeometry.of(bundle);
             assertNotNull(curve);
             assertEquals(closed, curve.closed[0]);
@@ -119,13 +117,11 @@ class CatmullRomSplineTest {
 
     @Test
     void nodeTakesThePointsOfAnExistingCurveInOrder() {
-        GeometryBundle source = GeometryBundle.empty().withSlot(CurveGeometry.SLOT,
-                CurveGeometry.singlePolyline(packed(SIX_POINTS), false));
-        CurveGeometry curve = CurveGeometry.of(new MapNodeContext(new CurveThroughPointsNode())
-                .with(CurveThroughPointsNode.SOURCE, source)
-                .with(CurveThroughPointsNode.RESOLUTION, RESOLUTION)
-                .eval().output(CurveThroughPointsNode.CURVE, GeometryBundle.class));
+        CurveGeometry curve = CurveGeometry.of(GeometryFixtures.geometry("spline_from_curve.dsl", Map.of(SPLINE_RESOLUTION, RESOLUTION)));
         assertEquals(5 * RESOLUTION + 1, curve.pointCount());
+        for (int index = 0; index < SIX_POINTS.length; index++) {
+            assertEquals(SIX_POINTS[index], curve.positions.get(index / 3 * RESOLUTION, index % 3), TOLERANCE);
+        }
         assertEquals(SIX_POINTS[SIX_POINTS.length - 1], curve.positions.get(curve.pointCount() - 1, 2), TOLERANCE);
     }
 }

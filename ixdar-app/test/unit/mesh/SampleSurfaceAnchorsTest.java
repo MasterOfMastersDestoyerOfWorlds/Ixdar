@@ -22,14 +22,7 @@ class SampleSurfaceAnchorsTest {
     private static final String TRIANGLE = "pin,0,0,1,2,";
     private static final String CENTER = TRIANGLE + "0.25,0.25,0.5";
     private static final float EPSILON = 1e-6f;
-    private final HalfEdgeMesh mesh = new HalfEdgeMesh();
-
-    SampleSurfaceAnchorsTest() {
-        mesh.addVertex(0, 0, 0);
-        mesh.addVertex(4, 0, 0);
-        mesh.addVertex(0, 2, 0);
-        mesh.addFace(0, 1, 2);
-    }
+    private final HalfEdgeMesh mesh = (HalfEdgeMesh) GeometryFixtures.geometry("anchor.dsl").mesh();
 
     private MapNodeContext query(String rows) {
         return new MapNodeContext(new SampleSurfaceAnchorsNode())
@@ -140,11 +133,7 @@ class SampleSurfaceAnchorsTest {
         mesh.setVertexPosition(1, 4, 0, 3);
         assertEquals(3, spline.anchors.sample(mesh, 0, new Vector3f(), null).z);
         assertEquals(3, query(row).output(SampleSurfaceAnchorsNode.POSITION, Vector3Field.class).getZ(0));
-        var reversed = new HalfEdgeMesh();
-        reversed.addVertex(0, 0, 0);
-        reversed.addVertex(4, 0, 0);
-        reversed.addVertex(0, 2, 0);
-        reversed.addFace(0, 2, 1);
+        var reversed = GeometryFixtures.geometry("anchor_reversed.dsl").mesh();
         assertThrows(IllegalArgumentException.class, () -> spline.anchors.sample(reversed, 0, new Vector3f(), null));
     }
 }

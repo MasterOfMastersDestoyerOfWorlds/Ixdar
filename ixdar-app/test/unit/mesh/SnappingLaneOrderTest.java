@@ -158,10 +158,7 @@ class SnappingLaneOrderTest {
      * @return a working copy of them
      */
     private EmbeddedMeshTopology twoTriangles() {
-        PackedPoints positions = new PackedPoints(4);
-        positions.set(1, 1.0f, 0.0f, 0.0f);
-        positions.set(2, 0.0f, 1.0f, 0.0f);
-        positions.set(3, 1.0f, 1.0f, 0.0f);
+        PackedPoints positions = GeometryFixtures.points(0, 0, 0, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f);
         int[] faceIndices = { 0, 1, 2, 2, 1, CORNERS };
         HalfEdgeMesh mesh = HalfEdgeMeshOps.buildFromIndexedMesh(positions, faceIndices);
         return new EmbeddedMeshTopology(mesh);

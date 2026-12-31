@@ -126,13 +126,8 @@ class MeshExportTest {
 
     @Test
     void distinctVerticesAtOnePositionStayDistinct(@TempDir Path directory) throws IOException {
-        PackedPoints positions = new PackedPoints();
-        positions.append(0f, 0f, 0f);
-        positions.append(1f, 0f, 0f);
-        positions.append(0f, 1f, 0f);
-        positions.append(0f, 0f, 0f);
-        positions.append(-1f, 0f, 0f);
-        positions.append(0f, -1f, 0f);
+        PackedPoints positions = GeometryFixtures.points(0, 0, 0, 1, 0, 0, 0, 1, 0,
+                0, 0, 0, -1, 0, 0, 0, -1, 0);
         PackedPoints normals = new PackedPoints(positions.size());
         for (int vertex = 0; vertex < normals.size(); vertex++) {
             normals.set(vertex, 0f, 0f, 1f);
@@ -272,12 +267,7 @@ class MeshExportTest {
      * @return a new buffer of the four corners
      */
     private static PackedPoints squarePositions() {
-        PackedPoints positions = new PackedPoints();
-        positions.append(0f, 0f, 0f);
-        positions.append(1f, 0f, 0f);
-        positions.append(1f, 1f, 0f);
-        positions.append(0f, 1f, 0f);
-        return positions;
+        return GeometryFixtures.unitSquare();
     }
 
     /**

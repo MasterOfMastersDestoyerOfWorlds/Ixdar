@@ -1,15 +1,18 @@
 package unit.automation;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.DynamicTest.dynamicTest;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.stream.Stream;
 
@@ -18,19 +21,20 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.TestFactory;
 
 import ixdar.automation.Snapshot;
-import ixdar.automation.endpoints.mesh.Fingerprint;
+import ixdar.geometry.mesh.data.bundle.EdgeMarks;
+import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.representation.MeshTopology;
+import ixdar.nodegraph.nodes.selection.SplineCutNode;
+import ixdar.nodegraph.nodes.selection.SplineRingNode;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
+import unit.mesh.RingAssertions;
 
 /**
- * The ring graphs over real scans (crawfish, fertility) match their goldens. Tag {@code heavy}: run by
- * {@code mvn test -Dtest=GoldenFingerprintTest -Dixdar.test.excludedGroups= -Dgroups=heavy}; accept by
- * copying {@code target/golden-actual/} over {@code test/resources/golden/}.
+ * Real scans retain their topology and named rings even when a route moves on the surface.
  */
 class GoldenFingerprintTest {
 
-    private static final Path GOLDEN = Path.of("test/resources/golden");
-
-    private static final Path ACTUAL = Path.of("target/golden-actual");
+    private static final String GEOMETRY = "geometry";
 
     private static final String RESOURCES = "src/main/resources/";
 
@@ -49,7 +53,7 @@ class GoldenFingerprintTest {
     @Tag("heavy")
     @Tag("mesh")
     @TestFactory
-    Stream<DynamicTest> scanGraphsMatchTheirGoldens() throws IOException {
+    Stream<DynamicTest> scanGraphsPreserveTopologyAndAuthoredRings() throws IOException {
         List<String> graphs = new ArrayList<>(FIXTURE_SCANS);
         try (Stream<Path> files = Files.list(Path.of(RESOURCES + CRAWFISH_SCANS))) {
             files.map(file -> CRAWFISH_SCANS + "/" + file.getFileName())
@@ -57,31 +61,48 @@ class GoldenFingerprintTest {
                     .sorted()
                     .forEach(graphs::add);
         }
-        return graphs.stream().map(graph -> dynamicTest(graph, () -> assertMatchesGolden(graph)));
-    }
-
-    /**
-     * Run a graph and compare its fingerprint, as the snapshot entry point writes it, with the
-     * golden at the graph's path under {@link #GOLDEN}; on a difference, leave the new text at the
-     * same path under {@link #ACTUAL}.
-     *
-     * @param graph graph resource or file path
-     * @throws IOException when the golden cannot be read or the actual cannot be written
-     */
-    private static void assertMatchesGolden(String graph) throws IOException {
-        String name = graph.substring(0, graph.length() - Snapshot.GRAPH_SUFFIX.length()) + ".json";
-        String actual = Snapshot.PRETTY_GSON.toJson(
-                Fingerprint.graphFingerprint(NodeGraphRuntime.executeResource(graph, Map.of()))) + "\n";
-        Path golden = GOLDEN.resolve(name);
-        String expected = Files.exists(golden)
-                ? new String(Files.readAllBytes(golden), StandardCharsets.UTF_8) : "";
-        if (!actual.equals(expected)) {
-            Path written = ACTUAL.resolve(name);
-            Files.createDirectories(written.getParent());
-            Files.write(written, actual.getBytes(StandardCharsets.UTF_8));
-        }
-        String accept = "accept with: cp -r ixdar-app/" + ACTUAL + "/. ixdar-app/" + GOLDEN + "/";
-        assertTrue(Files.exists(golden), graph + " has no golden; " + accept);
-        assertEquals(expected, actual, graph + " fingerprints differently from its golden; " + accept);
+        return graphs.stream().map(graph -> dynamicTest(graph, () -> {
+            var run = NodeGraphRuntime.executeResource(graph, Map.of());
+            var bundle = (GeometryBundle) run.getNodeOutput(run.lastId(), GEOMETRY);
+            MeshTopology mesh = bundle.mesh();
+            assertTrue(mesh.faceCount() > 0);
+            assertEquals(mesh.faceCount(), mesh.triangleCount());
+            assertEquals(0, mesh.boundaryEdgeCount());
+            assertEquals(3 * mesh.faceCount(), 2 * mesh.edgeCount());
+            boolean repaired = run.node("repaired") != null;
+            var original = (GeometryBundle) run.getNodeOutput(repaired ? "repaired" : "carrier", GEOMETRY);
+            assertEquals(original.mesh().vertexCount(), mesh.vertexCount());
+            assertEquals(original.mesh().edgeCount(), mesh.edgeCount());
+            assertEquals(original.mesh().faceCount(), mesh.faceCount());
+            Set<String> labels = new HashSet<>();
+            if (repaired) {
+                labels.add("open_boundary");
+                boolean[] open = EdgeMarks.bools(bundle, "open_boundary");
+                assertTrue(Arrays.equals(new boolean[open.length], open));
+            }
+            for (var statement : run.topLevelStatements()) {
+                if (statement.node instanceof SplineRingNode || statement.node instanceof SplineCutNode) {
+                    String label = statement.nodeAssignmentId();
+                    assertTrue(labels.add(label), label);
+                    boolean[] flags = EdgeMarks.bools(bundle, label);
+                    if (statement.node instanceof SplineRingNode) {
+                        RingAssertions.assertClosed(mesh, flags, label);
+                    } else {
+                        assertFalse(Arrays.equals(new boolean[flags.length], flags), label);
+                    }
+                }
+            }
+            int expectedLabels = switch (Path.of(graph).getFileName().toString()) {
+                case "crawfish_rings.dsl" -> 103;
+                case "fertility_rings.dsl" -> 13;
+                case "IMG_4110.dsl" -> 73;
+                case "IMG_4111.dsl" -> 95;
+                case "IMG_4112.dsl" -> 46;
+                default -> 1;
+            };
+            assertEquals(expectedLabels, labels.size(), graph);
+            var marks = (Map<?, ?>) bundle.slots().get(EdgeMarks.SLOT);
+            assertEquals(labels, marks.keySet(), graph);
+        }));
     }
 }

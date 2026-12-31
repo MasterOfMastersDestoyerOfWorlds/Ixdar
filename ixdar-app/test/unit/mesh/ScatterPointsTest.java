@@ -16,7 +16,6 @@ import ixdar.nodegraph.field.IntField;
 import ixdar.nodegraph.field.Vector3Field;
 import ixdar.nodegraph.field.Vector3Value;
 import ixdar.nodegraph.nodes.modifier.ScatterPointsNode;
-import ixdar.nodegraph.nodes.primitives.TorusMeshNode;
 
 /**
  * {@code scatter_points} over a torus: Poisson-disk points weighted by density, each with its
@@ -32,10 +31,7 @@ class ScatterPointsTest {
 
     private static final float EPSILON = 1e-4f;
 
-    private static final GeometryBundle TORUS_SURFACE = new MapNodeContext(new TorusMeshNode())
-            .with(TorusMeshNode.MAJOR_SEGMENTS, 48)
-            .with(TorusMeshNode.MINOR_SEGMENTS, 24)
-            .eval().output(TorusMeshNode.MESH, GeometryBundle.class);
+    private static final GeometryBundle TORUS_SURFACE = GeometryFixtures.geometry("scatter_torus.dsl");
 
     private static MapNodeContext scatter(Object... settings) {
         MapNodeContext run = new MapNodeContext(new ScatterPointsNode())

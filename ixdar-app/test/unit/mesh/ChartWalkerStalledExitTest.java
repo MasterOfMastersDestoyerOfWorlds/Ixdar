@@ -118,11 +118,7 @@ class ChartWalkerStalledExitTest {
      * @return a walker over the two-triangle fixture with identity transitions
      */
     private static ChartWalker buildWalker() {
-        PackedPoints positions = new PackedPoints(4);
-        positions.set(0, 1f, 1f, 0f);
-        positions.set(1, -1f, 2f, 0f);
-        positions.set(2, -1f, 0f, 0f);
-        positions.set(3, 1f, 3f, 0f);
+        PackedPoints positions = GeometryFixtures.points(1, 1, 0, -1, 2, 0, -1, 0, 0, 1, 3, 0);
         int[] faceIndices = { 0, 1, 2, 1, 0, 3 };
         HalfEdgeMesh mesh = HalfEdgeMeshOps.buildFromIndexedMesh(positions, faceIndices);
         double[] cornerU = { 1.0, -1.0, -1.0, -1.0, 1.0, 1.0 };

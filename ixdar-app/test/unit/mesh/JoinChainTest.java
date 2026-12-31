@@ -42,11 +42,7 @@ class JoinChainTest {
     private static final String CREASE = "crease";
 
     private static PackedPoints stripPoints(int index) {
-        PackedPoints points = new PackedPoints(STRIP_VERTICES);
-        for (int vertex = 0; vertex < STRIP_VERTICES; vertex++) {
-            points.set(vertex, vertex % ROW, vertex / ROW + 2f * index, 0f);
-        }
-        return points;
+        return GeometryFixtures.strip(ROW, 2f * index);
     }
 
     @Test

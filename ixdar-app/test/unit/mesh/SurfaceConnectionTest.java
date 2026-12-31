@@ -53,18 +53,16 @@ class SurfaceConnectionTest {
             rowRadius[SPHERE_ROWS + row] = TUBE_RADIUS;
             rowHeight[SPHERE_ROWS + row] = -TUBE_END + 2.0 * TUBE_END * (row + 1) / (TUBE_ROWS + 1);
         }
-        PackedPoints positions = new PackedPoints(rows * AROUND + 2);
+        PackedPoints positions = GeometryFixtures.cylinderRows(AROUND, rows - 1, 1);
         for (int row = 0; row < rows; row++) {
             for (int step = 0; step < AROUND; step++) {
-                double angle = 2.0 * Math.PI * step / AROUND;
-                positions.set(row * AROUND + step, (float) (rowRadius[row] * Math.cos(angle)),
-                        (float) (rowRadius[row] * Math.sin(angle)), (float) rowHeight[row]);
+                int vertex = row * AROUND + step;
+                positions.set(vertex, (float) (positions.get(vertex, 0) * rowRadius[row]),
+                        (float) (positions.get(vertex, 1) * rowRadius[row]), (float) rowHeight[row]);
             }
         }
-        int southPole = rows * AROUND;
-        int northPole = southPole + 1;
-        positions.set(southPole, 0f, 0f, (float) (-SPHERE_CENTRE - 1.0));
-        positions.set(northPole, 0f, 0f, (float) (SPHERE_CENTRE + 1.0));
+        int southPole = positions.append(0f, 0f, (float) (-SPHERE_CENTRE - 1.0));
+        int northPole = positions.append(0f, 0f, (float) (SPHERE_CENTRE + 1.0));
         int[] faces = new int[3 * (2 * AROUND + 2 * AROUND * (rows - 1))];
         int cursor = 0;
         for (int step = 0; step < AROUND; step++) {

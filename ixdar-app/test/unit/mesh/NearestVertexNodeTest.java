@@ -12,7 +12,6 @@ import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.nodegraph.field.BoolField;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.field.Vector3Value;
-import ixdar.nodegraph.nodes.primitives.GridMeshNode;
 import ixdar.nodegraph.nodes.selection.NearestVertexNode;
 
 /**
@@ -64,13 +63,7 @@ class NearestVertexNodeTest {
      * @return the carrier mesh
      */
     private static MeshTopology grid() {
-        GridMeshNode node = new GridMeshNode();
-        MapNodeContext ctx = new MapNodeContext(node);
-        ctx.setInput("u_tiles", TILES);
-        ctx.setInput("v_tiles", TILES);
-        ctx.setInput("triangulate", true);
-        node.evaluate(ctx);
-        return ctx.getOutput("mesh", GeometryBundle.class).mesh();
+        return GeometryFixtures.triangulatedGrid(TILES + 1, TILES + 1);
     }
 
     private static MapNodeContext run(MeshTopology carrier, Vector3Value point) {

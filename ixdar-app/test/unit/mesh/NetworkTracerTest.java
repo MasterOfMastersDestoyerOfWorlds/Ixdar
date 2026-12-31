@@ -16,7 +16,6 @@ import ixdar.nodegraph.nodes.network.ArcNetworkNode;
 import ixdar.nodegraph.nodes.network.NetworkArc;
 import ixdar.nodegraph.nodes.network.NetworkNode;
 import ixdar.nodegraph.nodes.network.NetworkPatch;
-import ixdar.nodegraph.nodes.primitives.GridMeshNode;
 import ixdar.geometry.mesh.quadlayout.embedding.ArcNetwork;
 import ixdar.geometry.mesh.quadlayout.embedding.model.EmbeddedPatch;
 
@@ -192,10 +191,7 @@ class NetworkTracerTest {
      * @return the empty network
      */
     private static ArcNetwork grid() {
-        MapNodeContext grid = run(new GridMeshNode(),
-                new String[] { "u_tiles", "v_tiles", "triangulate" },
-                new Object[] { TILES, TILES, true });
-        GeometryBundle carrier = grid.getOutput("mesh", GeometryBundle.class);
+        GeometryBundle carrier = GeometryBundle.ofMesh(GeometryFixtures.triangulatedGrid(TILES + 1, TILES + 1));
         MapNodeContext ctx = run(new ArcNetworkNode(), new String[] { "mesh" },
                 new Object[] { carrier });
         return ctx.getOutput("net", ArcNetwork.class);

@@ -21,6 +21,7 @@ import ixdar.geometry.mesh.data.representation.ArrayMesh;
 import ixdar.nodegraph.nodes.modifier.MirrorGeometryNode;
 import ixdar.nodegraph.nodes.modifier.SetBoneWeightNode;
 import ixdar.geometry.mesh.data.ops.MeshAppend;
+import ixdar.geometry.mesh.data.paths.query.NearestVertex;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
@@ -45,17 +46,7 @@ class MirroringTransformWindingTest {
     private static final double TETRAHEDRON_VOLUME = 1.0 / 6.0;
 
     private static HalfEdgeMesh tetrahedron() {
-        HalfEdgeMesh mesh = new HalfEdgeMesh();
-        int origin = mesh.addVertex(0f, 0f, 0f);
-        int alongX = mesh.addVertex(1f, 0f, 0f);
-        int alongY = mesh.addVertex(0f, 1f, 0f);
-        int alongZ = mesh.addVertex(0f, 0f, 1f);
-        mesh.addFace(origin, alongY, alongX);
-        mesh.addFace(origin, alongX, alongZ);
-        mesh.addFace(origin, alongZ, alongY);
-        mesh.addFace(alongX, alongY, alongZ);
-        mesh.computeNormals();
-        return mesh;
+        return GeometryFixtures.simplex();
     }
 
     private static GeometryBundle transformed(GeometryBundle input, Vector3Value scale) {
@@ -168,7 +159,8 @@ class MirroringTransformWindingTest {
         corners[0] = -1;
         assertEquals(source.faceVertexAt(0, 0), packed.faceVertexAt(0, 0));
         assertEquals(TETRAHEDRON_VOLUME, packed.signedVolume(), TOLERANCE);
-        packed.setVertexPosition(1, 2f, 0f, 0f);
+        int xTip = NearestVertex.over(packed).find(new Vector3f(1f, 0f, 0f));
+        packed.setVertexPosition(xTip, 2f, 0f, 0f);
         Vector3Value scale = new Vector3Value(1f, 2f, 1f);
         HalfEdgeMesh copy = (HalfEdgeMesh) transformed(GeometryBundle.ofMesh(packed), scale).mesh();
         assertEquals(TETRAHEDRON_VOLUME * 2 * 2, copy.signedVolume(), TOLERANCE);

@@ -64,7 +64,7 @@ class RecarveFoldedArcTest {
      */
     @Test
     void aFoldedArcIsRecarvedTautAndSimple() {
-        HalfEdgeMesh grid = GridMeshNode.triangulated(COLUMNS, ROWS);
+        HalfEdgeMesh grid = GeometryFixtures.triangulatedGrid(COLUMNS, ROWS);
         EmbeddedMeshTopology contracted = new EmbeddedMeshTopology(grid);
         ArcNetwork layout = new ArcNetwork(contracted);
         int topLeft = layout.addNode(ArcNetwork.NONE, vertex(contracted, 0, 0), false, true);

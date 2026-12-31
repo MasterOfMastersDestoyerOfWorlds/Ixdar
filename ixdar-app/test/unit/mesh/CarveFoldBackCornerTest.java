@@ -209,10 +209,7 @@ class CarveFoldBackCornerTest {
      * @return the fixture mesh
      */
     private static HalfEdgeMesh fanPair() {
-        PackedPoints positions = new PackedPoints(PLANAR.length / 2);
-        for (int vertex = 0; vertex < PLANAR.length / 2; vertex++) {
-            positions.set(vertex, PLANAR[vertex * 2], PLANAR[vertex * 2 + 1], 0f);
-        }
+        PackedPoints positions = GeometryFixtures.planar(PLANAR, false).positions;
         int[] faceIndices = new int[FACES.length * COORDINATES];
         for (int index = 0; index < FACES.length; index++) {
             System.arraycopy(FACES[index], 0, faceIndices, index * COORDINATES, COORDINATES);

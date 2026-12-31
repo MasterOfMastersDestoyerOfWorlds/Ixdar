@@ -58,10 +58,7 @@ class MeshToCurveBoundaryTest {
     }
 
     private static CurveGeometry boundaryOf(float[][] corners, int[] faceSizes, int[] indices) {
-        PackedPoints points = new PackedPoints(corners.length);
-        for (int corner = 0; corner < corners.length; corner++) {
-            points.set(corner, corners[corner][0], corners[corner][1], 0f);
-        }
+        PackedPoints points = GeometryFixtures.planarPoints(corners);
         MapNodeContext context = new MapNodeContext(new MeshToCurveNode());
         context.setInput(MeshToCurveNode.GEOMETRY.name, GeometryBundle.ofMesh(HalfEdgeMeshOps.bulkAllocateMixed(points, faceSizes, indices)));
         context.setInput(MeshToCurveNode.SOURCE.name, BOUNDARY);

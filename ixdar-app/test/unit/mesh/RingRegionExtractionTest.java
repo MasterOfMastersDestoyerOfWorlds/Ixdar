@@ -281,17 +281,9 @@ class RingRegionExtractionTest {
      */
     private static MeshTopology cappedCylinder() {
         int sideVertices = (ROWS + 1) * AROUND;
-        PackedPoints positions = new PackedPoints(sideVertices + 2);
-        for (int row = 0; row <= ROWS; row++) {
-            for (int segment = 0; segment < AROUND; segment++) {
-                double angle = 2 * Math.PI * segment / AROUND;
-                positions.set(row * AROUND + segment, (float) Math.cos(angle),
-                        (float) Math.sin(angle), ROW_SPACING * row);
-            }
-        }
-        int bottomCentre = sideVertices;
-        int topCentre = sideVertices + 1;
-        positions.set(topCentre, 0f, 0f, HEIGHT);
+        PackedPoints positions = GeometryFixtures.cylinderRows(AROUND, ROWS, HEIGHT);
+        int bottomCentre = positions.append(0, 0, 0);
+        int topCentre = positions.append(0, 0, HEIGHT);
         int topRow = ROWS * AROUND;
         int[] triangles = new int[3 * 2 * (ROWS + 1) * AROUND];
         int cursor = 0;

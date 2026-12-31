@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Map;
 import java.util.DoubleSummaryStatistics;
 import java.util.Random;
 import java.util.stream.Stream;
@@ -12,12 +13,8 @@ import java.util.stream.Stream;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
-import ixdar.geometry.mesh.data.bundle.CurveGeometry;
-import ixdar.geometry.mesh.data.bundle.GeometryBundle;
-import ixdar.geometry.mesh.data.representation.PackedPoints;
-import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.field.FloatField;
-import ixdar.nodegraph.nodes.math.NoiseFieldNode;
+import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.numeric.noise.GradientNoise;
 
 /**
@@ -77,33 +74,18 @@ class NoiseFieldTest {
     }
 
     @Test
-    void nodeSamplesEveryPointAtItsScaledPositionWithTheSeed() {
-        PackedPoints line = new PackedPoints(50);
-        for (int point = 0; point < 50; point++) {
-            line.set(point, point * 0.37f, point * 0.11f, -point * 0.23f);
-        }
-        GeometryBundle curve = GeometryBundle.empty().withSlot(CurveGeometry.SLOT,
-                CurveGeometry.singlePolyline(line, false));
-        float scale = 2.5f;
-        float[] values = new MapNodeContext(new NoiseFieldNode())
-                .with(NoiseFieldNode.GEOMETRY, curve)
-                .with(NoiseFieldNode.SCALE, scale)
-                .with(NoiseFieldNode.SEED, 11)
-                .eval().output(NoiseFieldNode.RESULT, FloatField.class).data();
-
+    void nodeSamplesEveryPointAtItsScaledPositionWithTheSeed() throws Exception {
+        float[] values = samples(1f, 2.5f, 11);
         assertEquals(50, values.length, "one value per point");
-        GradientNoise noise = new GradientNoise(11);
-        float[] expected = new float[50];
-        for (int point = 0; point < 50; point++) {
-            expected[point] = noise.value(line.get(point, 0) / scale, line.get(point, 1) / scale,
-                    line.get(point, 2) / scale);
-        }
-        assertArrayEquals(expected, values, EPSILON);
-        float[] other = new MapNodeContext(new NoiseFieldNode())
-                .with(NoiseFieldNode.GEOMETRY, curve)
-                .with(NoiseFieldNode.SCALE, scale)
-                .with(NoiseFieldNode.SEED, 12)
-                .eval().output(NoiseFieldNode.RESULT, FloatField.class).data();
-        assertNotEquals(values[7], other[7], "another seed, another value");
+        assertArrayEquals(values, samples(2f, 5f, 11), EPSILON);
+        assertNotEquals(values[7], samples(1f, 2.5f, 12)[7], "another seed, another value");
+    }
+
+    private static float[] samples(float factor, float scale, int seed) throws Exception {
+        String points = "0,0,0; " + (49 * 0.37f * factor) + ","
+                + (49 * 0.11f * factor) + "," + (-49 * 0.23f * factor);
+        NodeGraphRuntime graph = GeometryFixtures.graph("noise_line.dsl");
+        return ((FloatField) graph.executeGraphResult("noise", "result", Map.of(
+                "line.points", points, "noise.scale", scale, "noise.seed", seed))).data();
     }
 }

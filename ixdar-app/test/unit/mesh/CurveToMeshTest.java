@@ -10,7 +10,6 @@ import java.util.stream.IntStream;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
-import ixdar.geometry.mesh.data.bundle.CurveGeometry;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
@@ -38,12 +37,7 @@ class CurveToMeshTest {
      * @return a curve bundle holding the polyline
      */
     static GeometryBundle curve(float... coordinates) {
-        PackedPoints packed = new PackedPoints(coordinates.length / PackedPoints.XYZ);
-        for (int point = 0; point < packed.size(); point++) {
-            packed.set(point, coordinates[PackedPoints.XYZ * point], coordinates[PackedPoints.XYZ * point + 1],
-                    coordinates[PackedPoints.XYZ * point + 2]);
-        }
-        return GeometryBundle.empty().withSlot(CurveGeometry.SLOT, CurveGeometry.singlePolyline(packed, false));
+        return GeometryFixtures.polyline(coordinates);
     }
 
     /**
@@ -82,33 +76,11 @@ class CurveToMeshTest {
         return IntStream.range(0, packed.size()).mapToObj(packed::at).filter(wanted).count();
     }
 
-    /**
-     * Signed volume of a closed mesh by the divergence theorem: positive when its faces wind
-     * outward.
-     *
-     * @param mesh a closed mesh
-     * @return the enclosed volume, negative when wound inward
-     */
-    static float signedVolume(MeshTopology mesh) {
-        PackedPoints packed = mesh.packedPositions(null);
-        int[][] buffers = mesh.faceCornerBuffers(mesh.activeIndexById());
-        float volume = 0f;
-        int start = 0;
-        for (int size : buffers[0]) {
-            for (int corner = 1; corner + 1 < size; corner++) {
-                volume += packed.at(buffers[1][start]).dot(packed.at(buffers[1][start + corner])
-                        .cross(packed.at(buffers[1][start + corner + 1]))) / 6f;
-            }
-            start += size;
-        }
-        return volume;
-    }
-
     private static void assertShape(MeshTopology mesh, int vertices, int faces) {
         assertEquals(vertices, mesh.vertexCount(), "vertices");
         assertEquals(faces, mesh.faceCount(), "faces");
         assertEquals(0, mesh.boundaryEdgeCount());
-        assertTrue(signedVolume(mesh) > 0f, "faces wind outward");
+        assertTrue(mesh.signedVolume() > 0f, "faces wind outward");
     }
 
     @Test
@@ -230,7 +202,7 @@ class CurveToMeshTest {
                     .with(CurveToMeshNode.PROFILE_CURVE, curve(section)));
 
             assertEquals(0, tube.boundaryEdgeCount());
-            assertTrue(signedVolume(tube) > 0f, "faces wind outward for a section running "
+            assertTrue(tube.signedVolume() > 0f, "faces wind outward for a section running "
                     + (section == clockwise ? "clockwise" : "counter-clockwise"));
         }
     }

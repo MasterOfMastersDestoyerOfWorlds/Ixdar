@@ -17,8 +17,6 @@ import ixdar.geometry.mesh.data.paths.query.SurfaceConnection;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.bundle.RingBundle;
 import ixdar.geometry.mesh.data.rings.RingRegions;
-import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
-import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.field.BoolField;
 import ixdar.nodegraph.field.IntField;
 import ixdar.nodegraph.api.MapNodeContext;
@@ -175,24 +173,8 @@ class RingRegionsTest {
      * {@link #TORUS_TUBE} vertices each; vertex {@code column * TORUS_TUBE + minor}.
      */
     static MeshTopology torus() {
-        PackedPoints positions = new PackedPoints(TORUS_AROUND * TORUS_TUBE);
-        int[] triangles = new int[3 * 2 * TORUS_AROUND * TORUS_TUBE];
-        int cursor = 0;
-        for (int major = 0; major < TORUS_AROUND; major++) {
-            for (int minor = 0; minor < TORUS_TUBE; minor++) {
-                double theta = 2 * Math.PI * major / TORUS_AROUND;
-                double phi = 2 * Math.PI * minor / TORUS_TUBE;
-                int vertex = major * TORUS_TUBE + minor;
-                positions.set(vertex, (float) ((2 + Math.cos(phi)) * Math.cos(theta)),
-                        (float) ((2 + Math.cos(phi)) * Math.sin(theta)), (float) Math.sin(phi));
-                int nextMajor = (major + 1) % TORUS_AROUND * TORUS_TUBE;
-                int nextMinor = (minor + 1) % TORUS_TUBE;
-                cursor = put(triangles, cursor, vertex, nextMajor + minor, nextMajor + nextMinor);
-                cursor = put(triangles, cursor, vertex, nextMajor + nextMinor,
-                        major * TORUS_TUBE + nextMinor);
-            }
-        }
-        return HalfEdgeMeshOps.buildFromIndexedMesh(positions, triangles);
+        return GeometryFixtures.geometry("upright_torus.dsl", Map.of("ring.major_segments", TORUS_AROUND,
+                "ring.minor_segments", TORUS_TUBE)).mesh();
     }
 
     /**
@@ -216,44 +198,9 @@ class RingRegionsTest {
      * by a fan around a centre vertex; side vertex {@code row * SEGMENTS_AROUND + segment}.
      */
     static MeshTopology cappedCylinder() {
-        int sideVertices = (SIDE_ROWS + 1) * SEGMENTS_AROUND;
-        PackedPoints positions = new PackedPoints(sideVertices + 2);
-        for (int row = 0; row <= SIDE_ROWS; row++) {
-            for (int segment = 0; segment < SEGMENTS_AROUND; segment++) {
-                double angle = 2 * Math.PI * segment / SEGMENTS_AROUND;
-                positions.set(row * SEGMENTS_AROUND + segment, (float) Math.cos(angle),
-                        (float) Math.sin(angle), CYLINDER_HEIGHT * row / SIDE_ROWS);
-            }
-        }
-        int bottomCentre = sideVertices;
-        int topCentre = sideVertices + 1;
-        positions.set(topCentre, 0f, 0f, CYLINDER_HEIGHT);
-        int topRow = SIDE_ROWS * SEGMENTS_AROUND;
-        int[] triangles = new int[3 * 2 * (SIDE_ROWS + 1) * SEGMENTS_AROUND];
-        int cursor = 0;
-        for (int row = 0; row < SIDE_ROWS; row++) {
-            for (int segment = 0; segment < SEGMENTS_AROUND; segment++) {
-                int next = (segment + 1) % SEGMENTS_AROUND;
-                int lowLeft = row * SEGMENTS_AROUND + segment;
-                int lowRight = row * SEGMENTS_AROUND + next;
-                cursor = put(triangles, cursor, lowLeft, lowRight, lowRight + SEGMENTS_AROUND);
-                cursor = put(triangles, cursor, lowLeft, lowRight + SEGMENTS_AROUND,
-                        lowLeft + SEGMENTS_AROUND);
-            }
-        }
-        for (int segment = 0; segment < SEGMENTS_AROUND; segment++) {
-            int next = (segment + 1) % SEGMENTS_AROUND;
-            cursor = put(triangles, cursor, bottomCentre, next, segment);
-            cursor = put(triangles, cursor, topCentre, topRow + segment, topRow + next);
-        }
-        return HalfEdgeMeshOps.buildFromIndexedMesh(positions, triangles);
-    }
-
-    private static int put(int[] triangles, int cursor, int first, int second, int third) {
-        triangles[cursor] = first;
-        triangles[cursor + 1] = second;
-        triangles[cursor + 2] = third;
-        return cursor + 3;
+        return GeometryFixtures.geometry("ring_rows.dsl", Map.of("tube.segments", SEGMENTS_AROUND,
+                "tube.rings", SIDE_ROWS,
+                "disk.angular_segments", SEGMENTS_AROUND)).mesh();
     }
 
     /**

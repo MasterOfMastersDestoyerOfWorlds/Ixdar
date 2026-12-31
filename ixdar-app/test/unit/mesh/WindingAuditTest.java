@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Map;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -11,12 +12,14 @@ import org.junit.jupiter.api.Test;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.ops.MeshTopologyAnalysis;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
+import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
+import ixdar.geometry.mesh.data.representation.TriangulationRule;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.nodes.geometry.JoinGeometryNode;
 import ixdar.nodegraph.nodes.transform.TransformGeometryNode;
 import ixdar.nodegraph.runtime.GraphNodeContext;
-import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.nodegraph.runtime.WindingAudit;
+import ixdar.nodegraph.field.Vector3Value;
 
 /**
  * An inside-out shell or a fold inside a sound one is found and blamed on the node that made it, a
@@ -39,9 +42,6 @@ class WindingAuditTest {
     private static final float APEX_X = 2.3f;
 
     private static final float APEX_Y = 2.1f;
-
-    private static final String MIRRORED_DSL = "box = cube(size=1.0)\n"
-            + "mirrored = transform_geometry(geometry=box.mesh, scale=<-1.0, 1.0, 1.0>)\n";
 
     @Test
     void aShellTurnedInsideOutIsWoundInwardAndAnOutwardOneIsNot() {
@@ -110,7 +110,7 @@ class WindingAuditTest {
     @Test
     void aMirrorOnANamedLineIsRerunUndoneAndHidesNothingOnAnOutwardCube() throws Exception {
         WindingAudit audit = new WindingAudit();
-        audit.audit(() -> NodeGraphRuntime.fromSource(MIRRORED_DSL), "scratch.dsl", "mirrored",
+        audit.audit(() -> GeometryFixtures.graph("mirrored_cube.dsl"), "scratch.dsl", "mirrored",
                 TransformGeometryNode.GEOMETRY_OUT.name, List.of("scratch.dsl:2"));
         assertEquals(0, audit.outputWinding[0], "a mirrored cube still winds outward");
         assertTrue(audit.origins.isEmpty(), "no node wound inward");
@@ -127,18 +127,18 @@ class WindingAuditTest {
      */
     private static HalfEdgeMesh pressedBox(float apexZ) {
         HalfEdgeMesh mesh = new HalfEdgeMesh();
-        float[][] square = { { 0, 0 }, { BOX_WIDTH, 0 }, { BOX_WIDTH, BOX_WIDTH }, { 0, BOX_WIDTH } };
-        int[] floor = new int[square.length];
-        int[] top = new int[square.length];
-        for (int corner = 0; corner < square.length; corner++) {
-            floor[corner] = mesh.addVertex(square[corner][0], square[corner][1], 0);
-            top[corner] = mesh.addVertex(square[corner][0], square[corner][1], 1);
+        var square = GeometryFixtures.unitSquare();
+        int[] floor = new int[square.size()];
+        int[] top = new int[square.size()];
+        for (int corner = 0; corner < square.size(); corner++) {
+            floor[corner] = mesh.addVertex(square.get(corner, 0) * BOX_WIDTH, square.get(corner, 1) * BOX_WIDTH, 0);
+            top[corner] = mesh.addVertex(square.get(corner, 0) * BOX_WIDTH, square.get(corner, 1) * BOX_WIDTH, 1);
         }
         int apex = mesh.addVertex(APEX_X, APEX_Y, apexZ);
         mesh.addFace(floor[0], floor[2], floor[1]);
         mesh.addFace(floor[0], floor[3], floor[2]);
-        for (int corner = 0; corner < square.length; corner++) {
-            int next = (corner + 1) % square.length;
+        for (int corner = 0; corner < square.size(); corner++) {
+            int next = (corner + 1) % square.size();
             mesh.addFace(floor[corner], floor[next], top[next], top[corner]);
             mesh.addFace(top[corner], top[next], apex);
         }
@@ -156,21 +156,13 @@ class WindingAuditTest {
      * @return the tetrahedron
      */
     private static HalfEdgeMesh tetrahedron(float corner, float size, boolean insideOut) {
-        HalfEdgeMesh mesh = new HalfEdgeMesh();
-        int origin = mesh.addVertex(corner, corner, corner);
-        int alongX = mesh.addVertex(corner + size, corner, corner);
-        int alongY = mesh.addVertex(corner, corner + size, corner);
-        int alongZ = mesh.addVertex(corner, corner, corner + size);
-        int[][] faces = { { origin, alongY, alongX }, { origin, alongX, alongZ }, { origin, alongZ, alongY },
-            { alongX, alongY, alongZ } };
-        for (int[] face : faces) {
-            if (insideOut) {
-                mesh.addFace(face[2], face[1], face[0]);
-            } else {
-                mesh.addFace(face[0], face[1], face[2]);
-            }
+        HalfEdgeMesh mesh = (HalfEdgeMesh) GeometryFixtures.geometry("placed_simplex.dsl", Map.of("placed.translation", new Vector3Value(corner, corner, corner),
+                "placed.scale", new Vector3Value(size, size, size))).mesh();
+        if (!insideOut) {
+            return mesh;
         }
-        mesh.computeNormals();
-        return mesh;
+        int[] corners = mesh.triangulate(TriangulationRule.FAN, null);
+        HalfEdgeMeshOps.reverseWinding(corners, 0, 3, mesh.faceCount());
+        return HalfEdgeMeshOps.bulkAllocate(mesh.packedPositions(null), corners, 3);
     }
 }

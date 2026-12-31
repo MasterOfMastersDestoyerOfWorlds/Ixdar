@@ -20,10 +20,7 @@ class CurveSampleTest {
 
     @Test
     void sampleNormal() throws Exception {
-        NodeGraphRuntime runtime = NodeGraphRuntime.fromSource("""
-                path = circle_curve(radius=2)
-                sample = resample_curve(curve=path.curve, mode=AT_FACTOR, at=0.25)
-                """);
+        NodeGraphRuntime runtime = GeometryFixtures.graph("curve_sample.dsl");
         Vector3Value normal = (Vector3Value) runtime.executeGraphResult("sample", "normal");
         assertEquals(1f, normal.x() * normal.x() + normal.y() * normal.y() + normal.z() * normal.z(), 1e-5);
     }
@@ -42,9 +39,10 @@ class CurveSampleTest {
         assertThrows(IllegalArgumentException.class, () -> sample(2, FACTOR, 0f));
     }
 
+    /** Insert the zero-length segment after the node has merged repeated controls. */
     private static Vector3Value sample(int spline, String mode, float at) {
-        PackedPoints open = PackedPoints.view(new float[] {0,0,0, 1,0,0, 1,0,0, 4,0,0}, 0, 3);
-        PackedPoints loop = PackedPoints.view(new float[] {0,5,0, 1,5,0, 1,6,0, 0,6,0}, 0, 3);
+        PackedPoints open = GeometryFixtures.points(0, 0, 0, 1, 0, 0, 4, 0, 0).gather(new int[] {0, 1, 1, 2});
+        PackedPoints loop = GeometryFixtures.planar(new float[] {0, 5, 1, 5, 1, 6, 0, 6}, true).positions;
         CurveGeometry curves = CurveGeometry.of(List.of(open, loop), new boolean[] {false, true});
         ResampleCurveNode node = new ResampleCurveNode();
         MapNodeContext context = new MapNodeContext(node);

@@ -191,11 +191,8 @@ class CoincidentCrossingNodeTest {
      * @return the two-triangle fan
      */
     private static HalfEdgeMesh buildFan() {
-        PackedPoints positions = new PackedPoints(4);
-        positions.set(0, (float) SHARED_U, (float) SHARED_V, 0f);
-        positions.set(1, -43f, 10f, 0f);
-        positions.set(2, -43f, 11f, 0f);
-        positions.set(3, -45f, 10.2f, 0f);
+        PackedPoints positions = GeometryFixtures.points((float) SHARED_U, (float) SHARED_V, 0,
+                -43, 10, 0, -43, 11, 0, -45, 10.2f, 0);
         int[] faceIndices = { 0, 1, 2, 0, 2, 3 };
         return HalfEdgeMeshOps.buildFromIndexedMesh(positions, faceIndices);
     }

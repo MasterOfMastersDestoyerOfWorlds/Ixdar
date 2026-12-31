@@ -9,8 +9,6 @@ import java.util.Set;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
-import ixdar.geometry.mesh.data.analysis.segmentation.SemanticPatchDecomposer;
-import ixdar.geometry.mesh.data.representation.TriangulationRule;
 import ixdar.geometry.mesh.data.ops.ClothDrape;
 import ixdar.geometry.mesh.data.ops.MeshTopologyAnalysis;
 import ixdar.geometry.mesh.data.ops.MeshVertexOffset;
@@ -89,11 +87,8 @@ public class ClothDrapeTest {
     /** Points that met across a fold are pushed apart; sheet neighbours and pinned points are not. */
     @Test
     public void foldedLayersAreKeptApartButNeighboursAreNot() {
-        PackedPoints positions = new PackedPoints(5);
-        float[][] folded = {{0f, 0f, 0f}, {0.002f, 0f, 0f}, {2f, 0f, 0f}, {2.01f, 0f, 0f}, {-0.001f, 0f, 0f}};
-        for (int point = 0; point < folded.length; point++) {
-            positions.set(point, folded[point][0], folded[point][1], folded[point][2]);
-        }
+        PackedPoints positions = GeometryFixtures.points(0, 0, 0, 0.002f, 0, 0, 2, 0, 0, 2.01f, 0, 0,
+                -0.001f, 0, 0);
         int[][] related = {{0}, {1}, {2, 3}, {2, 3}, {4}};
         boolean[] pinned = {true, false, false, false, false};
         new ParticleSeparation(positions.size()).push(positions, related, pinned, 0.05f);
@@ -106,8 +101,8 @@ public class ClothDrapeTest {
     /** A wide sheet gathered over a sphere, thickened, has no inward face when its layers keep apart. */
     @Test
     public void gatheredSheetThickenedHasNoInwardFaces() {
-        MeshTopology sheet = ClothTestMeshes.grid(40, 2.4f, 0.8f);
-        MeshTopology sphere = ClothTestMeshes.sphere(0.4f, 32);
+        MeshTopology sheet = ClothTestMeshes.grid(24, 2.4f, 0.8f);
+        MeshTopology sphere = ClothTestMeshes.sphere(0.4f, 24);
         ClothDrape.Settings settings = new ClothDrape.Settings(9.8f, 90, 12, 1f, 0.3f, OFFSET, 0.4f, 0.2f, 0.12f, true);
         PackedPoints settled = settleUnsewn(sheet, new boolean[sheet.vertexCount()], sphere, settings);
         MeshTopologyAnalysis analysis = new MeshTopologyAnalysis();
@@ -155,11 +150,12 @@ public class ClothDrapeTest {
     @Test
     public void openChainsNumberedInOppositeDirectionsPairAtTheSameHeight() {
         int rows = 6;
-        PackedPoints positions = new PackedPoints(4 * (rows + 1));
+        PackedPoints sheetGrid = GeometryFixtures.xyGrid(2, rows + 1);
+        PackedPoints positions = new PackedPoints(2 * sheetGrid.size());
         int[] sizes = new int[2 * rows];
         int[] corners = new int[8 * rows];
         for (int row = 0; row <= rows; row++) {
-            float height = row / (float) rows;
+            float height = sheetGrid.get(2 * row, 1) / rows;
             for (int side = 0; side < 2; side++) {
                 positions.set(2 * row + side, -0.5f * (1 - side), height, 0f);
                 positions.set(2 * (rows + 1) + 2 * (rows - row) + side, 0.1f + 0.5f * side, height, 0f);

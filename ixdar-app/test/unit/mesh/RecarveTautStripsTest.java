@@ -328,11 +328,7 @@ class RecarveTautStripsTest {
      * @return a working copy of that strip
      */
     private EmbeddedMeshTopology stripTopology() {
-        PackedPoints positions = new PackedPoints(ROW_VERTICES * 2);
-        for (int column = 0; column < ROW_VERTICES; column++) {
-            positions.set(column, column, 0f, 0f);
-            positions.set(ROW_VERTICES + column, column, 1.0f, 0f);
-        }
+        PackedPoints positions = GeometryFixtures.strip(ROW_VERTICES, 0);
         List<Integer> faces = new ArrayList<>();
         for (int column = 0; column < ROW_VERTICES - 1; column++) {
             faces.add(column);

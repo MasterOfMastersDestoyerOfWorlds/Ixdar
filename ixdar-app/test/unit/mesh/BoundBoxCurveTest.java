@@ -18,7 +18,7 @@ class BoundBoxCurveTest {
     @Test
     void curveOnlyGeometryHasABox() {
         GeometryBundle curves = GeometryBundle.empty().withSlot(CurveGeometry.SLOT,
-                CurveGeometry.planar(new float[] {-2f, 1f, 3f, 1f, 3f, 4f, -2f, 4f}, true));
+                GeometryFixtures.planar(new float[] {-2f, 1f, 3f, 1f, 3f, 4f, -2f, 4f}, true));
         BoundBoxNode node = new BoundBoxNode();
         MapNodeContext context = new MapNodeContext(node);
         context.setInput(BoundBoxNode.GEOMETRY.name, curves);

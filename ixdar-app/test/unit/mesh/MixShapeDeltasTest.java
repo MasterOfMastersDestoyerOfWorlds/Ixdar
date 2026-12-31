@@ -26,7 +26,6 @@ import ixdar.nodegraph.nodes.data.LoadMeshNode;
 import ixdar.nodegraph.nodes.modifier.ApplyShapeDeltaNode;
 import ixdar.nodegraph.nodes.modifier.MixShapeDeltasNode;
 import ixdar.nodegraph.nodes.modifier.ShapeDeltaNode;
-import ixdar.nodegraph.nodes.primitives.GridMeshNode;
 
 class MixShapeDeltasTest {
     private static final String IDENTITY = "identity,0,2,0,0;identity,4,0,4,0,0.5";
@@ -34,7 +33,7 @@ class MixShapeDeltasTest {
     private static final String SINGLE = "identity=1";
     private static final String BOTH = "identity=0.5;open=-1";
     private static final String FILE = "example.shape";
-    private final GeometryBundle rest = GeometryBundle.ofMesh(GridMeshNode.build(2, 2, 1, 1, false));
+    private final GeometryBundle rest = GeometryFixtures.geometry("grid.dsl");
     private final MapNodeContext context = new MapNodeContext(new MixShapeDeltasNode())
             .with(MixShapeDeltasNode.GEOMETRY, rest);
     private final String header = context.eval().output(MixShapeDeltasNode.TOPOLOGY, String.class) + ";";
@@ -96,8 +95,9 @@ class MixShapeDeltasTest {
     void checksConnectivityOnCacheHit() {
         blend(IDENTITY, SINGLE);
         var other = new HalfEdgeMesh();
-        for (int vertex = 0; vertex < 9; vertex++) {
-            other.addVertex(vertex % 3, 0, vertex / 3);
+        var grid = GeometryFixtures.xyGrid(3, 3);
+        for (int vertex = 0; vertex < grid.size(); vertex++) {
+            other.addVertex(grid.get(vertex, 0), 0, grid.get(vertex, 1));
         }
         other.addFace(1, 2, 5, 4);
         other.addFace(0, 1, 4, 3);
@@ -153,7 +153,7 @@ class MixShapeDeltasTest {
         assertEquals(1, delta.indices.size());
         second.with(ShapeDeltaNode.NAME, "identity");
         assertThrows(IllegalArgumentException.class, second::eval);
-        apply.with(ApplyShapeDeltaNode.GEOMETRY, GeometryBundle.ofMesh(GridMeshNode.build(1, 1, 1, 1, false)));
+        apply.with(ApplyShapeDeltaNode.GEOMETRY, GeometryFixtures.geometry("tile.dsl"));
         assertThrows(IllegalArgumentException.class, apply::eval);
     }
 

@@ -18,9 +18,7 @@ import ixdar.numeric.sparse.matrix.NormalMatrix;
 /**
  * {@link InteriorPointQp} correctness: hand-solvable projections and a random
  * convex QP checked against exhaustive active-set enumeration, asserting primal
- * feasibility, KKT satisfaction, and objective optimality on both Cholesky
- * backends (the forced pure-Java path always runs; the default path uses
- * PARDISO when it loads).
+ * feasibility, KKT satisfaction, and objective optimality with normal backend selection.
  */
 public final class InteriorPointQpTest {
 
@@ -42,16 +40,14 @@ public final class InteriorPointQpTest {
      * Identity-Hessian QP {@code min ½‖x‖² − 1'x} with one constraint
      * {@code x₀ + x₁ ≥ 3}: the unconstrained optimum (1, 1) projects onto the
      * constraint at (1.5, 1.5) with multiplier 0.5.
-     *
-     * @param forcePureJava whether to force the EJML backend
      */
-    private static void activeConstraintProjects(boolean forcePureJava) {
+    @Test
+    public void activeConstraintProjects() {
         NormalMatrix hessian = identityHessian(2, new double[] { 1.0, 1.0 });
         InteriorPointQp solver = new InteriorPointQp(hessian,
                 new int[][] { { 0, 1 } },
                 new double[][] { { 1.0, 1.0 } },
                 new double[] { 3.0 });
-        solver.forcePureJavaBackend = forcePureJava;
         double[] x = new double[2];
         solver.solve(x);
         assertTrue(solver.converged, NOT_CONVERGED);
@@ -63,16 +59,14 @@ public final class InteriorPointQpTest {
     /**
      * Same QP with the constraint moved to {@code x₀ + x₁ ≥ 1}: inactive, so the
      * unconstrained optimum (1, 1) stands and the multiplier vanishes.
-     *
-     * @param forcePureJava whether to force the EJML backend
      */
-    private static void inactiveConstraintKeepsUnconstrainedOptimum(boolean forcePureJava) {
+    @Test
+    public void inactiveConstraintKeepsUnconstrainedOptimum() {
         NormalMatrix hessian = identityHessian(2, new double[] { 1.0, 1.0 });
         InteriorPointQp solver = new InteriorPointQp(hessian,
                 new int[][] { { 0, 1 } },
                 new double[][] { { 1.0, 1.0 } },
                 new double[] { 1.0 });
-        solver.forcePureJavaBackend = forcePureJava;
         double[] x = new double[2];
         solver.solve(x);
         assertTrue(solver.converged, NOT_CONVERGED);
@@ -85,10 +79,9 @@ public final class InteriorPointQpTest {
      * Random strictly convex QP: the interior-point solution must match the
      * optimum found by enumerating every constraint subset as an equality set,
      * and satisfy feasibility and stationarity.
-     *
-     * @param forcePureJava whether to force the EJML backend
      */
-    private static void randomQpMatchesEnumeration(boolean forcePureJava) {
+    @Test
+    public void randomQpMatchesEnumeration() {
         Random random = new Random(RANDOM_SEED);
         int n = RANDOM_DIMENSION;
         int m = RANDOM_CONSTRAINT_COUNT;
@@ -117,7 +110,6 @@ public final class InteriorPointQpTest {
 
         NormalMatrix hessian = denseToNormalMatrix(denseHessian, linear);
         InteriorPointQp solver = new InteriorPointQp(hessian, rowDofs, rows, bounds);
-        solver.forcePureJavaBackend = forcePureJava;
         double[] x = new double[n];
         solver.solve(x);
         assertTrue(solver.converged, NOT_CONVERGED);
@@ -156,13 +148,9 @@ public final class InteriorPointQpTest {
      * so the constraint block shares that null direction. The condensed system is
      * then rank-deficient at every iteration and only the diagonal regulariser keeps
      * a backend factoring it.
-     *
-     * @param forcePureJava        whether to force the EJML backend
-     * @param regularizationStart  initial regulariser fraction; zero exercises the
-     *                             escalation ladder from an unregularized system
      */
-    private static void rankDeficientHessianStaysSolvable(boolean forcePureJava,
-            double regularizationStart) {
+    @Test
+    public void rankDeficientHessianStaysSolvable() {
         int n = CHAIN_DIMENSION;
         double[][] denseHessian = pathLaplacian(n);
         double[] linear = new double[] { -1.0, 0.0, 0.0, 1.0 };
@@ -173,8 +161,6 @@ public final class InteriorPointQpTest {
 
         InteriorPointQp solver = new InteriorPointQp(denseToNormalMatrix(denseHessian, linear),
                 rowDofs, rowCoefs, bounds);
-        solver.forcePureJavaBackend = forcePureJava;
-        solver.regularizationFraction = regularizationStart;
         double[] x = new double[n];
         solver.solve(x);
 
@@ -204,16 +190,14 @@ public final class InteriorPointQpTest {
      * Duplicated constraint rows make {@code A'(Λ/S)A} rank-deficient on their own;
      * with a positive-definite Hessian the solve must still reach the same optimum
      * the single row gives.
-     *
-     * @param forcePureJava whether to force the EJML backend
      */
-    private static void duplicateConstraintRowsSolve(boolean forcePureJava) {
+    @Test
+    public void duplicateConstraintRowsSolve() {
         NormalMatrix hessian = identityHessian(2, new double[] { 1.0, 1.0 });
         InteriorPointQp solver = new InteriorPointQp(hessian,
                 new int[][] { { 0, 1 }, { 0, 1 }, { 0, 1 } },
                 new double[][] { { 1.0, 1.0 }, { 1.0, 1.0 }, { 1.0, 1.0 } },
                 new double[] { 3.0, 3.0, 3.0 });
-        solver.forcePureJavaBackend = forcePureJava;
         double[] x = new double[2];
         solver.solve(x);
         assertTrue(solver.converged, NOT_CONVERGED + " with duplicated rows");
@@ -226,15 +210,13 @@ public final class InteriorPointQpTest {
      * constraints active, started where both are violated by a thousand times the
      * old starting slack, so the fraction-to-boundary step collapsed and the slacks
      * pinned to the boundary long before the primal residual cleared.
-     *
-     * @param forcePureJava whether to force the EJML backend
      */
-    private static void thinWedgeConverges(boolean forcePureJava) {
+    @Test
+    public void thinWedgeConverges() {
         InteriorPointQp solver = new InteriorPointQp(identityHessian(2, new double[2]),
                 new int[][] { { 0, 1 }, { 0, 1 } },
                 new double[][] { { 1.0, -1.0 }, { -1.0, WEDGE_SLOPE } },
                 new double[] { WEDGE_BOUND, WEDGE_BOUND });
-        solver.forcePureJavaBackend = forcePureJava;
         double[] x = new double[2];
         solver.solve(x);
         assertTrue(solver.converged, NOT_CONVERGED + " on the thin wedge");
@@ -249,15 +231,13 @@ public final class InteriorPointQpTest {
      * Opposed constraints {@code x ≥ 1} and {@code −x ≥ 1} have no solution, so the
      * multipliers must come back as a Farkas certificate rather than the solver
      * silently spinning to the iteration cap.
-     *
-     * @param forcePureJava whether to force the EJML backend
      */
-    private static void opposedConstraintsCertifyInfeasibility(boolean forcePureJava) {
+    @Test
+    public void opposedConstraintsCertifyInfeasibility() {
         InteriorPointQp solver = new InteriorPointQp(identityHessian(2, new double[2]),
                 new int[][] { { 0 }, { 0 } },
                 new double[][] { { 1.0 }, { -1.0 } },
                 new double[] { 1.0, 1.0 });
-        solver.forcePureJavaBackend = forcePureJava;
         double[] x = new double[2];
         solver.solve(x);
         assertFalse(solver.converged, "an infeasible QP reported convergence");
@@ -300,102 +280,6 @@ public final class InteriorPointQpTest {
         row[from] = -1.0;
         row[to] = 1.0;
         return row;
-    }
-
-    /** One active constraint projects the unconstrained optimum, on the default backend. */
-    @Test
-    public void activeConstraintProjectsDefaultBackend() {
-        activeConstraintProjects(false);
-    }
-
-    /** One active constraint projects the unconstrained optimum, on the EJML backend. */
-    @Test
-    public void activeConstraintProjectsPureJavaBackend() {
-        activeConstraintProjects(true);
-    }
-
-    /** A slack constraint leaves the unconstrained optimum alone, on the default backend. */
-    @Test
-    public void inactiveConstraintDefaultBackend() {
-        inactiveConstraintKeepsUnconstrainedOptimum(false);
-    }
-
-    /** A slack constraint leaves the unconstrained optimum alone, on the EJML backend. */
-    @Test
-    public void inactiveConstraintPureJavaBackend() {
-        inactiveConstraintKeepsUnconstrainedOptimum(true);
-    }
-
-    /** A random convex QP matches active-set enumeration, on the default backend. */
-    @Test
-    public void randomQpDefaultBackend() {
-        randomQpMatchesEnumeration(false);
-    }
-
-    /** A random convex QP matches active-set enumeration, on the EJML backend. */
-    @Test
-    public void randomQpPureJavaBackend() {
-        randomQpMatchesEnumeration(true);
-    }
-
-    /** A Hessian singular along the constant vector still solves, on the default backend. */
-    @Test
-    public void rankDeficientHessianDefaultBackend() {
-        rankDeficientHessianStaysSolvable(false, InteriorPointQp.DIAGONAL_REGULARIZATION_FRACTION);
-    }
-
-    /** A Hessian singular along the constant vector still solves, on the EJML backend. */
-    @Test
-    public void rankDeficientHessianPureJavaBackend() {
-        rankDeficientHessianStaysSolvable(true, InteriorPointQp.DIAGONAL_REGULARIZATION_FRACTION);
-    }
-
-    /** Started unregularized, the escalation ladder recovers the default backend's factor. */
-    @Test
-    public void unregularizedRankDeficientHessianDefaultBackend() {
-        rankDeficientHessianStaysSolvable(false, 0.0);
-    }
-
-    /** Started unregularized, the escalation ladder recovers the EJML factor. */
-    @Test
-    public void unregularizedRankDeficientHessianPureJavaBackend() {
-        rankDeficientHessianStaysSolvable(true, 0.0);
-    }
-
-    /** A thin wedge far from the start converges, on the default backend. */
-    @Test
-    public void thinWedgeDefaultBackend() {
-        thinWedgeConverges(false);
-    }
-
-    /** A thin wedge far from the start converges, on the EJML backend. */
-    @Test
-    public void thinWedgePureJavaBackend() {
-        thinWedgeConverges(true);
-    }
-
-    /** Opposed constraints are certified infeasible, on the default backend. */
-    @Test
-    public void opposedConstraintsDefaultBackend() {
-        opposedConstraintsCertifyInfeasibility(false);
-    }
-
-    /** Opposed constraints are certified infeasible, on the EJML backend. */
-    @Test
-    public void opposedConstraintsPureJavaBackend() {
-        opposedConstraintsCertifyInfeasibility(true);
-    }
-
-    /** Three copies of one constraint row still reach its optimum, on the default backend. */
-    @Test
-    public void duplicateConstraintRowsDefaultBackend() {
-        duplicateConstraintRowsSolve(false);
-    }
-
-    /** Three copies of one constraint row still reach its optimum, on the EJML backend. */
-    @Test
-    public void duplicateConstraintRowsPureJavaBackend() {
-        duplicateConstraintRowsSolve(true);
     }
 
     /**

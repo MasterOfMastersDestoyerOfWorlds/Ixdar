@@ -1,0 +1,5 @@
+ball = icosphere(radius=1.0, subdivisions=1)
+leaf = mesh_grid(u_tiles=1, v_tiles=1, u_tile_size=0.1, v_tile_size=0.1)
+normals = input_normal(geometry=ball.mesh)
+align = align_rotation_to_vector(vector=normals.normal)
+placed = instance_on_points(points=ball.mesh, instance=leaf.mesh, rotation=align.rotation)

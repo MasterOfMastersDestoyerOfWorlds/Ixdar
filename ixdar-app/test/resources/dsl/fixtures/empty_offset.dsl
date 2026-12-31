@@ -1,0 +1,1 @@
+empty = offset_curve()

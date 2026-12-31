@@ -51,11 +51,7 @@ class FeatureCornerSplitTest {
      */
     @Test
     void creaseTrianglesArePrunedThenSplitAndThePruningSurvivesTheSplits() {
-        PackedPoints positions = new PackedPoints(TETRAHEDRON_CORNERS);
-        positions.set(0, 1f, 1f, 1f);
-        positions.set(1, 1f, -1f, -1f);
-        positions.set(2, -1f, 1f, -1f);
-        positions.set(3, -1f, -1f, 1f);
+        PackedPoints positions = GeometryFixtures.points(1f, 1f, 1f, 1f, -1f, -1f, -1f, 1f, -1f, -1f, -1f, 1f);
         HalfEdgeMesh tetrahedron = HalfEdgeMeshOps.buildFromIndexedMesh(positions,
                 new int[] {0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2});
         tetrahedron.computeNormals();
@@ -80,11 +76,7 @@ class FeatureCornerSplitTest {
      * @return the square, its normals computed
      */
     private static HalfEdgeMesh square() {
-        PackedPoints positions = new PackedPoints(SQUARE_CORNERS);
-        positions.set(0, 0f, 0f, 0f);
-        positions.set(1, 1f, 0f, 0f);
-        positions.set(2, 1f, 1f, 0f);
-        positions.set(3, 0f, 1f, 0f);
+        PackedPoints positions = GeometryFixtures.points(0f, 0f, 0f, 1f, 0f, 0f, 1f, 1f, 0f, 0f, 1f, 0f);
         HalfEdgeMesh mesh = HalfEdgeMeshOps.buildFromIndexedMesh(positions, new int[] {0, 1, 2, 0, 2, 3});
         mesh.computeNormals();
         return mesh;

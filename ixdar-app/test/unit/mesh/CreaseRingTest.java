@@ -97,8 +97,7 @@ class CreaseRingTest {
 
     @Test
     void disconnectedFansShareAnAngleSumButOnlyTheReferenceFanHasSignposts() {
-        float[] xyz = { 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0, 0, 0, -1, 0 };
-        PackedPoints points = PackedPoints.view(xyz, 0, XYZ);
+        PackedPoints points = GeometryFixtures.points(0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0, 0, 0, -1, 0);
         int[] corners = { 0, 1, 2, 0, 3, 4 };
         SurfaceMetric metric = SurfaceMetric.of(ArrayMesh.fromDecoded(points, null, corners, XYZ));
         int first = metric.faceHalfEdge[0];
@@ -110,10 +109,7 @@ class CreaseRingTest {
 
     @Test
     void indexedAnalysisMatchesAnOpenTubeAndClosedTetrahedron() {
-        PackedPoints tetrahedron = new PackedPoints(4);
-        tetrahedron.set(1, 1f, 0f, 0f);
-        tetrahedron.set(2, 0f, 1f, 0f);
-        tetrahedron.set(3, 0f, 0f, 1f);
+        PackedPoints tetrahedron = GeometryFixtures.simplex().packedPositions(null);
         int[] shell = { 0, 1, 2, 2, 1, 3, 0, 2, 3, 1, 0, 3 };
         for (MeshTopology mesh : List.of(NOTCHED, HalfEdgeMeshOps.bulkAllocate(tetrahedron, shell, XYZ))) {
             ArrayMesh array = ArrayMesh.fromDecoded(mesh.packedPositions(null), null,
@@ -176,7 +172,8 @@ class CreaseRingTest {
     @Test
     void triangleCopyKeepsSeparateSidesAtAnEdgeSharedByThreeFaces() {
         int[] ids = {0, 1, 2, 1, 0, 3, 0, 1, 4};
-        MeshTopology mesh = new ArrayMesh(new PackedPoints(5), null, ids, XYZ);
+        MeshTopology mesh = new ArrayMesh(GeometryFixtures.points(0, 0, 0, 1, 0, 0, 0, 1, 0,
+                0, -1, 0, 0, 0, 1), null, ids, XYZ);
         int[] tails = new int[2 * mesh.edgeCount()];
         int[] next = new int[tails.length];
         int[] faces = new int[tails.length];
@@ -200,9 +197,7 @@ class CreaseRingTest {
 
     @Test
     void indexedProjectionReusesTheTreeUntilItsTargetChanges() {
-        PackedPoints positions = new PackedPoints(XYZ);
-        positions.set(1, 1f, 0f, 0f);
-        positions.set(2, 0f, 1f, 0f);
+        PackedPoints positions = GeometryFixtures.rightTriangle(1).packedPositions(null);
         int[] triangle = { 0, 1, 2 };
         ArrayMesh target = ArrayMesh.fromDecoded(positions, null, triangle, XYZ);
         PackedPoints origins = PackedPoints.view(new float[] {0.25f, 0.25f, 1f}, 0, XYZ);
@@ -531,9 +526,9 @@ class CreaseRingTest {
      * {@link #WAVE_LOBES} lobes round it, a groove no plane follows.
      */
     private static MeshTopology wavedTube(double depth, double wave) {
-        PackedPoints positions = new PackedPoints(TUBE_SIDES * TUBE_RINGS);
+        PackedPoints positions = GeometryFixtures.axialRows(TUBE_SIDES, TUBE_RINGS, TUBE_RADIUS, TUBE_HALF_LENGTH);
         for (int ring = 0; ring < TUBE_RINGS; ring++) {
-            double x = -TUBE_HALF_LENGTH + 2.0 * TUBE_HALF_LENGTH * ring / (TUBE_RINGS - 1);
+            double x = positions.get(ring * TUBE_SIDES, 0);
             for (int side = 0; side < TUBE_SIDES; side++) {
                 double angle = 2.0 * Math.PI * side / TUBE_SIDES;
                 double fromNotch = (x - notchX(angle, wave)) / NOTCH_WIDTH;
@@ -651,14 +646,8 @@ class CreaseRingTest {
     /** A curve no spline the trace allows comes near: the re-fit refuses and says why. */
     @Test
     void theRefitRefusesWhenNoGeodesicSplineReachesTheTolerance() {
-        PackedPoints square = new PackedPoints(4);
-        square.set(1, 1, 0, 0);
-        square.set(2, 1, 1, 0);
-        square.set(3, 0, 1, 0);
-        PackedPoints farPoints = new PackedPoints(3);
-        farPoints.set(0, 5, 5, 5);
-        farPoints.set(1, 6, 5, 5);
-        farPoints.set(2, 6, 6, 5);
+        PackedPoints square = GeometryFixtures.unitSquare();
+        PackedPoints farPoints = GeometryFixtures.points(5, 5, 5, 6, 5, 5, 6, 6, 5);
         TracedSurfacePath far = new TracedSurfacePath(farPoints, new int[] { -1, -1, -1 },
                 new int[] { -1, -1, -1 }, new double[3], true);
         GeodesicRefit refit = new GeodesicRefit();

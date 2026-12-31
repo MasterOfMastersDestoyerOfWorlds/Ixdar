@@ -33,6 +33,7 @@ import ixdar.nodegraph.nodes.geometry.ConvexHullNode;
 import ixdar.nodegraph.nodes.primitives.CubeMeshNode;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.scenes.mesh.MeshNodeViewerScene;
+import unit.mesh.GeometryFixtures;
 
 /** Figure-level checks exercise the packaged programs, including the complete curly groom. */
 public final class HairTubesGalleryBenchmark {
@@ -42,11 +43,7 @@ public final class HairTubesGalleryBenchmark {
             0, 0, 0, 0, 1, 0,
             1, 0, 0, 1, 0.2f, 0, 1, 1, 0
     };
-    private static final float[] CLOSING_EDGE_POINTS = {
-            0, 0, 0, 0, 0, 2, 0, 0, 1,
-            0, 0, 1, 0, 0, -1, 0, 0, -1, 0, 0, -2,
-            0, 0, -1, 0, 0, 0, 0, 0, 1
-    };
+    private static final int[] CLOSING_EDGE_INDICES = {0, 1, 2, 2, 3, 3, 4, 3, 0, 2};
     private static final float[] BOX_CONTACT_POINTS = {
             0, 2, 0, 0, 0.7f, 0, 0, 0.8f, 0,
             0, 2, 0, 0, -6, 0,
@@ -81,7 +78,10 @@ public final class HairTubesGalleryBenchmark {
     }
 
     private static CurveGeometry sampleStrands(int[] offsets, boolean[] closed, float[] xyz) {
-        var points = PackedPoints.view(xyz.clone(), 0, 3);
+        return sampleStrands(offsets, closed, GeometryFixtures.points(xyz));
+    }
+
+    private static CurveGeometry sampleStrands(int[] offsets, boolean[] closed, PackedPoints points) {
         float[] height = new float[points.size()];
         float[] group = new float[closed.length];
         for (int i = 0; i < height.length; i++) {
@@ -136,9 +136,10 @@ public final class HairTubesGalleryBenchmark {
 
     @Test
     void curveContactsRespectSegmentBoundsAndClosingEdges() throws Exception {
-        var surface = MeshLoader.indexedMesh(PackedPoints.view(new float[] {
-                -2, -2, 0, 2, -2, 0, 0, 2, 0 }, 0, 3), null, new int[] { 0, 1, 2 }, 3);
-        var curves = sampleStrands(new int[] {0, 3, 7, 10}, new boolean[] {false, true, false}, CLOSING_EDGE_POINTS);
+        var surface = MeshLoader.indexedMesh(GeometryFixtures.points(-2, -2, 0, 2, -2, 0, 0, 2, 0), null, new int[] { 0, 1, 2 }, 3);
+        var axis = GeometryFixtures.points(0, 0, 0, 0, 0, 2, 0, 0, 1, 0, 0, -1, 0, 0, -2);
+        var curves = sampleStrands(new int[] {0, 3, 7, 10}, new boolean[] {false, true, false},
+                axis.gather(CLOSING_EDGE_INDICES));
         var graph = NodeGraphRuntime.fromSource("base = cube(size=1.0)", Path.of("base.dsl"));
         graph.executeGraphResult("base", NodeGraphRuntime.RESULT);
         graph.node("base").setOutput("geometry", GeometryBundle.ofMesh(surface).withSlot(CurveGeometry.SLOT, curves));
@@ -185,12 +186,7 @@ public final class HairTubesGalleryBenchmark {
 
     @Test
     void convexHullClosesSeparatedTrianglesAndRejectsPlanarInput() {
-        var points = new PackedPoints(6);
-        for (int base : new int[] {0, 3}) {
-            points.set(base, 0, 0, base);
-            points.set(base + 1, 2, 0, base);
-            points.set(base + 2, 0, 2, base);
-        }
+        var points = GeometryFixtures.points(0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0, 3, 2, 0, 3, 0, 2, 3);
         var mesh = MeshLoader.indexedMesh(points, null, new int[] {0, 2, 1, 3, 4, 5}, 3);
         var context = new MapNodeContext(new ConvexHullNode());
         context.with(ConvexHullNode.GEOMETRY, GeometryBundle.ofMesh(mesh));

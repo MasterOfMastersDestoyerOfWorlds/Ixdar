@@ -10,7 +10,6 @@ import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.nodes.modifier.ExtrudeMeshNode;
-import ixdar.nodegraph.nodes.primitives.CubeMeshNode;
 
 /**
  * extrude_mesh moves faces along their outward normal for a positive offset and against it for a negative one, as its port doc
@@ -33,8 +32,7 @@ class ExtrudeMeshDirectionTest {
     }
 
     private static MeshTopology extruded(float offset, boolean region) {
-        GeometryBundle cube = new MapNodeContext(new CubeMeshNode()).with(CubeMeshNode.SIZE, 2f).eval()
-                .output(CubeMeshNode.MESH, GeometryBundle.class);
+        GeometryBundle cube = GeometryFixtures.geometry("cube.dsl");
         return new MapNodeContext(new ExtrudeMeshNode()).with(ExtrudeMeshNode.GEOMETRY, cube).with(ExtrudeMeshNode.OFFSET, offset)
                 .with(ExtrudeMeshNode.REGION, region).eval().output(ExtrudeMeshNode.GEOMETRY_OUT, GeometryBundle.class).mesh();
     }

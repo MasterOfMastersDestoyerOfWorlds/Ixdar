@@ -3,7 +3,6 @@ package unit.mesh;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Map;
 
@@ -14,9 +13,10 @@ import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.ops.MeshMergeByDistance;
 import ixdar.geometry.mesh.data.ops.MeshTopologyAnalysis;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
+import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
+import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.nodes.modifier.TriangulateMeshNode;
-import ixdar.nodegraph.runtime.NodeGraphRuntime;
 
 class FigureLibraryTest {
     private static final String PORT = "mesh";
@@ -24,7 +24,7 @@ class FigureLibraryTest {
     private static final float EXTENSION = 0.006f;
     private static final float RETRACTION = 0.003f;
     private static final float EPSILON = 1e-6f;
-    private static final int QUADS = 4;
+    private static final int GRID_FACE_COUNT = 4;
     private static final int SAMPLES = 9;
     private static final int GARMENT_OPENINGS = 4;
     private static final String FIRST = "first";
@@ -67,14 +67,12 @@ class FigureLibraryTest {
 
     @Test
     void keepsTheTriangleAndTakesTheShorterDiagonal() {
-        var input = new HalfEdgeMesh();
-        int a = input.addVertex(0, 0, 0);
-        int b = input.addVertex(2, 0, 0);
-        int c = input.addVertex(3, 1, 0);
-        int d = input.addVertex(0, 1, 0);
-        int e = input.addVertex(1, -1, 0);
-        input.addFace(a, b, c, d);
-        input.addFace(b, a, e);
+        var profile = GeometryFixtures.planar(new float[] {0, 0, 2, 0, 3, 1, 0, 1, 1, -1}, false).positions;
+        int a = 0;
+        int b = 1;
+        int c = 2;
+        int d = 3;
+        var input = HalfEdgeMeshOps.bulkAllocateMixed(profile, new int[] {4, 3}, new int[] {a, b, c, d, b, a, 4});
         var result = new MapNodeContext(new TriangulateMeshNode())
                 .with(TriangulateMeshNode.GEOMETRY, GeometryBundle.ofMesh(input))
                 .eval().output(TriangulateMeshNode.RESULT, GeometryBundle.class).mesh();
@@ -92,14 +90,7 @@ class FigureLibraryTest {
 
     @Test
     void changesBothSidesOfTheWaistEquallyAndKeepsNeutralAtRest() throws Exception {
-        var graph = NodeGraphRuntime.fromSource("""
-                from lib.figure import *
-                grid = mesh_grid(u_tiles=2, v_tiles=2, u_tile_size=0.1, v_tile_size=0.1)
-                rest = transform_geometry(geometry=grid.mesh, translation=<0,1.085,0>)
-                neutral = torso_shape(source=rest.geometry)
-                lean = torso_shape(source=rest.geometry, waist=-0.1)
-                broad = torso_shape(source=rest.geometry, waist=0.1)
-                """, Path.of("src/main/resources/dsl/torso_test.dsl").toAbsolutePath());
+        var graph = GeometryFixtures.graph("torso_shape.dsl");
         var results = new ArrayList<Vector3f>();
         for (String name : new String[] {REST, "neutral", "lean", "broad"}) {
             var bundle = (GeometryBundle) graph.executeGraphResult(name, name.equals(REST) ? "geometry" : PORT);
@@ -115,20 +106,11 @@ class FigureLibraryTest {
 
     @Test
     void swapsFacesOnTheSameTriangulatedRestSurface() throws Exception {
-        var graph = NodeGraphRuntime.fromSource("""
-                from lib.figure import *
-                from lib.face import *
-                grid = mesh_grid(u_tiles=2, v_tiles=2, u_tile_size=0.1, v_tile_size=0.1)
-                rest = transform_geometry(geometry=grid.mesh, translation=<0,1.643,0.128>)
-                split = triangulate_mesh(geometry=rest.geometry)
-                torso = torso_shape(source=split.geometry, waist=0.1, chest=0.1)
-                first = angular_face(source=torso.mesh)
-                second = broad_face(source=torso.mesh)
-                """, Path.of("src/main/resources/dsl/figure_probe.dsl").toAbsolutePath());
+        var graph = GeometryFixtures.graph("figure_probe.dsl");
         var first = ((GeometryBundle) graph.executeGraphResult(FIRST, PORT)).mesh();
         var second = ((GeometryBundle) graph.executeGraphResult(SECOND, PORT)).mesh();
         assertEquals(SAMPLES, first.vertexCount());
-        assertEquals(2 * QUADS, first.faceCount());
+        assertEquals(2 * GRID_FACE_COUNT, first.faceCount());
         assertEquals(first.faceCount(), second.faceCount());
         int tips = 0;
         for (int index = 0; index < first.vertexCount(); index++) {

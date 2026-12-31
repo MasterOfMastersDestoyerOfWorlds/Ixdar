@@ -136,7 +136,7 @@ class ArcPivotTransitCorridorTest {
      * @return the grid as a half-edge mesh
      */
     private HalfEdgeMesh buildGrid() {
-        return GridMeshNode.triangulated(COLUMNS, ROWS);
+        return GeometryFixtures.triangulatedGrid(COLUMNS, ROWS);
     }
 
     /**

@@ -42,12 +42,7 @@ class GraphTopologyLoadTest {
 
     @Test
     void mixedFacesShareEdgesAndWrapCornersWithinEachPolygon() {
-        PackedPoints points = new PackedPoints(5);
-        points.set(0, 0, 0, 0);
-        points.set(1, 1, 0, 0);
-        points.set(2, 0, 1, 0);
-        points.set(3, 0, -1, 0);
-        points.set(4, 1, -1, 0);
+        PackedPoints points = GeometryFixtures.points(0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1, 0, 1, -1, 0);
         int[] corners = {0, 1, 2, 1, 0, 3, 4};
         ArrayMesh mesh = new ArrayMesh(points, null, corners, new int[] {3, 4});
         mesh.computeNormals();
@@ -74,8 +69,7 @@ class GraphTopologyLoadTest {
 
     @Test
     void readViewsRetainOriginalIdsAndIsolateOwnedCopies() {
-        PackedPoints points = PackedPoints.view(new float[] {
-                0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0}, 0, PackedPoints.XYZ);
+        PackedPoints points = GeometryFixtures.unitSquare();
         int[] corners = {0, 1, 2, 0, 2, 3};
         ArrayMesh array = new ArrayMesh(points, null, corners, 3);
         HalfEdgeMesh editable = HalfEdgeMeshOps.bulkAllocateMixed(points.copy(), new int[] {3, 3}, corners.clone());
@@ -114,7 +108,7 @@ class GraphTopologyLoadTest {
 
     @Test
     void mixedFanPreservesPolygonAndTriangleOrder() {
-        HalfEdgeMesh mesh = HalfEdgeMeshOps.bulkAllocateMixed(new PackedPoints(5), new int[] {4, 3},
+        HalfEdgeMesh mesh = HalfEdgeMeshOps.bulkAllocateMixed(GeometryFixtures.quadWithTip(), new int[] {4, 3},
                 new int[] {0, 1, 2, 3, 3, 2, 4});
         int[] faces = new int[3];
         TriangleView view = mesh.readTriangles(faces);
@@ -231,12 +225,8 @@ class GraphTopologyLoadTest {
     }
 
     private static ArrayMesh twoQuadStrip() {
-        PackedPoints positions = new PackedPoints();
-        for (int row = 0; row < 2; row++) {
-            for (int column = 0; column < 3; column++) {
-                positions.append(column, row, 0);
-            }
-        }
+        PackedPoints positions = GeometryFixtures.points(0, 0, 0, 1, 0, 0, 2, 0, 0,
+                0, 1, 0, 1, 1, 0, 2, 1, 0);
         return new ArrayMesh(positions, null, new int[] {0, 1, 4, 3, 1, 2, 5, 4}, 4);
     }
 

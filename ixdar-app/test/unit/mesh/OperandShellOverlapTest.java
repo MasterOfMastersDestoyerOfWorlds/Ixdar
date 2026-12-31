@@ -4,49 +4,36 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Map;
+
 import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.csg.OperandShellOverlap;
 import ixdar.geometry.mesh.csg.QuadTriangulation;
-import ixdar.geometry.mesh.data.representation.HalfEdgeMeshOps;
-import ixdar.geometry.mesh.data.representation.PackedPoints;
-import ixdar.geometry.mesh.quadlayout.extraction.ExtractedQuadMesh;
+import ixdar.nodegraph.field.Vector3Value;
 
 /**
- * Operands of axis-aligned cubes, built from arrays: only shells that pass through each other are
+ * Operands of axis-aligned cubes, joined without welding: only shells that pass through each other are
  * grouped; one shell, apart, flush or nested shells are not.
  */
 public final class OperandShellOverlapTest {
 
-    private static final int CUBE_CORNERS = 8;
-
-    private static final int QUAD = ExtractedQuadMesh.QUAD_CORNERS;
-
-    private static final int[] CUBE_QUADS = {4, 5, 7, 6, 0, 2, 3, 1, 1, 3, 7, 5, 0, 4, 6, 2, 2, 6, 7, 3, 0, 1, 5, 4};
-
     private static final float[] UNIT_AT_ORIGIN = {0f, 0f, 0f, 1f};
 
     /**
-     * Cubes in one operand, each given as its low corner and edge length; corner {@code c} of a cube
-     * sits at its low corner plus the edge on every axis whose bit is set in {@code c}.
+     * Cubes in one operand, each given as its low corner and edge length.
      *
      * @param cubes low x, y, z and edge of each cube, four values per cube
      * @return the triangulated operand
      */
     private static QuadTriangulation operand(float[]... cubes) {
-        PackedPoints positions = new PackedPoints(cubes.length * CUBE_CORNERS);
-        int[] quads = new int[cubes.length * CUBE_QUADS.length];
-        for (int cube = 0; cube < cubes.length; cube++) {
-            float edge = cubes[cube][QUAD - 1];
-            for (int corner = 0; corner < CUBE_CORNERS; corner++) {
-                positions.set(cube * CUBE_CORNERS + corner, cubes[cube][0] + (corner & 1) * edge,
-                        cubes[cube][1] + (corner >> 1 & 1) * edge, cubes[cube][2] + (corner >> 2) * edge);
-            }
-            for (int slot = 0; slot < CUBE_QUADS.length; slot++) {
-                quads[cube * CUBE_QUADS.length + slot] = cube * CUBE_CORNERS + CUBE_QUADS[slot];
-            }
-        }
-        return new QuadTriangulation(HalfEdgeMeshOps.bulkAllocate(positions, quads, QUAD)).build();
+        var joined = GeometryFixtures.joined(cubes.length, index -> {
+            float[] cube = cubes[index];
+            float half = cube[3] / 2;
+            return GeometryFixtures.geometry("translated_cube.dsl", Map.of("unit.size", cube[3],
+                    "block.translation", new Vector3Value(cube[0] + half, cube[1] + half, cube[2] + half)));
+        });
+        return new QuadTriangulation(joined.mesh()).build();
     }
 
     /** One cube, and two cubes a gap apart, have no crossing shells. */

@@ -39,17 +39,9 @@ class MeshRepairTest {
 
     private static final int CUBE_FACES = 12;
 
-    private static final int MOBIUS_SEGMENTS = 12;
-
-    private static final double MOBIUS_HALF_WIDTH = 0.3;
-
     private static final int RIM_VERTICES = 6;
 
     private static final int OUTER_PER_RIM = 3;
-
-    private static final double RIM_RADIUS = 1.0;
-
-    private static final double OUTER_RADIUS = 1.1;
 
     private static final double TAU = Math.PI * 2;
 
@@ -109,13 +101,8 @@ class MeshRepairTest {
 
     @Test
     void seamSplitSquareWeldsToFourVerticesWithUvsIntactPerCorner() {
-        PackedPoints positions = new PackedPoints();
-        positions.append(0, 0, 0);
-        positions.append(1, 0, 0);
-        positions.append(1, 1, 0);
-        positions.append(0, 0, 0);
-        positions.append(1, 1, 0);
-        positions.append(0, 1, 0);
+        PackedPoints positions = GeometryFixtures.points(0, 0, 0, 1, 0, 0, 1, 1, 0,
+                0, 0, 0, 1, 1, 0, 0, 1, 0);
         int[] faces = { 0, 1, 2, 3, 4, 5 };
         double[] cornerU = { 0, 1, 1, 0, 1, 0 };
         double[] cornerV = { 0, 0, 1, 0, 1, 1 };
@@ -135,7 +122,8 @@ class MeshRepairTest {
 
     @Test
     void finOnACubeBecomesItsOwnBoundaryFlap() {
-        MeshRepair repair = repair(cubeWithFin(), 0, 0, 1);
+        MeshRepair repair = repair(cubeWithFin(), WELD_EPSILON, 0, 1);
+        assertEquals(2, repair.report.weldedVertexCount, "both fin endpoints join the cube");
 
         assertEquals(1, repair.report.nonManifoldEdgeCount, "the fin's root edge carries three faces");
         assertEquals(2, repair.report.splitVertexCount, "the fin gets its own copy of both endpoints");
@@ -153,7 +141,7 @@ class MeshRepairTest {
 
     @Test
     void finBelowTheDebrisThresholdIsDroppedAndReported() {
-        MeshRepair repair = repair(cubeWithFin(), 0, 0, 2);
+        MeshRepair repair = repair(cubeWithFin(), WELD_EPSILON, 0, 2);
 
         assertEquals(1, repair.report.droppedShellCount, "a one-face shell is debris at min two");
         assertEquals(1, repair.report.droppedShellFaceCount, "the dropped face is counted");
@@ -164,7 +152,8 @@ class MeshRepairTest {
 
     @Test
     void mobiusStripIsReportedNotSilentlyOriented() {
-        MeshRepair repair = repair(mobiusStrip(), 0, 0, 1);
+        MeshRepair repair = repair(mobiusStrip(), WELD_EPSILON, 0, 1);
+        assertEquals(2, repair.report.weldedVertexCount, "the seam joins the rails in reverse");
 
         assertTrue(repair.report.mobiusEdgeCount >= 1,
                 "the twist makes at least one edge demand both windings");
@@ -450,6 +439,7 @@ class MeshRepairTest {
         RepairMeshNode node = new RepairMeshNode();
         MapNodeContext context = new MapNodeContext(node);
         context.setInput(RepairMeshNode.GEOMETRY.name, cubeWithFin());
+        context.setInput(RepairMeshNode.WELD_EPSILON.name, WELD_EPSILON);
         context.setInput(RepairMeshNode.MAX_HOLE_EDGES.name, 0);
         context.setInput(RepairMeshNode.MIN_SHELL_FACES.name, 1);
         context.setInput(RepairMeshNode.STRICT.name, true);
@@ -466,6 +456,7 @@ class MeshRepairTest {
         RepairMeshNode node = new RepairMeshNode();
         MapNodeContext context = new MapNodeContext(node);
         context.setInput(RepairMeshNode.GEOMETRY.name, cubeWithFin());
+        context.setInput(RepairMeshNode.WELD_EPSILON.name, WELD_EPSILON);
         context.setInput(RepairMeshNode.MIN_SHELL_FACES.name, 2);
         context.setInput(RepairMeshNode.STRICT.name, true);
         node.evaluate(context);
@@ -481,6 +472,7 @@ class MeshRepairTest {
         RepairMeshNode node = new RepairMeshNode();
         MapNodeContext context = new MapNodeContext(node);
         context.setInput(RepairMeshNode.GEOMETRY.name, cubeWithFin());
+        context.setInput(RepairMeshNode.WELD_EPSILON.name, WELD_EPSILON);
         context.setInput(RepairMeshNode.MIN_SHELL_FACES.name, 1);
         context.setInput(RepairMeshNode.STRICT.name, true);
         node.evaluate(context);
@@ -530,15 +522,7 @@ class MeshRepairTest {
 
     @Test
     void obtuseCapSliverFlipsAcrossUvSeamAndPreservesValidUvs() {
-        PackedPoints positions = new PackedPoints();
-        positions.append(-1, -1, -1);
-        positions.append(1, -1, -1);
-        positions.append(1, 1, -1);
-        positions.append(-1, 1, -1);
-        positions.append(-1, -1, 1);
-        positions.append(1, -1, 1);
-        positions.append(1, 1, 1);
-        positions.append(-1, 1, 1);
+        PackedPoints positions = GeometryFixtures.geometry("cube.dsl").mesh().packedPositions(null);
         positions.append(0, -CAP_SLIVER_OFFSET, 1);
         int[] capFaces = {
             0, 2, 1, 0, 3, 2,
@@ -753,6 +737,7 @@ class MeshRepairTest {
         int vertexCount = 0;
         int[] faces = new int[(CUBE_SIDES * CUBE_GRID + 2) * CUBE_GRID * 2 * TRIANGLE_CORNERS];
         int faceCount = 0;
+        PackedPoints profile = GeometryFixtures.unitSquare();
         int[] lattice = new int[TRIANGLE_CORNERS];
         int[] cell = new int[QUAD_CORNERS];
         for (int axis = 0; axis < TRIANGLE_CORNERS; axis++) {
@@ -762,8 +747,8 @@ class MeshRepairTest {
                         for (int corner = 0; corner < QUAD_CORNERS; corner++) {
                             lattice[axis] = high * CUBE_GRID;
                             lattice[(axis + 1) % TRIANGLE_CORNERS] = across
-                                    + (corner == 1 || corner == 2 ? 1 : 0);
-                            lattice[(axis + 2) % TRIANGLE_CORNERS] = along + (corner >= 2 ? 1 : 0);
+                                    + (int) profile.get(corner, 0);
+                            lattice[(axis + 2) % TRIANGLE_CORNERS] = along + (int) profile.get(corner, 1);
                             int key = (lattice[0] * side + lattice[1]) * side + lattice[2];
                             if (vertexOfLattice[key] < 0) {
                                 vertexOfLattice[key] = vertexCount;
@@ -905,12 +890,13 @@ class MeshRepairTest {
                 int... holeFirstCells) {
             int first = positions.size();
             int columns = acrossCells + 1;
-            for (int step = 0; step <= alongCells; step++) {
-                for (int cross = 0; cross <= acrossCells; cross++) {
-                    positions.append(origin[0] + along[0] * step / alongCells + across[0] * cross / acrossCells,
-                            origin[1] + along[1] * step / alongCells + across[1] * cross / acrossCells,
-                            origin[2] + along[2] * step / alongCells + across[2] * cross / acrossCells);
-                }
+            PackedPoints grid = GeometryFixtures.xyGrid(columns, alongCells + 1);
+            for (int vertex = 0; vertex < grid.size(); vertex++) {
+                float step = grid.get(vertex, 1);
+                float cross = grid.get(vertex, 0);
+                positions.append(origin[0] + along[0] * step / alongCells + across[0] * cross / acrossCells,
+                        origin[1] + along[1] * step / alongCells + across[1] * cross / acrossCells,
+                        origin[2] + along[2] * step / alongCells + across[2] * cross / acrossCells);
             }
             faces = Arrays.copyOf(faces,
                     (faceCount + alongCells * acrossCells * 2) * TRIANGLE_CORNERS);
@@ -949,24 +935,7 @@ class MeshRepairTest {
      * @return the fixture bundle
      */
     private static GeometryBundle cubeWithFin() {
-        PackedPoints positions = new PackedPoints();
-        for (int z = 0; z < 2; z++) {
-            positions.append(0, 0, z);
-            positions.append(1, 0, z);
-            positions.append(1, 1, z);
-            positions.append(0, 1, z);
-        }
-        positions.append(0.5f, -0.5f, -0.5f);
-        int[] faces = {
-            0, 3, 2, 0, 2, 1,
-            4, 5, 6, 4, 6, 7,
-            0, 1, 5, 0, 5, 4,
-            3, 7, 6, 3, 6, 2,
-            0, 4, 7, 0, 7, 3,
-            1, 2, 6, 1, 6, 5,
-            0, 1, 8,
-        };
-        return GeometryBundle.ofMesh(new ArrayMesh(positions, null, faces, TRIANGLE_CORNERS));
+        return GeometryFixtures.geometry("cube_fin.dsl");
     }
 
     /**
@@ -976,34 +945,7 @@ class MeshRepairTest {
      * @return the fixture bundle
      */
     private static GeometryBundle mobiusStrip() {
-        PackedPoints positions = new PackedPoints(MOBIUS_SEGMENTS * 2);
-        for (int segment = 0; segment < MOBIUS_SEGMENTS; segment++) {
-            double angle = TAU * segment / MOBIUS_SEGMENTS;
-            double half = angle / 2;
-            double outer = 1 + MOBIUS_HALF_WIDTH * Math.cos(half);
-            double inner = 1 - MOBIUS_HALF_WIDTH * Math.cos(half);
-            double height = MOBIUS_HALF_WIDTH * Math.sin(half);
-            positions.set(segment * 2, (float) (outer * Math.cos(angle)), (float) (outer * Math.sin(angle)),
-                    (float) height);
-            positions.set(segment * 2 + 1, (float) (inner * Math.cos(angle)), (float) (inner * Math.sin(angle)),
-                    (float) -height);
-        }
-        int[] faces = new int[MOBIUS_SEGMENTS * 2 * TRIANGLE_CORNERS];
-        for (int segment = 0; segment < MOBIUS_SEGMENTS; segment++) {
-            int railA = segment * 2;
-            int railB = segment * 2 + 1;
-            boolean last = segment == MOBIUS_SEGMENTS - 1;
-            int nextA = last ? 1 : (segment + 1) * 2;
-            int nextB = last ? 0 : (segment + 1) * 2 + 1;
-            int slot = segment * 2 * TRIANGLE_CORNERS;
-            faces[slot] = railA;
-            faces[slot + 1] = railB;
-            faces[slot + 2] = nextB;
-            faces[slot + TRIANGLE_CORNERS] = railA;
-            faces[slot + TRIANGLE_CORNERS + 1] = nextB;
-            faces[slot + TRIANGLE_CORNERS + 2] = nextA;
-        }
-        return GeometryBundle.ofMesh(new ArrayMesh(positions, null, faces, TRIANGLE_CORNERS));
+        return GeometryFixtures.geometry("mobius.dsl");
     }
 
     /**
@@ -1035,12 +977,7 @@ class MeshRepairTest {
      */
     private static PackedPoints tetrahedronPositions(float radius) {
         float leg = (float) (radius / Math.sqrt(TRIANGLE_CORNERS));
-        PackedPoints positions = new PackedPoints();
-        positions.append(leg, leg, leg);
-        positions.append(leg, -leg, -leg);
-        positions.append(-leg, leg, -leg);
-        positions.append(-leg, -leg, leg);
-        return positions;
+        return GeometryFixtures.points(leg, leg, leg, leg, -leg, -leg, -leg, leg, -leg, -leg, -leg, leg);
     }
 
     /**
@@ -1059,14 +996,8 @@ class MeshRepairTest {
      * @return the six vertices
      */
     private static PackedPoints octahedronPositions(float radius) {
-        PackedPoints positions = new PackedPoints();
-        positions.append(radius, 0, 0);
-        positions.append(-radius, 0, 0);
-        positions.append(0, radius, 0);
-        positions.append(0, -radius, 0);
-        positions.append(0, 0, radius);
-        positions.append(0, 0, -radius);
-        return positions;
+        return GeometryFixtures.points(radius, 0, 0, -radius, 0, 0, 0, radius, 0, 0, -radius, 0,
+                0, 0, radius, 0, 0, -radius);
     }
 
     /**
@@ -1106,29 +1037,6 @@ class MeshRepairTest {
      * @return the fixture bundle
      */
     private static GeometryBundle annulusWithSixEdgeHole() {
-        int outerCount = RIM_VERTICES * OUTER_PER_RIM;
-        PackedPoints positions = new PackedPoints(RIM_VERTICES + outerCount);
-        for (int rim = 0; rim < RIM_VERTICES; rim++) {
-            double angle = TAU * rim / RIM_VERTICES;
-            positions.set(rim, (float) (RIM_RADIUS * Math.cos(angle)), (float) (RIM_RADIUS * Math.sin(angle)), 0f);
-        }
-        for (int outer = 0; outer < outerCount; outer++) {
-            double angle = TAU * outer / outerCount;
-            positions.set(RIM_VERTICES + outer, (float) (OUTER_RADIUS * Math.cos(angle)),
-                    (float) (OUTER_RADIUS * Math.sin(angle)), 0f);
-        }
-        int[] faces = new int[RIM_VERTICES * (OUTER_PER_RIM + 1) * TRIANGLE_CORNERS];
-        int faceCount = 0;
-        for (int rim = 0; rim < RIM_VERTICES; rim++) {
-            int nextRim = (rim + 1) % RIM_VERTICES;
-            for (int step = 0; step < OUTER_PER_RIM; step++) {
-                int outer = RIM_VERTICES + (rim * OUTER_PER_RIM + step) % outerCount;
-                int nextOuter = RIM_VERTICES + (rim * OUTER_PER_RIM + step + 1) % outerCount;
-                faceCount = appendFace(faces, faceCount, rim, outer, nextOuter);
-            }
-            int lastOuter = RIM_VERTICES + (rim * OUTER_PER_RIM + OUTER_PER_RIM) % outerCount;
-            faceCount = appendFace(faces, faceCount, rim, lastOuter, nextRim);
-        }
-        return GeometryBundle.ofMesh(new ArrayMesh(positions, null, faces, TRIANGLE_CORNERS));
+        return GeometryFixtures.geometry("annulus.dsl");
     }
 }

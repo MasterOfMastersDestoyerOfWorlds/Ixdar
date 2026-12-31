@@ -29,12 +29,7 @@ import ixdar.geometry.mesh.data.representation.TriangleView;
 class VertexAdjacencyTest {
     @Test
     void originalEdgesAndPatchOwnershipAgreeAcrossRepresentations() {
-        PackedPoints points = new PackedPoints(5);
-        points.set(0, 0, 0, 0);
-        points.set(1, 1, 0, 0);
-        points.set(2, 1, 1, 0);
-        points.set(3, 0, 1, 0);
-        points.set(4, 0, 2, 0);
+        PackedPoints points = GeometryFixtures.quadWithTip();
         int[] corners = {0, 1, 2, 3, 3, 2, 4};
         int[] sizes = {4, 3};
         for (MeshTopology mesh : List.of(new ArrayMesh(points, null, corners, sizes),
@@ -54,7 +49,7 @@ class VertexAdjacencyTest {
 
     @Test
     void fanDiagonalsBelongOnlyToTriangleAdjacency() {
-        ArrayMesh mesh = new ArrayMesh(new PackedPoints(5), null,
+        ArrayMesh mesh = new ArrayMesh(GeometryFixtures.quadWithTip(), null,
                 new int[] {0, 1, 2, 3, 3, 2, 4}, new int[] {4, 3});
         assertEquals(MeshTopology.NONE, mesh.edgeBetween(0, 2));
         VertexAdjacency original = mesh.vertexAdjacency();
@@ -68,7 +63,7 @@ class VertexAdjacencyTest {
 
     @Test
     void editedVerticesLeaveEmptyRowsWithoutRenumbering() {
-        HalfEdgeMesh mesh = HalfEdgeMeshOps.bulkAllocateMixed(new PackedPoints(4),
+        HalfEdgeMesh mesh = HalfEdgeMeshOps.bulkAllocateMixed(GeometryFixtures.unitSquare(),
                 new int[] {3, 3}, new int[] {0, 1, 2, 0, 2, 3});
         mesh.removeFace(0);
         mesh.removeVertex(1);
@@ -84,7 +79,7 @@ class VertexAdjacencyTest {
     void nonManifoldAndDegenerateFacesPreserveCornerInsertionOrder() {
         int[] triangles = {0, 1, 2, 1, 0, 3, 0, 1, 4, 2, 2, 1, 0, 1, 2, 8, 0, 16, 24, 32, 0};
         int bound = Arrays.stream(triangles).max().orElseThrow() + 1;
-        VertexAdjacency rings = new ArrayMesh(new PackedPoints(bound), null, triangles, 3).vertexAdjacency();
+        VertexAdjacency rings = new ArrayMesh(GeometryFixtures.row(bound), null, triangles, 3).vertexAdjacency();
         for (int vertex = 0; vertex < bound; vertex++) {
             Set<Integer> expected = new HashSet<>(VertexAdjacency.NEIGHBOUR_SET_ORDER_FIXING_CAPACITY);
             for (int face = 0; face < triangles.length; face += 3) {

@@ -23,7 +23,6 @@ import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.field.Vector3Value;
 import ixdar.nodegraph.nodes.curve.CircleCurveNode;
-import ixdar.nodegraph.nodes.curve.CurvePrimitiveBezierNode;
 import ixdar.nodegraph.nodes.curve.CurveToMeshNode;
 import ixdar.nodegraph.nodes.curve.JoinCurvesNode;
 import ixdar.nodegraph.nodes.curve.MergeCurvesNode;
@@ -138,7 +137,7 @@ class CurveSegmentsTest {
 
     @Test
     void mergeCarriesTheShapesAndLeavesTheCurvesWithoutOneEmpty() {
-        CurveGeometry plain = CurveGeometry.planar(new float[] { 0f, 0f, 1f, 0f, 1f, 1f }, false);
+        CurveGeometry plain = GeometryFixtures.planar(new float[] { 0f, 0f, 1f, 0f, 1f, 1f }, false);
         MapNodeContext merge = new MapNodeContext(new MergeCurvesNode());
         merge.with(MergeCurvesNode.CURVE_INPUTS.get(0), bundle(fullCircle()));
         merge.with(MergeCurvesNode.CURVE_INPUTS.get(1), bundle(plain));
@@ -175,7 +174,7 @@ class CurveSegmentsTest {
     void joiningCurvesWithoutShapesGivesNoShape() {
         CurveGeometry joined = curve(new MapNodeContext(new JoinCurvesNode())
                 .with(JoinCurvesNode.CURVE_A, bundle(line(0f, 0f, 1f, 0f)))
-                .with(JoinCurvesNode.CURVE_B, bundle(CurveGeometry.planar(new float[] { 1f, 0f, 1f, 1f }, false))), JoinCurvesNode.CURVE);
+                .with(JoinCurvesNode.CURVE_B, bundle(GeometryFixtures.planar(new float[] { 1f, 0f, 1f, 1f }, false))), JoinCurvesNode.CURVE);
         assertFalse(joined.segments.any());
     }
 
@@ -226,7 +225,7 @@ class CurveSegmentsTest {
 
     @Test
     void roundOffsetPointsAreExactlyTheOffsetDistanceFromTheirCorner() {
-        CurveGeometry square = CurveGeometry.planar(new float[] { 0f, 0f, 2f, 0f, 2f, 2f, 0f, 2f }, true);
+        CurveGeometry square = GeometryFixtures.planar(new float[] { 0f, 0f, 2f, 0f, 2f, 2f, 0f, 2f }, true);
         CurveGeometry grown = curve(new MapNodeContext(new OffsetCurveNode())
                 .with(OffsetCurveNode.CURVES, bundle(square)).with(OffsetCurveNode.DISTANCE, 0.5f)
                 .with(OffsetCurveNode.ARC_RESOLUTION, RESOLUTION), OffsetCurveNode.CURVE);
@@ -242,7 +241,9 @@ class CurveSegmentsTest {
     }
 
     private static CurveGeometry fullCircle() {
-        return curve(circleNode(), CircleCurveNode.CURVE);
+        return CurveGeometry.of(GeometryFixtures.geometry("circle.dsl", Map.of("ring.radius", RADIUS,
+                "ring.resolution", RESOLUTION,
+                "ring.center", new Vector3Value((float) CENTRE.x, (float) CENTRE.y, (float) CENTRE.z))));
     }
 
     private static CurveGeometry curve(MapNodeContext context, OutputPort port) {
@@ -256,19 +257,12 @@ class CurveSegmentsTest {
     }
 
     private static CurveGeometry bezier(int resolution) {
-        return curve(new MapNodeContext(new CurvePrimitiveBezierNode())
-                .with(CurvePrimitiveBezierNode.RESOLUTION, resolution)
-                .with(CurvePrimitiveBezierNode.START, new Vector3Value(0f, 0f, 0f))
-                .with(CurvePrimitiveBezierNode.HANDLE_START, new Vector3Value(0f, 1f, 0f))
-                .with(CurvePrimitiveBezierNode.HANDLE_END, new Vector3Value(1f, 1f, 0f))
-                .with(CurvePrimitiveBezierNode.END, new Vector3Value(1f, 0f, 0f)), CurvePrimitiveBezierNode.CURVE);
+        return CurveGeometry.of(GeometryFixtures.geometry("arch.dsl", Map.of("path.resolution", resolution)));
     }
 
     private static CurveGeometry line(float x0, float y0, float x1, float y1) {
-        return curve(new MapNodeContext(new CurvePrimitiveBezierNode())
-                .with(CurvePrimitiveBezierNode.RESOLUTION, 1)
-                .with(CurvePrimitiveBezierNode.START, new Vector3Value(x0, y0, 0f))
-                .with(CurvePrimitiveBezierNode.END, new Vector3Value(x1, y1, 0f)), CurvePrimitiveBezierNode.CURVE);
+        return CurveGeometry.of(GeometryFixtures.geometry("segment.dsl", Map.of("line.start", new Vector3Value(x0, y0, 0f),
+                "line.end", new Vector3Value(x1, y1, 0f))));
     }
 
     private static GeometryBundle bundle(CurveGeometry curve) {

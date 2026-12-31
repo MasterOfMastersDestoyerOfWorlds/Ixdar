@@ -1,0 +1,5 @@
+outer = circle_curve(radius=1.1, resolution=18)
+inner = circle_curve(radius=1, resolution=6, end_angle=-360)
+loops = merge_curves(a=outer.curve, b=inner.curve)
+sheet = fill_curve(curves=loops.curve)
+annulus = triangulate_mesh(geometry=sheet.mesh)

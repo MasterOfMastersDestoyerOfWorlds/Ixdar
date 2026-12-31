@@ -274,14 +274,7 @@ class SliverCollapseTest {
     void aLensWhoseTipIsAnEdgeBothRingsShareCollapses() throws Exception {
         int around = FINE_SEGMENTS;
         int rows = FINE_ROWS;
-        PackedPoints positions = new PackedPoints((rows + 1) * around);
-        for (int row = 0; row <= rows; row++) {
-            for (int segment = 0; segment < around; segment++) {
-                double angle = 2 * Math.PI * segment / around;
-                positions.set(row * around + segment, (float) Math.cos(angle),
-                        (float) Math.sin(angle), (float) row / around * 2);
-            }
-        }
+        PackedPoints positions = GeometryFixtures.cylinderRows(around, rows, 2f * rows / around);
         int[] triangles = new int[3 * 2 * rows * around];
         int cursor = 0;
         for (int row = 0; row < rows; row++) {
