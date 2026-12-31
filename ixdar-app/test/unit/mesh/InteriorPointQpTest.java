@@ -3,6 +3,7 @@ package unit.mesh;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
@@ -10,9 +11,14 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 import ixdar.numeric.sparse.InteriorPointQp;
+import ixdar.numeric.sparse.SingularSystemException;
+import ixdar.numeric.sparse.chol.accelerate.AccelerateCholeskyFactor;
+import ixdar.numeric.sparse.chol.accelerate.AccelerateSparseBackend;
+import ixdar.numeric.sparse.matrix.CompressedSparseRowArrays;
 import ixdar.numeric.sparse.matrix.NormalMatrix;
 
 /**
@@ -139,6 +145,21 @@ public final class InteriorPointQpTest {
         for (int row = 0; row < n; row++) {
             assertEquals(reference[row], x[row], SOLUTION_TOLERANCE,
                     "solution mismatch at row " + row);
+        }
+    }
+
+    /** Removing the diagonal shift from a two-node Laplacian must trigger the QP retry path. */
+    @Test
+    public void accelerateReportsSingularRefactorization() {
+        Assumptions.assumeTrue(AccelerateSparseBackend.probe());
+        var shifted = new CompressedSparseRowArrays(new int[] { 0, 2, 3 }, new int[] { 0, 1, 1 },
+                new double[] { 2.0, -1.0, 2.0 });
+        var factor = new AccelerateCholeskyFactor(shifted, 2);
+        try {
+            assertThrows(SingularSystemException.class,
+                    () -> factor.refactorize(new double[] { 1.0, -1.0, 1.0 }));
+        } finally {
+            factor.release();
         }
     }
 

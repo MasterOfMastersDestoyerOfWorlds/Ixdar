@@ -13,6 +13,7 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 
+import ixdar.numeric.sparse.SingularSystemException;
 import ixdar.platform.Platforms;
 
 /**
@@ -31,6 +32,8 @@ final class AccelerateSparseLibrary {
     static final byte FACTORIZATION_CHOLESKY = 0;
 
     static final int SPARSE_STATUS_OK = 0;
+    static final int SPARSE_FACTORIZATION_FAILED = -1;
+    static final int SPARSE_MATRIX_IS_SINGULAR = -2;
 
     static final double DEFAULT_PIVOT_TOLERANCE = 0.01;
 
@@ -327,5 +330,21 @@ final class AccelerateSparseLibrary {
                 dimension);
         column.set(ValueLayout.ADDRESS, offsetOf(DENSE_MATRIX_LAYOUT, FIELD_DATA), data);
         return column;
+    }
+
+    /**
+     * Only numerical failures can be retried with a larger diagonal shift.
+     *
+     * @param operation failed factorization step
+     * @param status native SparseStatus code
+     * @return the exception for the solver to handle
+     */
+    public static IllegalStateException factorizationFailure(String operation, int status) {
+        String message = operation + " returned status " + status;
+        if (status == SPARSE_FACTORIZATION_FAILED || status == SPARSE_MATRIX_IS_SINGULAR) {
+            return new SingularSystemException(AccelerateCholeskyFactor.BACKEND_NAME,
+                    SingularSystemException.UNKNOWN_PIVOT, message);
+        }
+        return new IllegalStateException(AccelerateCholeskyFactor.BACKEND_NAME + " " + message);
     }
 }

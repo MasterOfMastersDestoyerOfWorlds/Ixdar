@@ -48,7 +48,7 @@ public final class AccelerateCholeskyFactor implements FactorizedSystem {
      * @param upperCsr  upper triangle (col ≥ row, ascending columns per row)
      *                  of the SPD system in the factored index space
      * @param dimension number of rows/columns of the factored system
-     * @throws SingularSystemException if Accelerate's factorization returns a non-OK status
+     * @throws SingularSystemException if the numeric factorization fails
      * @throws IllegalStateException   if the Accelerate call itself fails
      */
     public AccelerateCholeskyFactor(CompressedSparseRowArrays upperCsr, int dimension) {
@@ -79,8 +79,7 @@ public final class AccelerateCholeskyFactor implements FactorizedSystem {
                 AccelerateSparseLibrary.FACTORIZATION_STATUS_OFFSET);
         if (status != AccelerateSparseLibrary.SPARSE_STATUS_OK) {
             new AccelerateReleaseAction(arena, factorization).run();
-            throw new SingularSystemException(BACKEND_NAME, SingularSystemException.UNKNOWN_PIVOT,
-                    "Cholesky factorization returned status " + status);
+            throw AccelerateSparseLibrary.factorizationFailure("Cholesky factorization", status);
         }
 
         long refactorBytes = factorization.get(ValueLayout.JAVA_LONG,
@@ -126,8 +125,7 @@ public final class AccelerateCholeskyFactor implements FactorizedSystem {
         int status = factorization.get(ValueLayout.JAVA_INT,
                 AccelerateSparseLibrary.FACTORIZATION_STATUS_OFFSET);
         if (status != AccelerateSparseLibrary.SPARSE_STATUS_OK) {
-            throw new IllegalStateException(
-                    "Accelerate refactorization failed with status " + status);
+            throw AccelerateSparseLibrary.factorizationFailure("refactorization", status);
         }
     }
 
