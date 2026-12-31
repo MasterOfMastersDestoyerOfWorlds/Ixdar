@@ -3,19 +3,32 @@ package ixdar.platform.file;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.JarURLConnection;
+import java.net.URISyntaxException;
+import java.net.URL;
 import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Properties;
 import java.util.stream.Stream;
 
 /** Disk access for desktop windows, headless scenes and JVM tools. */
 public final class LocalFiles implements PlatformFiles {
     public static final LocalFiles INSTANCE = new LocalFiles();
+
+    private static final String LOCK_SUFFIX = ".lock";
+    private static final String TEMP_SUFFIX = ".tmp";
 
     private LocalFiles() {
     }
@@ -263,7 +276,7 @@ public final class LocalFiles implements PlatformFiles {
      * @throws IOException on conflicts or write failure
      */
     public void replaceIfUnchanged(Path path, byte[] expected, byte[] next) throws IOException {
-        try (FileChannel channel = FileChannel.open(Path.of(path + ".lock"),
+        try (FileChannel channel = FileChannel.open(Path.of(path + LOCK_SUFFIX),
                 StandardOpenOption.CREATE, StandardOpenOption.WRITE); var lock = channel.lock()) {
             if (!Arrays.equals(Files.exists(path) ? Files.readAllBytes(path) : null, expected)) {
                 throw new IOException("External change. Reload before editing.");
@@ -280,7 +293,7 @@ public final class LocalFiles implements PlatformFiles {
      * @throws IOException on failure to write or move
      */
     public void writeAtomically(Path path, byte[] data, boolean strict) throws IOException {
-        Path temporary = Files.createTempFile(path.toAbsolutePath().getParent(), ".ixdar", ".tmp");
+        Path temporary = Files.createTempFile(path.toAbsolutePath().getParent(), ".ixdar", TEMP_SUFFIX);
         try {
             Files.write(temporary, data);
             try {
@@ -293,6 +306,113 @@ public final class LocalFiles implements PlatformFiles {
             }
         } finally {
             Files.deleteIfExists(temporary);
+        }
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean isReadable(Path path) {
+        return Files.isReadable(path);
+    }
+
+    /**
+     * Open a local binary stream.
+     * @param path source file
+     * @return stream owned by the caller
+     * @throws IOException when the file cannot be opened
+     */
+    public InputStream newInputStream(Path path) throws IOException {
+        return Files.newInputStream(path);
+    }
+
+    /**
+     * Create an empty file in the system temporary directory.
+     * @param prefix filename prefix
+     * @param suffix filename suffix
+     * @return file to be removed by the caller
+     * @throws IOException when creation fails
+     */
+    public Path createTempFile(String prefix, String suffix) throws IOException {
+        return Files.createTempFile(prefix, suffix);
+    }
+
+    /**
+     * Write lines with the host line separator, creating missing parent directories.
+     * @param path destination file
+     * @param lines text without line endings
+     * @param append retain existing content when true
+     * @throws IOException when the destination cannot be written
+     */
+    public void writeLines(Path path, List<String> lines, boolean append) throws IOException {
+        if (path.getParent() != null) {
+            createDirectories(path.getParent());
+        }
+        Files.write(path, lines, StandardOpenOption.CREATE,
+                append ? StandardOpenOption.APPEND : StandardOpenOption.TRUNCATE_EXISTING);
+    }
+
+    /**
+     * Verify and atomically publish the sibling dylibs of a Maven native bundle under a private lock.
+     * @param loader class loader that owns the native resource
+     * @param group Maven group of the bundle
+     * @param bundle artifact id and resource directory
+     * @param library mapped JNI library filename
+     * @param root cache directory for this library family
+     * @return absolute path to the verified library
+     * @throws IOException if the bundle or cache cannot be used
+     * @throws URISyntaxException if the JAR location is invalid
+     */
+    public Path cacheMacLibraries(ClassLoader loader, String group, String bundle, String library, Path root)
+            throws IOException, URISyntaxException {
+        if (!bundle.matches("[a-zA-Z0-9_-]+") || !library.matches("[a-zA-Z0-9_-]+[.]dylib")) {
+            throw new IOException("Invalid native bundle or library name");
+        }
+        URL resource = resourceUrl(loader, bundle + '/' + library);
+        if (resource == null || !(resource.openConnection() instanceof JarURLConnection connection)) {
+            throw new IOException("No native JAR for " + bundle);
+        }
+        Path jar = Path.of(connection.getJarFileURL().toURI());
+        try (FileSystem archive = FileSystems.newFileSystem(jar)) {
+            if (!Files.isRegularFile(archive.getPath(bundle, library))) {
+                throw new IOException("Native library missing from " + bundle);
+            }
+            Properties artifact = new Properties();
+            try (var input = Files.newInputStream(archive.getPath("/META-INF/maven", group,
+                    bundle, "pom.properties"))) {
+                artifact.load(input);
+            }
+            String version = artifact.getProperty("version");
+            if (version == null || !version.matches("[0-9]+(?:[.][0-9]+)*")) {
+                throw new IOException("Unknown native artifact version");
+            }
+            Path cache = root.resolve(version).resolve(bundle).toAbsolutePath();
+            var privateMode = PosixFilePermissions.fromString("rwx------");
+            Files.createDirectories(cache, PosixFilePermissions.asFileAttribute(privateMode));
+            if (!Files.isDirectory(cache, LinkOption.NOFOLLOW_LINKS)
+                    || !Files.getPosixFilePermissions(cache).equals(privateMode)) {
+                throw new IOException("Native cache must be private");
+            }
+            try (FileChannel channel = FileChannel.open(cache.resolve(LOCK_SUFFIX), StandardOpenOption.CREATE,
+                    StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+                    FileLock lock = channel.lock();
+                    var files = Files.newDirectoryStream(archive.getPath(bundle), "*.dylib")) {
+                for (Path source : files) {
+                    Path target = cache.resolve(source.getFileName().toString());
+                    if (Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)
+                            && Files.mismatch(source, target) == -1) {
+                        continue;
+                    }
+                    Path pending = Files.createTempFile(cache, "extract-", TEMP_SUFFIX);
+                    try {
+                        Files.copy(source, pending, StandardCopyOption.REPLACE_EXISTING);
+                        Files.move(pending, target, StandardCopyOption.ATOMIC_MOVE,
+                                StandardCopyOption.REPLACE_EXISTING);
+                    } finally {
+                        Files.deleteIfExists(pending);
+                    }
+                }
+            }
+            return cache.resolve(library);
         }
     }
 }

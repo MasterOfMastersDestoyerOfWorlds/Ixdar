@@ -1,10 +1,8 @@
 package ixdar.platform.gl.lwjgl;
 
 import java.io.ByteArrayOutputStream;
-import java.io.File;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -347,9 +345,20 @@ public class AudioSystem implements AudioBackend {
         try {
             InputStream resourceStream = Platforms.files().resource(classpathResourcePath);
             if (resourceStream == null) {
-                File file = resolveAudioFile(classpathResourcePath);
-                if (file != null && file.exists()) {
-                    resourceStream = Files.newInputStream(file.toPath());
+                String asset = classpathResourcePath.replace('\\', '/');
+                if (asset.startsWith(RES_AUDIO_MUSIC)) {
+                    asset = asset.replaceFirst(RES_AUDIO_MUSIC, "Music/");
+                } else if (asset.startsWith(RES_AUDIO_SFX)) {
+                    asset = asset.replaceFirst(RES_AUDIO_SFX, "Sfx/");
+                }
+                Path userDir = Path.of(LaunchProperties.workingDirectory());
+                for (Path root : new Path[] { userDir.resolve("..").resolve(IXDARASSETS), userDir.resolve(IXDARASSETS),
+                        Path.of("C:/Code/IxdarAssets") }) {
+                    Path candidate = root.resolve(asset).normalize();
+                    if (Platforms.files().exists(candidate)) {
+                        resourceStream = Platforms.files().local().newInputStream(candidate);
+                        break;
+                    }
                 }
             }
             if (resourceStream == null) {
@@ -370,27 +379,6 @@ public class AudioSystem implements AudioBackend {
             addAudioEvent(LOAD_FAIL + classpathResourcePath + " " + e.getMessage());
             return -1;
         }
-    }
-
-    private File resolveAudioFile(String classpathResourcePath) {
-        String normalizedPath = classpathResourcePath.replace("\\", "/");
-        if (normalizedPath.startsWith(RES_AUDIO_MUSIC)) {
-            normalizedPath = normalizedPath.replaceFirst(RES_AUDIO_MUSIC, "Music/");
-        } else if (normalizedPath.startsWith(RES_AUDIO_SFX)) {
-            normalizedPath = normalizedPath.replaceFirst(RES_AUDIO_SFX, "Sfx/");
-        }
-        Path userDir = Path.of(LaunchProperties.workingDirectory());
-        ArrayList<Path> candidates = new ArrayList<>();
-        candidates.add(userDir.resolve("..").resolve(IXDARASSETS).resolve(normalizedPath).normalize());
-        candidates.add(userDir.resolve(IXDARASSETS).resolve(normalizedPath).normalize());
-        candidates.add(Path.of("C:/Code/IxdarAssets").resolve(normalizedPath).normalize());
-
-        for (Path candidate : candidates) {
-            if (Files.exists(candidate)) {
-                return candidate.toFile();
-            }
-        }
-        return null;
     }
 
     private WavData decodeWav(InputStream sourceStream) throws Exception {

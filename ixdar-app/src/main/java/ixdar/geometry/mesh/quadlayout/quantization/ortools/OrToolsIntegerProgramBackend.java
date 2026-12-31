@@ -1,11 +1,16 @@
 package ixdar.geometry.mesh.quadlayout.quantization.ortools;
 
+import java.io.IOException;
+import java.net.URISyntaxException;
+import java.nio.file.Path;
+
 import com.google.ortools.Loader;
 import com.google.ortools.linearsolver.MPConstraint;
 import com.google.ortools.linearsolver.MPObjective;
 import com.google.ortools.linearsolver.MPSolver;
 import com.google.ortools.linearsolver.MPSolverParameters;
 import com.google.ortools.linearsolver.MPVariable;
+import com.sun.jna.Platform;
 import ixdar.geometry.mesh.quadlayout.quantization.NativeIntegerProgramBackend;
 import ixdar.platform.Platforms;
 
@@ -19,6 +24,8 @@ public final class OrToolsIntegerProgramBackend implements NativeIntegerProgramB
 
     private static final String SOLVER_ID = "SCIP";
 
+    private static final String JNI_LIBRARY = "jniortools";
+
     private static final String NODE_LIMIT_PARAMETER = "limits/nodes = ";
 
     private static final double NANOS_PER_SECOND = 1.0e9;
@@ -26,26 +33,54 @@ public final class OrToolsIntegerProgramBackend implements NativeIntegerProgramB
     private static Boolean loadable;
 
     /**
-     * Load the OR-Tools natives on first use; any linkage or extraction failure means the
-     * built-in solver is used from then on.
+     * Load OR-Tools once. On macOS reuse verified libraries so Gatekeeper need not reassess
+     * fresh copies on every launch. Fall back to Google's loader, then the built-in solver.
      *
      * {@inheritDoc}
      */
     @Override
     public boolean available() {
         synchronized (OrToolsIntegerProgramBackend.class) {
-            if (loadable == null) {
-                long loadStart = System.nanoTime();
+            if (loadable != null) {
+                return loadable;
+            }
+            long loadStart = System.nanoTime();
+            boolean loaded = false;
+            String library = System.mapLibraryName(JNI_LIBRARY);
+            boolean useCache = library.endsWith(".dylib") && Platforms.isInitialized();
+            if (useCache) {
                 try {
-                    Loader.loadNativeLibraries();
-                    loadable = Boolean.TRUE;
-                    Platforms.log("[integer-program] OR-Tools natives loaded in %.2fs%n",
-                            (System.nanoTime() - loadStart) / NANOS_PER_SECOND);
-                } catch (LinkageError | RuntimeException loadFailure) {
-                    loadable = Boolean.FALSE;
-                    Platforms.log("[integer-program] OR-Tools natives unavailable (%s); the built-in solver"
-                            + " runs%n", loadFailure);
+                    System.loadLibrary(JNI_LIBRARY);
+                    loaded = true;
+                } catch (UnsatisfiedLinkError | SecurityException missing) {
+                    loaded = false;
                 }
+            }
+            if (!loaded && useCache) {
+                try {
+                    String bundle = "ortools-" + Platform.RESOURCE_PREFIX;
+                    if (!bundle.matches("ortools-darwin-[a-zA-Z0-9_-]+")) {
+                        throw new IOException("Unknown OR-Tools native platform");
+                    }
+                    Path prepared = Platforms.files().local().cacheMacLibraries(Loader.class.getClassLoader(),
+                            "com.google.ortools", bundle, library, Path.of(Platforms.get().appCacheDirectory(), "ortools"));
+                    System.load(prepared.toString());
+                    loaded = true;
+                } catch (IOException | URISyntaxException | RuntimeException | LinkageError cacheFailure) {
+                    loaded = false;
+                }
+            }
+            try {
+                if (!loaded) {
+                    Loader.loadNativeLibraries();
+                }
+                loadable = Boolean.TRUE;
+                Platforms.log("[integer-program] OR-Tools natives loaded in %.2fs%n",
+                        (System.nanoTime() - loadStart) / NANOS_PER_SECOND);
+            } catch (LinkageError | RuntimeException loadFailure) {
+                loadable = Boolean.FALSE;
+                Platforms.log("[integer-program] OR-Tools natives unavailable (%s); the built-in solver"
+                        + " runs%n", loadFailure);
             }
             return loadable;
         }

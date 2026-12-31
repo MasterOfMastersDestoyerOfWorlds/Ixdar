@@ -2,6 +2,7 @@ package ixdar.platform.file;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URL;
 import java.nio.file.Path;
 
 /** Bundled resources and optional disk access. A browser has no local filesystem. */
@@ -64,6 +65,15 @@ public interface PlatformFiles {
     }
 
     /**
+     * Check for read access.
+     * @param path filesystem location
+     * @return whether reading is allowed
+     */
+    default boolean isReadable(Path path) {
+        return false;
+    }
+
+    /**
      * Check for write access.
      * @param path filesystem location
      * @return whether writing is allowed
@@ -107,5 +117,15 @@ public interface PlatformFiles {
      */
     default InputStream resource(String name) {
         return PlatformFiles.class.getClassLoader().getResourceAsStream(name);
+    }
+
+    /**
+     * Find a bundled resource using the build or application class loader.
+     * @param loader class loader that owns the resource
+     * @param name resource path
+     * @return resource location or null when missing
+     */
+    default URL resourceUrl(ClassLoader loader, String name) {
+        return loader.getResource(name);
     }
 }

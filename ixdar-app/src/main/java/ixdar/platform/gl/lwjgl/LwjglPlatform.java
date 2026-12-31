@@ -25,18 +25,13 @@ import static org.lwjgl.glfw.GLFW.glfwSetScrollCallback;
 import static org.lwjgl.glfw.GLFW.glfwSetWindowTitle;
 
 import java.io.BufferedReader;
-import java.io.BufferedWriter;
-import java.io.File;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.IntBuffer;
-import java.nio.file.Files;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.concurrent.CompletableFuture;
@@ -309,7 +304,7 @@ public class LwjglPlatform implements Platform, AutoCloseable {
     /** {@inheritDoc}. */
     @Override
     public boolean fileExists(String path) {
-        return path != null && !path.isEmpty() && Files.isReadable(Paths.get(path));
+        return path != null && !path.isEmpty() && files().isReadable(Path.of(path));
     }
 
     @Override
@@ -373,18 +368,16 @@ public class LwjglPlatform implements Platform, AutoCloseable {
         String home = LaunchProperties.userHome();
         if (os.contains("win")) {
             String localAppData = System.getenv("LOCALAPPDATA");
-            File base = Compat.isBlank(localAppData) ? new File(home, "AppData" + File.separator + "Local")
-                    : new File(localAppData);
-            return new File(base, APP_DIRECTORY_NAME).getPath();
+            Path base = Compat.isBlank(localAppData) ? Path.of(home, "AppData", "Local") : Path.of(localAppData);
+            return base.resolve(APP_DIRECTORY_NAME).toString();
         }
         if (os.contains("mac")) {
-            return new File(home, "Library" + File.separator + "Caches" + File.separator + APP_DIRECTORY_NAME)
-                    .getPath();
+            return Path.of(home, "Library", "Caches", APP_DIRECTORY_NAME).toString();
         }
         String xdgCache = System.getenv("XDG_CACHE_HOME");
-        File base = Compat.isBlank(xdgCache) || !new File(xdgCache).isAbsolute() ? new File(home, ".cache")
-                : new File(xdgCache);
-        return new File(base, APP_DIRECTORY_NAME.toLowerCase()).getPath();
+        Path base = Compat.isBlank(xdgCache) || !Path.of(xdgCache).isAbsolute() ? Path.of(home, ".cache")
+                : Path.of(xdgCache);
+        return base.resolve(APP_DIRECTORY_NAME.toLowerCase()).toString();
     }
 
     /** {@inheritDoc}. */
@@ -496,18 +489,7 @@ public class LwjglPlatform implements Platform, AutoCloseable {
     /** {@inheritDoc}. */
     @Override
     public void writeTextFile(TextFile file, boolean append) throws IOException {
-        File newFile = new File(file.getPath());
-        File parent = newFile.getParentFile();
-        if (parent != null)
-            parent.mkdirs();
-        try (FileWriter fw = new FileWriter(newFile, append);
-                BufferedWriter out = new BufferedWriter(fw)) {
-            for (String s : file.getLines()) {
-                out.write(s);
-                out.newLine();
-            }
-            out.flush();
-        }
+        files().local().writeLines(Path.of(file.getPath()), file.getLines(), append);
     }
 
     /** {@inheritDoc}. */

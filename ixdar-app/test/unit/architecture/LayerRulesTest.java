@@ -77,13 +77,16 @@ class LayerRulesTest {
     void platformAccessIsIsolatedAndDeprecatedApisAreForbidden() {
         Set<String> violations = new TreeSet<>();
         for (JavaClass owner : MAIN) {
-            boolean outside = !owner.getPackageName().startsWith("ixdar.platform.")
+            boolean outsidePlatform = !owner.getPackageName().startsWith("ixdar.platform.")
                     && !owner.getPackageName().equals("ixdar.platform");
+            boolean outsideFiles = !owner.getPackageName().equals(FILE_PACKAGE)
+                    || !owner.isAssignableTo(ixdar.platform.file.PlatformFiles.class);
             for (var dependency : owner.getDirectDependenciesFromSelf()) {
                 JavaClass type = dependency.getTargetClass();
                 String name = type.getName();
-                boolean restricted = outside && (name.startsWith("org.teavm.") || name.startsWith("org.lwjgl.")
-                        || FILE_TYPES.contains(name) || name.startsWith("java.nio.file.") && !name.equals("java.nio.file.Path"));
+                boolean restricted = outsidePlatform && (name.startsWith("org.teavm.") || name.startsWith("org.lwjgl."))
+                        || outsideFiles && (FILE_TYPES.contains(name)
+                                || name.startsWith("java.nio.file.") && !name.equals("java.nio.file.Path"));
                 if (restricted || type.isAnnotatedWith(Deprecated.class)) {
                     violations.add(dependency.getDescription());
                 }
@@ -91,7 +94,7 @@ class LayerRulesTest {
             for (var access : owner.getAccessesFromSelf()) {
                 var target = access.getTarget();
                 JavaClass type = target.getOwner();
-                boolean resource = outside && (RESOURCE_READS.contains(target.getName())
+                boolean resource = outsideFiles && (RESOURCE_READS.contains(target.getName())
                         && (type.isEquivalentTo(Class.class) || type.isAssignableTo(ClassLoader.class)
                                 || type.isEquivalentTo(Module.class))
                         || type.isEquivalentTo(Path.class) && (target.getName().equals("toRealPath")
@@ -101,7 +104,7 @@ class LayerRulesTest {
                 }
             }
         }
-        assertEquals(Set.of(), violations, "Use Platform or a supported API");
+        assertEquals(Set.of(), violations, "Use Platforms.files() for storage and Platform for native APIs");
     }
 
     @Test

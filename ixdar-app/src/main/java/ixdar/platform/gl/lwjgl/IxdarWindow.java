@@ -20,7 +20,6 @@ import static org.lwjgl.glfw.GLFW.glfwWindowShouldClose;
 import static org.lwjgl.system.MemoryStack.stackPush;
 import static org.lwjgl.system.MemoryUtil.NULL;
 
-import java.io.File;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.nio.ByteBuffer;
@@ -184,20 +183,33 @@ public class IxdarWindow {
         IntBuffer w = BufferUtils.createIntBuffer(1);
         IntBuffer h = BufferUtils.createIntBuffer(1);
         IntBuffer channels = BufferUtils.createIntBuffer(1);
-        File file = new File("src/main/resources/res/decalSmall.png");
-        String filePath = file.getAbsolutePath();
-        ByteBuffer icon = STBImage.stbi_load(filePath, w, h, channels, ICON_CHANNEL_COUNT);
-        GLFWImage.Buffer gb = null;
+        String filePath = "res/decalSmall.png";
+        ByteBuffer icon = null;
+        try (var resource = Platforms.files().resource(filePath)) {
+            if (resource != null) {
+                byte[] bytes = resource.readAllBytes();
+                if (bytes.length > 0) {
+                    ByteBuffer encoded = BufferUtils.createByteBuffer(bytes.length).put(bytes).flip();
+                    icon = STBImage.stbi_load_from_memory(encoded, w, h, channels, ICON_CHANNEL_COUNT);
+                }
+            }
+        } catch (IOException unreadable) {
+            filePath += " (" + unreadable.getMessage() + ")";
+        }
         if (icon != null && w.get(0) > 0 && h.get(0) > 0) {
-            gb = GLFWImage.create(1);
+            GLFWImage.Buffer gb = GLFWImage.create(1);
             int width = w.get(0);
             int height = h.get(0);
             GLFWImage iconGI = GLFWImage.create().set(width, height, icon);
             gb.put(0, iconGI);
+            glfwSetWindowIcon(window, gb);
         } else {
             System.out.println("[IxdarWindow] Icon load failed, continuing without window icon: " + filePath);
         }
 
+        if (icon != null) {
+            STBImage.stbi_image_free(icon);
+        }
         try (MemoryStack stack = stackPush()) {
             IntBuffer pWidth = stack.mallocInt(1);
             IntBuffer pHeight = stack.mallocInt(1);
@@ -228,9 +240,6 @@ public class IxdarWindow {
         canvas = (Scene) cs.get();
         canvas.sceneId = canvasId;
         canvas.show();
-        if (gb != null) {
-            glfwSetWindowIcon(window, gb);
-        }
         try {
             glfwMakeContextCurrent(NULL);
             Thread renderThread = new Thread(() -> {

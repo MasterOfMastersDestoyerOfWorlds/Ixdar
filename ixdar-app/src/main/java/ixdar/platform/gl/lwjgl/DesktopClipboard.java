@@ -3,7 +3,6 @@ package ixdar.platform.gl.lwjgl;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.ProcessBuilder.Redirect;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -11,6 +10,7 @@ import java.util.concurrent.TimeUnit;
 import org.lwjgl.system.Platform;
 
 import ixdar.graphics.image.PixelImage;
+import ixdar.platform.Platforms;
 
 /**
  * The picture clipboard of the desktop JVM, one backend per operating system as the solvers have:
@@ -40,11 +40,11 @@ public final class DesktopClipboard {
             return Win32Clipboard.copy(image, png);
         }
         try {
-            Path staged = system == Platform.MACOSX ? Files.createTempFile("ixdar-view", ".png") : null;
+            Path staged = system == Platform.MACOSX ? Platforms.files().local().createTempFile("ixdar-view", ".png") : null;
             List<String> command;
             if (staged != null) {
-                Files.write(staged, png);
-                staged.toFile().deleteOnExit();
+                Platforms.files().local().deleteOnExit(staged);
+                Platforms.files().local().write(staged, png);
                 command = List.of("osascript", "-e", "set the clipboard to (read (POSIX file \""
                         + staged + "\") as «class PNGf»)");
             } else if (System.getenv("WAYLAND_DISPLAY") != null) {
@@ -64,7 +64,7 @@ public final class DesktopClipboard {
                 return command.get(0) + " did not finish in " + TOOL_SECONDS + " s";
             }
             if (staged != null) {
-                Files.deleteIfExists(staged);
+                Platforms.files().local().deleteIfExists(staged);
             }
             return tool.exitValue() == 0 ? "" : command.get(0) + " exited with " + tool.exitValue();
         } catch (IOException failure) {
