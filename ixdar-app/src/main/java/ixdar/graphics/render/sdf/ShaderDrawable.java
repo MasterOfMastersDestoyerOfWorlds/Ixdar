@@ -43,7 +43,6 @@ public abstract class ShaderDrawable {
     public float texWidth;
 
     protected GL gl = Platforms.gl();
-    protected Platform platform = Platforms.get();
     protected Camera camera;
 
     protected float drawX;
@@ -135,7 +134,7 @@ public abstract class ShaderDrawable {
         }
         int floatsNeeded = VERTEX_STRIDE_RGBA_UV * Quad.VERTEX_COUNT;
         if (geometryBuf == null || geometryBuf.capacity() < floatsNeeded) {
-            geometryBuf = platform.allocateFloats(floatsNeeded);
+            geometryBuf = Platforms.get().allocateFloats(floatsNeeded);
         } else {
             geometryBuf.clear();
         }
@@ -258,6 +257,7 @@ public abstract class ShaderDrawable {
      * @throws NullPointerException if the shader belongs to a different platform
      */
     public void draw(Camera camera) {
+        Platform platform = Platforms.get();
         if (shader == null) {
             platform.log("Shader is null");
             return;

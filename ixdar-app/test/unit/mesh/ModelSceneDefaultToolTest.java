@@ -10,6 +10,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import ixdar.gui.ui.menu.MenuBox;
 import ixdar.platform.Platforms;
 import ixdar.platform.gl.GL;
 import ixdar.platform.Platform;
@@ -33,6 +34,8 @@ class ModelSceneDefaultToolTest {
 
     private GL suiteGl;
 
+    private boolean suiteMenuVisible;
+
     /**
      * The headless desktop platform, paired with a GL that does nothing.
      */
@@ -40,6 +43,7 @@ class ModelSceneDefaultToolTest {
     void installStandIns() {
         suitePlatform = Platforms.get();
         suiteGl = Platforms.gl();
+        suiteMenuVisible = MenuBox.menuVisible;
         Platforms.init(new HeadlessPlatform(), GlStandIn.create());
     }
 
@@ -49,6 +53,7 @@ class ModelSceneDefaultToolTest {
     @AfterEach
     void restoreSuitePlatform() {
         Platforms.init(suitePlatform, suiteGl);
+        MenuBox.menuVisible = suiteMenuVisible;
     }
 
     @Test

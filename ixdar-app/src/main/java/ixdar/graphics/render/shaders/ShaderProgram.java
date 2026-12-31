@@ -28,7 +28,6 @@ import ixdar.platform.Platforms;
 import ixdar.platform.gl.GlslSource;
 import ixdar.platform.gl.GL;
 import ixdar.platform.gl.IxBuffer;
-import ixdar.platform.Platform;
 
 public abstract class ShaderProgram {
     public static final String FONT_VS = "font.vs";
@@ -75,7 +74,6 @@ public abstract class ShaderProgram {
     public Map<String, Object> uniformMap = new HashMap<>();
     public int platformId;
     public GL gl;
-    public Platform platform;
 
     /** Number of floats per vertex for this shader's bound attributes. */
     protected int strideFloats = 0;
@@ -178,7 +176,6 @@ public abstract class ShaderProgram {
         this.useBuffer = useBuffer;
         this.platformId = Platforms.gl().getPlatformID();
         gl = Platforms.gl();
-        platform = Platforms.get();
 
         try {
             fragmentShaderFile = new File(SRC_MAIN_RESOURCES_GLSL + fragmentShaderLocation);
@@ -282,7 +279,7 @@ public abstract class ShaderProgram {
     public void setMat4(String name, Matrix4f mat) {
 
         if (mat4Buf == null)
-            mat4Buf = platform.allocateFloats(MAT4_FLOATS);
+            mat4Buf = Platforms.get().allocateFloats(MAT4_FLOATS);
         mat4Buf.clear();
 
         mat4Buf.put(mat.m00()).put(mat.m01()).put(mat.m02()).put(mat.m03());
@@ -315,7 +312,7 @@ public abstract class ShaderProgram {
     public void setVec2(String name, Vector2f vec2) {
 
         if (vec2Buf == null)
-            vec2Buf = platform.allocateFloats(2);
+            vec2Buf = Platforms.get().allocateFloats(2);
         vec2Buf.clear();
         vec2Buf.put(vec2.x).put(vec2.y).flip();
         gl.uniform2fv(uniformLocation(name), vec2Buf);
@@ -333,7 +330,7 @@ public abstract class ShaderProgram {
     public void setVec3(String name, float f, float g, float h) {
 
         if (vec3Buf == null)
-            vec3Buf = platform.allocateFloats(VEC3_FLOATS);
+            vec3Buf = Platforms.get().allocateFloats(VEC3_FLOATS);
         vec3Buf.clear();
         vec3Buf.put(f).put(g).put(h).flip();
         gl.uniform3fv(uniformLocation(name), vec3Buf);
@@ -348,7 +345,7 @@ public abstract class ShaderProgram {
      */
     public void setVec3(String name, Vector3f vec3) {
         if (vec3Buf == null)
-            vec3Buf = platform.allocateFloats(VEC3_FLOATS);
+            vec3Buf = Platforms.get().allocateFloats(VEC3_FLOATS);
         vec3Buf.clear();
         vec3Buf.put(vec3.x).put(vec3.y).put(vec3.z).flip();
         gl.uniform3fv(uniformLocation(name), vec3Buf);
@@ -364,7 +361,7 @@ public abstract class ShaderProgram {
     public void setVec4(String name, Vector4f vec4) {
 
         if (vec4Buf == null)
-            vec4Buf = platform.allocateFloats(VEC4_FLOATS);
+            vec4Buf = Platforms.get().allocateFloats(VEC4_FLOATS);
         vec4Buf.clear();
         vec4Buf.put(vec4.x).put(vec4.y).put(vec4.z).put(vec4.w).flip();
         gl.uniform4fv(uniformLocation(name), vec4Buf);
@@ -915,7 +912,7 @@ public abstract class ShaderProgram {
 
             vbo.bind(gl.ARRAY_BUFFER());
 
-            verteciesBuff = platform.allocateFloats((int) Math.pow(2, STAGING_BUFFER_CAPACITY_EXPONENT));
+            verteciesBuff = Platforms.get().allocateFloats((int) Math.pow(2, STAGING_BUFFER_CAPACITY_EXPONENT));
 
             long size = (long) verteciesBuff.capacity() * (long) Float.BYTES;
             vbo.uploadData(gl.ARRAY_BUFFER(), size, gl.DYNAMIC_DRAW());
@@ -1125,15 +1122,15 @@ public abstract class ShaderProgram {
             int location = gl.getUniformLocation(ID, name);
 
             if (type == gl.FLOAT()) {
-                IxBuffer val = platform.allocateFloats(1);
+                IxBuffer val = Platforms.get().allocateFloats(1);
                 gl.getUniformfv(ID, location, val);
                 Platforms.log("  '%s' (float): %f%n", name, val.get(0));
             } else if (type == gl.FLOAT_VEC2()) {
-                IxBuffer val = platform.allocateFloats(2);
+                IxBuffer val = Platforms.get().allocateFloats(2);
                 gl.getUniformfv(ID, location, val);
                 Platforms.log("  '%s' (vec2): (%f, %f)%n", name, val.get(0), val.get(1));
             } else if (type == gl.FLOAT_VEC4()) {
-                IxBuffer val = platform.allocateFloats(VEC4_FLOATS);
+                IxBuffer val = Platforms.get().allocateFloats(VEC4_FLOATS);
                 gl.getUniformfv(ID, location, val);
                 Platforms.log("  '%s' (vec4): (%f, %f, %f, %f)%n", name, val.get(0), val.get(1), val.get(2),
                         val.get(3));
