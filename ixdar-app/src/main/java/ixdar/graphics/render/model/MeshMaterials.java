@@ -18,7 +18,7 @@ import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.MaterialData;
 import ixdar.geometry.mesh.data.bundle.MaterialSet;
 import ixdar.glsl.SurfaceFunction;
-import ixdar.geometry.mesh.data.labels.FaceLabels;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.paths.query.SurfacePicker;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
@@ -148,13 +148,11 @@ public final class MeshMaterials {
             written |= material.surface != null;
         }
         List<String> labels = new ArrayList<>();
-        List<boolean[]> facesOfLabel = new ArrayList<>();
-        if (written) {
-            FaceLabels faceLabels = new FaceLabels(bundle);
-            for (String name : faceLabels.bySize()) {
-                labels.add(name.replaceAll("\\W", "_"));
-                facesOfLabel.add(faceLabels.maskByName.get(name));
-            }
+        MeshLabels membership = written ? MeshLabels.of(bundle) : null;
+        List<Integer> facesOfLabel = membership != null && membership.fits(bundle.mesh())
+                ? membership.bySize(bundle.mesh()) : List.of();
+        for (int tag : facesOfLabel) {
+            labels.add(membership.names.get(tag).replaceAll("\\W", "_"));
         }
         Map<BitSet, Integer> groupOfLabelsAndMaterial = new HashMap<>();
         for (int face = 0; face < groupOfActiveFace.length; face++) {
@@ -164,7 +162,7 @@ public final class MeshMaterials {
             } else if (materials[material].surface != null) {
                 BitSet carried = new BitSet();
                 for (int label = 0; label < facesOfLabel.size(); label++) {
-                    carried.set(label, facesOfLabel.get(label)[face]);
+                    carried.set(label, membership.contains(facesOfLabel.get(label), bundle.mesh().faceIdAt(face)));
                 }
                 carried.set(labels.size() + material);
                 Integer group = groupOfLabelsAndMaterial.get(carried);

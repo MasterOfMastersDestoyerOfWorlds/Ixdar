@@ -59,8 +59,8 @@ def tower() -> GEOMETRY_BUNDLE:
     trimBlock = set_material(geometry=cube().mesh, material=trimCoat.material)
     trimCylinder = set_material(geometry=cylinder(segments=20).mesh, material=trimCoat.material)
     joined = join_geometry(items=[
-        tag_geometry(geometry=transform_geometry(geometry=trimCylinder.geometry, translation=<-0.082, 6.751, 0>, rotation=<0, 0, 0.312>, scale=<0.031, 0.335, 0.031>).geometry, tags="fitting").geometry,
-        tag_geometry(geometry=transform_geometry(geometry=trimCylinder.geometry, translation=<0.082, 6.751, 0>, rotation=<0, 0, -0.312>, scale=<0.031, 0.335, 0.031>).geometry, tags="fitting").geometry,
+        label_geometry(geometry=transform_geometry(geometry=trimCylinder.geometry, translation=<-0.082, 6.751, 0>, rotation=<0, 0, 0.312>, scale=<0.031, 0.335, 0.031>).geometry, labels="fitting").geometry,
+        label_geometry(geometry=transform_geometry(geometry=trimCylinder.geometry, translation=<0.082, 6.751, 0>, rotation=<0, 0, -0.312>, scale=<0.031, 0.335, 0.031>).geometry, labels="fitting").geometry,
         transform_geometry(geometry=trimBlock.geometry, translation=<0, 0, 0>, scale=<2.61, 0.189, 2.61>).geometry,
         transform_geometry(geometry=bay().geometry, translation=<0, 2.56, 0.96>, rotation=<0, 0, 0>, scale=<0.648, 0.414, 0.739>).geometry,
         transform_geometry(geometry=bay().geometry, translation=<0.96, 2.56, 0>, rotation=<0, 1.5708, 0>, scale=<0.648, 0.414, 0.739>).geometry,
@@ -140,10 +140,10 @@ def westTower() -> GEOMETRY_BUNDLE:
     joined = join_geometry(items=[
         transform_geometry(geometry=rail().geometry, translation=<-7.868, 3.398, 3.169>, scale=<4.7, 1, 1>).geometry,
         transform_geometry(geometry=rail().geometry, translation=<-10.19, 3.398, 2.554>, rotation=<0, 1.5708, 0>, scale=<1.23, 1, 1>).geometry,
-        tag_geometry(geometry=transform_geometry(geometry=wallBlock.geometry, translation=<-8.757, 8.276, -1.21>, scale=<0.51, 0.497, 0.51>).geometry, tags="fitting").geometry,
-        tag_geometry(geometry=set_material(material=trimCoat.material, geometry=transform_geometry(geometry=cube().mesh, translation=<-8.757, 8.507, -1.21>, scale=<0.66, 0.084, 0.66>).geometry).geometry, tags="fitting").geometry,
-        tag_geometry(geometry=set_material(material=slateFinish().material, geometry=transform_geometry(geometry=cone(segments=4).mesh, translation=<-8.757, 8.65, -1.21>, rotation=<0, 0.7854, 0>, scale=<0.47, 0.29, 0.47>).geometry).geometry, tags="fitting").geometry,
-        tag_geometry(geometry=set_material(material=trimCoat.material, geometry=transform_geometry(geometry=cylinder(segments=20).mesh, translation=<-8.757, 8.96, -1.21>, scale=<0.054, 0.439, 0.054>).geometry).geometry, tags="fitting").geometry,
+        label_geometry(geometry=transform_geometry(geometry=wallBlock.geometry, translation=<-8.757, 8.276, -1.21>, scale=<0.51, 0.497, 0.51>).geometry, labels="fitting").geometry,
+        label_geometry(geometry=set_material(material=trimCoat.material, geometry=transform_geometry(geometry=cube().mesh, translation=<-8.757, 8.507, -1.21>, scale=<0.66, 0.084, 0.66>).geometry).geometry, labels="fitting").geometry,
+        label_geometry(geometry=set_material(material=slateFinish().material, geometry=transform_geometry(geometry=cone(segments=4).mesh, translation=<-8.757, 8.65, -1.21>, rotation=<0, 0.7854, 0>, scale=<0.47, 0.29, 0.47>).geometry).geometry, labels="fitting").geometry,
+        label_geometry(geometry=set_material(material=trimCoat.material, geometry=transform_geometry(geometry=cylinder(segments=20).mesh, translation=<-8.757, 8.96, -1.21>, scale=<0.054, 0.439, 0.054>).geometry).geometry, labels="fitting").geometry,
         set_material(material=wallFinish().material, geometry=reveal(wall=transform_geometry(geometry=cube().mesh, translation=<-8.757, -1.71, -1.19>, scale=<4.76, 15.06, 6.14>).geometry, center=<-8.791, 4.536, 1.88>, size=<0.977, 2.31, 0.75>).geometry).geometry,
         transform_geometry(geometry=campanileRoof().geometry, translation=<-8.757, 5.835, -1.21>, scale=<0.942, 1.045, 1.124>).geometry,
         transform_geometry(geometry=portal().geometry, translation=<-8.791, 3.398, 1.615>, scale=<0.77, 1, 1>).geometry,
@@ -234,8 +234,8 @@ def eastGallery(terraceWidth: FLOAT = 2.712) -> GEOMETRY_BUNDLE:
         transform_geometry(geometry=casement().geometry, translation=<10.096, upper, -0.64>).geometry,
         transform_geometry(geometry=archedDoor().geometry, translation=<10.096, -11.55, -0.643>, scale=<0.94, 1.205, 1>).geometry,
         transform_geometry(geometry=trimBlock.geometry, translation=<10.096, -11.62, -0.49>, scale=<1.58, 0.18, 0.65>).geometry,
-        tag_geometry(geometry=transform_geometry(geometry=shadeBlock.geometry, translation=<10.096, -10.427, -0.566>, scale=<0.911, 2.146, 0.079>).geometry, tags="fitting").geometry,
-        tag_geometry(geometry=rungs.geometry, tags="fitting").geometry,
+        label_geometry(geometry=transform_geometry(geometry=shadeBlock.geometry, translation=<10.096, -10.427, -0.566>, scale=<0.911, 2.146, 0.079>).geometry, labels="fitting").geometry,
+        label_geometry(geometry=rungs.geometry, labels="fitting").geometry,
         set_material(material=wallCoat.material, geometry=archReveal(wall=archReveal(wall=transform_geometry(geometry=cube().mesh, translation=<7.171, -9.725, -0.027>, scale=<3.588, 4.15, 1.429>).geometry, center=<6.96, -9.465, 0.706>, size=<0.548, 1.21, 0.78>).geometry, center=<8.135, -9.465, 0.706>, size=<0.548, 1.21, 0.78>).geometry).geometry,
         transform_geometry(geometry=sandBlock.geometry, translation=<7.551, -7.596, -0.144>, scale=<2.952, 0.184, 1.835>).geometry,
         transform_geometry(geometry=lunette().geometry, translation=<6.96, -9.465, 0.706>, scale=<0.548, 1.21, 0.78>).geometry,
@@ -262,7 +262,7 @@ def loggia(spacing: FLOAT = 1.905) -> GEOMETRY_BUNDLE:
     joined = join_geometry(items=[
         transform_geometry(geometry=wallBlock.geometry, translation=<0, -1.006, 0.07>, scale=<span + 0.635, 0.43, 0.54>).geometry,
         set_material(material=trimFinish().material, geometry=transform_geometry(geometry=cube().mesh, translation=<0, -0.837, 0.1>, scale=<span + 0.735, 0.115, 0.62>).geometry).geometry,
-        tag_geometry(geometry=set_material(material=nightFinish().material, geometry=transform_geometry(geometry=cube().mesh, translation=<0, 0, -0.422>, scale=<span + 0.325, 2, 0.055>).geometry).geometry, tags="fitting").geometry,
+        label_geometry(geometry=set_material(material=nightFinish().material, geometry=transform_geometry(geometry=cube().mesh, translation=<0, 0, -0.422>, scale=<span + 0.325, 2, 0.055>).geometry).geometry, labels="fitting").geometry,
         transform_geometry(geometry=wallCylinder.geometry, translation=<-halfBay, -0.257, 0.314>, scale=<0.157, 1.398, 0.159>).geometry,
         transform_geometry(geometry=sandCylinder.geometry, translation=<-halfBay, -0.865, 0.307>, scale=<0.248, 0.125, 0.24>).geometry,
         transform_geometry(geometry=sandCylinder.geometry, translation=<-halfBay, 0.354, 0.307>, scale=<0.248, 0.125, 0.24>).geometry,
@@ -293,7 +293,7 @@ end
 def ground() -> GEOMETRY_BUNDLE:
     paving = transform_geometry(geometry=cube().mesh, translation=<0.872, -11.754, 1.225>, scale=<37.5, 0.08, 29.2>)
     paper = set_material(geometry=paving.geometry, name="ground", base_color=<0.975, 0.975, 0.975>, glsl="penrose_ground.glsl")
-    return(geometry=tag_geometry(geometry=paper.geometry, tags="fitting").geometry)
+    return(geometry=label_geometry(geometry=paper.geometry, labels="fitting").geometry)
 end
 
 def basementBays() -> GEOMETRY_BUNDLE:
@@ -353,7 +353,7 @@ def gatehouse() -> GEOMETRY_BUNDLE:
         transform_geometry(geometry=slit().geometry, translation=<-7.22, -1.977, 8.53>, scale=<0.82, 1, 1>).geometry,
         set_material(material=sandCoat.material, geometry=transform_geometry(geometry=cylinder(segments=20).mesh, translation=<-3.38, 2.168, 8.69>, scale=<0.155, 0.319, 0.155>).geometry).geometry,
         set_material(material=nightCoat.material, geometry=transform_geometry(geometry=cylinder(segments=20).mesh, translation=<-3.38, 2.33, 8.69>, scale=<0.093, 0.012, 0.093>).geometry).geometry,
-        tag_geometry(geometry=bars.geometry, tags="fitting").geometry,
+        label_geometry(geometry=bars.geometry, labels="fitting").geometry,
         set_material(material=wallCoat.material, geometry=reveal(wall=reveal(wall=reveal(wall=transform_geometry(geometry=cube().mesh, translation=<-5.311, -1.9355, 6.63>, scale=<6.628, 4.057, 3.75>).geometry, center=<-2.011, -1.876, 7.48>, size=<0.75, 2.29, 0.984>).geometry, center=<-4.423, -1.369, 8.531>, size=<0.8459, 0.358, 0.65>).geometry, center=<-7.22, -1.977, 8.53>, size=<0.902, 0.358, 0.65>).geometry).geometry,
         transform_geometry(geometry=saddle().geometry, translation=<-5.311, 0.093, 6.63>).geometry,
         set_material(material=sandCoat.material, geometry=transform_geometry(geometry=cube().mesh, translation=<-3.38, -0.38, 8.69>, scale=<0.48, 4.52, 0.51>).geometry).geometry,
@@ -366,7 +366,7 @@ def loggiaWing() -> GEOMETRY_BUNDLE:
     wallBlock = set_material(geometry=cube().mesh, material=wallCoat.material)
     sandBlock = set_material(geometry=cube().mesh, material=sandFinish().material)
     joined = join_geometry(items=[
-        transform_geometry(geometry=tag_geometry(geometry=brush().geometry, tags="fitting").geometry, translation=<-2.23, -3.01, 11.31>, rotation=<0, 0.17, 0>, scale=<0.77, 0.852, 0.77>).geometry,
+        transform_geometry(geometry=label_geometry(geometry=brush().geometry, labels="fitting").geometry, translation=<-2.23, -3.01, 11.31>, rotation=<0, 0.17, 0>, scale=<0.77, 0.852, 0.77>).geometry,
         transform_geometry(geometry=archHead().geometry, translation=<-5.14, -5.635, 11.667>).geometry,
         transform_geometry(geometry=archHead().geometry, translation=<-1.82, -5.635, 11.667>).geometry,
         transform_geometry(geometry=archHead().geometry, translation=<-6.559, -5.635, 6.721>, rotation=<0, 1.5708, 0>).geometry,
@@ -389,7 +389,7 @@ def loggiaWing() -> GEOMETRY_BUNDLE:
         transform_geometry(geometry=roundColumn().geometry, translation=<-0.384, -5.635, 9.615>).geometry,
         transform_geometry(geometry=roundColumn().geometry, translation=<-0.384, -5.635, 7.59>).geometry,
         set_material(material=wallCoat.material, geometry=reveal(wall=transform_geometry(geometry=cube().mesh, translation=<-0.392, -8.7825, 5.61>, scale=<0.65, 6.295, 3.948>).geometry, center=<-0.055, -6.595, 5.3>, size=<0.56, 0.733, 0.662>).geometry).geometry,
-        tag_geometry(geometry=set_material(material=nightFinish().material, geometry=transform_geometry(geometry=cube().mesh, translation=<-0.281, -6.595, 5.3>, scale=<0.045, 0.741, 0.676>).geometry).geometry, tags="fitting").geometry,
+        label_geometry(geometry=set_material(material=nightFinish().material, geometry=transform_geometry(geometry=cube().mesh, translation=<-0.281, -6.595, 5.3>, scale=<0.045, 0.741, 0.676>).geometry).geometry, labels="fitting").geometry,
         transform_geometry(geometry=sandBlock.geometry, translation=<-0.114, -6.971, 5.3>, scale=<0.308, 0.062, 0.76>).geometry,
     ])
     return(geometry=joined.geometry)

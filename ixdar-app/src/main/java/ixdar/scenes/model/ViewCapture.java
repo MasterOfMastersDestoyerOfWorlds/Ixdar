@@ -13,6 +13,7 @@ import java.util.Map;
 
 import org.joml.Vector3f;
 
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.io.GltfJson;
 import ixdar.geometry.mesh.data.io.MeshLoader;
@@ -23,7 +24,6 @@ import ixdar.graphics.image.PixelImage;
 import ixdar.graphics.image.PngWriter;
 import ixdar.graphics.render.model.HalfEdgeMeshRuntime;
 import ixdar.models.ModelChoice;
-import ixdar.nodegraph.nodes.data.TagGeometryNode;
 import ixdar.nodegraph.runtime.GraphNodeContext;
 import ixdar.platform.Platforms;
 import ixdar.platform.json.JsonValue;
@@ -322,32 +322,24 @@ public final class ViewCapture {
     }
 
     /**
-     * The top-level statement each face belongs to, read from the DSL-name tags the run put on the
-     * file's objects; a face takes the object of its first tagged corner.
+     * The top-level statement each face belongs to, read from the DSL-name face tags the run put on
+     * the file's objects; a face in several takes the first statement's.
      *
-     * @param bundle     the shown bundle, its tags indexed by vertex id
+     * @param bundle     the shown bundle
      * @param statements the top-level statements of the file, in order
      * @return index into {@code statements} per active face of the bundle's mesh, -1 where none
      */
     public static int[] objectByActiveFace(GeometryBundle bundle, List<GraphNodeContext> statements) {
         MeshTopology mesh = bundle.mesh();
-        Map<String, boolean[]> tags = TagGeometryNode.getTags(bundle);
-        int[] objectOfVertex = new int[mesh.vertexIdBound()];
-        Arrays.fill(objectOfVertex, -1);
-        for (int statement = 0; tags != null && statement < statements.size(); statement++) {
-            boolean[] mask = tags.get(statements.get(statement).nodeAssignmentId());
-            for (int vertexId = 0; mask != null && vertexId < Math.min(mask.length, objectOfVertex.length);
-                    vertexId++) {
-                objectOfVertex[vertexId] = mask[vertexId] && objectOfVertex[vertexId] < 0 ? statement
-                        : objectOfVertex[vertexId];
-            }
-        }
+        MeshLabels tags = MeshLabels.of(bundle);
         int[] objectOfFace = new int[mesh.faceCount()];
-        for (int activeFace = 0; activeFace < objectOfFace.length; activeFace++) {
-            int faceId = mesh.faceIdAt(activeFace);
-            objectOfFace[activeFace] = -1;
-            for (int corner = 0; corner < mesh.faceVertexCount(faceId) && objectOfFace[activeFace] < 0; corner++) {
-                objectOfFace[activeFace] = objectOfVertex[mesh.faceVertexAt(faceId, corner)];
+        Arrays.fill(objectOfFace, -1);
+        for (int statement = statements.size() - 1; tags != null && tags.fits(mesh) && statement >= 0;
+                statement--) {
+            int tag = tags.indexOf(statements.get(statement).nodeAssignmentId());
+            for (int activeFace = 0; tag >= 0 && activeFace < objectOfFace.length; activeFace++) {
+                objectOfFace[activeFace] = tags.contains(tag, mesh.faceIdAt(activeFace)) ? statement
+                        : objectOfFace[activeFace];
             }
         }
         return objectOfFace;

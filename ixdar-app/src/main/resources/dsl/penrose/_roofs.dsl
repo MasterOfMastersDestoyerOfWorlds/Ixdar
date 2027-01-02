@@ -24,7 +24,7 @@ def hip() -> GEOMETRY_BUNDLE:
     left = join_geometry(items=[transform_geometry(geometry=cut.geometry, translation=<-0.125 - i * 0.5, 1.831 - i * 0.33, 0.378 + i * 0.5>).geometry for i in range(6)])
     right = transform_geometry(geometry=left.geometry, scale=<-1, 1, 1>)
     joined = join_geometry(items=[courses.geometry, left.geometry, right.geometry])
-    return(geometry=tag_geometry(geometry=joined.geometry, tags="fitting").geometry)
+    return(geometry=label_geometry(geometry=joined.geometry, labels="fitting").geometry)
 end
 
 def campanileRoof() -> GEOMETRY_BUNDLE:
@@ -40,8 +40,8 @@ def campanileRoof() -> GEOMETRY_BUNDLE:
         transform_geometry(geometry=hip().geometry, translation=<0, 0, 0>, rotation=<0, 1.5708, 0>).geometry,
         transform_geometry(geometry=hip().geometry, translation=<0, 0, 0>, rotation=<0, 3.14159, 0>).geometry,
         transform_geometry(geometry=hip().geometry, translation=<0, 0, 0>, rotation=<0, 4.71239, 0>).geometry,
-        tag_geometry(geometry=set_material(material=inkFinish().material, geometry=transform_geometry(geometry=cylinder(segments=12).mesh, translation=<0, 2.39, 0>, scale=<0.053, 0.731, 0.053>).geometry).geometry, tags="fitting").geometry,
-        tag_geometry(geometry=set_material(material=trimCoat.material, geometry=transform_geometry(geometry=uv_sphere(segments=12, rings=8).mesh, translation=<0, 2.74, 0>, scale=<0.09, 0.149, 0.09>).geometry).geometry, tags="fitting").geometry,
+        label_geometry(geometry=set_material(material=inkFinish().material, geometry=transform_geometry(geometry=cylinder(segments=12).mesh, translation=<0, 2.39, 0>, scale=<0.053, 0.731, 0.053>).geometry).geometry, labels="fitting").geometry,
+        label_geometry(geometry=set_material(material=trimCoat.material, geometry=transform_geometry(geometry=uv_sphere(segments=12, rings=8).mesh, translation=<0, 2.74, 0>, scale=<0.09, 0.149, 0.09>).geometry).geometry, labels="fitting").geometry,
     ])
     return(geometry=joined.geometry)
 end
@@ -135,7 +135,7 @@ def saddle() -> GEOMETRY_BUNDLE:
         transform_geometry(geometry=edge.geometry, translation=<0, 0, -2.053>).geometry,
     ])
     tiles = join_geometry(items=[broad.geometry, collars.geometry, half.geometry, transform_geometry(geometry=half.geometry, rotation=<0, 3.14159265, 0>).geometry])
-    loose = tag_geometry(geometry=tiles.geometry, tags="fitting")
+    loose = label_geometry(geometry=tiles.geometry, labels="fitting")
     roof = join_geometry(items=[wall.geometry, frame.geometry, loose.geometry])
     return(geometry=roof.geometry)
 end

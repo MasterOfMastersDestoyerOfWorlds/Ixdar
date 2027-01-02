@@ -12,11 +12,11 @@ tube = dual_radial_segment(
     length=1.0, rings=4, segments=12)
 tube_cap = segment_cap(geometry=tube.geometry, segments=12)
 tube_pos = transform_geometry(geometry=tube_cap.geometry, translation=<0.0, 0.5, 0.0>)
-tube_tagged = tag_geometry(geometry=tube_pos.geometry, tags="tube_base")
+tube_tagged = label_geometry(geometry=tube_pos.geometry, labels="tube_base")
 
 joined = join_geometry(a=palm_with_hole.inverted, b=tube_tagged.geometry)
 
 # Bridge
-bridged = adaptive_bridge_loops(geometry=joined.geometry, loop_a_tag="tube_base", segments=1)
+bridged = adaptive_bridge_loops(geometry=joined.geometry, loop_a_label="tube_base", segments=1)
 
 out = transform_geometry(geometry=bridged.geometry, scale=<1.0, 1.0, 1.0>)

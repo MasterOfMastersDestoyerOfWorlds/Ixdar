@@ -6,18 +6,19 @@ import java.util.HashSet;
 import org.joml.Vector3f;
 
 import ixdar.nodegraph.field.BoolField;
+import ixdar.nodegraph.field.FieldBroadcast;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 
 import ixdar.nodegraph.field.Vector3Value;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 
 /**
- * Deletes selected edges (and their incident faces), producing a new
+ * Extracts faces and their source maps for separation and deletion, producing a new
  * {@link HalfEdgeMesh}. Isolated vertices left after face removal are also deleted.
  */
-public final class MeshDeleteEdges {
+public final class MeshFaceSelection {
 
-    private MeshDeleteEdges() {
+    private MeshFaceSelection() {
     }
 
     /**
@@ -29,7 +30,7 @@ public final class MeshDeleteEdges {
      * @return new mesh — empty if the whole input is selected, the offset-applied input if nothing is selected,
      *         otherwise a {@link HalfEdgeMesh}
      */
-    public static MeshTopology delete(MeshTopology mesh, Object selectionObj) {
+    public static MeshTopology deleteEdges(MeshTopology mesh, Object selectionObj) {
         if (mesh == null || mesh.edgeCount() == 0) {
             return new HalfEdgeMesh();
         }
@@ -67,25 +68,59 @@ public final class MeshDeleteEdges {
             }
         }
 
-        HashSet<Integer> deadFaceIds = new HashSet<>();
+        boolean[] dead = new boolean[mesh.faceCount()];
         for (int fi = 0; fi < mesh.faceCount(); fi++) {
             int fid = mesh.faceIdAt(fi);
             int fec = mesh.faceEdgeCount(fid);
             for (int k = 0; k < fec; k++) {
                 int eid = mesh.faceEdgeAt(fid, k);
                 if (deadEdgeIds.contains(eid)) {
-                    deadFaceIds.add(fid);
+                    dead[fi] = true;
                     break;
                 }
             }
         }
 
+        return extract(mesh, dead, false);
+    }
+
+    /**
+     * Delete only selected faces, retaining vertices shared with surviving faces.
+     *
+     * @param mesh input mesh
+     * @param selection boolean or field in active face order
+     * @return remaining geometry
+     */
+    public static MeshTopology deleteFaces(MeshTopology mesh, Object selection) {
+        if (mesh == null) {
+            return new HalfEdgeMesh();
+        }
+        boolean[] dead = new boolean[mesh.faceCount()];
+        boolean any = false;
+        for (int fi = 0; fi < dead.length; fi++) {
+            dead[fi] = FieldBroadcast.boolAt(selection, fi, false);
+            any |= dead[fi];
+        }
+        return any ? extract(mesh, dead, false) : MeshVertexOffset.apply(mesh, new Vector3Value(0f, 0f, 0f));
+    }
+
+    /**
+     * Copy the requested side of a face mask, recording source IDs for slot carry.
+     *
+     * @param mesh source mesh
+     * @param selected mask in active face order
+     * @param keepSelected which side to retain
+     * @return compact mesh with source maps
+     */
+    public static HalfEdgeMesh extract(MeshTopology mesh, boolean[] selected, boolean keepSelected) {
+        int kept = 0;
         HashSet<Integer> referencedVerts = new HashSet<>();
         for (int fi = 0; fi < mesh.faceCount(); fi++) {
             int fid = mesh.faceIdAt(fi);
-            if (deadFaceIds.contains(fid)) {
+            if (selected[fi] != keepSelected) {
                 continue;
             }
+            kept++;
             int fvc = mesh.faceVertexCount(fid);
             for (int k = 0; k < fvc; k++) {
                 referencedVerts.add(mesh.faceVertexAt(fid, k));
@@ -95,7 +130,7 @@ public final class MeshDeleteEdges {
         HalfEdgeMesh out = new HalfEdgeMesh();
         HashMap<Integer, Integer> vertMap = new HashMap<>();
         int[] sourceVertex = new int[referencedVerts.size()];
-        int[] sourceFace = new int[mesh.faceCount() - deadFaceIds.size()];
+        int[] sourceFace = new int[kept];
         Vector3f p = new Vector3f();
         for (int vi = 0; vi < mesh.vertexCount(); vi++) {
             int vid = mesh.vertexIdAt(vi);
@@ -110,7 +145,7 @@ public final class MeshDeleteEdges {
 
         for (int fi = 0; fi < mesh.faceCount(); fi++) {
             int fid = mesh.faceIdAt(fi);
-            if (deadFaceIds.contains(fid)) {
+            if (selected[fi] != keepSelected) {
                 continue;
             }
             int fvc = mesh.faceVertexCount(fid);

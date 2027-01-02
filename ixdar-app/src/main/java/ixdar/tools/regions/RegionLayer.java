@@ -354,7 +354,7 @@ public final class RegionLayer {
         if (fresh) {
             builtRingRevision = -1;
             regions = new RingRegions(surface, new String[0], new boolean[0][]);
-            partLabels = new MeshLabels(MeshLabels.inBundle(scene.getGeometryBundle()));
+            partLabels = MeshLabels.inBundle(scene.getGeometryBundle());
             labelsUnsaved = false;
             hiddenByActiveFace = new boolean[0];
             if (scene.surfaceRuntime() != null) {

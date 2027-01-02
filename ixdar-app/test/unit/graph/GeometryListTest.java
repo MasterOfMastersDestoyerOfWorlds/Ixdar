@@ -18,7 +18,7 @@ import ixdar.nodegraph.api.MeshNode;
 import ixdar.nodegraph.api.NodeContext;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
-import ixdar.nodegraph.nodes.data.TagGeometryNode;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.nodegraph.syntax.PythonParser;
 
@@ -110,18 +110,18 @@ class GeometryListTest {
     }
 
     @Test
-    void orderedMaterialsAndTags() throws Exception {
+    void orderedMaterialsAndLabels() throws Exception {
         String scene = """
                 block = cube(size=1)
-                tagged = tag_geometry(geometry=block.mesh, tags="masonry")
-                stone = set_material(geometry=tagged.geometry, name="limestone")
+                labelled = label_geometry(geometry=block.mesh, labels="masonry")
+                stone = set_material(geometry=labelled.geometry, name="limestone")
                 metal = set_material(geometry=block.mesh, name="iron")
                 result = join_geometry(items=[metal.geometry,stone.geometry,metal.geometry])
                 """;
         assertEquals(List.of(), GraphValidator.validate(PythonParser.parse(scene),
                 NodeGraphRuntime.REGISTERED_NODES));
         GeometryBundle joined = evaluate(scene);
-        boolean[] masonry = TagGeometryNode.getTags(joined).get("masonry");
+        boolean[] masonry = MeshLabels.of(joined).vertexMask("masonry", joined.mesh());
         for (int i = 0; i < 24; i++) assertEquals(i >= 8 && i < 16, masonry[i]);
         var materials = MaterialSet.materialsOf(joined);
         var faces = MaterialSet.faceMaterialOf(joined);
@@ -151,14 +151,14 @@ class GeometryListTest {
     }
 
     @Test
-    void reusableMaterialRespectsTagsAndSelection() throws Exception {
+    void reusableMaterialRespectsLabelsAndSelection() throws Exception {
         GeometryBundle pair = evaluate("""
                 def coat(rail: GEOMETRY_BUNDLE, finish: MATERIAL) -> GEOMETRY_BUNDLE:
                     painted = set_material(geometry=rail, material=finish, label="rail")
                     return(geometry=painted.geometry)
                 end
                 stock = cube()
-                rail = tag_geometry(geometry=stock.mesh, tags="rail")
+                rail = label_geometry(geometry=stock.mesh, labels="rail")
                 moved = transform_geometry(geometry=rail.geometry, translation=<2,0,0>)
                 frame = join_geometry(items=[stock.mesh, moved.geometry])
                 stone = set_material(geometry=frame.geometry, name="stone")

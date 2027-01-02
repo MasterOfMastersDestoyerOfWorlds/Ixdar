@@ -2,8 +2,7 @@ package unit.mesh;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -11,9 +10,7 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -23,16 +20,17 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import ixdar.geometry.mesh.data.bundle.EdgeMarks;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.RingBundle;
 import ixdar.geometry.mesh.data.io.GltfMeshParser;
 import ixdar.geometry.mesh.data.io.GltfMeshWriter;
 import ixdar.geometry.mesh.data.io.LabelExport;
+import ixdar.geometry.mesh.data.io.MeshExport;
 import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.nodegraph.api.MapNodeContext;
-import ixdar.nodegraph.nodes.data.AddLabelNode;
-import ixdar.nodegraph.nodes.data.TagGeometryNode;
+import ixdar.nodegraph.nodes.data.LabelRegionNode;
 
 /**
  * Labels in a GLB on {@link RingRegionsTest#cappedCylinder} cut by three rings: each label is a
@@ -127,17 +125,18 @@ class GltfLabelExportTest {
     }
 
     @Test
-    void aTagBecomesAnAttributeAndAMaterialToo(@TempDir Path directory) throws IOException {
+    void aTagBecomesAnAttributeAndAMaterialAndLoadsBackAsTheSameFaces(@TempDir Path directory)
+            throws IOException {
         MeshTopology cylinder = RingRegionsTest.cappedCylinder();
-        boolean[] foot = new boolean[cylinder.vertexCount()];
-        for (int vertex = 0; vertex < 2 * SEGMENTS; vertex++) {
-            foot[vertex] = true;
+        boolean[] foot = new boolean[cylinder.faceCount()];
+        for (int face = 0; face < 2 * SEGMENTS; face++) {
+            foot[face] = true;
         }
-        GeometryBundle bundle = GeometryBundle.ofMesh(cylinder).withSlot(
-                TagGeometryNode.TAGS_SLOT, Map.of(FOOT, foot, SHORT_MASK, new boolean[3]));
+        MeshLabels tags = new MeshLabels(cylinder.faceIdBound());
+        tags.putActiveFaces(FOOT, cylinder, foot);
         Path file = directory.resolve("tagged.glb");
 
-        GltfMeshWriter.write(bundle, file);
+        GltfMeshWriter.write(GeometryBundle.ofMesh(cylinder).withSlot(MeshLabels.SLOT, tags), file);
         byte[] bytes = Files.readAllBytes(file);
         JsonObject document = json(bytes);
 
@@ -146,35 +145,50 @@ class GltfLabelExportTest {
                 .getAsJsonObject(ATTRIBUTES);
         assertEquals(FOOT, materialName(document, 0));
         assertEquals(2 * SEGMENTS, sum(floats(document, bytes,
-                attributes.get(ATTRIBUTE_PREFIX + FOOT).getAsInt())));
-        assertFalse(attributes.has(ATTRIBUTE_PREFIX + SHORT_MASK),
-                "a mask of the wrong length is skipped, not written");
-        assertTrue(mesh.getAsJsonObject(EXTRAS).getAsJsonObject(IXDAR)
-                .getAsJsonArray("skipped_tags").toString().contains(SHORT_MASK));
+                attributes.get(ATTRIBUTE_PREFIX + FOOT).getAsInt())),
+                "the bottom row of faces touches the two bottom vertex rows");
+        GeometryBundle loaded = MeshLoader.loadBundle(file.toString());
+        MeshLabels loadedTags = MeshLabels.of(loaded);
+        assertEquals(List.of(FOOT), loadedTags.names);
+        int loadedFoot = 0;
+        for (boolean tagged : loadedTags.activeFaceMask(0, loaded.mesh())) {
+            loadedFoot += tagged ? 1 : 0;
+        }
+        assertEquals(2 * SEGMENTS, loadedFoot, "load_mesh reads the material back as the faces' tag");
+    }
+
+    @Test
+    void tagsMadeForAnotherMeshAreSkipped(@TempDir Path directory) throws IOException {
+        MeshTopology cylinder = RingRegionsTest.cappedCylinder();
+        MeshLabels stale = new MeshLabels(3);
+        stale.putEveryFace(SHORT_MASK);
+
+        MeshExport export = GltfMeshWriter.write(GeometryBundle.ofMesh(cylinder).withSlot(MeshLabels.SLOT, stale),
+                directory.resolve("stale.glb"));
+
+        assertNull(export.labels, "tags of another mesh are not written, so the export carries no labels");
     }
 
     @Test
     void labelOrderDoesNotChangeTheBytes(@TempDir Path directory) throws IOException {
         MeshTopology cylinder = RingRegionsTest.cappedCylinder();
-        boolean[] first = new boolean[cylinder.vertexCount()];
-        boolean[] second = new boolean[cylinder.vertexCount()];
+        boolean[] first = new boolean[cylinder.faceCount()];
+        boolean[] second = new boolean[cylinder.faceCount()];
         first[0] = true;
         second[1] = true;
-        Map<String, boolean[]> forward = new LinkedHashMap<>();
-        forward.put(ALPHA, first);
-        forward.put(BETA, second);
-        Map<String, boolean[]> backward = new HashMap<>();
-        backward.put(BETA, second);
-        backward.put(ALPHA, first);
+        MeshLabels forward = new MeshLabels(cylinder.faceIdBound());
+        forward.putActiveFaces(ALPHA, cylinder, first);
+        forward.putActiveFaces(BETA, cylinder, second);
+        MeshLabels backward = new MeshLabels(cylinder.faceIdBound());
+        backward.putActiveFaces(BETA, cylinder, second);
+        backward.putActiveFaces(ALPHA, cylinder, first);
         Path one = directory.resolve("one.glb");
         Path other = directory.resolve("other.glb");
         Path again = directory.resolve("again.glb");
         Path againOther = directory.resolve("again_other.glb");
 
-        GltfMeshWriter.write(GeometryBundle.ofMesh(cylinder).withSlot(
-                TagGeometryNode.TAGS_SLOT, forward), one);
-        GltfMeshWriter.write(GeometryBundle.ofMesh(cylinder).withSlot(
-                TagGeometryNode.TAGS_SLOT, backward), other);
+        GltfMeshWriter.write(GeometryBundle.ofMesh(cylinder).withSlot(MeshLabels.SLOT, forward), one);
+        GltfMeshWriter.write(GeometryBundle.ofMesh(cylinder).withSlot(MeshLabels.SLOT, backward), other);
         GltfMeshWriter.write(labelledCylinder(), again);
         GltfMeshWriter.write(labelledCylinder(), againOther);
 
@@ -215,11 +229,11 @@ class GltfLabelExportTest {
             bundle = EdgeMarks.with(bundle, "ring_" + ring, marks);
         }
         for (int label = 0; label < LABEL_NAMES.length; label++) {
-            bundle = new MapNodeContext(new AddLabelNode())
-                    .with(AddLabelNode.GEOMETRY, bundle)
-                    .with(AddLabelNode.LABEL, LABEL_NAMES[label])
-                    .with(AddLabelNode.POINTS, LABEL_POINTS[label])
-                    .eval().output(AddLabelNode.GEOMETRY_OUT, GeometryBundle.class);
+            bundle = new MapNodeContext(new LabelRegionNode())
+                    .with(LabelRegionNode.GEOMETRY, bundle)
+                    .with(LabelRegionNode.LABEL, LABEL_NAMES[label])
+                    .with(LabelRegionNode.POINTS, LABEL_POINTS[label])
+                    .eval().output(LabelRegionNode.GEOMETRY_OUT, GeometryBundle.class);
         }
         return bundle;
     }

@@ -8,9 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.function.Predicate;
 
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
@@ -18,11 +17,11 @@ import org.junit.jupiter.api.Test;
 import ixdar.geometry.mesh.data.bundle.CornerUvField;
 import ixdar.geometry.mesh.data.bundle.EdgeMarks;
 import ixdar.geometry.mesh.data.bundle.ElementSources;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.MaterialData;
 import ixdar.geometry.mesh.data.bundle.MaterialSet;
 import ixdar.geometry.mesh.data.bundle.SlotCarry;
-import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.representation.ArrayMesh;
 import ixdar.nodegraph.field.FloatField;
 import ixdar.nodegraph.nodes.modifier.SetBoneWeightNode;
@@ -34,7 +33,7 @@ import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.field.Vector3Value;
 import ixdar.nodegraph.nodes.transform.TransformGeometryNode;
 import ixdar.nodegraph.field.BoolField;
-import ixdar.nodegraph.nodes.data.TagGeometryNode;
+import ixdar.nodegraph.nodes.data.LabelGeometryNode;
 import ixdar.nodegraph.nodes.geometry.JoinGeometryNode;
 import ixdar.nodegraph.nodes.modifier.ExtrudeMeshNode;
 import ixdar.nodegraph.nodes.modifier.LoopCutNode;
@@ -44,7 +43,8 @@ import ixdar.nodegraph.nodes.patch.AssignBezierHandlesNode;
 /**
  * Slots follow the provenance layers the topology-changing nodes record on their output meshes, on
  * hand-built strips and triangles: tags and marks land on the geometry they described, corner UVs
- * on the mirrored corners, and a weld ORs the tags it fuses.
+ * on the mirrored corners, and a weld keeps each face's tag while the seam vertices it fuses
+ * belong to both sides.
  */
 class SlotCarryTest {
 
@@ -70,13 +70,10 @@ class SlotCarryTest {
 
     private static final float HANDLE_Z = 3f;
 
-    private static GeometryBundle markedStrip(HalfEdgeMesh strip, int vertex) {
-        boolean[] tagged = new boolean[strip.vertexIdBound()];
-        tagged[vertex] = true;
+    private static GeometryBundle markedStrip(HalfEdgeMesh strip) {
         boolean[] marked = new boolean[strip.edgeIdBound()];
         marked[strip.edgeBetween(0, 1)] = true;
-        return EdgeMarks.with(GeometryBundle.ofMesh(strip).withSlot(TagGeometryNode.TAGS_SLOT,
-                Map.of(TAG, tagged)), CREASE, marked);
+        return EdgeMarks.with(taggedEverywhere(strip, TAG), CREASE, marked);
     }
 
     @Test
@@ -85,11 +82,12 @@ class SlotCarryTest {
         ArrayMesh right = new ArrayMesh(triangle(1f), null, new int[] {0, 1, 2}, TRIANGLE_CORNERS);
         String weight = SetBoneWeightNode.BONE_WEIGHT_PREFIX + TAG;
         MaterialData material = new MaterialData(null, 0, 0, null, 0, 0, new float[] {1, 1, 1, 1}, 0, 1);
-        MeshLabels labels = new MeshLabels();
+        GeometryBundle marked = markedStrip(left);
+        MeshLabels labels = MeshLabels.editable(marked);
         labels.add(TAG, new Vector3f());
-        GeometryBundle first = markedStrip(left, 1).withSlot(MaterialData.SLOT, material)
+        GeometryBundle first = marked.withSlot(MaterialData.SLOT, material)
                 .withSlot(MeshLabels.SLOT, labels);
-        MeshLabels rightLabels = new MeshLabels();
+        MeshLabels rightLabels = new MeshLabels(right.faceIdBound());
         rightLabels.add(OTHER_TAG, new Vector3f(1f, 0f, 0f));
         GeometryBundle last = GeometryBundle.ofMesh(right).withSlot(weight, new float[] {1, 0, 0})
                 .withSlot(MeshLabels.SLOT, rightLabels)
@@ -104,7 +102,7 @@ class SlotCarryTest {
         assertArrayEquals(new int[] {0, 3, 3}, transfer.sources.vertexStarts);
         assertArrayEquals(new int[] {0, 1, 1}, transfer.sources.faceStarts);
         GeometryBundle joined = transfer.carryEdgesAndFaces();
-        assertTrue(TagGeometryNode.getTags(joined).get(TAG)[1]);
+        assertTrue(MeshLabels.of(joined).vertexMask(TAG, joined.mesh())[1]);
         assertTrue(EdgeMarks.bools(joined, CREASE)[both.edgeBetween(0, 1)]);
         assertArrayEquals(new float[] {0, 0, 0, 1, 0, 0}, (float[]) joined.slots().get(weight));
         assertEquals(1f, ((FloatField) joined.slots().get(OTHER_TAG)).get(4));
@@ -158,7 +156,7 @@ class SlotCarryTest {
         HalfEdgeMesh strip = quadStrip();
         int start = strip.vertexCount();
         GeometryBundle plain = GeometryBundle.ofMesh(strip);
-        List<GeometryBundle> operands = List.of(plain, markedStrip(strip, 1), plain);
+        List<GeometryBundle> operands = List.of(plain, markedStrip(strip), plain);
         GeometryBundle joined = GeometryBundle.joinOf(operands);
         assertEquals(operands, joined.joinParts());
         GeometryBundle fused = new MapNodeContext(new TransformGeometryNode())
@@ -168,19 +166,24 @@ class SlotCarryTest {
         assertEquals(3, joined.joinParts().size());
         MeshTopology mesh = joined.mesh();
         boolean[] expectedTags = new boolean[mesh.vertexIdBound()];
-        expectedTags[start + 1] = true;
+        Arrays.fill(expectedTags, start, start + strip.vertexCount(), true);
         boolean[] expectedMarks = new boolean[mesh.edgeIdBound()];
         expectedMarks[mesh.edgeBetween(start, start + 1)] = true;
-        assertArrayEquals(expectedTags, TagGeometryNode.getTags(joined).get(TAG));
+        assertArrayEquals(expectedTags, MeshLabels.of(joined).vertexMask(TAG, joined.mesh()));
         assertArrayEquals(expectedMarks, EdgeMarks.bools(joined, CREASE));
-        assertArrayEquals(expectedTags, TagGeometryNode.getTags(fused).get(TAG));
+        assertArrayEquals(expectedTags, MeshLabels.of(fused).vertexMask(TAG, fused.mesh()));
         assertArrayEquals(expectedMarks, EdgeMarks.bools(fused, CREASE));
     }
 
     @Test
     void extrudeCarriesTagsAndMarksOntoTheGeometryTheyDescribed() {
         HalfEdgeMesh strip = quadStrip();
-        GeometryBundle base = markedStrip(strip, 0);
+        MeshLabels tags = new MeshLabels(strip.faceIdBound());
+        tags.putActiveFaces(TAG, strip, new boolean[] {false, true});
+        boolean[] crease = new boolean[strip.edgeIdBound()];
+        crease[strip.edgeBetween(0, 1)] = true;
+        GeometryBundle base = EdgeMarks.with(GeometryBundle.ofMesh(strip)
+                .withSlot(MeshLabels.SLOT, tags), CREASE, crease);
 
         GeometryBundle out = new MapNodeContext(new ExtrudeMeshNode())
                 .with(ExtrudeMeshNode.GEOMETRY, base)
@@ -190,18 +193,18 @@ class SlotCarryTest {
                 .output(ExtrudeMeshNode.GEOMETRY_OUT, GeometryBundle.class);
 
         MeshTopology mesh = out.mesh();
-        boolean[] carried = TagGeometryNode.getTags(out).get(TAG);
+        boolean[] carried = MeshLabels.of(out).activeFaceMask(0, mesh);
         Vector3f position = new Vector3f();
         int taggedCount = 0;
-        for (int activeVertex = 0; activeVertex < mesh.vertexCount(); activeVertex++) {
-            int vertexId = mesh.vertexIdAt(activeVertex);
-            mesh.vertexPosition(vertexId, position);
-            boolean overOrigin = Math.abs(position.x) < EPSILON && Math.abs(position.y) < EPSILON;
-            assertEquals(overOrigin, carried[vertexId],
-                    "only the tagged vertex and its extruded copy keep the tag");
-            taggedCount += carried[vertexId] ? 1 : 0;
+        for (int activeFace = 0; activeFace < mesh.faceCount(); activeFace++) {
+            if (!carried[activeFace]) {
+                continue;
+            }
+            taggedCount++;
+            assertTrue(everyCorner(mesh, activeFace, at -> at.x >= 1f - EPSILON && Math.abs(at.z) < EPSILON),
+                    "only the tagged quad, which did not move, keeps the tag");
         }
-        assertEquals(2, taggedCount, "the tagged corner and its moved copy");
+        assertEquals(1, taggedCount, "the tagged quad and nothing the extrusion made");
 
         boolean[] marks = EdgeMarks.bools(out, CREASE);
         int markedCount = 0;
@@ -225,7 +228,7 @@ class SlotCarryTest {
     @Test
     void loopCutKeepsAMarkOnBothHalvesOfTheEdgeItSplits() {
         HalfEdgeMesh strip = quadStrip();
-        GeometryBundle base = markedStrip(strip, 0);
+        GeometryBundle base = markedStrip(strip);
 
         GeometryBundle out = new MapNodeContext(new LoopCutNode())
                 .with(LoopCutNode.GEOMETRY_IN, base)
@@ -257,16 +260,16 @@ class SlotCarryTest {
         HalfEdgeMesh triangle = HalfEdgeMeshOps.bulkAllocate(triangle(0f), new int[] {0, 1, 2},
                 TRIANGLE_CORNERS);
         MapNodeContext mirror = new MapNodeContext(new MirrorGeometryNode());
-        mirror.with(MirrorGeometryNode.GEOMETRY, markedStrip(triangle, 1));
+        mirror.with(MirrorGeometryNode.GEOMETRY, markedStrip(triangle));
         mirror.with(MirrorGeometryNode.MERGE_DISTANCE, WELD_DISTANCE);
         GeometryBundle joined = mirror.eval().output(MirrorGeometryNode.GEOMETRY_OUT, GeometryBundle.class);
         MeshTopology mesh = joined.mesh();
         assertEquals(QUAD_CORNERS, mesh.vertexCount());
         assertEquals(2, mesh.faceCount());
-        boolean[] tagged = TagGeometryNode.getTags(joined).get(TAG);
+        boolean[] tagged = MeshLabels.of(joined).vertexMask(TAG, joined.mesh());
         for (int i = 0; i < mesh.vertexCount(); i++) {
             int vertex = mesh.vertexIdAt(i);
-            assertEquals(Math.abs(mesh.vertexPosition(vertex).x) > EPSILON, tagged[vertex]);
+            assertTrue(tagged[vertex]);
         }
         for (int face = 0; face < mesh.faceCount(); face++) {
             assertEquals(1f, mesh.faceNormal(mesh.faceIdAt(face)).z, EPSILON);
@@ -333,7 +336,7 @@ class SlotCarryTest {
     }
 
     @Test
-    void joinWithAWeldOrsTheTagsOfTheVerticesItFuses() {
+    void joinWithAWeldKeepsEachFacesTagAndTheSeamVerticesInBoth() {
         PackedPoints leftPositions = new PackedPoints(TRIANGLE_CORNERS);
         leftPositions.set(1, 1f, 0f, 0f);
         leftPositions.set(2, 1f, 1f, 0f);
@@ -353,44 +356,68 @@ class SlotCarryTest {
 
         MeshTopology mesh = out.mesh();
         assertEquals(QUAD_CORNERS, mesh.vertexCount(), "the shared edge's two pairs welded");
-        Map<String, boolean[]> tags = TagGeometryNode.getTags(out);
+        MeshLabels tags = MeshLabels.of(out);
+        int leftTag = tags.indexOf(TAG);
+        int rightTag = tags.indexOf(OTHER_TAG);
+        for (int activeFace = 0; activeFace < mesh.faceCount(); activeFace++) {
+            int face = mesh.faceIdAt(activeFace);
+            boolean onLeft = tags.contains(leftTag, face);
+            assertTrue(onLeft ^ tags.contains(rightTag, face), "each face holds its own tag only");
+            assertTrue(everyCorner(mesh, activeFace, at -> onLeft ? at.x < 1f + EPSILON : at.x > 1f - EPSILON),
+                    "the tag stays on the triangle it was given to");
+        }
+        boolean[] leftVertices = tags.vertexMask(TAG, mesh);
+        boolean[] rightVertices = tags.vertexMask(OTHER_TAG, mesh);
         Vector3f position = new Vector3f();
         for (int activeVertex = 0; activeVertex < mesh.vertexCount(); activeVertex++) {
             int vertexId = mesh.vertexIdAt(activeVertex);
             mesh.vertexPosition(vertexId, position);
-            boolean onSeam = Math.abs(position.x - 1f) < EPSILON;
-            assertEquals(position.x < 1f + EPSILON, tags.get(TAG)[vertexId],
+            assertEquals(position.x < 1f + EPSILON, leftVertices[vertexId],
                     "the left triangle's vertices, seam included, keep its tag");
-            assertEquals(position.x > 1f - EPSILON, tags.get(OTHER_TAG)[vertexId],
+            assertEquals(position.x > 1f - EPSILON, rightVertices[vertexId],
                     "the right triangle's vertices, seam included, keep its tag");
-            if (onSeam) {
-                assertTrue(tags.get(TAG)[vertexId] && tags.get(OTHER_TAG)[vertexId],
-                        "a welded seam vertex holds both tags");
-            }
         }
     }
 
     @Test
-    void tagGeometryLeavesTheUpstreamTagArrayUntouched() {
+    void tagGeometryLeavesTheUpstreamTagsUntouched() {
         HalfEdgeMesh strip = quadStrip();
-        boolean[] upstream = new boolean[strip.vertexCount()];
-        Map<String, boolean[]> tags = new HashMap<>();
-        tags.put(TAG, upstream);
-        GeometryBundle base = GeometryBundle.ofMesh(strip).withSlot(TagGeometryNode.TAGS_SLOT, tags);
+        MeshLabels upstream = new MeshLabels(strip.faceIdBound());
+        upstream.putActiveFaces(TAG, strip, new boolean[] {true, false});
+        GeometryBundle base = GeometryBundle.ofMesh(strip).withSlot(MeshLabels.SLOT, upstream);
 
-        GeometryBundle out = new MapNodeContext(new TagGeometryNode())
-                .with(TagGeometryNode.GEOMETRY, base)
-                .with(TagGeometryNode.TAGS, TAG)
+        GeometryBundle out = new MapNodeContext(new LabelGeometryNode())
+                .with(LabelGeometryNode.GEOMETRY, base)
+                .with(LabelGeometryNode.LABELS, TAG + "," + OTHER_TAG)
                 .eval()
-                .output(TagGeometryNode.GEOMETRY_OUT, GeometryBundle.class);
+                .output(LabelGeometryNode.GEOMETRY_OUT, GeometryBundle.class);
 
-        boolean[] tagged = TagGeometryNode.getTags(out).get(TAG);
-        for (boolean flag : tagged) {
-            assertTrue(flag, "the output tags every vertex");
+        MeshLabels tagged = MeshLabels.of(out);
+        assertArrayEquals(new boolean[] {true, true}, tagged.activeFaceMask(tagged.indexOf(TAG), strip),
+                "the output tags every face");
+        assertArrayEquals(new boolean[] {true, true}, tagged.activeFaceMask(tagged.indexOf(OTHER_TAG), strip));
+        assertArrayEquals(new boolean[] {true, false}, upstream.activeFaceMask(0, strip),
+                "the input bundle's tags, an upstream node's output, are not written");
+        assertFalse(upstream.names.contains(OTHER_TAG), "nor is a name added to them");
+    }
+
+    /**
+     * Whether every corner of a face passes a test on its position.
+     *
+     * @param mesh       mesh holding the face
+     * @param activeFace the face's active index
+     * @param test       test on a corner's position
+     * @return true when no corner fails
+     */
+    static boolean everyCorner(MeshTopology mesh, int activeFace, Predicate<Vector3f> test) {
+        int faceId = mesh.faceIdAt(activeFace);
+        Vector3f position = new Vector3f();
+        for (int corner = 0; corner < mesh.faceVertexCount(faceId); corner++) {
+            if (!test.test(mesh.vertexPosition(mesh.faceVertexAt(faceId, corner), position))) {
+                return false;
+            }
         }
-        for (boolean flag : upstream) {
-            assertFalse(flag, "the input bundle's array, an upstream node's output, is not written");
-        }
+        return true;
     }
 
     /**
@@ -419,16 +446,16 @@ class SlotCarryTest {
     }
 
     /**
-     * A bundle tagging every vertex of a mesh.
+     * A bundle tagging every face of a mesh.
      *
      * @param mesh mesh to wrap
      * @param tag  tag name
      * @return the bundle
      */
-    private static GeometryBundle taggedEverywhere(HalfEdgeMesh mesh, String tag) {
+    static GeometryBundle taggedEverywhere(HalfEdgeMesh mesh, String tag) {
         mesh.computeNormals();
-        boolean[] all = new boolean[mesh.vertexCount()];
-        Arrays.fill(all, true);
-        return GeometryBundle.ofMesh(mesh).withSlot(TagGeometryNode.TAGS_SLOT, Map.of(tag, all));
+        MeshLabels tags = new MeshLabels(mesh.faceIdBound());
+        tags.putEveryFace(tag);
+        return GeometryBundle.ofMesh(mesh).withSlot(MeshLabels.SLOT, tags);
     }
 }

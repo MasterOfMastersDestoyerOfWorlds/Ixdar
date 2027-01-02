@@ -1,11 +1,11 @@
 package ixdar.nodegraph.nodes.geometry;
 
 import java.util.Objects;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.joml.Vector3f;
+import ixdar.geometry.mesh.data.bundle.SlotCarry;
+import ixdar.geometry.mesh.data.ops.MeshFaceSelection;
 
 import ixdar.nodegraph.api.InputPort;
 import ixdar.nodegraph.api.MeshNode;
@@ -89,39 +89,10 @@ public class SeparateGeometryNode implements MeshNode {
             return;
         }
 
-        HalfEdgeMesh selMesh = extractFaces(in, faceSelected, true);
-        HalfEdgeMesh invMesh = extractFaces(in, faceSelected, false);
+        HalfEdgeMesh selMesh = MeshFaceSelection.extract(in, faceSelected, true);
+        HalfEdgeMesh invMesh = MeshFaceSelection.extract(in, faceSelected, false);
 
-        ctx.setOutput(SELECTED.name, base.withMesh(selMesh));
-        ctx.setOutput(INVERTED.name, base.withMesh(invMesh));
-    }
-
-    private static HalfEdgeMesh extractFaces(MeshTopology src, boolean[] faceSelected, boolean extractSelected) {
-        HalfEdgeMesh out = new HalfEdgeMesh();
-        Vector3f p = new Vector3f();
-        Map<Integer, Integer> vertMap = new HashMap<>();
-
-        for (int fi = 0; fi < src.faceCount(); fi++) {
-            if (faceSelected[fi] != extractSelected) continue;
-
-            int fid = src.faceIdAt(fi);
-            int fc = src.faceVertexCount(fid);
-            int[] newVerts = new int[fc];
-
-            for (int k = 0; k < fc; k++) {
-                int vid = src.faceVertexAt(fid, k);
-                Integer mapped = vertMap.get(vid);
-                if (mapped == null) {
-                    src.vertexPosition(vid, p);
-                    mapped = out.addVertex(p);
-                    vertMap.put(vid, mapped);
-                }
-                newVerts[k] = mapped;
-            }
-            out.addFace(newVerts);
-        }
-
-        out.computeNormals();
-        return out;
+        ctx.setOutput(SELECTED.name, SlotCarry.carry(List.of(base), GeometryBundle.ofMesh(selMesh)));
+        ctx.setOutput(INVERTED.name, SlotCarry.carry(List.of(base), GeometryBundle.ofMesh(invMesh)));
     }
 }

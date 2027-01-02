@@ -10,18 +10,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 
 import com.google.gson.GsonBuilder;
 import org.joml.Vector3f;
 
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.nodegraph.analysis.GraphValidator;
 import ixdar.nodegraph.api.MeshNode;
 import ixdar.nodegraph.api.MeshNodeSchema;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
-import ixdar.nodegraph.nodes.data.TagGeometryNode;
 import ixdar.nodegraph.runtime.DslImports;
 import ixdar.nodegraph.runtime.GraphNodeContext;
 import ixdar.nodegraph.runtime.GroupLibrary;
@@ -155,16 +156,30 @@ public final class ValidateDsl {
                         writeObj(er.mesh, out);
                         probe.put("exportedObj", exportPath);
 
-                        if (er.tags != null && !er.tags.isEmpty()) {
+                        MeshLabels tags = er.tags;
+                        MeshTopology mesh = er.mesh;
+                        if (tags != null && tags.fits(mesh) && !tags.names.isEmpty()) {
                             Path tagsPath = Path.of(
                                 exportPath.replaceAll("\\.obj$", "") +
                                     ".tags.json"
                             );
-                            writeTagsJson(
-                                er.tags,
-                                er.mesh.vertexCount(),
-                                tagsPath
-                            );
+                            Map<String, List<Integer>> tagIndices = new LinkedHashMap<>();
+                            Map<String, List<Integer>> faceIndices = new LinkedHashMap<>();
+                            for (int tag = 0; tag < tags.names.size(); tag++) {
+                                boolean[] byVertexId = tags.vertexMask(tag, mesh);
+                                boolean[] byFace = tags.activeFaceMask(tag, mesh);
+                                tagIndices.put(tags.names.get(tag), IntStream.range(0, mesh.vertexCount())
+                                        .filter(vertex -> byVertexId[mesh.vertexIdAt(vertex)]).boxed().toList());
+                                faceIndices.put(tags.names.get(tag), IntStream.range(0, byFace.length)
+                                        .filter(face -> byFace[face]).boxed().toList());
+                            }
+                            Map<String, Object> doc = new LinkedHashMap<>();
+                            doc.put("tags", tagIndices);
+                            doc.put("face_tags", faceIndices);
+                            doc.put("vertex_count", mesh.vertexCount());
+                            doc.put("face_count", mesh.faceCount());
+                            Platforms.files().local().writeString(tagsPath,
+                                new GsonBuilder().setPrettyPrinting().create().toJson(doc));
                             probe.put("exportedTags", tagsPath.toString());
                         }
                     }
@@ -400,10 +415,10 @@ public final class ValidateDsl {
             try {
                 Object raw = runtime.executeGraphResult(last.nodeAssignmentId(), port);
                 MeshTopology mesh = null;
-                Map<String, boolean[]> tags = null;
+                MeshLabels tags = null;
                 if (raw instanceof GeometryBundle gb) {
                     mesh = gb.mesh();
-                    tags = TagGeometryNode.getTags(gb);
+                    tags = MeshLabels.of(gb);
                 }
                 if (mesh != null && mesh.vertexCount() > 0) {
                     return new ExportResult(mesh, tags);
@@ -411,43 +426,6 @@ public final class ValidateDsl {
             } catch (Exception ignored) {}
         }
         return null;
-    }
-
-    private static void writeTagsJson(
-        Map<String, boolean[]> tags,
-        int vertexCount,
-        Path out
-    ) throws IOException {
-        Map<String, Object> doc = new LinkedHashMap<>();
-        Map<String, List<Integer>> tagIndices = new LinkedHashMap<>();
-        for (Map.Entry<String, boolean[]> e : tags.entrySet()) {
-            boolean[] mask = e.getValue();
-            if (mask.length != vertexCount) {
-                System.err.println(
-                    "[ValidateDsl] skipping tag '" +
-                        e.getKey() +
-                        "' (mask length " +
-                        mask.length +
-                        " != vertex count " +
-                        vertexCount +
-                        "); likely invalidated by a vertex-count-changing op upstream."
-                );
-                continue;
-            }
-            List<Integer> indices = new ArrayList<>();
-            for (int i = 0; i < vertexCount; i++) {
-                if (mask[i]) {
-                    indices.add(i);
-                }
-            }
-            tagIndices.put(e.getKey(), indices);
-        }
-        doc.put("tags", tagIndices);
-        doc.put("vertex_count", vertexCount);
-        Platforms.files().local().writeString(
-            out,
-            new GsonBuilder().setPrettyPrinting().create().toJson(doc)
-        );
     }
 
     private static void writeObj(MeshTopology mesh, Path out)
@@ -477,6 +455,6 @@ public final class ValidateDsl {
 
     private record ExportResult(
         MeshTopology mesh,
-        Map<String, boolean[]> tags
+        MeshLabels tags
     ) {}
 }

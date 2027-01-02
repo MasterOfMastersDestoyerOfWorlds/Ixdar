@@ -24,7 +24,7 @@ import ixdar.geometry.mesh.data.rings.RingSegmentMode;
 import ixdar.nodegraph.api.MeshNode;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
-import ixdar.nodegraph.nodes.data.AddLabelNode;
+import ixdar.nodegraph.nodes.data.LabelRegionNode;
 import ixdar.nodegraph.nodes.data.SurfaceCreasesNode;
 import ixdar.nodegraph.nodes.data.SurfaceMetricNode;
 import ixdar.nodegraph.nodes.selection.SplineCutNode;
@@ -69,7 +69,7 @@ public final class RingDslWriter {
 
     public static final Set<String> MESH_PRESERVING_RING_NODES =
             Set.of(SPLINE_RING_NODE, SplineCutNode.NODE_ID, "loop_through_points",
-                    AddLabelNode.NODE_ID);
+                    LabelRegionNode.NODE_ID);
 
     public static final String LABEL_STATEMENT_PREFIX = "label_";
 
@@ -500,7 +500,7 @@ public final class RingDslWriter {
     }
 
     /**
-     * The DSL source with its labels written as one block at the end: every {@code add_label}
+     * The DSL source with its labels written as one block at the end: every {@code label_region}
      * statement removed, its readers rewired past it, then one statement per label under
      * {@link #LABEL_STATEMENT_PREFIX} and its name, chained onto the graph's last statement.
      *
@@ -514,7 +514,7 @@ public final class RingDslWriter {
         String source = dslSource;
         Set<String> bound = new HashSet<>();
         for (PythonParser.ParsedNode statement : PythonParser.parse(dslSource)) {
-            if (AddLabelNode.NODE_ID.equals(statement.type)) {
+            if (LabelRegionNode.NODE_ID.equals(statement.type)) {
                 source = remove(source, statement.id);
             } else {
                 bound.add(statement.id);
@@ -528,9 +528,9 @@ public final class RingDslWriter {
                         + ", the id label " + name + " is saved under; rename one of them");
             }
             PackedPoints points = labels.pointsByLabel.get(label);
-            source = appended(source, id + " = " + AddLabelNode.NODE_ID + "("
-                    + AddLabelNode.GEOMETRY.name + "=" + lastGeometry(upstreamStatements(source))
-                    + ", " + AddLabelNode.LABEL.name + "=\"" + name
+            source = appended(source, id + " = " + LabelRegionNode.NODE_ID + "("
+                    + LabelRegionNode.GEOMETRY.name + "=" + lastGeometry(upstreamStatements(source))
+                    + ", " + LabelRegionNode.LABEL.name + "=\"" + name
                     + "\", " + POINTS_ARGUMENT + SurfaceWaypoints.format(points, points.size()) + "\")");
         }
         return source;

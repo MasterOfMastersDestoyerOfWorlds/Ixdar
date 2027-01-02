@@ -2,27 +2,27 @@ package unit.mesh;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.HashMap;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.data.bundle.CornerUvField;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.ops.MeshMergeByDistance;
 import ixdar.geometry.mesh.data.representation.ArrayMesh;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.api.MapNodeContext;
-import ixdar.nodegraph.nodes.data.TagGeometryNode;
 import ixdar.nodegraph.nodes.modifier.MergeByDistanceNode;
 import ixdar.nodegraph.nodes.modifier.SetBoneWeightNode;
 
 /**
  * {@code merge_by_distance} on a hand-built strip whose two triangles nearly touch: the weld map it
- * now records carries per-vertex tags and bone weights onto the survivors, and the per-corner UV
+ * now records carries face tags and bone weights onto the survivors, and the per-corner UV
  * field follows the faces the weld kept.
  */
 class MergeByDistanceSlotTest {
@@ -58,16 +58,15 @@ class MergeByDistanceSlotTest {
     }
 
     @Test
-    void tagsOrTogetherAndBoneWeightsTakeTheFirstSource() {
-        boolean[] tagged = new boolean[SOURCE_VERTICES];
-        tagged[3] = true;
+    void eachWeldedFaceKeepsItsOwnTagAndBoneWeightsTakeTheFirstSource() {
+        ArrayMesh strip = splitStrip();
+        MeshLabels tags = new MeshLabels(strip.faceIdBound());
+        tags.putActiveFaces(TAG, strip, new boolean[] { false, true });
         float[] weights = new float[SOURCE_VERTICES];
         weights[1] = 0.5f;
         weights[3] = 0.25f;
-        Map<String, boolean[]> tags = new HashMap<>();
-        tags.put(TAG, tagged);
-        GeometryBundle base = new GeometryBundle(splitStrip(), Map.of(
-                TagGeometryNode.TAGS_SLOT, tags,
+        GeometryBundle base = new GeometryBundle(strip, Map.of(
+                MeshLabels.SLOT, tags,
                 BONE_SLOT, weights,
                 CornerUvField.SLOT, stripUv()));
 
@@ -76,9 +75,12 @@ class MergeByDistanceSlotTest {
         MeshMergeByDistance welder = new MeshMergeByDistance();
         welder.weld(splitStrip(), WELD_DISTANCE);
         int shared = welder.weldedVertex[1];
-        boolean[] carriedTags = TagGeometryNode.getTags(out).get(TAG);
-        assertEquals(out.mesh().vertexCount(), carriedTags.length, "one flag per welded vertex");
-        assertTrue(carriedTags[shared], "a tag on either source vertex reaches the survivor");
+        MeshLabels carried = MeshLabels.of(out);
+        assertArrayEquals(new boolean[] { false, true }, carried.activeFaceMask(0, out.mesh()),
+                "the weld shares the seam vertices, but only the tagged face carries the tag");
+        boolean[] vertices = carried.vertexMask(TAG, out.mesh());
+        assertTrue(vertices[out.mesh().vertexIdAt(shared)], "a seam vertex is in the tag of the face beside it");
+        assertFalse(vertices[out.mesh().vertexIdAt(welder.weldedVertex[0])], "the other face's own corner is not");
         float[] carriedWeights = (float[]) out.slots().get(BONE_SLOT);
         assertEquals(out.mesh().vertexCount(), carriedWeights.length, "one weight per welded vertex");
         assertEquals(0.5f, carriedWeights[shared], EPSILON, "the first source's weight wins");

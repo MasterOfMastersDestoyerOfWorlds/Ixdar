@@ -6,10 +6,10 @@ import java.util.Map;
 import org.joml.Vector3f;
 
 import ixdar.geometry.mesh.data.bundle.EdgeMarks;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.rings.RingRegions;
-import ixdar.nodegraph.nodes.data.TagGeometryNode;
 import ixdar.graphics.cameras.Camera3D;
 import ixdar.scenes.mesh.MeshNodeViewerScene;
 import ixdar.scenes.ring.RingScene;
@@ -229,7 +229,7 @@ public class SelectionBounds {
     }
 
     /**
-     * Grow the bounds over every vertex a tag's per-vertex mask marks.
+     * Grow the bounds over every vertex of the faces a tag marks.
      *
      * @param scene the mesh viewer
      * @param tagName the tag label to look up in the geometry bundle
@@ -237,15 +237,15 @@ public class SelectionBounds {
      */
     private boolean tag(MeshNodeViewerScene scene, String tagName) {
         MeshTopology target = scene.getMesh();
-        Map<String, boolean[]> tags = TagGeometryNode.getTags(scene.getGeometryBundle());
-        if (target == null || tags == null || !tags.containsKey(tagName)) {
+        MeshLabels tags = MeshLabels.of(scene.getGeometryBundle());
+        boolean[] mask = tags == null || !tags.fits(target) ? null : tags.vertexMask(tagName, target);
+        if (mask == null) {
             error = "no tag named '" + tagName + "'; known tags: " + tagNames(scene);
             return false;
         }
-        boolean[] mask = tags.get(tagName);
         Vector3f position = new Vector3f();
-        for (int index = 0; index < target.vertexCount() && index < mask.length; index++) {
-            if (mask[index]) {
+        for (int index = 0; index < target.vertexCount(); index++) {
+            if (mask[target.vertexIdAt(index)]) {
                 target.vertexPosition(target.vertexIdAt(index), position);
                 accumulate(position);
             }
@@ -338,8 +338,8 @@ public class SelectionBounds {
      * @return comma-separated tag names, or {@code (none)}
      */
     private String tagNames(MeshNodeViewerScene scene) {
-        Map<String, boolean[]> tags = TagGeometryNode.getTags(scene.getGeometryBundle());
-        return joinNames(tags == null ? null : tags.keySet());
+        MeshLabels tags = MeshLabels.of(scene.getGeometryBundle());
+        return joinNames(tags == null ? null : tags.names);
     }
 
     /**

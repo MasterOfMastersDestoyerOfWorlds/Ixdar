@@ -148,18 +148,24 @@ public final class GeometryBundle {
     }
 
     /**
+    }
+
+    /**
      * Map label anchors into the same coordinate frame as the output vertices.
      *
      * @param transform position transform applied to this operand
      * @return bundle with independent transformed labels, or this bundle if unlabelled
      */
     public GeometryBundle transformLabels(Matrix4fc transform) {
-        if (!(slots().get(MeshLabels.SLOT) instanceof MeshLabels labels)) {
+        MeshLabels tags = MeshLabels.stored(this);
+        if (tags == null || !tags.hasPoints()) {
             return this;
         }
-        MeshLabels moved = new MeshLabels(labels);
+        MeshLabels moved = new MeshLabels(tags, tags.faceIdBound);
         for (PackedPoints points : moved.pointsByLabel) {
-            points.transformPositions(transform);
+            if (points != null) {
+                points.transformPositions(transform);
+            }
         }
         return withSlot(MeshLabels.SLOT, moved);
     }

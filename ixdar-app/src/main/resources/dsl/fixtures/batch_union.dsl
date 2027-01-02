@@ -2,7 +2,7 @@
 def leaf(x: FLOAT, y: FLOAT, name: STRING) -> GEOMETRY_BUNDLE:
     sphere = icosphere(radius=1.0, subdivisions=2)
     body = transform_geometry(geometry=sphere.mesh, scale=<0.45, 1.0, 0.18>, translation=<x, y, 0.0>)
-    marked = tag_geometry(geometry=body.geometry, tags=name)
+    marked = label_geometry(geometry=body.geometry, labels=name)
     return(geometry=marked.geometry)
 end
 

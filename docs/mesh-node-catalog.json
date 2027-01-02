@@ -167,19 +167,19 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Input/output. The two tagged loops are bridged with quad faces; unequal vertex counts are handled via a fan transition.",
+          "description": "Input/output. The two labelled loops are bridged with quad faces; unequal vertex counts are handled via a fan transition.",
           "defaultValue": null
         },
         {
-          "name": "loop_a_tag",
+          "name": "loop_a_label",
           "portType": "STRING",
-          "description": "Tag string identifying the first boundary loop (set upstream by attach_to_surface or tag_geometry).",
+          "description": "Label string identifying the first boundary loop (set upstream by attach_to_surface or label_geometry).",
           "defaultValue": ""
         },
         {
-          "name": "loop_b_tag",
+          "name": "loop_b_label",
           "portType": "STRING",
-          "description": "Tag string identifying the second boundary loop. If empty, the nearest untagged loop is auto-discovered.",
+          "description": "Label string identifying the second boundary loop. If empty, the nearest unlabelled loop is auto-discovered.",
           "defaultValue": ""
         },
         {
@@ -199,46 +199,10 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Input/output. The two tagged loops are bridged with quad faces; unequal vertex counts are handled via a fan transition."
+          "description": "Input/output. The two labelled loops are bridged with quad faces; unequal vertex counts are handled via a fan transition."
         }
       ],
-      "description": "Bridges two boundary edge loops that may have different vertex counts, using a fan transition with quads and optional intermediate rings. Auto-discovers the nearest untagged loop if only one tag is provided."
-    },
-    {
-      "id": "add_label",
-      "category": "Field \u0026 Data",
-      "scopes": [
-        "mesh",
-        "dungeon"
-      ],
-      "inputs": [
-        {
-          "name": "geometry",
-          "portType": "GEOMETRY_BUNDLE",
-          "description": "Input: any surface, usually one carrying ring marks. Output: the same bundle with the label added to the _labels slot.",
-          "defaultValue": null
-        },
-        {
-          "name": "label",
-          "portType": "STRING",
-          "description": "The label\u0027s name: a letter, then letters, digits and underscores, such as claw_left. Empty adds nothing.",
-          "defaultValue": ""
-        },
-        {
-          "name": "points",
-          "portType": "STRING",
-          "description": "Surface points selecting the labelled regions, `x,y,z` separated by \u0027;\u0027, one inside each region.",
-          "defaultValue": ""
-        }
-      ],
-      "outputs": [
-        {
-          "name": "geometry",
-          "portType": "GEOMETRY_BUNDLE",
-          "description": "Input: any surface, usually one carrying ring marks. Output: the same bundle with the label added to the _labels slot."
-        }
-      ],
-      "description": "Adds a named label selected by surface points: a point picks its nearest face and the ring region holding it, resolved again whenever the rings change, so the label survives ring edits, additions and reordering. The mesh passes through unchanged; repeating a label adds its points to it."
+      "description": "Bridges two boundary edge loops that may have different vertex counts, using a fan transition with quads and optional intermediate rings. Auto-discovers the nearest unlabelled loop if only one label is provided."
     },
     {
       "id": "align_rotation_to_vector",
@@ -558,7 +522,7 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Input/output. A hole is cut at the attachment point on the parent surface; the opening boundary is tagged for bridge_edge_loops.",
+          "description": "Input/output. A hole is cut at the attachment point on the parent surface; the opening boundary is labelled for bridge_edge_loops.",
           "defaultValue": null
         },
         {
@@ -592,9 +556,9 @@
           "defaultValue": 0.0
         },
         {
-          "name": "tag",
+          "name": "label",
           "portType": "STRING",
-          "description": "String tag applied to the new boundary ring so downstream bridge_edge_loops / adaptive_bridge_loops can find it.",
+          "description": "Face label applied to the ring of faces around the new hole so downstream bridge_edge_loops / adaptive_bridge_loops can find it.",
           "defaultValue": "attach"
         }
       ],
@@ -602,7 +566,7 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Input/output. A hole is cut at the attachment point on the parent surface; the opening boundary is tagged for bridge_edge_loops."
+          "description": "Input/output. A hole is cut at the attachment point on the parent surface; the opening boundary is labelled for bridge_edge_loops."
         },
         {
           "name": "attach_position",
@@ -871,19 +835,19 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Input/output. Two tagged boundary loops of EQUAL vertex count are bridged with quads. For unequal counts use adaptive_bridge_loops.",
+          "description": "Input/output. Two labelled boundary loops of EQUAL vertex count are bridged with quads. For unequal counts use adaptive_bridge_loops.",
           "defaultValue": null
         },
         {
-          "name": "loop_a_tag",
+          "name": "loop_a_label",
           "portType": "STRING",
-          "description": "Tag identifying the first boundary loop.",
+          "description": "Label identifying the first boundary loop.",
           "defaultValue": ""
         },
         {
-          "name": "loop_b_tag",
+          "name": "loop_b_label",
           "portType": "STRING",
-          "description": "Tag identifying the second boundary loop.",
+          "description": "Label identifying the second boundary loop.",
           "defaultValue": ""
         },
         {
@@ -903,10 +867,10 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Input/output. Two tagged boundary loops of EQUAL vertex count are bridged with quads. For unequal counts use adaptive_bridge_loops."
+          "description": "Input/output. Two labelled boundary loops of EQUAL vertex count are bridged with quads. For unequal counts use adaptive_bridge_loops."
         }
       ],
-      "description": "Connects two tagged boundary edge loops of equal vertex count with quad faces, with optional intermediate interpolation rings for smoother transitions."
+      "description": "Connects two labelled boundary edge loops of equal vertex count with quad faces, with optional intermediate interpolation rings for smoother transitions."
     },
     {
       "id": "capture_attribute",
@@ -2288,7 +2252,14 @@
           "name": "domain",
           "portType": "STRING",
           "description": "Selection domain: POINT (delete vertices + incident edges/faces), EDGE (delete edges + dependent faces), FACE (delete faces).",
-          "defaultValue": "POINT"
+          "defaultValue": "POINT",
+          "canonicalModes": [
+            "POINT",
+            "EDGE",
+            "FACE"
+          ],
+          "aliases": {},
+          "defaultMode": "POINT"
         }
       ],
       "outputs": [
@@ -2298,7 +2269,7 @@
           "description": "Input/output bundle. Elements matching `selection` in the chosen `domain` are deleted along with their incident geometry."
         }
       ],
-      "description": "Removes selected vertices or edges from the mesh based on a boolean selection mask and domain."
+      "description": "Removes selected vertices, edges or faces from the mesh based on a boolean selection mask and domain."
     },
     {
       "id": "dual_radial_segment",
@@ -2517,7 +2488,7 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Input/output. The bundle is written and then passed on untouched, including its slots; the file carries positions, normals, triangles and the per-corner _uv field, with seam vertices re-split so a per-vertex format can hold it. A GLB also carries every label (add_label, ring_regions tag, tag_geometry) as a _LABEL_\u003cname\u003e 0/1 vertex attribute, with the label names in the mesh extras. Faces set_material shaded get that glTF PBR material, its noise maps as embedded PNG textures on box-projected UVs and its KHR extensions. What a material\u0027s `glsl` draws is not written: the log names each such material, and the file holds its number inputs instead. Every other face gets a plain-colour material per label.",
+          "description": "Input/output. The bundle is written and then passed on untouched, including its slots; the file carries positions, normals, triangles and the per-corner _uv field, with seam vertices re-split so a per-vertex format can hold it. A GLB also carries every label (label_region, ring_regions label, label_geometry) as a _LABEL_\u003cname\u003e 0/1 vertex attribute, with the label names in the mesh extras. Faces set_material shaded get that glTF PBR material, its noise maps as embedded PNG textures on box-projected UVs and its KHR extensions. What a material\u0027s `glsl` draws is not written: the log names each such material, and the file holds its number inputs instead. Every other face gets a plain-colour material per label.",
           "defaultValue": null
         },
         {
@@ -2543,7 +2514,7 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Input/output. The bundle is written and then passed on untouched, including its slots; the file carries positions, normals, triangles and the per-corner _uv field, with seam vertices re-split so a per-vertex format can hold it. A GLB also carries every label (add_label, ring_regions tag, tag_geometry) as a _LABEL_\u003cname\u003e 0/1 vertex attribute, with the label names in the mesh extras. Faces set_material shaded get that glTF PBR material, its noise maps as embedded PNG textures on box-projected UVs and its KHR extensions. What a material\u0027s `glsl` draws is not written: the log names each such material, and the file holds its number inputs instead. Every other face gets a plain-colour material per label."
+          "description": "Input/output. The bundle is written and then passed on untouched, including its slots; the file carries positions, normals, triangles and the per-corner _uv field, with seam vertices re-split so a per-vertex format can hold it. A GLB also carries every label (label_region, ring_regions label, label_geometry) as a _LABEL_\u003cname\u003e 0/1 vertex attribute, with the label names in the mesh extras. Faces set_material shaded get that glTF PBR material, its noise maps as embedded PNG textures on box-projected UVs and its KHR extensions. What a material\u0027s `glsl` draws is not written: the log names each such material, and the file holds its number inputs instead. Every other face gets a plain-colour material per label."
         }
       ],
       "description": "Writes the incoming geometry to a .glb or .ply file and passes the bundle through unchanged, so a graph can park an expensive result on disk and later graphs load it instead of recomputing it."
@@ -3135,6 +3106,48 @@
       "description": "Declares a named integer parameter for the graph with a default value and optional min/max bounds."
     },
     {
+      "id": "input_label",
+      "category": "Field \u0026 Data",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Required. Geometry carrying labels from label_region, ring_regions or label_geometry.",
+          "defaultValue": null
+        },
+        {
+          "name": "label",
+          "portType": "STRING",
+          "description": "The label to read; a label the geometry does not carry gives false everywhere.",
+          "defaultValue": ""
+        },
+        {
+          "name": "domain",
+          "portType": "STRING",
+          "description": "POINT: one value per vertex, true where any face around it carries the label, so a seam vertex is in both pieces. FACE (default): one value per face, exact at seams.",
+          "defaultValue": "FACE",
+          "canonicalModes": [
+            "FACE",
+            "POINT"
+          ],
+          "aliases": {},
+          "defaultMode": "FACE"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "value",
+          "portType": "BOOLEAN",
+          "description": "BoolField in the chosen domain. Use the same domain for delete_geometry or FACE for separate_geometry."
+        }
+      ],
+      "description": "Outputs a BOOLEAN field that is true on the faces, or the points, that carry a label, for selecting the pieces of a joined and welded sheet by name."
+    },
+    {
       "id": "input_mesh_edge_vertices",
       "category": "Field \u0026 Data",
       "scopes": [
@@ -3251,36 +3264,6 @@
         }
       ],
       "description": "Computes shortest paths from source vertices across mesh edges using Dijkstra. Outputs per-vertex next-hop index and total cost fields."
-    },
-    {
-      "id": "input_tag",
-      "category": "Field \u0026 Data",
-      "scopes": [
-        "mesh",
-        "dungeon"
-      ],
-      "inputs": [
-        {
-          "name": "geometry",
-          "portType": "GEOMETRY_BUNDLE",
-          "description": "Required. Geometry whose vertices carry tags from tag_geometry, joined and welded since.",
-          "defaultValue": null
-        },
-        {
-          "name": "tag",
-          "portType": "STRING",
-          "description": "The tag to read; a tag the geometry does not carry gives false everywhere.",
-          "defaultValue": ""
-        }
-      ],
-      "outputs": [
-        {
-          "name": "value",
-          "portType": "BOOLEAN",
-          "description": "Per-vertex BoolField: true where the vertex carries the tag. Feed into delete_geometry."
-        }
-      ],
-      "description": "Outputs a per-vertex BOOLEAN field that is true where the geometry carries the tag, for selecting the pieces of a joined and welded sheet by name."
     },
     {
       "id": "input_tangent",
@@ -3636,7 +3619,7 @@
         {
           "name": "a",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "First geometry bundle. Tags/weights from both are preserved in the output.",
+          "description": "First geometry bundle. Labels/weights from both are preserved in the output.",
           "defaultValue": null
         },
         {
@@ -3670,7 +3653,7 @@
           "description": "Combined bundle."
         }
       ],
-      "description": "Combines a and b or an ordered items\u003d[...] list, preserving tags and bone weights. Applies merge_distance once across the combined mesh."
+      "description": "Combines a and b or an ordered items\u003d[...] list, preserving labels and bone weights. Applies merge_distance once across the combined mesh."
     },
     {
       "id": "keep_largest_part",
@@ -3695,6 +3678,72 @@
         }
       ],
       "description": "Keeps the edge-connected part of a mesh with the most faces, dropping the specks and bubbles an extraction or a weld leaves beside it."
+    },
+    {
+      "id": "label_geometry",
+      "category": "Field \u0026 Data",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Input/output bundle. Every face is labelled with each label.",
+          "defaultValue": null
+        },
+        {
+          "name": "labels",
+          "portType": "STRING",
+          "description": "Comma-separated labels (e.g. \u0027skull,cranium,face\u0027). input_label reads a label back as a face or point selection.",
+          "defaultValue": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Input/output bundle. Every face is labelled with each label."
+        }
+      ],
+      "description": "Labels every face of a geometry with one or more comma-separated labels, kept per face through joins, booleans and instancing, so the parts of a joined mesh can be named, selected (input_label) and exported as materials (export_mesh)."
+    },
+    {
+      "id": "label_region",
+      "category": "Field \u0026 Data",
+      "scopes": [
+        "mesh",
+        "dungeon"
+      ],
+      "inputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Input: any surface, usually one carrying ring marks. Output: the same bundle with the label available for selection, materials and export.",
+          "defaultValue": null
+        },
+        {
+          "name": "label",
+          "portType": "STRING",
+          "description": "The label\u0027s name: a letter, then letters, digits and underscores, such as claw_left. Empty adds nothing.",
+          "defaultValue": ""
+        },
+        {
+          "name": "points",
+          "portType": "STRING",
+          "description": "Surface points selecting the labelled regions, `x,y,z` separated by \u0027;\u0027, one inside each region.",
+          "defaultValue": ""
+        }
+      ],
+      "outputs": [
+        {
+          "name": "geometry",
+          "portType": "GEOMETRY_BUNDLE",
+          "description": "Input: any surface, usually one carrying ring marks. Output: the same bundle with the label available for selection, materials and export."
+        }
+      ],
+      "description": "Adds a named label selected by surface points: a point picks its nearest face and the ring region holding it, resolved again whenever the rings change, so the label survives ring edits, additions and reordering. The mesh passes through unchanged; repeating a label adds its points to it."
     },
     {
       "id": "layout_embedding",
@@ -4149,7 +4198,7 @@
         {
           "name": "operation",
           "portType": "STRING",
-          "description": "UNION (A ∪ B), DIFFERENCE (A − B), INTERSECT (A ∩ B), or BATCH_UNION (all shells of A, omit B). Each output vertex inherits labels from incident source faces whose vertices all carry the label.",
+          "description": "UNION (A ∪ B), DIFFERENCE (A − B), INTERSECT (A ∩ B), or BATCH_UNION (all shells of A, omit B). Each output face inherits the labels of its source face.",
           "defaultValue": "DIFFERENCE",
           "canonicalModes": [
             "UNION",
@@ -5104,7 +5153,7 @@
           "defaultValue": 6
         },
         {
-          "name": "tags",
+          "name": "labels",
           "portType": "STRING",
           "description": "Space-separated radial regions, each from a named loop inward, e.g. row/rail/1. Use row/rail/paired/upper for the upper half of a paired insert.",
           "defaultValue": ""
@@ -5114,7 +5163,7 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Closed loft with shared edges and requested regions available through input_tag."
+          "description": "Closed loft with shared edges and requested regions available through input_label."
         }
       ],
       "description": "Tessellate the cubic network with Coons patches sharing one sample chain per arc."
@@ -5716,7 +5765,7 @@
         {
           "name": "mesh",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Concrete mesh with all instances materialized into real vertices and faces, keeping the input\u0027s tags."
+          "description": "Concrete mesh with all instances materialized into real vertices and faces, keeping the input\u0027s labels."
         }
       ],
       "description": "Extracts the concrete mesh from a geometry bundle, converting instanced or bundled geometry into a plain mesh output."
@@ -5952,7 +6001,7 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Input: a surface carrying ring edge marks (spline_ring, loop_through_points, spline_cut). Output: the same bundle with the regions in the _ring_regions slot and, when `tag` is set, the selection as a vertex tag.",
+          "description": "Input: a surface carrying ring edge marks (spline_ring, loop_through_points, spline_cut). Output: the same bundle with the regions in the _ring_regions slot and, when `label` is set, the selection as a face label.",
           "defaultValue": null
         },
         {
@@ -5968,9 +6017,9 @@
           "defaultValue": ""
         },
         {
-          "name": "tag",
+          "name": "label",
           "portType": "STRING",
-          "description": "When set, the vertices of the selected faces are tagged with this name in the _tags slot, merged with existing tags, so tag consumers see the selection as a part label.",
+          "description": "When set, the selected faces are labelled with this name in the _labels slot, merged with existing labels, so label consumers see the selection as a part label.",
           "defaultValue": ""
         }
       ],
@@ -5978,7 +6027,7 @@
         {
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "Input: a surface carrying ring edge marks (spline_ring, loop_through_points, spline_cut). Output: the same bundle with the regions in the _ring_regions slot and, when `tag` is set, the selection as a vertex tag."
+          "description": "Input: a surface carrying ring edge marks (spline_ring, loop_through_points, spline_cut). Output: the same bundle with the regions in the _ring_regions slot and, when `label` is set, the selection as a face label."
         },
         {
           "name": "region",
@@ -6556,7 +6605,7 @@
         {
           "name": "label",
           "portType": "STRING",
-          "description": "Label or tag whose faces take the material (add_label, ring_regions tag, tag_geometry); empty picks by selection alone.",
+          "description": "Label whose faces take the material (label_region, ring_regions label, label_geometry); empty picks by selection alone.",
           "defaultValue": ""
         },
         {
@@ -6568,7 +6617,7 @@
         {
           "name": "domain",
           "portType": "STRING",
-          "description": "FACE: the selection holds one value per face. POINT: one per vertex, as input_tag gives, and a face is picked when all its corners are.",
+          "description": "FACE: the selection holds one value per face. POINT: one per vertex, as input_label(domain\u003dPOINT) gives, and a face is picked when all its corners are.",
           "defaultValue": "FACE",
           "canonicalModes": [
             "FACE",
@@ -6662,7 +6711,7 @@
         {
           "name": "glsl",
           "portType": "STRING",
-          "description": "A GLSL file the mesh viewer draws the material with, such as lib/glsl/stone.glsl, found like an import: beside the DSL file, in a folder above, or in Ixdar\u0027s bundled dsl/. The GLSL itself also works, as a string. It defines `Surface surface(vec3 position, vec3 normal, int label, Surface s)`, which changes s.baseColor, s.metallic, s.roughness and s.normal from what the number inputs say and ends in `return s;`; `label \u003d\u003d LABEL_rim` is true on faces labelled or tagged rim: label is the smallest of the names the function mentions that covers the face, else -1. Helpers come from library files it includes, found the same way: `#include \"lib/glsl/fractal.glsl\"` (fractal, fractalRelief), noise.glsl (noise, noiseRelief), hammer.glsl (dentRelief, round hammer blows) and raised.glsl (raised, a relief\u0027s slope as a normal); a film can keep its own beside its .dsl. Saving the file or one it includes updates a running viewer. Optionally define vec3 studioLighting(Surface s, StudioLight light) for Studio display RGB. light.key and light.sky include cast shadows. light.position and light.normal are in model space. light.pixel and light.background supply framebuffer coordinates and palette color. A GLB still holds the number inputs\u0027 look, not the GLSL\u0027s.",
+          "description": "A GLSL file the mesh viewer draws the material with, such as lib/glsl/stone.glsl, found like an import: beside the DSL file, in a folder above, or in Ixdar\u0027s bundled dsl/. The GLSL itself also works, as a string. It defines `Surface surface(vec3 position, vec3 normal, int label, Surface s)`, which changes s.baseColor, s.metallic, s.roughness and s.normal from what the number inputs say and ends in `return s;`; `label \u003d\u003d LABEL_rim` is true on faces labelled rim: label is the smallest of the names the function mentions that covers the face, else -1. Helpers come from library files it includes, found the same way: `#include \"lib/glsl/fractal.glsl\"` (fractal, fractalRelief), noise.glsl (noise, noiseRelief), hammer.glsl (dentRelief, round hammer blows) and raised.glsl (raised, a relief\u0027s slope as a normal); a film can keep its own beside its .dsl. Saving the file or one it includes updates a running viewer. Optionally define vec3 studioLighting(Surface s, StudioLight light) for Studio display RGB. light.key and light.sky include cast shadows. light.position and light.normal are in model space. light.pixel and light.background supply framebuffer coordinates and palette color. A GLB still holds the number inputs\u0027 look, not the GLSL\u0027s.",
           "defaultValue": ""
         },
         {
@@ -7599,36 +7648,6 @@
         }
       ],
       "description": "Outputs one of two vector values based on a boolean switch. Supports per-element field evaluation."
-    },
-    {
-      "id": "tag_geometry",
-      "category": "Field \u0026 Data",
-      "scopes": [
-        "mesh",
-        "dungeon"
-      ],
-      "inputs": [
-        {
-          "name": "geometry",
-          "portType": "GEOMETRY_BUNDLE",
-          "description": "Input/output bundle. Every vertex is labeled with each tag; slots are keyed by tag name.",
-          "defaultValue": null
-        },
-        {
-          "name": "tags",
-          "portType": "STRING",
-          "description": "Comma-separated tag labels (e.g. \u0027skull,cranium,face\u0027). Downstream consumers read per-tag boolean masks from geometry slots.",
-          "defaultValue": ""
-        }
-      ],
-      "outputs": [
-        {
-          "name": "geometry",
-          "portType": "GEOMETRY_BUNDLE",
-          "description": "Input/output bundle. Every vertex is labeled with each tag; slots are keyed by tag name."
-        }
-      ],
-      "description": "Annotates all vertices in a geometry with one or more comma-separated tag labels, stored as per-vertex boolean masks."
     },
     {
       "id": "tmesh_contract",

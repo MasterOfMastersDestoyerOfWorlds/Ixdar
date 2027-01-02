@@ -30,7 +30,7 @@ import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.field.Vector3Value;
 import ixdar.nodegraph.nodes.data.SetMaterialNode;
-import ixdar.nodegraph.nodes.data.TagGeometryNode;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 
 /**
  * set_material on a two-label cylinder ({@link RingRegionsTest#cappedCylinder}, tagged below and
@@ -77,8 +77,10 @@ class GltfMaterialExportTest {
             lower[activeVertex] = height <= HALF_HEIGHT;
             upper[activeVertex] = height >= HALF_HEIGHT;
         }
-        GeometryBundle tagged = GeometryBundle.ofMesh(cylinder)
-                .withSlot(TagGeometryNode.TAGS_SLOT, Map.of(LOWER, lower, UPPER, upper));
+        MeshLabels tags = new MeshLabels(cylinder.faceIdBound());
+        tags.putActiveFaces(LOWER, cylinder, cylinder.facesCoveredBy(lower));
+        tags.putActiveFaces(UPPER, cylinder, cylinder.facesCoveredBy(upper));
+        GeometryBundle tagged = GeometryBundle.ofMesh(cylinder).withSlot(MeshLabels.SLOT, tags);
         GeometryBundle steelOnLower = new MapNodeContext(new SetMaterialNode())
                 .with(SetMaterialNode.GEOMETRY, tagged)
                 .with(SetMaterialNode.LABEL, LOWER)

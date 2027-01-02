@@ -34,7 +34,7 @@ def window() -> GEOMETRY_BUNDLE:
         transform_geometry(geometry=sandBlock.geometry, translation=<0, -0.24, -0.201>, scale=<0.763, 0.061, 0.052>).geometry,
         transform_geometry(geometry=sandBlock.geometry, translation=<0, 0.205, -0.201>, scale=<0.763, 0.061, 0.052>).geometry,
     ])
-    return(geometry=tag_geometry(geometry=joined.geometry, tags="fitting").geometry)
+    return(geometry=label_geometry(geometry=joined.geometry, labels="fitting").geometry)
 end
 
 def sash() -> GEOMETRY_BUNDLE:
@@ -47,14 +47,14 @@ def sash() -> GEOMETRY_BUNDLE:
         transform_geometry(geometry=sandBlock.geometry, translation=<0, 0.673, -0.171>, scale=<0.942, 0.092, 0.12>).geometry,
         transform_geometry(geometry=sandBlock.geometry, translation=<0, 0, -0.201>, scale=<0.07, 1.34, 0.052>).geometry,
     ])
-    return(geometry=tag_geometry(geometry=joined.geometry, tags="fitting").geometry)
+    return(geometry=label_geometry(geometry=joined.geometry, labels="fitting").geometry)
 end
 
 def casement() -> GEOMETRY_BUNDLE:
     ledge = transform_geometry(geometry=cube().mesh, translation=<0, -0.727, -0.061>, scale=<1.055, 0.112, 0.374>)
     sill = set_material(geometry=ledge.geometry, material=trimFinish().material)
     joined = join_geometry(items=[sash().geometry, sill.geometry])
-    return(geometry=tag_geometry(geometry=joined.geometry, tags="fitting").geometry)
+    return(geometry=label_geometry(geometry=joined.geometry, labels="fitting").geometry)
 end
 
 def slit() -> GEOMETRY_BUNDLE:
@@ -62,7 +62,7 @@ def slit() -> GEOMETRY_BUNDLE:
         set_material(material=nightFinish().material, geometry=transform_geometry(geometry=cube().mesh, translation=<0, 0, -0.223>, scale=<1.09, 0.354, 0.037>).geometry).geometry,
         set_material(material=trimFinish().material, geometry=transform_geometry(geometry=cube().mesh, translation=<0, -0.203, -0.052>, scale=<1.175, 0.083, 0.332>).geometry).geometry,
     ])
-    return(geometry=tag_geometry(geometry=joined.geometry, tags="fitting").geometry)
+    return(geometry=label_geometry(geometry=joined.geometry, labels="fitting").geometry)
 end
 
 # Flat-bottomed elliptical socket matched to the grille and recessed glazing.
@@ -108,7 +108,7 @@ def lunette() -> GEOMETRY_BUNDLE:
         set_material(material=sandFinish().material, geometry=transform_geometry(geometry=cube().mesh, translation=<0, -0.021, -0.049>, scale=<1.76, 0.082, 0.354>).geometry).geometry,
         bars.geometry,
     ])
-    return(geometry=tag_geometry(geometry=joined.geometry, tags="fitting").geometry)
+    return(geometry=label_geometry(geometry=joined.geometry, labels="fitting").geometry)
 end
 
 def archedDoor() -> GEOMETRY_BUNDLE:
@@ -126,7 +126,7 @@ def archedDoor() -> GEOMETRY_BUNDLE:
         set_material(material=nightCoat.material, geometry=transform_geometry(geometry=cube().mesh, translation=<0, 0.872, 0>, scale=<1.184, 1.744, 0.083>).geometry).geometry,
         set_material(material=nightCoat.material, geometry=transform_geometry(geometry=cylinder(segments=20).mesh, translation=<0, 1.74, 0>, rotation=<1.5708, 0, 0>, scale=<0.595, 0.086, 0.595>).geometry).geometry,
     ])
-    return(geometry=tag_geometry(geometry=joined.geometry, tags="fitting").geometry)
+    return(geometry=label_geometry(geometry=joined.geometry, labels="fitting").geometry)
 end
 
 def portal() -> GEOMETRY_BUNDLE:
@@ -139,5 +139,5 @@ def portal() -> GEOMETRY_BUNDLE:
         set_material(material=nightFinish().material, geometry=transform_geometry(geometry=cube().mesh, translation=<0, 1.11, 0>, scale=<1.05, 2.22, 0.082>).geometry).geometry,
         transform_geometry(geometry=trimBlock.geometry, translation=<0, 2.27, 0>, scale=<1.35, 0.14, 0.26>).geometry,
     ])
-    return(geometry=tag_geometry(geometry=joined.geometry, tags="fitting").geometry)
+    return(geometry=label_geometry(geometry=joined.geometry, labels="fitting").geometry)
 end

@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import ixdar.geometry.mesh.data.labels.FaceLabels;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.numeric.noise.GradientNoise;
 
 /**
@@ -107,7 +107,7 @@ public final class SurfaceSource {
      * own and its object's: the smallest of them the function names.
      *
      * @param carried the faces' labels, as bits numbered like {@link #labels}
-     * @return that label's number, or {@link FaceLabels#NO_LABEL} when the function names none
+     * @return that label's number, or {@link MeshLabels#UNLABELLED} when the function names none
      */
     public int labelOf(BitSet carried) {
         for (int label = carried.nextSetBit(0); label >= 0; label = carried.nextSetBit(label + 1)) {
@@ -115,7 +115,7 @@ public final class SurfaceSource {
                 return labels.indexOf(labels.get(label));
             }
         }
-        return FaceLabels.NO_LABEL;
+        return MeshLabels.UNLABELLED;
     }
 
     /**

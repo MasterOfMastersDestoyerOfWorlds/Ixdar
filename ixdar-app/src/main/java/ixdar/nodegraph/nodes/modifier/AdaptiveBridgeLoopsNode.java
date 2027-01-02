@@ -17,34 +17,34 @@ import ixdar.annotations.meshnode.NodeCategory;
 import ixdar.nodegraph.api.NodeContext;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
-import ixdar.nodegraph.nodes.data.TagGeometryNode;
 
 /**
  * Bridges two boundary edge loops of differing vertex counts: one transition ring fans from the
  * smaller loop to the larger, and the rest are quads.
  *
- * <p>With both loop tags set each loop is found by tag; with only the first, the target is the
- * nearest untagged loop.
+ * <p>With both loop labels set each loop is found by label; with only the first, the target is the
+ * nearest unlabelled loop.
  */
 @MeshNodeAnnotation(id = "adaptive_bridge_loops", category = NodeCategory.MODIFIERS)
 public class AdaptiveBridgeLoopsNode implements MeshNode {
-    public static final String ADAPTIVE_BRIDGE_LOOPS_TAG = "adaptive_bridge_loops: tag '";
+    public static final String ADAPTIVE_BRIDGE_LOOPS_LABEL = "adaptive_bridge_loops: label '";
     public static final String NOT_FOUND = "' not found";
     public static final float ARC_LENGTH_EPSILON = 1e-8f;
 
     public static final InputPort GEOMETRY = InputPort.manifoldGeometry("geometry");
-    public static final InputPort LOOP_A_TAG = new InputPort("loop_a_tag", PortType.STRING, "");
-    public static final InputPort LOOP_B_TAG = new InputPort("loop_b_tag", PortType.STRING, "");
+    public static final InputPort LOOP_A_LABEL = new InputPort("loop_a_label", PortType.STRING, "");
+    public static final InputPort LOOP_B_LABEL = new InputPort("loop_b_label", PortType.STRING, "");
     public static final InputPort SEGMENTS = new InputPort("segments", PortType.INT, 1, 1f, 32f);
     public static final InputPort TWIST = new InputPort("twist", PortType.INT, 0, -32f, 32f);
     public static final OutputPort GEOMETRY_OUT = new OutputPort(GEOMETRY.name, PortType.GEOMETRY_BUNDLE);
 
     @Override
     public List<InputPort> inputs() {
-        return List.of(GEOMETRY, LOOP_A_TAG, LOOP_B_TAG, SEGMENTS, TWIST);
+        return List.of(GEOMETRY, LOOP_A_LABEL, LOOP_B_LABEL, SEGMENTS, TWIST);
     }
 
     @Override
@@ -54,15 +54,15 @@ public class AdaptiveBridgeLoopsNode implements MeshNode {
 
     @Override
     public String description() {
-        return "Bridges two boundary edge loops that may have different vertex counts, using a fan transition with quads and optional intermediate rings. Auto-discovers the nearest untagged loop if only one tag is provided.";
+        return "Bridges two boundary edge loops that may have different vertex counts, using a fan transition with quads and optional intermediate rings. Auto-discovers the nearest unlabelled loop if only one label is provided.";
     }
 
     @Override
     public Map<String, String> socketDocs() {
         return Map.of(
-                GEOMETRY.name, "Input/output. The two tagged loops are bridged with quad faces; unequal vertex counts are handled via a fan transition.",
-                LOOP_A_TAG.name, "Tag string identifying the first boundary loop (set upstream by attach_to_surface or tag_geometry).",
-                LOOP_B_TAG.name, "Tag string identifying the second boundary loop. If empty, the nearest untagged loop is auto-discovered.",
+                GEOMETRY.name, "Input/output. The two labelled loops are bridged with quad faces; unequal vertex counts are handled via a fan transition.",
+                LOOP_A_LABEL.name, "Label string identifying the first boundary loop (set upstream by attach_to_surface or label_geometry).",
+                LOOP_B_LABEL.name, "Label string identifying the second boundary loop. If empty, the nearest unlabelled loop is auto-discovered.",
                 SEGMENTS.name, "Number of intermediate interpolation rings between the two loops. 0 = direct bridge; higher = smoother transition.",
                 TWIST.name, "Rotation offset (radians) applied to the loop_b side when pairing vertices. Use to un-twist a natural misalignment."
         );
@@ -77,11 +77,11 @@ public class AdaptiveBridgeLoopsNode implements MeshNode {
             return;
         }
 
-        String tagA = ctx.getInput(LOOP_A_TAG.name, String.class);
-        if (tagA == null || tagA.isBlank()) {
-            throw new IllegalArgumentException("adaptive_bridge_loops: loop_a_tag is required");
+        String labelA = ctx.getInput(LOOP_A_LABEL.name, String.class);
+        if (labelA == null || labelA.isBlank()) {
+            throw new IllegalArgumentException("adaptive_bridge_loops: loop_a_label is required");
         }
-        String tagB = ctx.getInput(LOOP_B_TAG.name, String.class);
+        String labelB = ctx.getInput(LOOP_B_LABEL.name, String.class);
 
         Number segIn = ctx.getInput(SEGMENTS.name, Number.class);
         int segments = Math.max(1, segIn == null ? 1 : segIn.intValue());
@@ -91,37 +91,33 @@ public class AdaptiveBridgeLoopsNode implements MeshNode {
 
         HalfEdgeMesh mesh = (HalfEdgeMesh) meshTopo;
 
-        Map<String, boolean[]> tags = TagGeometryNode.getTags(base);
-        if (tags == null) {
-            throw new IllegalArgumentException("adaptive_bridge_loops: geometry has no tags");
+        MeshLabels labels = MeshLabels.of(base);
+        if (labels == null || !labels.fits(meshTopo)) {
+            throw new IllegalArgumentException("adaptive_bridge_loops: geometry has no labels");
         }
 
-        boolean[] maskA = tags.get(tagA.strip());
-        if (maskA == null) {
-            throw new IllegalArgumentException(ADAPTIVE_BRIDGE_LOOPS_TAG + tagA + NOT_FOUND);
-        }
+        boolean[] maskA = labels.requireVertexMask(labelA, meshTopo, ADAPTIVE_BRIDGE_LOOPS_LABEL + labelA + NOT_FOUND);
 
         List<Integer> loopA;
         List<Integer> loopB;
 
-        if (tagB != null && !tagB.isBlank()) {
-            boolean[] maskB = tags.get(tagB.strip());
-            if (maskB == null) {
-                throw new IllegalArgumentException(ADAPTIVE_BRIDGE_LOOPS_TAG + tagB + NOT_FOUND);
-            }
+        if (labelB != null && !labelB.isBlank()) {
+            boolean[] maskB = labels.requireVertexMask(labelB, meshTopo, ADAPTIVE_BRIDGE_LOOPS_LABEL + labelB + NOT_FOUND);
             loopA = findBoundaryLoop(mesh, maskA);
             loopB = findBoundaryLoop(mesh, maskB);
         } else {
             List<List<Integer>> allLoops = findAllBoundaryLoops(mesh);
-            loopA = findTaggedLoop(allLoops, maskA);
+            loopA = allLoops.stream()
+                    .filter(loop -> loop.stream().anyMatch(vid -> vid < maskA.length && maskA[vid]))
+                    .findFirst().orElse(null);
             if (loopA == null) {
                 throw new IllegalArgumentException(
-                        "adaptive_bridge_loops: no boundary loop found for tag '" + tagA + "'");
+                        "adaptive_bridge_loops: no boundary loop found for label '" + labelA + "'");
             }
             loopB = findNearestLoop(mesh, allLoops, loopA, maskA);
             if (loopB == null) {
                 throw new IllegalArgumentException(
-                        "adaptive_bridge_loops: no nearby untagged boundary loop found for tag '" + tagA + "'");
+                        "adaptive_bridge_loops: no nearby unlabelled boundary loop found for label '" + labelA + "'");
             }
         }
 
@@ -142,11 +138,20 @@ public class AdaptiveBridgeLoopsNode implements MeshNode {
         }
 
         mesh.computeNormals();
-        ctx.setOutput(GEOMETRY.name, base.withMesh(mesh));
+        ctx.setOutput(GEOMETRY.name, base.withMesh(mesh).withSlot(MeshLabels.SLOT,
+                new MeshLabels(MeshLabels.stored(base), mesh.faceIdBound())));
     }
 
 
-    private static void bridgeEqual(HalfEdgeMesh mesh,
+    /**
+     * Join two equally sized boundary loops, orienting the new faces into the empty half-edges.
+     *
+     * @param mesh target mesh
+     * @param loopA first boundary
+     * @param loopB second boundary
+     * @param segments number of spans between the boundaries
+     */
+    public static void bridgeEqual(HalfEdgeMesh mesh,
             List<Integer> loopA, List<Integer> loopB, int segments) {
         int n = loopA.size();
 
@@ -379,35 +384,28 @@ public class AdaptiveBridgeLoopsNode implements MeshNode {
     }
 
     /**
-     * Find a boundary loop from the given tag mask. Walks boundary edges
-     * starting from any tagged boundary vertex.
+     * Find a boundary loop from the given label mask. Walks boundary edges
+     * starting from any labelled boundary vertex.
+     *
+     * @param mesh target mesh
+     * @param labelMask selected vertices by ID
+     * @return ordered vertices of the first selected boundary
+     * @throws IllegalArgumentException when no selected vertex lies on the boundary
      */
-    private static List<Integer> findBoundaryLoop(HalfEdgeMesh mesh, boolean[] tagMask) {
+    public static List<Integer> findBoundaryLoop(HalfEdgeMesh mesh, boolean[] labelMask) {
         int nv = mesh.vertexCount();
         for (int vi = 0; vi < nv; vi++) {
             int vid = mesh.vertexIdAt(vi);
-            if (vid >= tagMask.length || !tagMask[vid]) continue;
+            if (vid >= labelMask.length || !labelMask[vid]) continue;
             if (!isBoundaryVertex(mesh, vid)) continue;
             return walkBoundaryLoop(mesh, vid);
         }
-        throw new IllegalArgumentException("adaptive_bridge_loops: no boundary vertices found in tag group");
-    }
-
-    /**
-     * From a list of all boundary loops, find the one containing tagged vertices.
-     */
-    private static List<Integer> findTaggedLoop(List<List<Integer>> allLoops, boolean[] tagMask) {
-        for (List<Integer> loop : allLoops) {
-            for (int vid : loop) {
-                if (vid < tagMask.length && tagMask[vid]) return loop;
-            }
-        }
-        return null;
+        throw new IllegalArgumentException("adaptive_bridge_loops: no boundary vertices found in label group");
     }
 
     /**
      * Find the nearest boundary loop to the source loop that does NOT contain
-     * vertices tagged by the source mask.
+     * vertices labelled by the source mask.
      */
     private static List<Integer> findNearestLoop(HalfEdgeMesh mesh,
             List<List<Integer>> allLoops, List<Integer> sourceLoop, boolean[] sourceMask) {
@@ -428,14 +426,14 @@ public class AdaptiveBridgeLoopsNode implements MeshNode {
             }
             if (isSource) continue;
 
-            boolean hasTagged = false;
+            boolean hasLabelled = false;
             for (int vid : loop) {
                 if (vid < sourceMask.length && sourceMask[vid]) {
-                    hasTagged = true;
+                    hasLabelled = true;
                     break;
                 }
             }
-            if (hasTagged) continue;
+            if (hasLabelled) continue;
 
             loopCentroid(mesh, loop, candidateCenter);
             float dist = sourceCenter.distance(candidateCenter);

@@ -12,11 +12,13 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
 
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.bundle.CornerUvField;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.MaterialData;
@@ -291,6 +293,30 @@ public final class GltfMeshParser {
         readImages(model);
         readMaterials(model);
         model.textureImage = readTextureImages();
+        JsonValue labelNames = meshes.item(0).get(EXTRAS).get("ixdar").get("labels");
+        if (labelNames.size() > 0 && mesh.faceCount() == totalTriangleCount) {
+            Map<String, long[]> bitsByLabel = new TreeMap<>();
+            labelNames.items.forEach(label -> bitsByLabel.put(label.asString(""), null));
+            for (int primitive = 0; primitive < model.primitiveCount(); primitive++) {
+                int material = model.primitiveMaterial[primitive];
+                String label = material >= 0 && material < model.materialCount() ? model.materialName[material] : "";
+                if (!bitsByLabel.containsKey(label)) {
+                    continue;
+                }
+                long[] bits = bitsByLabel.computeIfAbsent(label, unused -> MeshLabels.bitsFor(mesh.faceIdBound()));
+                int start = model.primitiveFaceStart[primitive];
+                for (int face = start; face < start + model.primitiveFaceCount[primitive]; face++) {
+                    MeshLabels.set(bits, mesh.faceIdAt(face));
+                }
+            }
+            MeshLabels tags = new MeshLabels(mesh.faceIdBound());
+            bitsByLabel.forEach((name, bits) -> {
+                if (bits != null) {
+                    tags.put(name, bits);
+                }
+            });
+            model.bundle = model.bundle.withSlot(MeshLabels.SLOT, tags);
+        }
         return model;
     }
 

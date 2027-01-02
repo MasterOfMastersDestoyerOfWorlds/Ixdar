@@ -81,7 +81,7 @@ public interface NodeContext {
     }
 
     /**
-     * The DSL assignment identifier used to auto-tag generated faces, or
+     * The DSL assignment identifier used to label generated faces automatically, or
      * {@code null} for contexts without an author-written assignment.
      *
      * @return the author-written variable name bound to this node's output, or

@@ -18,9 +18,9 @@ import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.graphics.render.color.Color;
+import ixdar.nodegraph.api.Domain;
 import ixdar.nodegraph.api.InputPort;
 import ixdar.nodegraph.api.MeshNode;
-import ixdar.nodegraph.api.ModeConstraint;
 import ixdar.nodegraph.api.NodeContext;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
@@ -39,12 +39,8 @@ import ixdar.platform.Platforms;
 @MeshNodeAnnotation(id = "set_material", category = NodeCategory.FIELD_DATA)
 public class SetMaterialNode implements MeshNode {
 
-    public static final String POINT = "POINT";
 
-    public static final String FACE = "FACE";
 
-    public static final ModeConstraint DOMAIN_MODES =
-            new ModeConstraint(FACE, List.of(FACE, POINT), Map.of());
 
     public static final int TEXTURE_SIZE = 256;
 
@@ -60,7 +56,7 @@ public class SetMaterialNode implements MeshNode {
     public static final OutputPort MATERIAL_OUT = new OutputPort(MATERIAL.name, PortType.MATERIAL);
     public static final InputPort LABEL = new InputPort("label", PortType.STRING, "");
     public static final InputPort SELECTION = new InputPort("selection", PortType.BOOLEAN, true);
-    public static final InputPort DOMAIN = new InputPort("domain", PortType.STRING, FACE, DOMAIN_MODES);
+    public static final InputPort DOMAIN = Domain.FACE.port(Domain.POINT);
     public static final InputPort NAME = new InputPort("name", PortType.STRING, MATERIAL.name);
     public static final InputPort BASE_COLOR =
             new InputPort("base_color", PortType.VECTOR3, new Vector3Value(0.8f, 0.8f, 0.8f));
@@ -111,12 +107,12 @@ public class SetMaterialNode implements MeshNode {
                 Map.entry(MATERIAL.name, "Omit geometry to define a reusable material. Pass its .material output"
                         + " here to reuse the entire finish in place of the appearance inputs. Label and selection"
                         + " still choose the faces to paint."),
-                Map.entry(LABEL.name, "Label or tag whose faces take the material (add_label,"
-                        + " ring_regions tag, tag_geometry); empty picks by selection alone."),
+                Map.entry(LABEL.name, "Label whose faces take the material (label_region,"
+                        + " ring_regions label, label_geometry); empty picks by selection alone."),
                 Map.entry(SELECTION.name, "BOOLEAN field narrowing the pick, per face or per"
                         + " point as `domain` says; true everywhere by default."),
                 Map.entry(DOMAIN.name, "FACE: the selection holds one value per face. POINT: one"
-                        + " per vertex, as input_tag gives, and a face is picked when all its"
+                        + " per vertex, as input_label(domain=POINT) gives, and a face is picked when all its"
                         + " corners are."),
                 Map.entry(NAME.name, "The material's name in the file, such as steel_blackened;"
                         + " a second material of the same name replaces the first."),
@@ -148,7 +144,7 @@ public class SetMaterialNode implements MeshNode {
                         + " It defines `" + SurfaceFunction.SIGNATURE + "`, which changes s.baseColor,"
                         + " s.metallic, s.roughness and s.normal from what the number inputs say and ends"
                         + " in `return s;`;"
-                        + " `label == LABEL_rim` is true on faces labelled or tagged rim: label is the"
+                        + " `label == LABEL_rim` is true on faces labelled rim: label is the"
                         + " smallest of the names the function mentions that covers the face, else -1."
                         + " Helpers come from library files it includes, found the same way:"
                         + " `#include \"lib/glsl/fractal.glsl\"` (fractal, fractalRelief), noise.glsl (noise,"
@@ -250,7 +246,7 @@ public class SetMaterialNode implements MeshNode {
         }
         int faceCount = mesh.faceCount();
         Object selection = FieldBroadcast.getInputOrDefault(ctx, SELECTION.name, true);
-        boolean byPoint = POINT.equals(DOMAIN_MODES.normalize(ctx.getInput(DOMAIN.name, String.class)));
+        boolean byPoint = Domain.read(ctx, DOMAIN) == Domain.POINT;
         boolean[] pointPicked = new boolean[byPoint ? mesh.vertexCount() : 0];
         for (int activeVertex = 0; activeVertex < pointPicked.length; activeVertex++) {
             pointPicked[activeVertex] = FieldBroadcast.boolAt(selection, activeVertex, true);
@@ -262,15 +258,9 @@ public class SetMaterialNode implements MeshNode {
         Object labelInput = ctx.getInput(LABEL.name, Object.class);
         String label = labelInput instanceof String text ? text : "";
         if (!label.isEmpty()) {
-            Map<String, boolean[]> tags = TagGeometryNode.getTags(base);
-            boolean[] tag = tags == null ? null : tags.get(label);
-            boolean[] labelled = tag != null && tag.length == mesh.vertexCount()
-                    ? mesh.facesCoveredBy(tag) : new boolean[faceCount];
-            MeshLabels resolved = MeshLabels.resolvedIn(base);
-            int labelIndex = resolved.names.indexOf(label);
-            for (int activeFace = 0; labelIndex >= 0 && activeFace < faceCount; activeFace++) {
-                labelled[activeFace] |= resolved.faceLabels[activeFace] == labelIndex;
-            }
+            MeshLabels labels = MeshLabels.of(base);
+            int labelIndex = labels != null && labels.fits(base.mesh()) ? labels.indexOf(label) : -1;
+            boolean[] labelled = labelIndex < 0 ? new boolean[faceCount] : labels.activeFaceMask(labelIndex, base.mesh());
             for (int activeFace = 0; activeFace < faceCount; activeFace++) {
                 picked[activeFace] &= labelled[activeFace];
             }

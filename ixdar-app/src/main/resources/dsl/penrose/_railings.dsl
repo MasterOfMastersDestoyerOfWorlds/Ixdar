@@ -20,7 +20,7 @@ def ironwork(bays: FLOAT, trim: GEOMETRY_BUNDLE) -> GEOMETRY_BUNDLE:
         transform_geometry(geometry=cube().mesh, translation=<0, 0.61, 0>, scale=<1, 0.026, 0.026>).geometry,
     ])
     metal = set_material(material=inkFinish().material, geometry=joined.geometry)
-    return(geometry=tag_geometry(geometry=metal.geometry, tags="fitting").geometry)
+    return(geometry=label_geometry(geometry=metal.geometry, labels="fitting").geometry)
 end
 
 def rail(bays: FLOAT = 2) -> GEOMETRY_BUNDLE:
@@ -34,10 +34,10 @@ def rail(bays: FLOAT = 2) -> GEOMETRY_BUNDLE:
 end
 
 def crossrail() -> GEOMETRY_BUNDLE:
-    post = tag_geometry(geometry=cube().mesh, tags="post")
-    bar = tag_geometry(geometry=cube().mesh, tags="bar")
-    brace = tag_geometry(geometry=cube().mesh, tags="brace")
-    cap = tag_geometry(geometry=cube().mesh, tags="cap")
+    post = label_geometry(geometry=cube().mesh, labels="post")
+    bar = label_geometry(geometry=cube().mesh, labels="bar")
+    brace = label_geometry(geometry=cube().mesh, labels="brace")
+    cap = label_geometry(geometry=cube().mesh, labels="cap")
     postA = transform_geometry(geometry=post.geometry, translation=<-0.5, 0.442, 0>, scale=<0.075, 0.975, 0.163>)
     postB = transform_geometry(geometry=post.geometry, translation=<0.5, 0.442, 0>, scale=<0.075, 0.975, 0.163>)
     barA = transform_geometry(geometry=bar.geometry, translation=<0, 0.12, 0>, scale=<1, 0.026, 0.032>)
@@ -54,5 +54,5 @@ def crossrail() -> GEOMETRY_BUNDLE:
     bars = set_material(geometry=posts.geometry, label="bar", material=inkFinish().material)
     braces = set_material(geometry=bars.geometry, label="brace", material=slateFinish().material)
     caps = set_material(geometry=braces.geometry, label="cap", material=sandFinish().material)
-    return(geometry=tag_geometry(geometry=caps.geometry, tags="fitting").geometry)
+    return(geometry=label_geometry(geometry=caps.geometry, labels="fitting").geometry)
 end

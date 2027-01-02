@@ -19,10 +19,10 @@ import ixdar.nodegraph.api.PortType;
  * Names the parts of a surface by points on them: each point selects the ring region holding its
  * nearest face, wherever the rings put that region now.
  */
-@MeshNodeAnnotation(id = AddLabelNode.NODE_ID, category = NodeCategory.FIELD_DATA)
-public class AddLabelNode implements MeshNode {
+@MeshNodeAnnotation(id = LabelRegionNode.NODE_ID, category = NodeCategory.FIELD_DATA)
+public class LabelRegionNode implements MeshNode {
 
-    public static final String NODE_ID = "add_label";
+    public static final String NODE_ID = "label_region";
 
     public static final InputPort GEOMETRY = new InputPort("geometry", PortType.GEOMETRY_BUNDLE,
             null);
@@ -54,7 +54,7 @@ public class AddLabelNode implements MeshNode {
         return Map.of(
                 GEOMETRY.name,
                 "Input: any surface, usually one carrying ring marks. Output: the same bundle "
-                        + "with the label added to the " + MeshLabels.SLOT + " slot.",
+                        + "with the label available for selection, materials and export.",
                 LABEL.name,
                 "The label's name: a letter, then letters, digits and underscores, such as "
                         + "claw_left. Empty adds nothing.",
@@ -72,7 +72,7 @@ public class AddLabelNode implements MeshNode {
             ctx.setOutput(GEOMETRY.name, bundle);
             return;
         }
-        MeshLabels labels = new MeshLabels(MeshLabels.inBundle(bundle));
+        MeshLabels labels = MeshLabels.editable(bundle);
         labels.add(label.strip(),
                 SurfaceWaypoints.parse(ctx.getInput(POINTS.name, String.class)));
         ctx.setOutput(GEOMETRY.name, bundle.withSlot(MeshLabels.SLOT, labels));

@@ -113,7 +113,7 @@ class MirroringTransformWindingTest {
         ArrayMesh packed = ArrayMesh.assembled(source.packedPositions(null), triangles, HalfEdgeMesh.TRIANGLE_CORNERS);
         boolean[] edges = new boolean[packed.edgeCount()];
         edges[packed.edgeBetween(0, 1)] = true;
-        MeshLabels labels = new MeshLabels();
+        MeshLabels labels = new MeshLabels(packed.faceIdBound());
         labels.add(WING, new Vector3f(1f, 0f, 0f));
         String weight = SetBoneWeightNode.BONE_WEIGHT_PREFIX + WING;
         double[] u = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};

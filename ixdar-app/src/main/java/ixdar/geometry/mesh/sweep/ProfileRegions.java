@@ -1,13 +1,11 @@
 package ixdar.geometry.mesh.sweep;
 
-import java.util.HashMap;
-import java.util.Map;
-
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 
-/** Classify loft vertices by named radial loops, including mirrored copies and shared edges. */
+/** Label loft faces inside named radial loops, including mirrored copies. */
 public final class ProfileRegions {
-    public final Map<String, boolean[]> masks = new HashMap<>();
+    public final MeshLabels labels;
 
     /**
      * Mark the patches inward of each requested loop before material assignment.
@@ -18,6 +16,7 @@ public final class ProfileRegions {
      * @throws IllegalArgumentException for missing or non-radial loops
      */
     public ProfileRegions(ProfileNetwork grid, MeshTopology mesh, int samples, String requested) {
+        labels = new MeshLabels(mesh.faceIdBound());
         if (requested.isBlank()) {
             return;
         }
@@ -42,18 +41,16 @@ public final class ProfileRegions {
                 }
                 loops = grid.insertLoops.get(prefix + "/" + ++level);
             }
-            boolean[] mask = new boolean[mesh.vertexCount()];
+            long[] bits = MeshLabels.bitsFor(mesh.faceIdBound());
             for (var patch : grid.layout.patches) {
                 if (region[patch.cornerNodeId(0)]) {
                     int end = (patch.patchId + 1) * samples * samples;
                     for (int face = patch.patchId * samples * samples; face < end; face++) {
-                        for (int corner = 0; corner < mesh.faceVertexCount(face); corner++) {
-                            mask[mesh.faceVertexAt(face, corner)] = true;
-                        }
+                        MeshLabels.set(bits, mesh.faceIdAt(face));
                     }
                 }
             }
-            masks.put(tag, mask);
+            labels.put(tag, bits);
         }
     }
 }

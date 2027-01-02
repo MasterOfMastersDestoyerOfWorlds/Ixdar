@@ -912,8 +912,8 @@ public class NodeGraphRuntime {
                     return record;
                 }
                 record.node.evaluate(record);
-                AutoTagHook.applyIfApplicable(record.node, record, id);
-                AutoTagHook.tagStatementObject(record, root);
+                AutoLabelHook.applyIfApplicable(record.node, record, id);
+                AutoLabelHook.labelStatementObject(record, root);
                 if (trackOrigins) {
                     contributions.record(record);
                 }
@@ -963,7 +963,7 @@ public class NodeGraphRuntime {
         if (releasing()) {
             release.groupFinished(record);
         }
-        AutoTagHook.tagStatementObject(record, root);
+        AutoLabelHook.labelStatementObject(record, root);
         return record;
     }
 

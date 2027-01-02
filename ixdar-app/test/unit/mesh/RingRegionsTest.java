@@ -12,6 +12,7 @@ import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.data.bundle.EdgeMarks;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.paths.query.SurfaceConnection;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
@@ -20,7 +21,6 @@ import ixdar.geometry.mesh.data.rings.RingRegions;
 import ixdar.nodegraph.field.BoolField;
 import ixdar.nodegraph.field.IntField;
 import ixdar.nodegraph.api.MapNodeContext;
-import ixdar.nodegraph.nodes.data.TagGeometryNode;
 import ixdar.nodegraph.nodes.selection.RingRegionsNode;
 
 /**
@@ -100,7 +100,7 @@ class RingRegionsTest {
         MapNodeContext context = new MapNodeContext(new RingRegionsNode())
                 .with(RingRegionsNode.GEOMETRY, bundle)
                 .with(RingRegionsNode.SELECT, LOWER_BAND_POINT)
-                .with(RingRegionsNode.TAG, SHIN_TAG)
+                .with(RingRegionsNode.LABEL, SHIN_TAG)
                 .eval();
 
         assertEquals(4, context.output(RingRegionsNode.REGION_COUNT, Integer.class));
@@ -118,8 +118,11 @@ class RingRegionsTest {
         }
         int bandRows = RING_VERTEX_ROWS[1] - RING_VERTEX_ROWS[0];
         assertEquals(2 * SEGMENTS_AROUND * bandRows, selected);
-        Map<String, boolean[]> tags = TagGeometryNode.getTags(out);
-        assertEquals(SEGMENTS_AROUND * (bandRows + 1), count(tags.get(SHIN_TAG)));
+        MeshLabels tags = MeshLabels.of(out);
+        assertEquals(selected, count(tags.activeFaceMask(tags.indexOf(SHIN_TAG), cylinder)),
+                "the tag holds exactly the selected faces");
+        assertEquals(SEGMENTS_AROUND * (bandRows + 1), count(tags.vertexMask(SHIN_TAG, cylinder)),
+                "and the vertices those faces touch");
         assertTrue(context.output(RingRegionsNode.REPORT, String.class)
                 .startsWith("4 region(s) from 3 closed ring(s) of 3"));
     }

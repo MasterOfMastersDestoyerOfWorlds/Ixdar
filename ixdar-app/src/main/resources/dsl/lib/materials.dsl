@@ -1,5 +1,5 @@
 # Shared materials (DSL-174): one def per material, each a set_material on the faces of `geometry`
-# picked by `label` (add_label, ring_regions tag, tag_geometry) and `selection`, so every part made of
+# picked by `label` (label_region, ring_regions label, label_geometry) and `selection`, so every part made of
 # the same stuff shares one shader and export_mesh writes it as one glTF PBR material. Colours are
 # linear RGB; feature sizes are in metres, for models built at life size. The `glsl` file is what the
 # mesh viewer draws; the noise numbers beside it are what a GLB holds until an export bakes the GLSL.

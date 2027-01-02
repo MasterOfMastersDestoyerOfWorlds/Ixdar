@@ -1,12 +1,12 @@
 package ixdar.nodegraph.nodes.selection;
 
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import ixdar.annotations.meshnode.MeshNodeAnnotation;
 import ixdar.annotations.meshnode.NodeCategory;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.rings.RingRegions;
@@ -17,7 +17,6 @@ import ixdar.nodegraph.api.MeshNode;
 import ixdar.nodegraph.api.NodeContext;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
-import ixdar.nodegraph.nodes.data.TagGeometryNode;
 
 /**
  * Splits a surface into the regions its ring mark loops enclose, labels every face with its
@@ -30,7 +29,7 @@ public class RingRegionsNode implements MeshNode {
             null);
     public static final InputPort LABELS = new InputPort("labels", PortType.STRING, "");
     public static final InputPort SELECT = new InputPort("select", PortType.STRING, "");
-    public static final InputPort TAG = new InputPort("tag", PortType.STRING, "");
+    public static final InputPort LABEL = new InputPort("label", PortType.STRING, "");
     public static final OutputPort GEOMETRY_OUT = new OutputPort(GEOMETRY.name,
             PortType.GEOMETRY_BUNDLE);
     public static final OutputPort REGION = new OutputPort("region", PortType.INT);
@@ -40,7 +39,7 @@ public class RingRegionsNode implements MeshNode {
 
     @Override
     public List<InputPort> inputs() {
-        return List.of(GEOMETRY, LABELS, SELECT, TAG);
+        return List.of(GEOMETRY, LABELS, SELECT, LABEL);
     }
 
     @Override
@@ -63,8 +62,8 @@ public class RingRegionsNode implements MeshNode {
                 GEOMETRY.name,
                 "Input: a surface carrying ring edge marks (spline_ring, loop_through_points, "
                         + "spline_cut). Output: the same bundle with the regions in the "
-                        + RingRegions.SLOT + " slot and, when `tag` is set, the selection as a "
-                        + "vertex tag.",
+                        + RingRegions.SLOT + " slot and, when `label` is set, the selection as a "
+                        + "face label.",
                 LABELS.name,
                 "Comma-separated edge-mark labels to use as rings. Empty takes every boolean "
                         + "edge-mark label on the bundle, which after the ring nodes is every "
@@ -73,10 +72,10 @@ public class RingRegionsNode implements MeshNode {
                 "Regions to select, terms separated by ';': `region N` and `point x,y,z` (the "
                         + "region holding the face nearest the point, stable when rings are "
                         + "added).",
-                TAG.name,
-                "When set, the vertices of the selected faces are tagged with this name in the "
-                        + TagGeometryNode.TAGS_SLOT + " slot, merged with existing tags, so "
-                        + "tag consumers see the selection as a part label.",
+                LABEL.name,
+                "When set, the selected faces are labelled with this name in the "
+                        + MeshLabels.SLOT + " slot, merged with existing labels, so "
+                        + "label consumers see the selection as a part label.",
                 REGION.name,
                 "Per-face INT field: the region of each face.",
                 SELECTION.name,
@@ -109,29 +108,11 @@ public class RingRegionsNode implements MeshNode {
         boolean[] selection = regions.selectionByActiveFace(
                 regions.select(ctx.getInput(SELECT.name, String.class)));
         GeometryBundle out = bundle.withSlot(RingRegions.SLOT, regions);
-        String tag = ctx.getInput(TAG.name, String.class);
-        if (tag != null && !tag.isBlank()) {
-            Map<Integer, Integer> activeVertexById = new HashMap<>();
-            for (int activeVertex = 0; activeVertex < mesh.vertexCount(); activeVertex++) {
-                activeVertexById.put(mesh.vertexIdAt(activeVertex), activeVertex);
-            }
-            boolean[] tagged = new boolean[mesh.vertexCount()];
-            for (int activeFace = 0; activeFace < selection.length; activeFace++) {
-                if (!selection[activeFace]) {
-                    continue;
-                }
-                int faceId = mesh.faceIdAt(activeFace);
-                for (int corner = 0; corner < mesh.faceVertexCount(faceId); corner++) {
-                    tagged[activeVertexById.get(mesh.faceVertexAt(faceId, corner))] = true;
-                }
-            }
-            Map<String, boolean[]> tags = new HashMap<>();
-            Map<String, boolean[]> existing = TagGeometryNode.getTags(bundle);
-            if (existing != null) {
-                tags.putAll(existing);
-            }
-            tags.put(tag.strip(), tagged);
-            out = out.withSlot(TagGeometryNode.TAGS_SLOT, tags);
+        String label = ctx.getInput(LABEL.name, String.class);
+        if (label != null && !label.isBlank()) {
+            MeshLabels labels = MeshLabels.editable(bundle);
+            labels.putActiveFaces(label.strip(), mesh, selection);
+            out = out.withSlot(MeshLabels.SLOT, labels);
         }
         ctx.setOutput(GEOMETRY.name, out);
         ctx.setOutput(REGION.name, new IntField(Arrays.copyOf(regions.regionByActiveFace,

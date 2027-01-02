@@ -36,13 +36,13 @@ public class JoinGeometryNode implements MeshNode {
 
     @Override
     public String description() {
-        return "Combines a and b or an ordered items=[...] list, preserving tags and bone weights. Applies merge_distance once across the combined mesh.";
+        return "Combines a and b or an ordered items=[...] list, preserving labels and bone weights. Applies merge_distance once across the combined mesh.";
     }
 
     @Override
     public Map<String, String> socketDocs() {
         return Map.of(
-                A.name, "First geometry bundle. Tags/weights from both are preserved in the output.",
+                A.name, "First geometry bundle. Labels/weights from both are preserved in the output.",
                 B.name, "Second geometry bundle.",
                 ITEMS.name, "Ordered geometry bundles to combine instead of a and b.",
                 MERGE_DISTANCE.name, "Weld threshold for seam vertices. 0 = no weld (a and b remain disjoint); typical 0.001 for light seam cleanup.",

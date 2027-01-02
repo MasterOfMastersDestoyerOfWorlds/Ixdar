@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
+import ixdar.nodegraph.api.Domain;
 import ixdar.nodegraph.api.InputPort;
 import ixdar.nodegraph.api.MeshNode;
 import ixdar.annotations.meshnode.MeshNodeAnnotation;
@@ -30,16 +31,9 @@ public class RandomValueNode implements MeshNode {
     public static final String FLOAT = "FLOAT";
     public static final String INT = "INT";
     public static final String VECTOR = "VECTOR";
-    public static final String GLOBAL = "GLOBAL";
-    public static final String POINT = "POINT";
-    public static final String FACE = "FACE";
     public static final ModeConstraint MODE_CONSTRAINT = new ModeConstraint(
             FLOAT,
             List.of(FLOAT, INT, VECTOR),
-            Map.of());
-    public static final ModeConstraint DOMAIN_CONSTRAINT = new ModeConstraint(
-            GLOBAL,
-            List.of(GLOBAL, POINT, FACE),
             Map.of());
 
     public static final long SPLITMIX_INCREMENT = 0x9E3779B97F4A7C15L;
@@ -55,7 +49,7 @@ public class RandomValueNode implements MeshNode {
     public static final InputPort MIN = new InputPort("min", PortType.FLOAT, 0.0f, -1000f, 1000f);
     public static final InputPort MAX = new InputPort("max", PortType.FLOAT, 1.0f, -1000f, 1000f);
     public static final InputPort MODE = new InputPort("mode", PortType.STRING, FLOAT, MODE_CONSTRAINT);
-    public static final InputPort DOMAIN = new InputPort("domain", PortType.STRING, GLOBAL, DOMAIN_CONSTRAINT);
+    public static final InputPort DOMAIN = Domain.GLOBAL.port(Domain.POINT, Domain.FACE);
     public static final InputPort GEOMETRY = new InputPort("geometry", PortType.GEOMETRY_BUNDLE, null);
     public static final OutputPort OUT_FLOAT = new OutputPort("float_out", PortType.FLOAT);
     public static final OutputPort OUT_INT = new OutputPort("int_out", PortType.INT);
@@ -121,11 +115,11 @@ public class RandomValueNode implements MeshNode {
         ctx.setOutput(OUT_INT.name, null);
         ctx.setOutput(OUT_VECTOR.name, null);
 
-        String domain = DOMAIN_CONSTRAINT.normalize(ctx.getInput(DOMAIN.name, String.class));
-        if (!GLOBAL.equals(domain)) {
+        Domain domain = Domain.read(ctx, DOMAIN);
+        if (domain != Domain.GLOBAL) {
             GeometryBundle geometry = ctx.getInput(GEOMETRY.name, GeometryBundle.class);
             MeshTopology mesh = geometry == null ? null : geometry.mesh();
-            int count = POINT.equals(domain) ? PointDomain.points(geometry).size() : mesh == null ? 0 : mesh.faceCount();
+            int count = domain == Domain.POINT ? PointDomain.points(geometry).size() : mesh == null ? 0 : mesh.faceCount();
             ctx.setOutput(mode == Mode.INT ? OUT_INT.name : mode == Mode.VECTOR ? OUT_VECTOR.name : OUT_FLOAT.name,
                     elementValues(mode, seed, lo, hi, count));
             return;

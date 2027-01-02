@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 
 import ixdar.glsl.SurfaceFile;
 import ixdar.glsl.SurfaceFunction;
-import ixdar.geometry.mesh.data.labels.FaceLabels;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.glsl.SurfaceSource;
 
 /**
@@ -124,7 +124,7 @@ class SurfaceSourceTest {
                 LIBRARY, "ball", FOOT, "pot");
         BitSet carried = new BitSet();
         carried.set(0);
-        assertEquals(FaceLabels.NO_LABEL, source.labelOf(carried), "ball is not a name the function mentions");
+        assertEquals(MeshLabels.UNLABELLED, source.labelOf(carried), "ball is not a name the function mentions");
         carried.set(2);
         assertEquals(2, source.labelOf(carried));
         carried.set(1);

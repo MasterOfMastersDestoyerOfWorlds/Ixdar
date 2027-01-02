@@ -16,6 +16,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.nodegraph.api.Domain;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.field.FloatField;
 import ixdar.nodegraph.field.IntField;
@@ -40,7 +41,7 @@ class RandomValueFieldTest {
                 .with(RandomValueNode.SEED, seed)
                 .with(RandomValueNode.MIN, 0f)
                 .with(RandomValueNode.MAX, RandomValueNode.FLOAT.equals(mode) ? 1f : 3f)
-                .with(RandomValueNode.DOMAIN, RandomValueNode.POINT)
+                .with(RandomValueNode.DOMAIN, Domain.POINT.name())
                 .with(RandomValueNode.GEOMETRY, line)
                 .eval();
     }
@@ -101,7 +102,7 @@ class RandomValueFieldTest {
         var strip = GeometryFixtures.geometry("strip.dsl");
 
         FloatField perFace = new MapNodeContext(new RandomValueNode())
-                .with(RandomValueNode.DOMAIN, RandomValueNode.FACE)
+                .with(RandomValueNode.DOMAIN, Domain.FACE.name())
                 .with(RandomValueNode.GEOMETRY, strip)
                 .eval().output(RandomValueNode.OUT_FLOAT, FloatField.class);
         assertEquals(2, perFace.length(), "one value per face");

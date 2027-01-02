@@ -104,4 +104,25 @@ public final class RegionColouring {
         }
         colourByNode = next;
     }
+
+    /**
+     * Colour labels by adjacency, retaining colours for continuing labels.
+     *
+     * @param neighboursByLabel adjacent labels
+     * @param labelByRegion label per region or -1
+     * @param cycle palette entries
+     */
+    public void colourLabels(int[][] neighboursByLabel, int[] labelByRegion, Color[] cycle) {
+        int[] regionsOf = new int[neighboursByLabel.length];
+        int[] continuing = new int[neighboursByLabel.length];
+        for (int label = 0; label < neighboursByLabel.length; label++) {
+            continuing[label] = label;
+        }
+        for (int label : labelByRegion) {
+            if (label >= 0) {
+                regionsOf[label]++;
+            }
+        }
+        colour(neighboursByLabel, regionsOf, continuing, null, cycle);
+    }
 }

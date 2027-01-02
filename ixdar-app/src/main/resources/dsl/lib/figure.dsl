@@ -35,6 +35,6 @@ def fitted_doublet(neutral: GEOMETRY_BUNDLE, person: GEOMETRY_BUNDLE, clearance:
     refined = subdivision_surface(geometry=relaxed.geometry, levels=1)
     fitted = cloth_clear(sheet=refined.geometry, under=person, clearance=clearance)
     pressed = smooth_mesh(geometry=fitted.sheet, passes=8, lambda=0.5, mu=0.0)
-    coat = cloth_finish(sheet=pressed.geometry, tag="doublet")
+    coat = cloth_finish(sheet=pressed.geometry, label="doublet")
     return(mesh=coat.mesh, sheet=pressed.geometry)
 end

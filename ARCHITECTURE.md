@@ -49,7 +49,7 @@ Tests build fixture geometry this way instead of cloning mesh construction code.
 
 **Store data alongside a mesh.** `GeometryBundle` slots. Names start with a single underscore and
 are owned by exactly one constant: on the value type when one exists (`CurveGeometry.SLOT`,
-`EdgeMarks.SLOT`), on the producing node otherwise (`TagGeometryNode.TAGS_SLOT`). Never a raw
+`EdgeMarks.SLOT`), on the producing node otherwise (`AssignBezierHandlesNode.SLOT_HANDLES_START`). Never a raw
 string at a use site. Per-edge marks go through the `mark_edges` node and the `EdgeMarks`
 accessor.
 
@@ -184,7 +184,7 @@ commas between test names, never `+`.
 - **ixdar.geometry.mesh.data.fields.crossfield**: Cross-field computation: per-face 4-direction fields, singularity detection, `NDirectionField` smoothing.
 - **ixdar.geometry.mesh.data.fields.crossfield.constraint**: Constraint sources pinning cross-field directions: boundary edges, sharp creases, principal curvature, and the gauge anchor.
 - **ixdar.geometry.mesh.data.io**: Mesh parsers and writers. MeshLoader resolves local paths through the active platform.
-- **ixdar.geometry.mesh.data.labels**: Named labels on a mesh, each selected by surface points and re-resolved against the mesh's current elements whenever they change, so a label survives the edits that renumber them.
+- **ixdar.geometry.mesh.data.labels**: Editable surface points and ring colouring for the packed face labels in MeshLabels.
 - **ixdar.geometry.mesh.data.ops**: Representation-preserving mesh operations (delete vertices/edges, merge by distance, vertex offset). Each branches on the concrete mesh type and returns the input's kind.
 - **ixdar.geometry.mesh.data.patches**: Parametric surface patches: Bezier fitting, Coons and Charrot-Gregory evaluators, their handle construction and the reconstruction error of a fit.
 - **ixdar.geometry.mesh.data.paths.geodesic**: Geodesics on a surface: the intrinsic metric and triangulation, FlipOut shortening, shortest edge paths, and tracing an intrinsic path back onto the mesh.
@@ -244,7 +244,7 @@ commas between test names, never `+`.
 - **ixdar.nodegraph.nodes.closure**: Nodes wrapping reusable sub-graph closures defined in the DSL (`def` group support).
 - **ixdar.nodegraph.nodes.control**: Graph control-flow nodes: switches and selection between inputs by index or condition.
 - **ixdar.nodegraph.nodes.curve**: Curve nodes: primitives (circle, bezier, function), conversion to and from meshes, sweep, loft, resample, deform. Curves travel between nodes as `CurveGeometry` under `CurveGeometry.SLOT`; a node reads a curve through its per-curve accessors and closed flag, never from raw offsets, and sets the flag on every curve it makes.
-- **ixdar.nodegraph.nodes.data**: Data-attachment nodes: tagging geometry (`TagGeometryNode` owns the `_tags` slot), named attributes, and inputs that surface external data to a graph.
+- **ixdar.nodegraph.nodes.data**: Data-attachment nodes: labelling faces (`LabelGeometryNode` writes the `MeshLabels` slot), named attributes, and inputs that surface external data to a graph.
 - **ixdar.nodegraph.nodes.dungeon**: Thin `MeshNode` adapters wrapping each algorithm stage for the DSL, all in the `dungeon` scope. Every stage is one node for 2D and 3D: `grid_d` on rooms and corridors chooses 3D, and grid-to-mesh reads the dimension off the tiles it is given.
 - **ixdar.nodegraph.nodes.geometry**: Geometry-level operations: mesh boolean (desktop-only, Manifold FFM backend; owns the provenance slots), join, transform-level ops on whole bundles.
 - **ixdar.nodegraph.nodes.math**: Scalar, vector, and field math nodes; inputs that may be a constant or a per-element field resolve through `ixdar.nodegraph.field.FieldBroadcast`.

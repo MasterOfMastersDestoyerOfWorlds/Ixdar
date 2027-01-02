@@ -4,7 +4,7 @@
 # come from lib/mannequin.dsl's arm_joint for the stand-in body and from the body plan otherwise.
 #   from lib.cloth import *
 #   from lib.sweep import *
-#   sleeve = cloth_fit(sheet=sweep_tube(..., closed_ends=false).mesh, body=body.mesh, tag="doublet_sleeve_left")
+#   sleeve = cloth_fit(sheet=sweep_tube(..., closed_ends=false).mesh, body=body.mesh, label="doublet_sleeve_left")
 
 from sweep import *
 
@@ -18,19 +18,19 @@ def cloth_fold(sheet: GEOMETRY_BUNDLE, fold_amount: FLOAT = 0.0, fold_scale: FLO
 end
 
 # Tears an open sheet, thickens it `thickness` outward along its normals into a watertight shell
-# and labels it `tag`.
-def cloth_finish(sheet: GEOMETRY_BUNDLE, thickness: FLOAT = 0.004, tears: FLOAT = 0.0, seed: INT = 1, tag: STRING = "cloth") -> GEOMETRY_BUNDLE:
+# and labels it `label`.
+def cloth_finish(sheet: GEOMETRY_BUNDLE, thickness: FLOAT = 0.004, tears: FLOAT = 0.0, seed: INT = 1, label: STRING = "cloth") -> GEOMETRY_BUNDLE:
     worn = cloth_tear(sheet=sheet, amount=tears, scale=0.12, seed=seed + 40)
     shell = solidify_mesh(geometry=worn.sheet, thickness=thickness)
-    labelled = tag_geometry(geometry=shell.geometry, tags=tag)
+    labelled = label_geometry(geometry=shell.geometry, labels=label)
     return(mesh=labelled.geometry)
 end
 
 # Folds, tears and thickens an open sheet with nothing beneath it to clear (a sample swatch, a
 # yoke on its own); a garment worn over a body or other garments goes through cloth_layer.
-def cloth_loose(sheet: GEOMETRY_BUNDLE, thickness: FLOAT = 0.004, fold_amount: FLOAT = 0.0, fold_scale: FLOAT = 0.15, seed: INT = 1, tears: FLOAT = 0.0, tag: STRING = "cloth") -> GEOMETRY_BUNDLE:
+def cloth_loose(sheet: GEOMETRY_BUNDLE, thickness: FLOAT = 0.004, fold_amount: FLOAT = 0.0, fold_scale: FLOAT = 0.15, seed: INT = 1, tears: FLOAT = 0.0, label: STRING = "cloth") -> GEOMETRY_BUNDLE:
     folded = cloth_fold(sheet=sheet, fold_amount=fold_amount, fold_scale=fold_scale, seed=seed)
-    shell = cloth_finish(sheet=folded.sheet, thickness=thickness, tears=tears, seed=seed, tag=tag)
+    shell = cloth_finish(sheet=folded.sheet, thickness=thickness, tears=tears, seed=seed, label=label)
     return(mesh=shell.mesh)
 end
 
@@ -47,10 +47,10 @@ end
 # One garment layer worn over `under` (the body and the open sheets of the layers beneath): the
 # sheet is folded, cleared of `under` and thickened. It returns the shell as `mesh` and the cleared
 # open sheet as `sheet`, which joins `under` for the next layer out.
-def cloth_layer(sheet: GEOMETRY_BUNDLE, under: GEOMETRY_BUNDLE, clearance: FLOAT = 0.012, thickness: FLOAT = 0.004, fold_amount: FLOAT = 0.0, fold_scale: FLOAT = 0.15, seed: INT = 1, tears: FLOAT = 0.0, tag: STRING = "cloth") -> GEOMETRY_BUNDLE:
+def cloth_layer(sheet: GEOMETRY_BUNDLE, under: GEOMETRY_BUNDLE, clearance: FLOAT = 0.012, thickness: FLOAT = 0.004, fold_amount: FLOAT = 0.0, fold_scale: FLOAT = 0.15, seed: INT = 1, tears: FLOAT = 0.0, label: STRING = "cloth") -> GEOMETRY_BUNDLE:
     folded = cloth_fold(sheet=sheet, fold_amount=fold_amount, fold_scale=fold_scale, seed=seed)
     cleared = cloth_clear(sheet=folded.sheet, under=under, clearance=clearance)
-    shell = cloth_finish(sheet=cleared.sheet, thickness=thickness, tears=tears, seed=seed, tag=tag)
+    shell = cloth_finish(sheet=cleared.sheet, thickness=thickness, tears=tears, seed=seed, label=label)
     return(mesh=shell.mesh, sheet=cleared.sheet)
 end
 
@@ -67,9 +67,9 @@ end
 # worn over `under` as cloth_layer does, at least `ease` off everything beneath (tight garments a
 # centimetre, loose ones more). The piece keeps its cut shape wherever it already clears the body:
 # casting it onto the body instead drags vertices across onto neighbouring limbs.
-def cloth_fit(sheet: GEOMETRY_BUNDLE, body: GEOMETRY_BUNDLE, under: GEOMETRY_BUNDLE, ease: FLOAT = 0.012, thickness: FLOAT = 0.004, fold_amount: FLOAT = 0.0, fold_scale: FLOAT = 0.15, seed: INT = 1, tears: FLOAT = 0.0, tag: STRING = "cloth") -> GEOMETRY_BUNDLE:
+def cloth_fit(sheet: GEOMETRY_BUNDLE, body: GEOMETRY_BUNDLE, under: GEOMETRY_BUNDLE, ease: FLOAT = 0.012, thickness: FLOAT = 0.004, fold_amount: FLOAT = 0.0, fold_scale: FLOAT = 0.15, seed: INT = 1, tears: FLOAT = 0.0, label: STRING = "cloth") -> GEOMETRY_BUNDLE:
     trimmed = cloth_trim(sheet=sheet, body=body)
-    layer = cloth_layer(sheet=trimmed.sheet, under=under, clearance=ease, thickness=thickness, fold_amount=fold_amount, fold_scale=fold_scale, seed=seed, tears=tears, tag=tag)
+    layer = cloth_layer(sheet=trimmed.sheet, under=under, clearance=ease, thickness=thickness, fold_amount=fold_amount, fold_scale=fold_scale, seed=seed, tears=tears, label=label)
     return(mesh=layer.mesh, sheet=layer.sheet)
 end
 
@@ -136,7 +136,7 @@ end
 # wide cone with `pleats` folds `pleat_depth` deep, its collar ring pinned, and cloth_drape lets it
 # fall over the shoulders and arms of `body` for `frames` frames, stopping `ease` from them; the
 # front opening is cut before the fall so the edges hang free. `flare` scales the width at the hem.
-def cloak(body: GEOMETRY_BUNDLE, neck_height: FLOAT = 1.59, hem_height: FLOAT = 0.7, flare: FLOAT = 1.0, pleats: INT = 11, pleat_depth: FLOAT = 0.05, ease: FLOAT = 0.02, frames: INT = 60, thickness: FLOAT = 0.006, tears: FLOAT = 0.0, tag: STRING = "cloak") -> GEOMETRY_BUNDLE:
+def cloak(body: GEOMETRY_BUNDLE, neck_height: FLOAT = 1.59, hem_height: FLOAT = 0.7, flare: FLOAT = 1.0, pleats: INT = 11, pleat_depth: FLOAT = 0.05, ease: FLOAT = 0.02, frames: INT = 60, thickness: FLOAT = 0.006, tears: FLOAT = 0.0, label: STRING = "cloak") -> GEOMETRY_BUNDLE:
     low = combine_xyz(x=0.0, y=hem_height, z=0.0)
     high = combine_xyz(x=0.0, y=neck_height, z=0.0)
     cone = sweep_tube(start=low.vector, end=high.vector, ring=0.5 * flare, depth=0.75, profile="0,1,0.3,1,0.62,0.78,0.8,0.7,0.93,0.62,1,0.16", segments=60, closed_ends=false, spacing=0.03)
@@ -157,7 +157,7 @@ def cloak(body: GEOMETRY_BUNDLE, neck_height: FLOAT = 1.59, hem_height: FLOAT = 
     open_axes = separate_xyz(vector=open_position.position)
     collar_ring = compare(a=open_axes.y, b=neck_height - 0.005, mode=GREATER)
     fallen = cloth_drape(geometry=open_cone.geometry, body=body, pinned=collar_ring.value, frames=frames, iterations=40, bend=0.3, offset=ease, friction=0.4, damping=0.2, self_distance=0.025)
-    shell = cloth_loose(sheet=fallen.geometry, thickness=thickness, fold_amount=0.0, tears=tears, tag=tag)
+    shell = cloth_loose(sheet=fallen.geometry, thickness=thickness, fold_amount=0.0, tears=tears, label=label)
     return(mesh=shell.mesh)
 end
 
@@ -165,7 +165,7 @@ end
 # `knee_height`, each notched on its inner side above `crotch_height`, and sewn to each other along
 # the notch: the front rise, the back rise and the inseam below them. Returns the shell as `mesh`
 # and the open sheet as `sheet`, for the layers worn over it.
-def breeches(body: GEOMETRY_BUNDLE, waist_height: FLOAT = 0.9, crotch_height: FLOAT = 0.68, knee_height: FLOAT = 0.46, thickness: FLOAT = 0.005, tears: FLOAT = 0.0, tag: STRING = "breeches") -> GEOMETRY_BUNDLE:
+def breeches(body: GEOMETRY_BUNDLE, waist_height: FLOAT = 0.9, crotch_height: FLOAT = 0.68, knee_height: FLOAT = 0.46, thickness: FLOAT = 0.005, tears: FLOAT = 0.0, label: STRING = "breeches") -> GEOMETRY_BUNDLE:
     hip = combine_xyz(x=0.09, y=waist_height, z=0.0)
     knee = combine_xyz(x=0.09, y=knee_height, z=0.0)
     below_knee = combine_xyz(x=0.09, y=knee_height - 0.05, z=0.0)
@@ -202,7 +202,7 @@ def breeches(body: GEOMETRY_BUNDLE, waist_height: FLOAT = 0.9, crotch_height: FL
     seams = switch_float(switch=at_hem.value, false=inseam_seam.result, true=4.0)
     sewn = cloth_sew(pieces=mirrored_legs.geometry, seam=false, under=body, clearance=thickness + 0.012, seam_group=seams.result)
     folded = cloth_fold(sheet=sewn.sheet, fold_amount=0.012, fold_scale=0.18, seed=7)
-    shell = cloth_finish(sheet=folded.sheet, thickness=thickness, tears=tears, seed=7, tag=tag)
+    shell = cloth_finish(sheet=folded.sheet, thickness=thickness, tears=tears, seed=7, label=label)
     return(mesh=shell.mesh, sheet=folded.sheet)
 end
 
@@ -303,29 +303,29 @@ end
 # the breeches): the pieces of doublet_pieces sewn along doublet_seams, folded and given thickness.
 # `ease` is the gap to the body. Returns the shell as `mesh` and the open sheet as `sheet`, for the
 # layers worn over it.
-def doublet(body: GEOMETRY_BUNDLE, under: GEOMETRY_BUNDLE, shoulder: VECTOR3 = <0.16, 1.43, 0.0>, wrist: VECTOR3 = <0.44, 0.92, 0.0>, ease: FLOAT = 0.012, thickness: FLOAT = 0.004, slashes: FLOAT = 0.0, slits: INT = 14, tears: FLOAT = 0.0, tag: STRING = "doublet") -> GEOMETRY_BUNDLE:
+def doublet(body: GEOMETRY_BUNDLE, under: GEOMETRY_BUNDLE, shoulder: VECTOR3 = <0.16, 1.43, 0.0>, wrist: VECTOR3 = <0.44, 0.92, 0.0>, ease: FLOAT = 0.012, thickness: FLOAT = 0.004, slashes: FLOAT = 0.0, slits: INT = 14, tears: FLOAT = 0.0, label: STRING = "doublet") -> GEOMETRY_BUNDLE:
     pieces = doublet_pieces(body=body, shoulder=shoulder, wrist=wrist, slashes=slashes, slits=slits)
     seams = doublet_seams(pieces=pieces.geometry, shoulder=shoulder, wrist=wrist)
     sewn = cloth_sew(pieces=pieces.geometry, seam=seams.value, under=under, clearance=ease)
     folded = cloth_fold(sheet=sewn.sheet, fold_amount=0.006, fold_scale=0.1, seed=2)
-    shell = cloth_finish(sheet=folded.sheet, thickness=thickness, tears=tears, seed=2, tag=tag)
+    shell = cloth_finish(sheet=folded.sheet, thickness=thickness, tears=tears, seed=2, label=label)
     return(mesh=shell.mesh, sheet=folded.sheet)
 end
 
 # A doublet and its falling band made as one sewn sheet: the band's neck ring is stitched to the top
 # of the collar, so the band hangs from the collar and the two cannot cross at the neck. Each piece
-# is tagged, carried through the settle and split apart again, so the doublet and the band come back
+# is labelled, carried through the settle and split apart again, so the doublet and the band come back
 # as their own shells (`doublet_mesh`, `band_mesh`) and open sheets (`doublet_sheet`, `band_sheet`).
 # The two meet at one ring and are not merged, so each keeps its own outward side.
 # `rim_height`, `spread`, `scallops`, `drop` and `lace_holes` shape the band as band_piece does.
-def banded_doublet(body: GEOMETRY_BUNDLE, under: GEOMETRY_BUNDLE, shoulder: VECTOR3 = <0.16, 1.43, 0.0>, wrist: VECTOR3 = <0.44, 0.92, 0.0>, ease: FLOAT = 0.012, thickness: FLOAT = 0.004, band_thickness: FLOAT = 0.002, slashes: FLOAT = 0.0, slits: INT = 14, lace_holes: FLOAT = 0.0, tears: FLOAT = 0.0, tag: STRING = "doublet", band_tag: STRING = "falling_band") -> GEOMETRY_BUNDLE:
+def banded_doublet(body: GEOMETRY_BUNDLE, under: GEOMETRY_BUNDLE, shoulder: VECTOR3 = <0.16, 1.43, 0.0>, wrist: VECTOR3 = <0.44, 0.92, 0.0>, ease: FLOAT = 0.012, thickness: FLOAT = 0.004, band_thickness: FLOAT = 0.002, slashes: FLOAT = 0.0, slits: INT = 14, lace_holes: FLOAT = 0.0, tears: FLOAT = 0.0, label: STRING = "doublet", band_label: STRING = "falling_band") -> GEOMETRY_BUNDLE:
     pieces = doublet_pieces(body=body, shoulder=shoulder, wrist=wrist, slashes=slashes, slits=slits)
-    coat_tagged = tag_geometry(geometry=pieces.geometry, tags="coat_piece")
+    coat_labelled = label_geometry(geometry=pieces.geometry, labels="coat_piece")
     ruff = band_piece(lace_holes=lace_holes)
-    ruff_tagged = tag_geometry(geometry=ruff.geometry, tags="band_piece")
-    joined = join_geometry(a=coat_tagged.geometry, b=ruff_tagged.geometry)
+    ruff_labelled = label_geometry(geometry=ruff.geometry, labels="band_piece")
+    joined = join_geometry(a=coat_labelled.geometry, b=ruff_labelled.geometry)
     coat_seams = doublet_seams(pieces=joined.geometry, shoulder=shoulder, wrist=wrist)
-    in_band = input_tag(geometry=joined.geometry, tag="band_piece")
+    in_band = input_label(geometry=joined.geometry, label="band_piece", domain=POINT)
     not_band = boolean_math(a=in_band.value, b=false, operation=NOT)
     seams = boolean_math(a=coat_seams.value, b=not_band.value, operation=AND)
     at = input_position(geometry=joined.geometry)
@@ -333,10 +333,10 @@ def banded_doublet(body: GEOMETRY_BUNDLE, under: GEOMETRY_BUNDLE, shoulder: VECT
     collar_top = compare(a=axes.y, b=1.565, mode=GREATER)
     weld = switch_float(switch=collar_top.value, false=0.0, true=1.0)
     pulled = cloth_drape(geometry=joined.geometry, body=under, gravity=0.0, frames=16, iterations=16, stretch=1.0, bend=0.5, offset=ease, friction=1.0, damping=1.0, seam=seams.value, seam_group=weld.result)
-    band_tagged = input_tag(geometry=pulled.geometry, tag="band_piece")
-    coat_tagged_after = input_tag(geometry=pulled.geometry, tag="coat_piece")
-    ruff_sheet = delete_geometry(geometry=pulled.geometry, selection=coat_tagged_after.value, domain=POINT)
-    coat_pulled = delete_geometry(geometry=pulled.geometry, selection=band_tagged.value, domain=POINT)
+    band_labelled = input_label(geometry=pulled.geometry, label="band_piece", domain=POINT)
+    coat_labelled_after = input_label(geometry=pulled.geometry, label="coat_piece", domain=POINT)
+    ruff_sheet = delete_geometry(geometry=pulled.geometry, selection=coat_labelled_after.value, domain=POINT)
+    coat_pulled = delete_geometry(geometry=pulled.geometry, selection=band_labelled.value, domain=POINT)
     coat_welded = merge_by_distance(geometry=coat_pulled.geometry, distance=0.0005)
     coat_normal = input_normal(geometry=coat_welded.geometry)
     coat_wave = noise_field(geometry=coat_welded.geometry, scale=0.1, seed=2)
@@ -345,8 +345,8 @@ def banded_doublet(body: GEOMETRY_BUNDLE, under: GEOMETRY_BUNDLE, shoulder: VECT
     away_from_ring = float_math(operation=MAXIMUM, a=float_math(operation=MINIMUM, a=(1.565 - coat_axes.y) / 0.03, b=1.0).result, b=0.0)
     coat_push = vector_math(operation=SCALE, a=coat_normal.normal, scale=coat_wave.result * 0.006 * away_from_ring.result)
     coat_sheet = set_position(geometry=coat_welded.geometry, offset=coat_push.vector)
-    coat_shell = cloth_finish(sheet=coat_sheet.geometry, thickness=thickness, tears=tears, seed=2, tag=tag)
-    band_shell = cloth_finish(sheet=ruff_sheet.geometry, thickness=band_thickness, tears=tears, seed=5, tag=band_tag)
+    coat_shell = cloth_finish(sheet=coat_sheet.geometry, thickness=thickness, tears=tears, seed=2, label=label)
+    band_shell = cloth_finish(sheet=ruff_sheet.geometry, thickness=band_thickness, tears=tears, seed=5, label=band_label)
     return(doublet_mesh=coat_shell.mesh, doublet_sheet=coat_sheet.geometry, band_mesh=band_shell.mesh, band_sheet=ruff_sheet.geometry)
 end
 
@@ -357,13 +357,13 @@ end
 # of the pattern cut away. Its neck ring is pinned where the doublet's collar ends (1.57 up, 0.0713
 # round, the defaults), so the band hangs from the collar's top edge. It is worn over `under` (the
 # body and the doublet's open sheets) and returns the shell as `mesh` and its open sheet as `sheet`.
-def falling_band(under: GEOMETRY_BUNDLE, rim_height: FLOAT = 1.505, spread: FLOAT = 0.174, scallops: INT = 14, drop: FLOAT = 0.018, lace_holes: FLOAT = 0.0, thickness: FLOAT = 0.002, tears: FLOAT = 0.0, tag: STRING = "falling_band") -> GEOMETRY_BUNDLE:
+def falling_band(under: GEOMETRY_BUNDLE, rim_height: FLOAT = 1.505, spread: FLOAT = 0.174, scallops: INT = 14, drop: FLOAT = 0.018, lace_holes: FLOAT = 0.0, thickness: FLOAT = 0.002, tears: FLOAT = 0.0, label: STRING = "falling_band") -> GEOMETRY_BUNDLE:
     piece = band_piece(rim_height=rim_height, spread=spread, scallops=scallops, drop=drop, lace_holes=lace_holes)
     piece_at = input_position(geometry=piece.geometry)
     piece_axes = separate_xyz(vector=piece_at.position)
     neck_ring = compare(a=piece_axes.y, b=rim_height + 0.06, mode=GREATER)
     cleared = cloth_drape(geometry=piece.geometry, body=under, pinned=neck_ring.value, gravity=0.0, frames=6, iterations=4, stretch=1.0, bend=0.5, offset=0.007, friction=1.0, damping=1.0)
-    shell = cloth_finish(sheet=cleared.geometry, thickness=thickness, tears=tears, seed=5, tag=tag)
+    shell = cloth_finish(sheet=cleared.geometry, thickness=thickness, tears=tears, seed=5, label=label)
     return(mesh=shell.mesh, sheet=cleared.geometry)
 end
 

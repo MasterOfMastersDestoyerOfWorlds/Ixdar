@@ -1518,4 +1518,78 @@ public final class RingRegions {
     private int firstSlot(int activeFace) {
         return packedTriangles ? 3 * activeFace : slotStart[activeFace];
     }
+
+    /**
+     * The regions a bundle's labels resolve against: the ring regions it holds for its own mesh,
+     * else those its edge marks cut.
+     *
+     * @param bundle bundle carrying labels
+     * @return the regions of the bundle's mesh
+     */
+    public static RingRegions regionsOf(GeometryBundle bundle) {
+        return bundle.slots().get(RingRegions.SLOT) instanceof RingRegions held
+                && held.mesh == bundle.mesh() ? held : RingRegions.ofBundle(bundle, "");
+    }
+
+    /**
+     * Find the region selected by a saved point.
+     *
+     * @param point selector in mesh coordinates
+     * @return region index or -1 on an empty mesh
+     */
+    public int regionAt(Vector3f point) {
+        int face = nearestActiveFace(point);
+        return face == MeshTopology.NONE ? MeshTopology.NONE : regionByActiveFace[face];
+    }
+
+    /**
+     * Resolve named surface points using the same centroid rule as ring selection.
+     *
+     * @param pointsByLabel editable selectors, null for a direct face assignment
+     * @return the last label selecting each region, or -1
+     */
+    public int[] labelsFromPoints(List<PackedPoints> pointsByLabel) {
+        int[] labelOf = new int[regionCount];
+        Arrays.fill(labelOf, MeshTopology.NONE);
+        for (int label = 0; label < pointsByLabel.size(); label++) {
+            PackedPoints points = pointsByLabel.get(label);
+            for (int point = 0; points != null && point < points.size(); point++) {
+                int region = regionAt(points.at(point));
+                if (region != MeshTopology.NONE) {
+                    labelOf[region] = label;
+                }
+            }
+        }
+        return labelOf;
+    }
+
+    /**
+     * Collect adjacent labels from the existing region graph.
+     *
+     * @param labelOf label per region
+     * @param count number of labels
+     * @return sorted neighbours of each label
+     */
+    public int[][] labelNeighbours(int[] labelOf, int count) {
+        List<TreeSet<Integer>> touching = new ArrayList<>();
+        for (int label = 0; label < count; label++) {
+            touching.add(new TreeSet<>());
+        }
+        for (int region = 0; region < regionCount; region++) {
+            int label = labelOf[region];
+            if (label == MeshTopology.NONE) {
+                continue;
+            }
+            for (int neighbour : neighboursByRegion[region]) {
+                if (labelOf[neighbour] != MeshTopology.NONE && labelOf[neighbour] != label) {
+                    touching.get(label).add(labelOf[neighbour]);
+                }
+            }
+        }
+        int[][] neighbours = new int[count][];
+        for (int label = 0; label < count; label++) {
+            neighbours[label] = touching.get(label).stream().mapToInt(Integer::intValue).toArray();
+        }
+        return neighbours;
+    }
 }

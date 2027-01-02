@@ -14,7 +14,6 @@ import ixdar.geometry.mesh.data.io.MeshLoader;
 import ixdar.platform.LaunchProperties;
 import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
-import ixdar.geometry.mesh.data.rings.RingRegions;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.InvalidMeshTopologyException;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
@@ -477,15 +476,16 @@ public abstract class ModelScene extends Scene {
      */
     public int[] partLabelsOfFaces(List<String> names) {
         GeometryBundle bundle = shownBundle();
-        MeshLabels labels = MeshLabels.inBundle(bundle);
-        if (labels.names.isEmpty() || bundle.mesh() != halfEdgeSurface()) {
+        MeshLabels labels = MeshLabels.of(bundle);
+        if (labels == null || !labels.hasPoints() || bundle.mesh() != halfEdgeSurface()) {
             return null;
         }
-        RingRegions regions = MeshLabels.regionsOf(bundle);
-        MeshLabels resolved = new MeshLabels(labels);
-        resolved.resolve(regions, Palettes.DARK.categories);
-        names.addAll(resolved.names);
-        return resolved.labelByActiveFace(regions);
+        for (int label = 0; label < labels.names.size(); label++) {
+            if (labels.pointsByLabel.get(label) != null) {
+                names.add(labels.names.get(label));
+            }
+        }
+        return labels.mostSpecific(bundle.mesh(), names);
     }
 
     /**

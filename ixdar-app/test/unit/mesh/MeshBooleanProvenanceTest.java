@@ -88,6 +88,23 @@ public class MeshBooleanProvenanceTest {
         assertFacesLieOnTheirSourceQuads(union, meshA, meshB);
     }
 
+    /** The first ID at a shared position need not be the one used by the triangle. */
+    @Test
+    public void coincidentVertexIdsKeepTheOriginalFace() {
+        HalfEdgeMesh first = unitCube(0f);
+        HalfEdgeMesh second = unitCube(HALF);
+        QuadTriangulation block = new QuadTriangulation(first).build();
+        int duplicate = block.positions.append(block.positions.at(0));
+        for (int corner = 0; corner < block.triangles.length; corner++) {
+            if (block.triangles[corner] == 0) {
+                block.triangles[corner] = duplicate;
+            }
+        }
+        MeshBooleanResult result = boolean3d(block, new QuadTriangulation(second).build(), BooleanOperation.UNION);
+        assertProvenanceShape(result);
+        assertFacesLieOnTheirSourceQuads(result, first, second);
+    }
+
     /**
      * Difference keeps cube A's three far quads untouched and only cut pieces of cube B, while
      * the intersection, the shared octant, is bounded entirely by cut pieces.

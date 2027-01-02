@@ -3,18 +3,15 @@ package unit.mesh;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-import java.util.Map;
-
 import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.csg.MeshBooleanResult;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
-import ixdar.geometry.mesh.data.labels.FaceLabels;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.nodegraph.field.FloatField;
 import ixdar.nodegraph.field.Vector3Field;
-import ixdar.nodegraph.nodes.data.TagGeometryNode;
 import ixdar.nodegraph.runtime.FaceContributions;
 import ixdar.nodegraph.runtime.GraphNodeContext;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
@@ -53,10 +50,11 @@ class FaceContributionsTest {
             int id = mesh.vertexIdAt(i);
             dense[i] = sparse[id] = id > 3;
         }
-        FaceLabels labels = new FaceLabels(GeometryBundle.ofMesh(mesh).withSlot(TagGeometryNode.TAGS_SLOT,
-                Map.of(DENSE, dense, SPARSE, sparse)));
-        assertArrayEquals(new boolean[]{false, true}, labels.maskByName.get(SPARSE));
-        assertArrayEquals(labels.maskByName.get(DENSE), labels.maskByName.get(SPARSE));
+        MeshLabels labels = new MeshLabels(mesh.faceIdBound());
+        labels.putActiveFaces(DENSE, mesh, mesh.facesCoveredBy(dense));
+        assertArrayEquals(sparse, labels.vertexMask(DENSE, mesh));
+        labels.putActiveFaces(SPARSE, mesh, labels.activeFaceMask(0, mesh));
+        assertArrayEquals(new boolean[]{false, true}, labels.activeFaceMask(labels.indexOf(SPARSE), mesh));
     }
 
     @Test

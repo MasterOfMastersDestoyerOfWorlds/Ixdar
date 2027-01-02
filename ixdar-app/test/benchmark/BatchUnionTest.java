@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -14,7 +13,7 @@ import org.junit.jupiter.api.Timeout;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.ops.MeshTopologyAnalysis;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
-import ixdar.nodegraph.nodes.data.TagGeometryNode;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
 
@@ -77,9 +76,10 @@ public class BatchUnionTest {
                 }
                 assertEquals(expectedVolume, mesh.signedVolume(), VOLUME_ERROR);
                 if (variant == graphs.length - 1) {
-                    Map<String, boolean[]> labels = TagGeometryNode.getTags(result);
-                    assertEquals(LEAVES, labels.size());
-                    for (boolean[] mask : labels.values()) {
+                    MeshLabels labels = MeshLabels.of(result);
+                    assertEquals(LEAVES, labels.names.size());
+                    for (String name : labels.names) {
+                        boolean[] mask = labels.vertexMask(name, mesh);
                         int selected = 0;
                         for (boolean tagged : mask) {
                             selected += tagged ? 1 : 0;

@@ -1,7 +1,6 @@
 package ixdar.nodegraph.nodes.modifier;
 
 import java.util.Objects;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,11 +16,11 @@ import ixdar.nodegraph.api.NodeContext;
 import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
 import ixdar.nodegraph.field.Vector3Value;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
-import ixdar.nodegraph.nodes.data.TagGeometryNode;
 import ixdar.nodegraph.field.FieldBroadcast;
 
 /**
@@ -46,7 +45,7 @@ public class AttachToSurfaceNode implements MeshNode {
     public static final InputPort RADIUS = new InputPort("radius", PortType.FLOAT, 0.0f, 0f, 10f);
     public static final InputPort INSET = new InputPort("inset", PortType.FLOAT, 0.12f, 0f, 1f);
     public static final InputPort TWIST = new InputPort("twist", PortType.FLOAT, 0.0f, -6.2832f, 6.2832f);
-    public static final InputPort TAG = new InputPort("tag", PortType.STRING, ATTACH);
+    public static final InputPort LABEL = new InputPort("label", PortType.STRING, ATTACH);
 
     public static final OutputPort GEOMETRY_OUT = new OutputPort(GEOMETRY.name, PortType.GEOMETRY_BUNDLE);
     public static final OutputPort POSITION_OUT = new OutputPort("attach_position", PortType.VECTOR3);
@@ -55,7 +54,7 @@ public class AttachToSurfaceNode implements MeshNode {
 
     @Override
     public List<InputPort> inputs() {
-        return List.of(GEOMETRY, THETA, PHI, RADIUS, INSET, TWIST, TAG);
+        return List.of(GEOMETRY, THETA, PHI, RADIUS, INSET, TWIST, LABEL);
     }
 
     @Override
@@ -71,13 +70,13 @@ public class AttachToSurfaceNode implements MeshNode {
     @Override
     public Map<String, String> socketDocs() {
         return Map.ofEntries(
-                Map.entry(GEOMETRY.name, "Input/output. A hole is cut at the attachment point on the parent surface; the opening boundary is tagged for bridge_edge_loops."),
+                Map.entry(GEOMETRY.name, "Input/output. A hole is cut at the attachment point on the parent surface; the opening boundary is labelled for bridge_edge_loops."),
                 Map.entry(THETA.name, "Azimuthal angle (radians, around Y axis). 0 = +X, π/2 = +Z."),
                 Map.entry(PHI.name, "Polar angle (radians, from +Y). 0 = top pole, π/2 = equator, π = bottom pole."),
                 Map.entry(RADIUS.name, "Hole radius around the attachment point in world units."),
                 Map.entry(INSET.name, "Inset distance from the cut boundary to the attachment ring. 0 = flush; positive = recessed."),
                 Map.entry(TWIST.name, "Roll angle (radians) around the attachment normal. Rotates the attached child around its axis."),
-                Map.entry(TAG.name, "String tag applied to the new boundary ring so downstream bridge_edge_loops / adaptive_bridge_loops can find it."),
+                Map.entry(LABEL.name, "Face label applied to the ring of faces around the new hole so downstream bridge_edge_loops / adaptive_bridge_loops can find it."),
                 Map.entry(POSITION_OUT.name, "World-space position of the attachment point on the surface."),
                 Map.entry(NORMAL_OUT.name, "Unit outward normal at the attachment point."),
                 Map.entry(ROTATION_OUT.name, "Euler rotation (radians) that aligns +Y to the attach normal, plus twist.")
@@ -98,7 +97,7 @@ public class AttachToSurfaceNode implements MeshNode {
         float radius = floatIn(ctx, RADIUS.name, 0f);
         float inset = Math.max(MIN_INSET, Math.min(floatIn(ctx, INSET.name, 0.12f), MAX_INSET));
         float twist = floatIn(ctx, TWIST.name, 0f);
-        String tag = stringIn(ctx, TAG.name, ATTACH);
+        String label = stringIn(ctx, LABEL.name, ATTACH);
 
         int vertCount = mesh.vertexCount();
         int faceCount = mesh.faceCount();
@@ -158,7 +157,13 @@ public class AttachToSurfaceNode implements MeshNode {
             vertMap.put(vid, nid);
         }
 
-        List<Integer> boundaryVerts = new ArrayList<>();
+        int outFaces = faceCount;
+        for (int fi = 0; fi < faceCount; fi++) {
+            outFaces += selected[fi] ? mesh.faceVertexCount(mesh.faceIdAt(fi)) - 1 : 0;
+        }
+        int[] sourceFaceOfFace = new int[outFaces];
+        boolean[] ringFace = new boolean[outFaces];
+        int added = 0;
 
         for (int fi = 0; fi < faceCount; fi++) {
             int fid = mesh.faceIdAt(fi);
@@ -170,35 +175,36 @@ public class AttachToSurfaceNode implements MeshNode {
                     vids[k] = vertMap.get(mesh.faceVertexAt(fid, k));
                 }
                 out.addFace(vids);
+                sourceFaceOfFace[added++] = fid;
             } else {
                 Vector3f faceCenter = fc.at(fi);
                 int[] inner = new int[nv];
                 for (int k = 0; k < nv; k++) {
                     mesh.vertexPosition(mesh.faceVertexAt(fid, k), tmp);
                     inner[k] = out.addVertex(tmp.lerp(faceCenter, inset));
-                    boundaryVerts.add(inner[k]);
                 }
                 for (int k = 0; k < nv; k++) {
                     int next = (k + 1) % nv;
                     int oA = vertMap.get(mesh.faceVertexAt(fid, k));
                     int oB = vertMap.get(mesh.faceVertexAt(fid, next));
                     out.addFace(oA, oB, inner[next], inner[k]);
+                    ringFace[added] = true;
+                    sourceFaceOfFace[added++] = fid;
                 }
             }
         }
 
         out.computeNormals();
 
-        @SuppressWarnings("unchecked")
-        Map<String, boolean[]> existingTags = (Map<String, boolean[]>) base.slots().get(TagGeometryNode.TAGS_SLOT);
-        Map<String, boolean[]> tags = existingTags != null ? new HashMap<>(existingTags) : new HashMap<>();
-        boolean[] tagMask = new boolean[out.vertexCount()];
-        for (int vid : boundaryVerts) {
-            if (vid < tagMask.length) tagMask[vid] = true;
+        MeshLabels existing = MeshLabels.stored(base);
+        MeshLabels labels = existing != null && existing.fits(mesh) ? existing.carriedTo(out, sourceFaceOfFace)
+                : new MeshLabels(out.faceIdBound());
+        if (existing != null) {
+            labels.addPoints(existing);
         }
-        tags.put(tag, tagMask);
+        labels.putActiveFaces(label, out, ringFace);
 
-        GeometryBundle result = base.withMesh(out).withSlot(TagGeometryNode.TAGS_SLOT, tags);
+        GeometryBundle result = base.withMesh(out).withSlot(MeshLabels.SLOT, labels);
 
         Vector3f rotation = alignRotation(attachNormal, twist);
 

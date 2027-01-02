@@ -61,7 +61,7 @@ col_width = float_math(operation=MULTIPLY, a=palm_z.result, b=0.25)
 
 
 # ══════════════════════════════════════════════════════════════════════
-# PINKY — 3 Hermite-chained segments + cap + tag
+# PINKY — 3 Hermite-chained segments + cap + label
 # ══════════════════════════════════════════════════════════════════════
 
 pk_prox = dual_radial_segment(
@@ -90,10 +90,10 @@ pk_dist = dual_radial_segment(
 pk_cap = segment_cap(geometry=pk_dist.geometry, segments=seg_count.result)
 pk_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=palm_z.result * -0.375)
 pk_finger = transform_geometry(geometry=pk_cap.geometry, translation=pk_pos.vector)
-pk_tagged = tag_geometry(geometry=pk_finger.geometry, tags="pk_base")
+pk_tagged = label_geometry(geometry=pk_finger.geometry, labels="pk_base")
 
 # ══════════════════════════════════════════════════════════════════════
-# RING FINGER — 3 segments + cap + tag
+# RING FINGER — 3 segments + cap + label
 # ══════════════════════════════════════════════════════════════════════
 
 rg_prox = dual_radial_segment(
@@ -122,10 +122,10 @@ rg_dist = dual_radial_segment(
 rg_cap = segment_cap(geometry=rg_dist.geometry, segments=seg_count.result)
 rg_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=palm_z.result * -0.125)
 rg_finger = transform_geometry(geometry=rg_cap.geometry, translation=rg_pos.vector)
-rg_tagged = tag_geometry(geometry=rg_finger.geometry, tags="rg_base")
+rg_tagged = label_geometry(geometry=rg_finger.geometry, labels="rg_base")
 
 # ══════════════════════════════════════════════════════════════════════
-# MIDDLE FINGER — 3 segments + cap + tag
+# MIDDLE FINGER — 3 segments + cap + label
 # ══════════════════════════════════════════════════════════════════════
 
 md_prox = dual_radial_segment(
@@ -154,10 +154,10 @@ md_dist = dual_radial_segment(
 md_cap = segment_cap(geometry=md_dist.geometry, segments=seg_count.result)
 md_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=palm_z.result * 0.125)
 md_finger = transform_geometry(geometry=md_cap.geometry, translation=md_pos.vector)
-md_tagged = tag_geometry(geometry=md_finger.geometry, tags="md_base")
+md_tagged = label_geometry(geometry=md_finger.geometry, labels="md_base")
 
 # ══════════════════════════════════════════════════════════════════════
-# INDEX FINGER — 3 segments + cap + tag
+# INDEX FINGER — 3 segments + cap + label
 # ══════════════════════════════════════════════════════════════════════
 
 ix_prox = dual_radial_segment(
@@ -186,10 +186,10 @@ ix_dist = dual_radial_segment(
 ix_cap = segment_cap(geometry=ix_dist.geometry, segments=seg_count.result)
 ix_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=palm_z.result * 0.375)
 ix_finger = transform_geometry(geometry=ix_cap.geometry, translation=ix_pos.vector)
-ix_tagged = tag_geometry(geometry=ix_finger.geometry, tags="ix_base")
+ix_tagged = label_geometry(geometry=ix_finger.geometry, labels="ix_base")
 
 # ══════════════════════════════════════════════════════════════════════
-# THUMB — 3 segments + cap + tag, rotated to extend along +X
+# THUMB — 3 segments + cap + label, rotated to extend along +X
 # ══════════════════════════════════════════════════════════════════════
 
 th_prox = dual_radial_segment(
@@ -218,7 +218,7 @@ th_dist = dual_radial_segment(
 th_cap = segment_cap(geometry=th_dist.geometry, segments=seg_count.result)
 th_pos = combine_xyz(x=palm_x.result * 0.5, y=0.0, z=palm_z.result * -0.15)
 th_finger = transform_geometry(geometry=th_cap.geometry, translation=th_pos.vector, rotation=<0.0, 0.0, -1.5708>)
-th_tagged = tag_geometry(geometry=th_finger.geometry, tags="th_base")
+th_tagged = label_geometry(geometry=th_finger.geometry, labels="th_base")
 
 # ══════════════════════════════════════════════════════════════════════
 # PALM — box model (cube → loop_cut → scale)
@@ -281,11 +281,11 @@ join_all = join_geometry(a=palm_holes.inverted, b=join_5fingers.geometry)
 # BRIDGE — connect each finger base ring to nearest palm hole
 # ══════════════════════════════════════════════════════════════════════
 
-bridge_pk = adaptive_bridge_loops(geometry=join_all.geometry, loop_a_tag="pk_base", segments=1)
-bridge_rg = adaptive_bridge_loops(geometry=bridge_pk.geometry, loop_a_tag="rg_base", segments=1)
-bridge_md = adaptive_bridge_loops(geometry=bridge_rg.geometry, loop_a_tag="md_base", segments=1)
-bridge_ix = adaptive_bridge_loops(geometry=bridge_md.geometry, loop_a_tag="ix_base", segments=1)
-bridge_th = adaptive_bridge_loops(geometry=bridge_ix.geometry, loop_a_tag="th_base", segments=1)
+bridge_pk = adaptive_bridge_loops(geometry=join_all.geometry, loop_a_label="pk_base", segments=1)
+bridge_rg = adaptive_bridge_loops(geometry=bridge_pk.geometry, loop_a_label="rg_base", segments=1)
+bridge_md = adaptive_bridge_loops(geometry=bridge_rg.geometry, loop_a_label="md_base", segments=1)
+bridge_ix = adaptive_bridge_loops(geometry=bridge_md.geometry, loop_a_label="ix_base", segments=1)
+bridge_th = adaptive_bridge_loops(geometry=bridge_ix.geometry, loop_a_label="th_base", segments=1)
 
 # ══════════════════════════════════════════════════════════════════════
 # CREASE + SUBDIVISION

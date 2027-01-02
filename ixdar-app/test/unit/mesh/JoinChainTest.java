@@ -7,12 +7,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.data.bundle.EdgeMarks;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.SlotCarry;
 import ixdar.geometry.mesh.data.ops.MeshAppend;
@@ -23,7 +23,6 @@ import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.geometry.mesh.data.representation.PackedPoints;
 import ixdar.geometry.mesh.quadlayout.extraction.ExtractedQuadMesh;
 import benchmark.JoinGeometryChainBenchmark;
-import ixdar.nodegraph.nodes.data.TagGeometryNode;
 
 /**
  * A chain of join_geometry calls, which now builds its mesh once when read, gives the same mesh
@@ -128,12 +127,13 @@ class JoinChainTest {
             mesh.computeNormals();
             GeometryBundle bundle = GeometryBundle.ofMesh(mesh);
             if (index % 2 == 0) {
-                boolean[] tagged = new boolean[mesh.vertexIdBound()];
-                tagged[index % STRIP_VERTICES] = true;
+                boolean[] tagged = new boolean[mesh.faceCount()];
+                tagged[index / 2 % mesh.faceCount()] = true;
+                MeshLabels tags = new MeshLabels(mesh.faceIdBound());
+                tags.putActiveFaces(TAG, mesh, tagged);
                 boolean[] crease = new boolean[mesh.edgeIdBound()];
                 crease[mesh.edgeBetween(0, 1)] = true;
-                bundle = EdgeMarks.with(bundle.withSlot(TagGeometryNode.TAGS_SLOT, Map.of(TAG, tagged)),
-                        CREASE, crease);
+                bundle = EdgeMarks.with(bundle.withSlot(MeshLabels.SLOT, tags), CREASE, crease);
             }
             parts.add(bundle);
         }
@@ -163,9 +163,16 @@ class JoinChainTest {
                 assertEquals(want.faceVertexAt(face, corner), got.faceVertexAt(face, corner), "face corner");
             }
         }
-        boolean[] gotTags = TagGeometryNode.getTags(deferred).get(TAG);
+        MeshLabels gotTags = MeshLabels.of(deferred);
         assertNotNull(gotTags, "the tag survives the chain");
-        assertArrayEquals(TagGeometryNode.getTags(eager).get(TAG), gotTags, "tags");
+        boolean[] gotFaces = gotTags.activeFaceMask(gotTags.indexOf(TAG), got);
+        assertArrayEquals(MeshLabels.of(eager).activeFaceMask(MeshLabels.of(eager).indexOf(TAG), want), gotFaces,
+                "tags");
+        int tagged = 0;
+        for (boolean face : gotFaces) {
+            tagged += face ? 1 : 0;
+        }
+        assertEquals((PARTS + 1) / 2, tagged, "one face of every other part");
         assertArrayEquals(EdgeMarks.bools(eager, CREASE), EdgeMarks.bools(deferred, CREASE), "edge marks");
     }
 }

@@ -69,7 +69,7 @@ public class ExportMeshNode implements MeshNode {
                         + " including its slots; the file carries positions, normals, triangles and"
                         + " the per-corner " + CornerUvField.SLOT + " field, with seam vertices"
                         + " re-split so a per-vertex format can hold it. A GLB also carries every"
-                        + " label (add_label, ring_regions tag, tag_geometry) as a _LABEL_<name>"
+                        + " label (label_region, ring_regions label, label_geometry) as a _LABEL_<name>"
                         + " 0/1 vertex attribute, with the label names in the mesh extras. Faces"
                         + " set_material shaded get that glTF PBR material, its noise maps as"
                         + " embedded PNG textures on box-projected UVs and its KHR extensions."

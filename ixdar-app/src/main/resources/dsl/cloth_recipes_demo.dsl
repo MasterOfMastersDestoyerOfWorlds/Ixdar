@@ -11,17 +11,17 @@ wide = sweep_tube(start=<0.0, 0.8, 0.0>, end=<0.0, 1.4, 0.0>, ring=0.4, depth=0.
 height = separate_xyz(vector=input_position(geometry=wide.mesh).position)
 yoke_weight = float_math(operation=MINIMUM, a=float_math(operation=MAXIMUM, a=(height.y - 0.95) / 0.3, b=0.0).result, b=1.0)
 yoke = cloth_blend(sheet=wide.mesh, body=body.mesh, weight=yoke_weight.result, ease=0.015)
-yoke_shell = cloth_loose(sheet=yoke.sheet, thickness=0.004, tag="yoke")
+yoke_shell = cloth_loose(sheet=yoke.sheet, thickness=0.004, label="yoke")
 
 hemmed = sweep_tube(start=<0.0, 0.9, 0.0>, end=<0.0, 1.3, 0.0>, ring=0.3, depth=0.7, profile="0,1,1,0.7", segments=40, closed_ends=false, spacing=0.03)
 hem = cloth_pipe(sheet=hemmed.mesh, radius=0.008)
-hemmed_shell = cloth_loose(sheet=hemmed.mesh, thickness=0.004, tag="hemmed")
+hemmed_shell = cloth_loose(sheet=hemmed.mesh, thickness=0.004, label="hemmed")
 hemmed_all = join_geometry(a=hemmed_shell.mesh, b=hem.mesh)
 
 left_half = sweep_tube(start=<0.0, 0.9, 0.0>, end=<0.0, 1.1, 0.0>, ring=0.2, depth=0.7, profile="0,1,1,1", segments=40, closed_ends=false, spacing=0.03)
 right_half = sweep_tube(start=<0.0, 1.1, 0.0>, end=<0.0, 1.3, 0.0>, ring=0.2, depth=0.7, profile="0,1,1,1", segments=40, closed_ends=false, spacing=0.03)
 sewn = cloth_seam(a=left_half.mesh, b=right_half.mesh)
-sewn_shell = cloth_loose(sheet=sewn.sheet, thickness=0.004, tag="sewn")
+sewn_shell = cloth_loose(sheet=sewn.sheet, thickness=0.004, label="sewn")
 
 yoke_placed = transform_geometry(geometry=yoke_shell.mesh, translation=<-1.0, 0.0, 0.0>)
 hemmed_placed = transform_geometry(geometry=hemmed_all.geometry, translation=<0.0, 0.0, 0.0>)

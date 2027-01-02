@@ -1,6 +1,5 @@
 package ixdar.nodegraph.nodes.geometry;
 
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -19,7 +18,6 @@ import ixdar.geometry.mesh.data.bundle.CornerUvField;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.SlotCarry;
 import ixdar.nodegraph.field.FieldBroadcast;
-import ixdar.nodegraph.nodes.data.TagGeometryNode;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
 import ixdar.platform.Platforms;
 
@@ -67,8 +65,7 @@ public class MeshBooleanNode implements MeshNode {
                 MESH_A.name, "First operand. For BATCH_UNION supply joined independent closed solids here.",
                 MESH_B.name, "Second operand (typically the tool mesh).",
                 OPERATION.name, "UNION (A ∪ B), DIFFERENCE (A − B), INTERSECT (A ∩ B), or BATCH_UNION"
-                        + " (all shells of A, omit B). Each output vertex inherits labels from incident"
-                        + " source faces whose vertices all carry the label.",
+                        + " (all shells of A, omit B). Each output face inherits the labels of its source face.",
                 GEOMETRY.name, "Result as a geometry bundle whose mesh carries per-face provenance"
                         + " layers (source_operand, source_face, _boolean_face_origin), plus"
                         + " interpolated UVs and a material per face when the operands carried"
@@ -116,29 +113,6 @@ public class MeshBooleanNode implements MeshNode {
         if (batch) {
             HalfEdgeMesh mesh = result.mesh;
             mesh.recordOperands(null, mesh.faceLayers[mesh.faceLayer(MeshBooleanResult.SOURCE_SHELL)]);
-            Map<String, boolean[]> labels = TagGeometryNode.getTags(bundleA);
-            if (labels != null) {
-                int[] sources = mesh.faceLayers[mesh.faceLayer(HalfEdgeMesh.SOURCE_FACE)];
-                Map<String, boolean[]> carried = new LinkedHashMap<>();
-                for (Map.Entry<String, boolean[]> label : labels.entrySet()) {
-                    boolean[] tagged = new boolean[mesh.vertexIdBound()];
-                    for (int activeFace = 0; activeFace < mesh.faceCount(); activeFace++) {
-                        int face = mesh.faceIdAt(activeFace);
-                        int source = sources[face];
-                        boolean matches = source >= 0;
-                        for (int corner = 0; matches && corner < bundleA.mesh().faceVertexCount(source); corner++) {
-                            matches = label.getValue()[bundleA.mesh().faceVertexAt(source, corner)];
-                        }
-                        if (matches) {
-                            for (int corner = 0; corner < mesh.faceVertexCount(face); corner++) {
-                                tagged[mesh.faceVertexAt(face, corner)] = true;
-                            }
-                        }
-                    }
-                    carried.put(label.getKey(), tagged);
-                }
-                output = output.withSlot(TagGeometryNode.TAGS_SLOT, carried);
-            }
         }
         ctx.setOutput(GEOMETRY.name, output);
     }

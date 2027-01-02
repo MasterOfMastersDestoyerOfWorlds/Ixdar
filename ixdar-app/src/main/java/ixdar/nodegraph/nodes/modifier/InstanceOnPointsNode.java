@@ -10,6 +10,7 @@ import org.joml.Vector3f;
 import ixdar.annotations.meshnode.MeshNodeAnnotation;
 import ixdar.annotations.meshnode.NodeCategory;
 import ixdar.geometry.mesh.data.bundle.CurveGeometry;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.GeometryBundles;
 import ixdar.geometry.mesh.data.representation.HalfEdgeMesh;
@@ -73,7 +74,8 @@ public class InstanceOnPointsNode implements MeshNode {
     @Override
     public void evaluate(NodeContext ctx) {
         GeometryBundle pts = ctx.getInput(POINTS.name, GeometryBundle.class);
-        MeshTopology inst = GeometryBundles.meshPart(ctx.getInput(INSTANCE.name, GeometryBundle.class));
+        GeometryBundle instance = ctx.getInput(INSTANCE.name, GeometryBundle.class);
+        MeshTopology inst = GeometryBundles.meshPart(instance);
         Object rotation = FieldBroadcast.getInputOrDefault(ctx, ROTATION.name, ROTATION.defaultValue);
         Object scale = FieldBroadcast.getInputOrDefault(ctx, SCALE.name, SCALE.defaultValue);
         Object uniform = FieldBroadcast.getInputOrDefault(ctx, UNIFORM_SCALE.name, UNIFORM_SCALE.defaultValue);
@@ -157,6 +159,16 @@ public class InstanceOnPointsNode implements MeshNode {
         }
         HalfEdgeMesh out = HalfEdgeMeshOps.bulkAllocateMixed(placed, placedSizes, placedCorners);
         out.computeNormals();
-        ctx.setOutput(INSTANCES.name, pts.withoutSlot(CurveGeometry.SLOT).withMesh(out).withSlot(INSTANCE_MESH, inst));
+        GeometryBundle placedBundle = pts.withoutSlot(CurveGeometry.SLOT).withoutSlot(MeshLabels.SLOT).withMesh(out)
+                .withSlot(INSTANCE_MESH, inst);
+        MeshLabels instanceLabels = MeshLabels.of(instance);
+        if (instanceLabels != null && instanceLabels.fits(inst)) {
+            int[] sourceFace = new int[out.faceCount()];
+            for (int placedFace = 0; placedFace < sourceFace.length; placedFace++) {
+                sourceFace[placedFace] = inst.faceIdAt(placedFace % faces);
+            }
+            placedBundle = placedBundle.withSlot(MeshLabels.SLOT, instanceLabels.carriedTo(out, sourceFace));
+        }
+        ctx.setOutput(INSTANCES.name, placedBundle);
     }
 }

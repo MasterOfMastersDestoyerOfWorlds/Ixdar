@@ -14,7 +14,7 @@ import ixdar.geometry.mesh.data.paths.query.SurfacePicker;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.graphics.cameras.Camera3D;
 import ixdar.graphics.render.model.HalfEdgeMeshRuntime;
-import ixdar.geometry.mesh.data.labels.FaceLabels;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.paths.SurfaceAnchors;
 import ixdar.nodegraph.runtime.GraphNodeContext;
 import ixdar.scenes.model.ModelScene;
@@ -25,7 +25,7 @@ final class ReviewGeometry {
     public final Map<String, int[]> vertices = new LinkedHashMap<>();
     public final Map<String, BitSet> faceMasks = new LinkedHashMap<>();
     public final MeshTopology mesh;
-    public final Map<String, boolean[]> labels;
+    public final MeshLabels labels;
     public final Map<Integer, List<String>> objects = new LinkedHashMap<>();
     private final Map<Integer, Integer> coverageByLine = new LinkedHashMap<>();
 
@@ -33,8 +33,8 @@ final class ReviewGeometry {
         this.scene = scene;
         mesh = scene.halfEdgeSurface();
         var bundle = scene.shownBundle();
-        FaceLabels membership = bundle != null && bundle.mesh() == mesh ? new FaceLabels(bundle) : null;
-        labels = membership == null ? Map.of() : membership.maskByName;
+        MeshLabels membership = bundle != null && bundle.mesh() == mesh ? MeshLabels.of(bundle) : null;
+        labels = membership != null && membership.fits(mesh) ? membership : null;
         var coverage = scene.graph.faceContributions(mesh);
         if (!coverage.isEmpty()) {
             coverage.forEach((statement, faces) -> {
@@ -57,14 +57,14 @@ final class ReviewGeometry {
             }
         }
         Map<String, GraphNodeContext> visible = new LinkedHashMap<>();
-        if (membership != null) {
+        if (labels != null) {
             for (GraphNodeContext statement : scene.graph.topLevelStatements()) {
                 String name = statement.nodeAssignmentId();
-                boolean[] mask = membership.vertexTags.get(name);
+                boolean[] mask = labels.vertexMask(name, mesh);
                 if (mask != null) {
                     visible.put(name, statement);
                     vertices.put(name, IntStream.range(0, mask.length)
-                            .filter(index -> mask[index]).map(mesh::vertexIdAt).toArray());
+                            .filter(index -> mask[index]).toArray());
                 }
             }
         }
@@ -112,11 +112,14 @@ final class ReviewGeometry {
                 names.add(name);
             }
         });
-        labels.forEach((name, mask) -> {
-            if (mask[activeFace] && !names.contains(name)) {
-                names.add(name);
+        if (labels != null) {
+            for (int tag = 0; tag < labels.names.size(); tag++) {
+                String name = labels.names.get(tag);
+                if (labels.contains(tag, face) && !names.contains(name)) {
+                    names.add(name);
+                }
             }
-        });
+        }
         List<Integer> lines = new ArrayList<>();
         objects.forEach((line, owners) -> {
             if (owners.stream().anyMatch(names::contains)) {

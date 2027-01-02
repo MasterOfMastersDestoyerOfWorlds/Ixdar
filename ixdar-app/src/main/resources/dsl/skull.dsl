@@ -76,4 +76,4 @@ nose_shape = transform_geometry(geometry=nose_ball.mesh, translation=<0.0, -0.25
 skull_carved = mesh_boolean(mesh_a=skull_minus_eyes.geometry, mesh_b=nose_shape.geometry, operation=DIFFERENCE)
 
 # ── Tag regions for per-region quality metrics ────────────────────────
-skull_tagged = tag_geometry(geometry=skull_carved.geometry, tags="skull,cranium,face")
+skull_tagged = label_geometry(geometry=skull_carved.geometry, labels="skull,cranium,face")

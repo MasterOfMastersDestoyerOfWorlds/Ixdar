@@ -2,6 +2,7 @@ package unit.mesh;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
@@ -18,14 +19,14 @@ import ixdar.geometry.mesh.data.rings.RingRegions;
 import ixdar.graphics.render.color.Color;
 import ixdar.graphics.render.color.Palettes;
 import ixdar.nodegraph.api.MapNodeContext;
-import ixdar.nodegraph.nodes.data.AddLabelNode;
+import ixdar.nodegraph.nodes.data.LabelRegionNode;
 import ixdar.nodegraph.syntax.PythonParser;
 import ixdar.tools.ring.RingDslWriter;
 
 /**
  * Part labels on {@link RingRegionsTest#cappedCylinder}: a label kept as a point names the same
  * faces whatever order the rings come in and whatever ring is added elsewhere, and its saved
- * {@code add_label} statement reads back to the same labels.
+ * {@code label_region} statement reads back to the same labels.
  */
 class MeshLabelsTest {
 
@@ -54,10 +55,28 @@ class MeshLabelsTest {
     private static final String RINGS = "carrier = load_mesh(path=\"x.off\")\n"
             + "ring_00 = spline_ring(geometry=carrier.mesh, points=\"0.000000,0.000000,"
             + "0.000000\", label=\"ring_00\")\n"
-            + "label_old = add_label(geometry=ring_00.geometry, label=\"old\", points=\"9.000000,"
+            + "label_old = label_region(geometry=ring_00.geometry, label=\"old\", points=\"9.000000,"
             + "9.000000,9.000000\")\n"
             + "ring_01 = spline_ring(geometry=label_old.geometry, points=\"0.000000,0.000000,"
             + "0.000000\", label=\"ring_01\")\n";
+
+    @Test
+    void removingASelectorKeepsDirectMembershipAndOtherPointLabels() {
+        MeshTopology cylinder = RingRegionsTest.cappedCylinder();
+        RingRegions rings = regions(cylinder, RING_ROWS);
+        MeshLabels labels = new MeshLabels(cylinder.faceIdBound());
+        labels.putEveryFace(LOWER);
+        labels.add(LOWER, LOWER_POINT);
+        labels.add(TOP, TOP_POINT);
+        labels.putEveryFace(TOP);
+        labels.remove(TOP);
+        assertEquals(1, labels.unlabel(rings, rings.regionAt(LOWER_POINT)));
+        assertEquals(1, labels.pointsByLabel.get(labels.indexOf(TOP)).size());
+        assertEquals(1, labels.unlabel(rings, rings.regionAt(TOP_POINT)));
+        assertEquals(List.of(LOWER), labels.names);
+        assertTrue(labels.contains(0, cylinder.faceIdAt(0)));
+        assertFalse(labels.hasPoints());
+    }
 
     @Test
     void aPointLabelNamesTheSameFacesAfterTheRingsAreReorderedOrAnotherIsAdded() {
@@ -111,22 +130,22 @@ class MeshLabelsTest {
 
         assertTrue(saved.contains("ring_01 = spline_ring(geometry=ring_00.geometry"),
                 "a ring read the dropped label's geometry: " + saved);
-        assertTrue(saved.endsWith("label_lower = add_label(geometry=ring_01.geometry, "
+        assertTrue(saved.endsWith("label_lower = label_region(geometry=ring_01.geometry, "
                 + "label=\"lower\", points=\"1.000000,0.000000,1.500000; 0.000000,0.000000,"
-                + "4.000000\")\nlabel_top = add_label(geometry=label_lower.geometry, "
+                + "4.000000\")\nlabel_top = label_region(geometry=label_lower.geometry, "
                 + "label=\"top\", points=\"0.000000,0.000000,4.000000\")\n"), saved);
         assertEquals(saved, RingDslWriter.withLabels(saved, labels), "a resave moved the block");
 
         GeometryBundle bundle = GeometryBundle.ofMesh(RingRegionsTest.cappedCylinder());
         for (PythonParser.ParsedNode statement : PythonParser.parse(saved)) {
-            if (!AddLabelNode.NODE_ID.equals(statement.type)) {
+            if (!LabelRegionNode.NODE_ID.equals(statement.type)) {
                 continue;
             }
-            bundle = new MapNodeContext(new AddLabelNode())
-                    .with(AddLabelNode.GEOMETRY, bundle)
-                    .with(AddLabelNode.LABEL, statement.arguments.get(AddLabelNode.LABEL.name))
-                    .with(AddLabelNode.POINTS, statement.arguments.get(AddLabelNode.POINTS.name))
-                    .eval().output(AddLabelNode.GEOMETRY_OUT, GeometryBundle.class);
+            bundle = new MapNodeContext(new LabelRegionNode())
+                    .with(LabelRegionNode.GEOMETRY, bundle)
+                    .with(LabelRegionNode.LABEL, statement.arguments.get(LabelRegionNode.LABEL.name))
+                    .with(LabelRegionNode.POINTS, statement.arguments.get(LabelRegionNode.POINTS.name))
+                    .eval().output(LabelRegionNode.GEOMETRY_OUT, GeometryBundle.class);
         }
         MeshLabels reloaded = MeshLabels.inBundle(bundle);
         assertEquals(labels.names, reloaded.names);
@@ -206,7 +225,7 @@ class MeshLabelsTest {
         for (int band = 0; band < RingRegionsTest.SIDE_ROWS; band++) {
             resolvedAgain.add("band_" + band, new Vector3f(1f, 0f, (band + HALF) * ROW_HEIGHT));
         }
-        MeshLabels recoloured = new MeshLabels(resolvedAgain);
+        MeshLabels recoloured = new MeshLabels(resolvedAgain, resolvedAgain.faceIdBound);
         resolvedAgain.resolve(regions, Palettes.DARK.categories);
         recoloured.resolve(regions, Palettes.DARK.categories);
 

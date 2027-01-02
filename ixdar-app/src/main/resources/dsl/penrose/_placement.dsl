@@ -9,7 +9,7 @@ end
 
 # Keep whole removable fittings out of the masonry boolean, even when both use stone.
 def buildMasonry(parts: GEOMETRY_BUNDLE) -> GEOMETRY_BUNDLE:
-    loose = input_tag(geometry=parts, tag="fitting")
+    loose = input_label(geometry=parts, label="fitting", domain=POINT)
     fixed = boolean_math(a=loose.value, operation=NOT)
     stock = delete_geometry(geometry=parts, selection=loose.value)
     fittings = delete_geometry(geometry=parts, selection=fixed.value)

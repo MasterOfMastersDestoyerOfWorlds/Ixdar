@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.data.ops.MeshTopologyAnalysis;
 import ixdar.geometry.mesh.data.paths.query.TriangleBvh;
 import ixdar.geometry.mesh.data.patches.BezierFit;
@@ -25,7 +26,6 @@ import ixdar.geometry.mesh.sweep.SurfaceContinuity;
 import ixdar.geometry.mesh.quadlayout.embedding.ArcNetwork;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.nodegraph.nodes.curve.ProfileLoftNode;
-import ixdar.nodegraph.nodes.data.TagGeometryNode;
 
 /** Check the section landmarks that a sweep must preserve to form a loft. */
 class ProfileNetworkTest {
@@ -507,10 +507,18 @@ class ProfileNetworkTest {
         String tag = "b/front/paired/2";
         for (int samples : new int[] {4, 8}) {
             String source = Files.readString(FIXTURE) + "\nregion = profile_loft(network=plain.network, samples=" + samples
-                    + ", tags=\"" + tag + "\")";
+                    + ", labels=\"" + tag + "\")";
             var graph = NodeGraphRuntime.fromSource(source);
             var result = (GeometryBundle) graph.executeGraphResult("region", GEOMETRY);
-            var mask = TagGeometryNode.getTags(result).get(tag);
+            MeshLabels labels = MeshLabels.of(result);
+            int markedFaces = 0;
+            for (boolean selected : labels.activeFaceMask(labels.indexOf(tag), result.mesh())) {
+                if (selected) {
+                    markedFaces++;
+                }
+            }
+            assertEquals(4 * samples * samples, markedFaces);
+            var mask = labels.vertexMask(tag, result.mesh());
             int marked = 0;
             for (boolean selected : mask) {
                 if (selected) {

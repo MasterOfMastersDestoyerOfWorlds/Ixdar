@@ -13,6 +13,7 @@ import ixdar.geometry.mesh.quadlayout.embedding.model.EmbeddedPatch;
 import ixdar.annotations.meshnode.MeshNodeAnnotation;
 import ixdar.annotations.meshnode.NodeCategory;
 import ixdar.geometry.mesh.data.bundle.GeometryBundle;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 import ixdar.geometry.mesh.sweep.ProfileNetwork;
 import ixdar.geometry.mesh.sweep.ProfileRegions;
 import ixdar.geometry.mesh.sweep.SurfaceContinuity;
@@ -24,7 +25,6 @@ import ixdar.nodegraph.api.OutputPort;
 import ixdar.nodegraph.api.PortType;
 import ixdar.nodegraph.field.FieldBroadcast;
 import ixdar.nodegraph.field.FloatField;
-import ixdar.nodegraph.nodes.data.TagGeometryNode;
 
 /** Loft horizontal curves by corresponding landmarks, with one shared vertex at either pole. */
 @MeshNodeAnnotation(id = "profile_loft", category = NodeCategory.CURVE_OPERATIONS)
@@ -40,7 +40,7 @@ public final class ProfileLoftNode implements MeshNode {
     public static final int MAX_SAMPLES = 64;
     public static final InputPort NETWORK = new InputPort("network", PortType.PROFILE_NETWORK, null);
     public static final InputPort SAMPLES = new InputPort("samples", PortType.INT, DEFAULT_SAMPLES, 1f, (float) MAX_SAMPLES);
-    public static final InputPort TAGS = new InputPort("tags", PortType.STRING, "");
+    public static final InputPort LABELS = new InputPort("labels", PortType.STRING, "");
     public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
 
 
@@ -53,13 +53,13 @@ public final class ProfileLoftNode implements MeshNode {
     public Map<String, String> socketDocs() {
         return Map.of(NETWORK.name, "Connected sections and rails from profile_network.",
                 SAMPLES.name, "Intervals per landmark span and per profile gap.",
-                TAGS.name, "Space-separated radial regions, each from a named loop inward, e.g. row/rail/1. Use row/rail/paired/upper for the upper half of a paired insert.",
-                GEOMETRY.name, "Closed loft with shared edges and requested regions available through input_tag.");
+                LABELS.name, "Space-separated radial regions, each from a named loop inward, e.g. row/rail/1. Use row/rail/paired/upper for the upper half of a paired insert.",
+                GEOMETRY.name, "Closed loft with shared edges and requested regions available through input_label.");
     }
 
     @Override
     public List<InputPort> inputs() {
-        return List.of(NETWORK, SAMPLES, TAGS);
+        return List.of(NETWORK, SAMPLES, LABELS);
     }
 
     @Override
@@ -197,9 +197,9 @@ public final class ProfileLoftNode implements MeshNode {
         for (int i = 0; i < source.length; i++) {
             source[i] = i + 1;
         }
-        String requested = FieldBroadcast.getInputOrDefault(ctx, TAGS.name, "").toString().strip();
-        var tags = new ProfileRegions(grid, mesh, samples, requested).masks;
-        ctx.setOutput(GEOMETRY.name, GeometryBundle.ofMesh(mesh).withSlot(TagGeometryNode.TAGS_SLOT, tags)
+        String requested = FieldBroadcast.getInputOrDefault(ctx, LABELS.name, "").toString().strip();
+        var labels = new ProfileRegions(grid, mesh, samples, requested).labels;
+        ctx.setOutput(GEOMETRY.name, GeometryBundle.ofMesh(mesh).withSlot(MeshLabels.SLOT, labels)
                 .withSlot(QUALITY, new SurfaceQuality(grid, mesh, paths, owners)).withSlot(PATCH_NETWORK, layout)
                 .withSlot(PATCH_DOMAIN, mesh).withSlot(PATHS, paths).withSlot(PATCH_IDS, owners)
                 .withSlot(GUIDE_SPLITS, grid.guideSplits).withSlot(VERTEX_FIELD, new FloatField(source)));

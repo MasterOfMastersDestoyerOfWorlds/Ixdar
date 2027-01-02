@@ -109,21 +109,27 @@ public final class BooleanFaceProvenance {
             int origin) {
         int vertexCount = operand.positions.size();
         VertexPositionIndex positions = new VertexPositionIndex(vertexCount);
+        int[] representative = new int[vertexCount];
+        boolean shared = false;
         for (int vertex = 0; vertex < vertexCount; vertex++) {
-            positions.put(operand.positions.get(vertex, 0), operand.positions.get(vertex, 1),
-                    operand.positions.get(vertex, 2), vertex);
+            double x = operand.positions.get(vertex, 0);
+            double y = operand.positions.get(vertex, 1);
+            double z = operand.positions.get(vertex, 2);
+            positions.put(x, y, z, vertex);
+            representative[vertex] = positions.find(x, y, z);
+            shared |= representative[vertex] != vertex;
         }
-
-        int[] corners = operand.triangles.clone();
-        for (int i = 0; i < corners.length; i++) {
-            int vertex = corners[i];
-            corners[i] = positions.find(operand.positions.get(vertex, 0),
-                    operand.positions.get(vertex, 1), operand.positions.get(vertex, 2));
+        int[] corners = operand.triangles;
+        if (shared) {
+            corners = corners.clone();
+            for (int corner = 0; corner < corners.length; corner++) {
+                corners[corner] = representative[corners[corner]];
+            }
         }
         int triangleCount = corners.length / THREE;
         int[] incidentStart = new int[vertexCount + 1];
-        for (int corner : corners) {
-            incidentStart[corner + 1]++;
+        for (int corner = 0; corner < corners.length; corner++) {
+            incidentStart[corners[corner] + 1]++;
         }
         for (int vertex = 0; vertex < vertexCount; vertex++) {
             incidentStart[vertex + 1] += incidentStart[vertex];

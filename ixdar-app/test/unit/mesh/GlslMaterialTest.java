@@ -10,7 +10,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -21,13 +20,12 @@ import ixdar.geometry.mesh.data.bundle.GeometryBundle;
 import ixdar.geometry.mesh.data.bundle.MaterialData;
 import ixdar.geometry.mesh.data.bundle.MaterialSet;
 import ixdar.geometry.mesh.data.io.GltfMeshWriter;
-import ixdar.geometry.mesh.data.labels.FaceLabels;
 import ixdar.geometry.mesh.data.representation.MeshTopology;
 import ixdar.graphics.render.model.HalfEdgeMeshRuntime;
 import ixdar.nodegraph.api.MapNodeContext;
 import ixdar.nodegraph.field.Vector3Value;
 import ixdar.nodegraph.nodes.data.SetMaterialNode;
-import ixdar.nodegraph.nodes.data.TagGeometryNode;
+import ixdar.geometry.mesh.data.labels.MeshLabels;
 
 /** {@code set_material}'s {@code glsl} input, and its colour-noise image's encoding. */
 class GlslMaterialTest {
@@ -166,19 +164,13 @@ class GlslMaterialTest {
     @Test
     void theSmallestOfTheNamesOverAFaceIsItsLabel() {
         MeshTopology cylinder = RingRegionsTest.cappedCylinder();
-        boolean[] all = new boolean[cylinder.vertexCount()];
-        Arrays.fill(all, true);
-        boolean[] oneFace = new boolean[cylinder.vertexCount()];
-        int face = cylinder.faceIdAt(0);
-        for (int corner = 0; corner < cylinder.faceVertexCount(face); corner++) {
-            for (int vertex = 0; vertex < cylinder.vertexCount(); vertex++) {
-                oneFace[vertex] |= cylinder.vertexIdAt(vertex) == cylinder.faceVertexAt(face, corner);
-            }
-        }
-        FaceLabels labels = new FaceLabels(GeometryBundle.ofMesh(cylinder)
-                .withSlot(TagGeometryNode.TAGS_SLOT, Map.of(BODY, all, PATCH, oneFace)));
-        assertEquals(List.of(BODY, PATCH), labels.names());
-        int[] labelOfFace = labels.mostSpecific();
+        MeshLabels tags = new MeshLabels(cylinder.faceIdBound());
+        tags.putEveryFace(BODY);
+        long[] oneFace = MeshLabels.bitsFor(cylinder.faceIdBound());
+        MeshLabels.set(oneFace, cylinder.faceIdAt(0));
+        tags.put(PATCH, oneFace);
+        assertEquals(List.of(BODY, PATCH), tags.names.stream().sorted().toList());
+        int[] labelOfFace = tags.mostSpecific(cylinder, List.of(BODY, PATCH));
         assertEquals(1, labelOfFace[0]);
         assertEquals(0, labelOfFace[cylinder.faceCount() - 1]);
     }

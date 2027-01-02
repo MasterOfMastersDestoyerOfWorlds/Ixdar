@@ -136,7 +136,7 @@ pk_w3 = set_bone_weight(geometry=pk_w2.geometry, bone_name="pk_dist", weight=1.0
 
 pk_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=neg_three_eighths.result)
 pk_finger = transform_geometry(geometry=pk_w3.geometry, translation=pk_pos.vector)
-pk_tagged = tag_geometry(geometry=pk_finger.geometry, tags="pk_base")
+pk_tagged = label_geometry(geometry=pk_finger.geometry, labels="pk_base")
 
 # ══════════════════════════════════════════════════════════════════════
 # RING FINGER — 3 segments + cap + per-phalanx bone weights
@@ -177,7 +177,7 @@ rg_w3 = set_bone_weight(geometry=rg_w2.geometry, bone_name="rg_dist", weight=1.0
 
 rg_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=neg_one_eighth.result)
 rg_finger = transform_geometry(geometry=rg_w3.geometry, translation=rg_pos.vector)
-rg_tagged = tag_geometry(geometry=rg_finger.geometry, tags="rg_base")
+rg_tagged = label_geometry(geometry=rg_finger.geometry, labels="rg_base")
 
 # ══════════════════════════════════════════════════════════════════════
 # MIDDLE FINGER — 3 segments + cap + per-phalanx bone weights
@@ -218,7 +218,7 @@ md_w3 = set_bone_weight(geometry=md_w2.geometry, bone_name="md_dist", weight=1.0
 
 md_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=pos_one_eighth.result)
 md_finger = transform_geometry(geometry=md_w3.geometry, translation=md_pos.vector)
-md_tagged = tag_geometry(geometry=md_finger.geometry, tags="md_base")
+md_tagged = label_geometry(geometry=md_finger.geometry, labels="md_base")
 
 # ══════════════════════════════════════════════════════════════════════
 # INDEX FINGER — 3 segments + cap + per-phalanx bone weights
@@ -259,7 +259,7 @@ ix_w3 = set_bone_weight(geometry=ix_w2.geometry, bone_name="ix_dist", weight=1.0
 
 ix_pos = combine_xyz(x=0.0, y=half_palm_y.result, z=pos_three_eighths.result)
 ix_finger = transform_geometry(geometry=ix_w3.geometry, translation=ix_pos.vector)
-ix_tagged = tag_geometry(geometry=ix_finger.geometry, tags="ix_base")
+ix_tagged = label_geometry(geometry=ix_finger.geometry, labels="ix_base")
 
 # ══════════════════════════════════════════════════════════════════════
 # THUMB — 3 segments + cap + bone weights, rotated to extend along +X
@@ -298,7 +298,7 @@ th_w1 = set_bone_weight(geometry=th_cap.geometry, bone_name="th_prox", weight=1.
 th_w2 = set_bone_weight(geometry=th_w1.geometry, bone_name="th_mid", weight=1.0, selection=th_mid_sel.value)
 th_w3 = set_bone_weight(geometry=th_w2.geometry, bone_name="th_dist", weight=1.0, selection=th_dist_sel.value)
 
-th_tagged = tag_geometry(geometry=th_w3.geometry, tags="th_base")
+th_tagged = label_geometry(geometry=th_w3.geometry, labels="th_base")
 
 # ══════════════════════════════════════════════════════════════════════
 # PALM — box model (cube → loop_cut → scale)
@@ -314,7 +314,7 @@ palm = transform_geometry(geometry=palm_cut.geometry, scale=palm_scale.vector)
 # so the centroid is at origin and theta=0 phi=π/2 targets the +X face
 # ══════════════════════════════════════════════════════════════════════
 
-thumb_attach = attach_to_surface(geometry=palm.geometry, theta=0.0, phi=1.5708, inset=0.12, tag="th_hole")
+thumb_attach = attach_to_surface(geometry=palm.geometry, theta=0.0, phi=1.5708, inset=0.12, label="th_hole")
 
 # Position thumb tube at the attachment point using output position/rotation
 th_finger = transform_geometry(geometry=th_tagged.geometry, translation=thumb_attach.attach_position, rotation=thumb_attach.attach_rotation)
@@ -368,11 +368,11 @@ join_all = join_geometry(a=palm_holes.inverted, b=join_5fingers.geometry)
 # BRIDGE — connect each finger base ring to nearest palm hole
 # ══════════════════════════════════════════════════════════════════════
 
-bridge_pk = adaptive_bridge_loops(geometry=join_all.geometry, loop_a_tag="pk_base", segments=1)
-bridge_rg = adaptive_bridge_loops(geometry=bridge_pk.geometry, loop_a_tag="rg_base", segments=1)
-bridge_md = adaptive_bridge_loops(geometry=bridge_rg.geometry, loop_a_tag="md_base", segments=1)
-bridge_ix = adaptive_bridge_loops(geometry=bridge_md.geometry, loop_a_tag="ix_base", segments=1)
-bridge_th = adaptive_bridge_loops(geometry=bridge_ix.geometry, loop_a_tag="th_base", segments=1)
+bridge_pk = adaptive_bridge_loops(geometry=join_all.geometry, loop_a_label="pk_base", segments=1)
+bridge_rg = adaptive_bridge_loops(geometry=bridge_pk.geometry, loop_a_label="rg_base", segments=1)
+bridge_md = adaptive_bridge_loops(geometry=bridge_rg.geometry, loop_a_label="md_base", segments=1)
+bridge_ix = adaptive_bridge_loops(geometry=bridge_md.geometry, loop_a_label="ix_base", segments=1)
+bridge_th = adaptive_bridge_loops(geometry=bridge_ix.geometry, loop_a_label="th_base", segments=1)
 
 # ══════════════════════════════════════════════════════════════════════
 # CREASE
