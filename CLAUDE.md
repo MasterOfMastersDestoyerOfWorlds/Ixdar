@@ -131,7 +131,7 @@ Run any command with `ixdar-cli <command> --help`. Install the global alias with
 - `ixdar-cli mesh-dsl-graph [--text-px] [--toggle-group]` — Report the DSL graph view of the active model scene: every node's box, depth and run time, every edge, the critical path, the zoom and the scroll bars.
 - `ixdar-cli mesh-dsl-stages` — Report how far the graph the active model scene ran last got: each top-level statement's mesh counts and repair report, each quad_layout call's furthest stage, cones, Euler characteristic, genus, quad and patch counts, and every node's time; it answers while a stage is still running.
 - `ixdar-cli mesh-dsl-timing` — Report per-node execution times and peak heap of the graph the active model scene ran last, nodes inside groups included.
-- `ixdar-cli mesh-dsl-validate --dsl [--export]` — Validate DSL source text, or the contents of a .dsl file path, against the skill schema.
+- `ixdar-cli mesh-dsl-validate --dsl [--export]` — Validate DSL text or a file against the node registry. A valid nonempty graph runs for a mesh probe. Check meshProbe separately from valid.
 - `ixdar-cli mesh-dsl-winding --name [--node] [--port] [--mirror-lines ...]` — Run a .dsl file keeping every intermediate and name each node whose output winds more shells inside out, more edges inconsistently, or folds more faces through their own shell, than its inputs, and what each mirroring transform on the given lines hides.
 - `ixdar-cli mesh-export --path [--format]` — Write the active viewer mesh, with normals and per-corner UVs, to a glTF binary or ASCII PLY file.
 - `ixdar-cli mesh-fingerprint` — Compute the canonical SHA-256 fingerprint of the active viewer mesh.

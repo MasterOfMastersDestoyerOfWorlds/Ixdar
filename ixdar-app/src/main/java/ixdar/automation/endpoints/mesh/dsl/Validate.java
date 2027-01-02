@@ -55,7 +55,8 @@ public class Validate extends AutomationEndpoint implements AutomationRoute {
     @Override
     public RouteDoc describe() {
         return RouteDoc.builder()
-                .description("Validate DSL source text, or the contents of a .dsl file path, against the skill schema.")
+                .description("Validate DSL text or a file against the node registry. A valid nonempty graph runs for"
+                        + " a mesh probe. Check meshProbe separately from valid.")
                 .param(DSL, RouteParamType.STRING, true, "",
                         "DSL source text, or a path to a .dsl file; relative paths resolve against the scene's working directory.",
                         "ixdar-app/src/main/resources/dsl/skull.dsl")

@@ -624,7 +624,7 @@
       "commandName": "mesh-dsl-validate",
       "path": "/mesh/dsl/validate",
       "method": "POST",
-      "description": "Validate DSL source text, or the contents of a .dsl file path, against the skill schema.",
+      "description": "Validate DSL text or a file against the node registry. A valid nonempty graph runs for a mesh probe. Check meshProbe separately from valid.",
       "sourceClass": "ixdar.automation.endpoints.mesh.dsl.Validate",
       "sourcePath": "ixdar-app/src/main/java/ixdar/automation/endpoints/mesh/dsl/Validate.java",
       "params": [

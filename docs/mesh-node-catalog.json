@@ -2,6 +2,7 @@
   "statementForms": [
     {
       "form": "comment",
+      "context": "statement",
       "syntax": "# text to the end of the line",
       "meaning": "Ignored.",
       "example": "# the north front",
@@ -9,6 +10,7 @@
     },
     {
       "form": "geometry list",
+      "context": "statement",
       "syntax": "join_geometry(items\u003d[left.mesh, right.mesh])",
       "meaning": "Join geometry in list order. An empty list produces empty geometry and a single bundle passes through. A positive merge_distance welds the combined mesh once.",
       "example": "left \u003d cube()\nright \u003d cube()\nboth \u003d join_geometry(items\u003d[left.mesh, right.mesh])",
@@ -16,6 +18,7 @@
     },
     {
       "form": "geometry comprehension",
+      "context": "statement",
       "syntax": "join_geometry(items\u003d[expr for i in range(count)])",
       "meaning": "Evaluate a geometry reference or inline call for each index starting at zero. Counts must be constant nonnegative integers. A source file can expand up to 4096 iterations in total.",
       "example": "row \u003d join_geometry(items\u003d[cube(size\u003di + 1).mesh for i in range(4)])",
@@ -23,13 +26,15 @@
     },
     {
       "form": "assignment",
+      "context": "statement",
       "syntax": "id \u003d node_type(port\u003dvalue, ...)",
       "meaning": "Runs a registered node or a group and names the result; later statements read its outputs as id.port.",
-      "example": "wall \u003d ashlar_wall(width\u003d22.0, cycles\u003d10)",
-      "python": "Every argument is a keyword (port\u003dvalue); there are no positional arguments, no expressions on the right and no reassignment semantics beyond the last statement winning."
+      "example": "base \u003d cube(\n    size\u003d\u003c1, 1, 1\u003e\n)",
+      "python": "Every argument is a keyword (port\u003dvalue). A top-level node call requires an assignment. Calls may span lines. Values and arithmetic can also be bound to names."
     },
     {
       "form": "number",
+      "context": "argument",
       "syntax": "12 | 0.5 | -3.25 | 1e-3 | 2.5E+4",
       "meaning": "A number: an optional -, digits, at most one . and an optional exponent; every number is read as a float.",
       "example": "radius\u003d0.25",
@@ -37,13 +42,15 @@
     },
     {
       "form": "arithmetic",
+      "context": "statement",
       "syntax": "a + b | a - b | a * b | a / b | -a | ( a + b ) * c",
       "meaning": "Infix arithmetic wherever a value may stand: a port argument, a vector component, a return output, a def default if constant. Precedence and grouping are Python\u0027s: * and / bind tighter than + and -, operators of one level run left to right, unary minus binds tightest, parentheses group. Operands are numbers, vectors, port references, inline calls, group parameters and the nodes of the enclosing def. Two constants fold when the file is parsed; anything else becomes a hidden float_math (float and float field operands) or vector_math (vector + vector, vector - vector, vector * number and number * vector as SCALE, vector / number as SCALE by the reciprocal), named __inline_N like an inline call, so the graph view shows it. Nothing new runs at evaluation. The minus rule: a - after a value (a number, a name, a closing ) or \u003e) is subtraction, so a - 1, a-1 and a -1 all subtract; a - with no value before it, such as x\u003d-1, \u003c-1, 0, 0\u003e, f(a, -1) or (-1, followed by a digit is part of the number, and followed by anything else (-a, -(1), - 1) is unary minus. -3.5 and 1e-3 are single numbers. Refused with line and column: vector + number, vector * vector (use vector_math with DOT, CROSS or MULTIPLY), number / vector, division by a constant zero, a string, boolean or bare enum name or a non-numeric port (a mesh) as an operand, and a vector as a vector component. A group output has a type the parser cannot see: it counts as a float, or as a vector beside a vector in + and -. A bare node name works only inside a def (it means name.result); at the top level write name.result.",
-      "example": "s \u003d float_math(a\u003d2.0, b\u003d3.0)\nr \u003d float_math(a\u003ds.result * 2 - 1, b\u003d0.0)\nv \u003d \u003c1, 0, 0\u003e * 2 + \u003c0, 1, 0\u003e",
+      "example": "s \u003d float_math(a\u003d2.0, b\u003d3.0)\nr \u003d float_math(a\u003ds.result * 2 - 1, b\u003ds.result / 2)\nv \u003d \u003c1, 0, 0\u003e * 2 + \u003c0, 1, 0\u003e",
       "python": "Python\u0027s precedence and grouping. No **, //, % or comparison, no operator on strings, and a vector times a vector is refused instead of choosing dot or component-wise."
     },
     {
       "form": "string",
+      "context": "argument",
       "syntax": "\"text\" with \\n \\t \\\" escapes",
       "meaning": "A string; \"true\" and \"false\" read as booleans.",
       "example": "operation\u003d\"MULTIPLY\"",
@@ -51,6 +58,7 @@
     },
     {
       "form": "boolean",
+      "context": "argument",
       "syntax": "true | false (any case)",
       "meaning": "A boolean.",
       "example": "flat_back\u003dtrue",
@@ -58,6 +66,7 @@
     },
     {
       "form": "vector",
+      "context": "argument",
       "syntax": "\u003cx, y, z\u003e",
       "meaning": "A 3-vector; components that are references or calls become a combine_xyz node.",
       "example": "translation\u003d\u003c0.0, 2.4, 0.0\u003e",
@@ -65,6 +74,7 @@
     },
     {
       "form": "bare name",
+      "context": "argument",
       "syntax": "NAME",
       "meaning": "A word that is not a reference or call, passed as a string: mode and enum values.",
       "example": "mode\u003dSUBDIVIDE",
@@ -72,20 +82,23 @@
     },
     {
       "form": "port reference",
+      "context": "statement",
       "syntax": "id.port",
       "meaning": "The named output of an earlier statement.",
-      "example": "curve\u003doutline.geometry",
+      "example": "outline \u003d cube()\nitem \u003d transform_geometry(geometry\u003doutline.mesh)",
       "python": "As in Python."
     },
     {
       "form": "inline call",
+      "context": "statement",
       "syntax": "node_type(port\u003dvalue, ...)[.port]",
-      "meaning": "A call used as a value runs as its own hidden node; without .port it yields the output named result.",
-      "example": "b\u003dfloat_math(operation\u003d\"ADD\", a\u003d1.0, b\u003d2.0).result",
-      "python": "Nested calls work; the default output is result."
+      "meaning": "An inline call creates a hidden node. Without .port it selects result. Use the actual output when different, such as float_curve(...).closure or merge_curves(...).curve.",
+      "example": "r \u003d float_math(a\u003dfloat_math(a\u003d1, b\u003d2), b\u003d3)\nspan \u003d profile_span(shape\u003dfloat_curve(values\u003d\"1 0 1\").closure, gaps\u003d\"1 1\", turn\u003d1)\nrows \u003d merge_curves(a\u003dmerge_curves(a\u003dspan.geometry, b\u003dspan.geometry).curve, b\u003dspan.geometry)",
+      "python": "Nested calls work inside arguments."
     },
     {
       "form": "breakpoint",
+      "context": "statement",
       "syntax": "breakpoint | breakpoint(\"label\")",
       "meaning": "Stops a stepped run here; changes no normal run.",
       "example": "breakpoint(\"before cut\")",
@@ -93,66 +106,85 @@
     },
     {
       "form": "group definition",
+      "context": "statement",
       "syntax": "def name(param: TYPE \u003d default, ...) -\u003e TYPE: ... end",
       "meaning": "Defines a group callable like a node; return(out\u003did.port, ...) names its outputs, once, anywhere in the body.",
       "example": "def twice(x: FLOAT) -\u003e FLOAT:\n    r \u003d float_math(operation\u003d\"MULTIPLY\", a\u003dx, b\u003d2.0)\n    return(out\u003dr.result)\nend",
-      "python": "Closed by end, not by indentation; parameters must be typed; defaults must be literals; no nested def, no import inside a def, no loops or if anywhere in the language."
+      "python": "Closed by end, not by indentation; parameters must be typed; defaults must be literals; no nested def, no import inside a def. Use list comprehensions for repetition instead of statement loops."
     },
     {
       "form": "import module",
-      "syntax": "import lib.stone",
-      "meaning": "Binds the groups of lib/stone.dsl under the qualified name lib.stone.\u003cgroup\u003e.",
-      "example": "import lib.stone\nr \u003d lib.stone.ashlar_course(width\u003d2.0)",
+      "context": "statement",
+      "syntax": "import lib.masonry",
+      "meaning": "Binds the groups of lib/masonry.dsl under the qualified name lib.masonry.\u003cgroup\u003e.",
+      "example": "import lib.masonry\nr \u003d lib.masonry.floor_of(value\u003d2.5)",
       "python": "As in Python."
     },
     {
       "form": "import module as",
-      "syntax": "import lib.stone as stone",
-      "meaning": "Binds the groups of lib/stone.dsl under stone.\u003cgroup\u003e.",
-      "example": "import lib.stone as stone\nr \u003d stone.ashlar_course(width\u003d2.0)",
+      "context": "statement",
+      "syntax": "import lib.masonry as stone",
+      "meaning": "Binds the groups of lib/masonry.dsl under stone.\u003cgroup\u003e.",
+      "example": "import lib.masonry as stone\nr \u003d stone.floor_of(value\u003d2.5)",
       "python": "As in Python."
     },
     {
       "form": "from import names",
-      "syntax": "from lib.stone import group_a, group_b",
-      "meaning": "Binds just those groups of lib/stone.dsl, unqualified.",
-      "example": "from lib.stone import ashlar_course\nr \u003d ashlar_course(width\u003d2.0)",
+      "context": "statement",
+      "syntax": "from lib.masonry import group_a, group_b",
+      "meaning": "Binds just those groups of lib/masonry.dsl, unqualified.",
+      "example": "from lib.masonry import floor_of\nr \u003d floor_of(value\u003d2.5)",
       "python": "As in Python."
     },
     {
       "form": "from import all",
-      "syntax": "from lib.stone import *",
-      "meaning": "Binds every group of lib/stone.dsl, unqualified.",
-      "example": "from lib.stone import *\nwall \u003d ashlar_wall()",
+      "context": "statement",
+      "syntax": "from lib.masonry import *",
+      "meaning": "Binds every group of lib/masonry.dsl, unqualified.",
+      "example": "from lib.masonry import *\nr \u003d floor_of(value\u003d2.5)",
       "python": "As in Python."
     },
     {
       "form": "from package import all",
+      "context": "statement",
       "syntax": "from lib import *",
       "meaning": "When lib is a folder with no lib.dsl, binds every group of every .dsl module in it, unqualified.",
-      "example": "from lib import *\nwall \u003d ashlar_wall()",
+      "example": "from lib import *\nr \u003d floor_of(value\u003d2.5)",
       "python": "Python would need an __init__ listing the modules; here the folder itself is the package."
     },
     {
       "form": "import rules",
+      "context": "statement",
       "syntax": "module \u003d dotted path from the importing file\u0027s folder, optionally led by dots",
       "meaning": "Imports bring in def groups only, never a module\u0027s statements, and read each module once. A cycle, a missing module, an unknown name, one name bound to two groups, or an import inside a def is refused naming the files.",
-      "example": "from .lib.stone import *",
+      "example": "from .lib.masonry import *",
       "python": "Extra leading dots do not climb folders. Groups the root file star-imports are also callable by bare name inside the modules it imports. import lib on a folder, from . import x and from lib import submodule are not supported."
     },
     {
       "form": "qualified call",
+      "context": "statement",
       "syntax": "alias.group(port\u003dvalue, ...)",
       "meaning": "Calls a group imported with import, as a statement or inline wherever a call may stand.",
-      "example": "x \u003d float_math(a\u003dstone.measure(size\u003d1.0).result, b\u003d1.0)",
+      "example": "import lib.masonry as stone\nx \u003d float_math(a\u003dstone.floor_of(value\u003d2.5).out, b\u003d1.0)",
       "python": "As in Python."
     },
     {
       "form": "unknown characters",
-      "syntax": "% { } \u0027 ; and any other symbol outside a string or comment",
-      "meaning": "Refused by the lexer with the line, the column, the character and a hint, so a % b fails at the symbol.",
-      "example": "# x \u003d a % b  fails: Line 1, column 7: unknown character \u0027%\u0027, hint: there is no remainder operator; use float_math with operation\u003d\"MODULO\"",
-      "python": "Python raises a SyntaxError at the symbol; so does the DSL."
+      "context": "statement",
+      "syntax": "% \u0027 ; { }",
+      "meaning": "Examples of symbols rejected outside strings and comments. The lexer reports the line, column and hint.",
+      "example": "x \u003d a % b",
+      "python": "Use the DSL operator set.",
+      "diagnostic": "Line 1, column 7: unknown character \u0027%\u0027"
+    },
+    {
+      "form": "bare node call",
+      "context": "statement",
+      "syntax": "node_type(...)",
+      "meaning": "A top-level node call must name its result. Assign it even for side effects.",
+      "example": "export_mesh(\n    geometry\u003dpart.geometry\n)",
+      "python": "A bare call is rejected.",
+      "diagnostic": "Line 1: Expected \u0027\u003d\u0027 after variable ID. Found \u0027(\u0027"
     }
   ],
   "nodes": [
@@ -5179,25 +5211,25 @@
         {
           "name": "sections",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "One relative XYZ curve per named row. X and Z scale by silhouette radii, Y offsets by a fraction of total height. Use resolution 1.",
+          "description": "One relative XYZ curve per named row, with one control per landmark before mirroring. X and Z scale by silhouette radii, Y offsets by a fraction of total height. Use resolution 1.",
           "defaultValue": null
         },
         {
           "name": "landmarks",
           "portType": "STRING",
-          "description": "Space-separated rail names in cyclic order.",
+          "description": "At least three space-separated rail names in cyclic order.",
           "defaultValue": ""
         },
         {
           "name": "rows",
           "portType": "STRING",
-          "description": "Space-separated names between base and tip.",
+          "description": "At least two space-separated names between base and tip. Omit both poles.",
           "defaultValue": ""
         },
         {
           "name": "silhouette",
           "portType": "GEOMETRY_BUNDLE",
-          "description": "One control per row including poles: width, elevation, depth. Zero radii at poles.",
+          "description": "One control per named row plus two poles: width, ascending elevation, depth. Zero radii at poles.",
           "defaultValue": null
         },
         {

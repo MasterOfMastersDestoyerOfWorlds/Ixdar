@@ -51,10 +51,10 @@ public final class ProfileNetworkNode implements MeshNode {
     @Override
     public Map<String, String> socketDocs() {
         return Map.ofEntries(
-                Map.entry(SECTIONS.name, "One relative XYZ curve per named row. X and Z scale by silhouette radii, Y offsets by a fraction of total height. Use resolution 1."),
-                Map.entry(LANDMARKS.name, "Space-separated rail names in cyclic order."),
-                Map.entry(ROWS.name, "Space-separated names between base and tip."),
-                Map.entry(SILHOUETTE.name, "One control per row including poles: width, elevation, depth. Zero radii at poles."),
+                Map.entry(SECTIONS.name, "One relative XYZ curve per named row, with one control per landmark before mirroring. X and Z scale by silhouette radii, Y offsets by a fraction of total height. Use resolution 1."),
+                Map.entry(LANDMARKS.name, "At least three space-separated rail names in cyclic order."),
+                Map.entry(ROWS.name, "At least two space-separated names between base and tip. Omit both poles."),
+                Map.entry(SILHOUETTE.name, "One control per named row plus two poles: width, ascending elevation, depth. Zero radii at poles."),
                 Map.entry(INSERTS.name, "Space-separated row/rail crossings. Each replaces four incident cells, mirrored with the network. Append /branch on the final insert for three circular guides with a six-point attachment. Radial stations define junctions in a local frame. Shared cubic edges bound the resulting patches."),
                 Map.entry(PROFILES.name, "One curve per radial insert, outside to centre: lateral and vertical radius fractions and normal offset in lateral spans. End with zero radii. Use /paired for consecutive lower and upper profiles sharing widths and a closing point."),
                 Map.entry(BOUNDARIES.name, "Closed XZ loops starting at -Z toward +X. Eight points for radial inserts. A final six-point ellipse with sweeps uses fractions of height and needs no radial profile."),

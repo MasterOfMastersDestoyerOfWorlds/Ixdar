@@ -31,8 +31,10 @@ public class PythonParser {
     public static final String AS = "as";
     public static final String QUALIFIER = ".";
     public static final String RESULT_PORT = "result";
-    private static final int MAX_REPETITIONS = 4096;
-    private static final String FOR = "for";
+    static final int MAX_REPETITIONS = 4096;
+    static final String FOR = "for";
+    static final String IN = "in";
+    static final String RANGE = "range";
     private static final String A_BOOLEAN = "a boolean";
 
     /** The top-level {@code import} and {@code from ... import} statements, in source order. */
@@ -337,8 +339,8 @@ public class PythonParser {
                             || TRUE.equalsIgnoreCase(index) || FALSE.equalsIgnoreCase(index)) {
                         throw new RuntimeException(LINE + loop.line + ": loop variable already in use: " + index);
                     }
-                    if (!"in".equals(consume(TokenType.IDENTIFIER, "Expected in").value)
-                            || !"range".equals(consume(TokenType.IDENTIFIER, "Expected range").value)) {
+                    if (!IN.equals(consume(TokenType.IDENTIFIER, "Expected in").value)
+                            || !RANGE.equals(consume(TokenType.IDENTIFIER, "Expected range").value)) {
                         throw new RuntimeException(LINE + loop.line + ": expected in range(count)");
                     }
                     consume(TokenType.LPAREN, "Expected '(' after range");

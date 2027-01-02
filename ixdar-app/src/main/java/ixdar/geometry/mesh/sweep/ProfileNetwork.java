@@ -101,10 +101,11 @@ public final class ProfileNetwork {
     public ProfileNetwork(List<String> order, List<String> names, PackedPoints silhouette,
             CurveGeometry sections, boolean mirror, List<String> sockets, List<PackedPoints> profiles, List<PackedPoints> tops, CurveGeometry boundaries, ProfileNetwork guide, ProfileNetwork carrier, FloatCurveKernel sweeps, FloatCurveKernel weight, FloatCurveKernel lift,
             String links, String replace, String junctions, String patches) {
-        if (order.size() < 3 || names.size() < 2 || sections.curveCount() != names.size()
-                || silhouette.size() != names.size() + 2 || profiles.size() != tops.size()) {
-            throw new IllegalArgumentException("Match silhouette landmarks, sections, rails and radial inserts");
-        }
+        requireCount("landmarks", order.size(), 3, true);
+        requireCount("rows", names.size(), 2, true);
+        requireCount("sections (one per row)", sections.curveCount(), names.size(), false);
+        requireCount("silhouette controls (rows plus two poles)", silhouette.size(), names.size() + 2, false);
+        requireCount("upper radial profiles", tops.size(), profiles.size(), false);
         var guides = guide == null ? null : SurfaceContinuity.connect(guide);
         var cycle = new ArrayList<>(order);
         for (int i = order.size() - 2; mirror && i > 0; i--) {
@@ -126,8 +127,8 @@ public final class ProfileNetwork {
                     || (pole ? size.x != 0 || size.z != 0 : size.x <= 0 || size.z <= 0)) {
                 throw new IllegalArgumentException("Expected distinct ascending sections between two poles");
             }
-            if (!pole && sections.pointCount(r - 1) != order.size()) {
-                throw new IllegalArgumentException("Expected one control per rail at " + name);
+            if (!pole) {
+                requireCount("controls for " + name, sections.pointCount(r - 1), order.size(), false);
             }
             for (int c = 0; c < width; c++) {
                 if (pole) {
@@ -250,7 +251,12 @@ public final class ProfileNetwork {
         }
     }
 
-
+    private static void requireCount(String input, int actual, int expected, boolean minimum) {
+        if (minimum ? actual < expected : actual != expected) {
+            throw new IllegalArgumentException("profile_network " + input + ": got " + actual + ", expected "
+                    + (minimum ? "at least " : "") + expected);
+        }
+    }
 
     /**
      * Span three circular guides between opposite ends and the two pairs of side landmarks.

@@ -67,6 +67,19 @@ class ProfileNetworkTest {
     private static ProfileNetwork displayNetwork;
 
     @Test
+    void countErrorsReportExpectedAndActualControls() {
+        String shortRows = SPHERE.replace("south equator north", "south north");
+        String sections = assertThrows(IllegalArgumentException.class, () -> network(shortRows, NETWORK)).getMessage();
+        assertTrue(sections.contains("sections (one per row): got 3, expected 2"), sections);
+        String shortProfile = SPHERE.replace("0,-1,0; ", "");
+        String controls = assertThrows(IllegalArgumentException.class, () -> network(shortProfile, NETWORK)).getMessage();
+        assertTrue(controls.contains("silhouette controls (rows plus two poles): got 4, expected 5"), controls);
+        String shortRails = SPHERE.replace("a b c d e", "a b c d");
+        String rails = assertThrows(IllegalArgumentException.class, () -> network(shortRails, NETWORK)).getMessage();
+        assertTrue(rails.contains("controls for south: got 5, expected 4"), rails);
+    }
+
+    @Test
     void localQuadEditsAreMirroredAndShareTheirPerimeter() throws Exception {
         String source = Files.readString(FIXTURE);
         String edited = source.replace("mirror=true)", """

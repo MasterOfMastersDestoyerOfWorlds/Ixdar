@@ -1925,6 +1925,29 @@ class CliTest(unittest.TestCase):
         # grammar change without a gen-docs run fails here.
         self.assertEqual([], dsl_skill.run(check=True))
 
+    def test_skill_tracks_ports_and_validation_route(self):
+        catalog = dsl_skill.load_catalog()
+        join = next(node for node in catalog["nodes"] if node["id"] == "join_geometry")
+        self.assertIn("join_geometry.items", dsl_skill.lookup_region(catalog))
+        entry = next(port for port in join["inputs"] if port.get("list"))
+        entry.update(name="parts", portType="CHANGED", alternatives=["old"])
+        self.assertIn("`join_geometry.parts` takes `CHANGED[]` instead of `old`", dsl_skill.lookup_region(catalog))
+        node = next(node for node in catalog["nodes"] if node["id"] == "profile_loft")
+        node["outputs"][0]["name"] = "renamed"
+        node["inputs"][0]["portType"] = "CHANGED"
+        lookup = dsl_skill.lookup_region(catalog)
+        self.assertIn("renamed: GEOMETRY_BUNDLE", lookup)
+        self.assertIn("network: CHANGED", lookup)
+        self.assertIn("--like <words>", lookup)
+        manifest = dsl_skill.load_manifest()
+        route = next(route for route in manifest["routes"] if route["commandName"] == "mesh-dsl-validate")
+        route = dict(route, description="Changed behavior", params=[dict(cliName="source", required=True)])
+        with patch.object(dsl_skill, "load_manifest", return_value={"routes": [
+            route, next(item for item in manifest["routes"] if item["commandName"] == "multiview")
+        ]}):
+            self.assertIn("mesh-dsl-validate --source <file>` — Changed behavior", dsl_skill.running_region())
+            self.assertIn("SKILL.md", dsl_skill.run(check=True))
+
     def test_dsl_skill_check_reports_a_changed_doc(self):
         catalog = dsl_skill.load_catalog()
         skill_text = dsl_skill.SKILL_MD.read_text(encoding="utf-8")

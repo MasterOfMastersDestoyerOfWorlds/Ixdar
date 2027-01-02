@@ -37,7 +37,7 @@ uv run ixdar-cli gen-docs --check  # CI/pre-commit drift gate
 | [`mesh-dsl-graph`](#mesh-dsl-graph) | Report the DSL graph view of the active model scene: every node's box, depth and run time, every edge, the critical path, the zoom and the scroll bars. |
 | [`mesh-dsl-stages`](#mesh-dsl-stages) | Report how far the graph the active model scene ran last got: each top-level statement's mesh counts and repair report, each quad_layout call's furthest stage, cones, Euler characteristic, genus, quad and patch counts, and every node's time; it answers while a stage is still running. |
 | [`mesh-dsl-timing`](#mesh-dsl-timing) | Report per-node execution times and peak heap of the graph the active model scene ran last, nodes inside groups included. |
-| [`mesh-dsl-validate`](#mesh-dsl-validate) | Validate DSL source text, or the contents of a .dsl file path, against the skill schema. |
+| [`mesh-dsl-validate`](#mesh-dsl-validate) | Validate DSL text or a file against the node registry. A valid nonempty graph runs for a mesh probe. Check meshProbe separately from valid. |
 | [`mesh-dsl-winding`](#mesh-dsl-winding) | Run a .dsl file keeping every intermediate and name each node whose output winds more shells inside out, more edges inconsistently, or folds more faces through their own shell, than its inputs, and what each mirroring transform on the given lines hides. |
 | [`mesh-export`](#mesh-export) | Write the active viewer mesh, with normals and per-corner UVs, to a glTF binary or ASCII PLY file. |
 | [`mesh-fingerprint`](#mesh-fingerprint) | Compute the canonical SHA-256 fingerprint of the active viewer mesh. |
@@ -337,7 +337,7 @@ Report per-node execution times and peak heap of the graph the active model scen
 
 [↑ Contents](#contents) · [link to code](../ixdar-app/src/main/java/ixdar/automation/endpoints/mesh/dsl/Validate.java)
 
-Validate DSL source text, or the contents of a .dsl file path, against the skill schema.
+Validate DSL text or a file against the node registry. A valid nonempty graph runs for a mesh probe. Check meshProbe separately from valid.
 
 - **Route:** `POST /mesh/dsl/validate`
 - **Flags:**

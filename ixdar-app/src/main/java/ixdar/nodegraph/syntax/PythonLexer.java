@@ -17,7 +17,7 @@ public class PythonLexer {
     private static final Set<TokenType> TOKENS_THAT_END_A_VALUE = EnumSet.of(TokenType.NUMBER, TokenType.IDENTIFIER,
             TokenType.STRING, TokenType.RPAREN, TokenType.RANGLE);
 
-    private static final Map<Character, String> HINTS = Map.of(
+    static final Map<Character, String> HINTS = Map.of(
             '%', MODULO_HINT,
             '\'', "strings use double quotes",
             '{', NO_BRACES_HINT,
