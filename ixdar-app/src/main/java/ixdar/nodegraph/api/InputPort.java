@@ -1,6 +1,10 @@
 package ixdar.nodegraph.api;
 
+import java.util.List;
+
 public final class InputPort {
+    public final boolean list;
+    public final List<InputPort> alternatives;
     public final String name;
     public final PortType type;
     public final Object defaultValue;
@@ -29,7 +33,7 @@ public final class InputPort {
      */
     public InputPort(String name, PortType type, Object defaultValue, ModeConstraint modes,
             Float minValue, Float maxValue) {
-        this(name, type, defaultValue, modes, minValue, maxValue, false, false);
+        this(name, type, defaultValue, modes, minValue, maxValue, false, false, null);
     }
 
     /**
@@ -79,9 +83,13 @@ public final class InputPort {
      * @param maxValue          advisory upper bound, or null for unbounded
      * @param needsManifoldMesh whether the port requires manifold connectivity
      * @param acceptsIndexedManifold whether validated indexed surfaces are supported
+     * @param alternatives excluded inputs for lists, null for scalars
      */
     private InputPort(String name, PortType type, Object defaultValue, ModeConstraint modes,
-            Float minValue, Float maxValue, boolean needsManifoldMesh, boolean acceptsIndexedManifold) {
+            Float minValue, Float maxValue, boolean needsManifoldMesh, boolean acceptsIndexedManifold,
+            List<InputPort> alternatives) {
+        this.list = alternatives != null;
+        this.alternatives = list ? alternatives : List.of();
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Input port name must not be blank");
         }
@@ -109,13 +117,47 @@ public final class InputPort {
     }
 
     /**
+     * Declare an ordered list of values of one type, optionally replacing other inputs.
+     *
+     * @param name argument name
+     * @param type element type
+     * @param alternatives scalar inputs mutually exclusive with this list
+     * @return the list declaration
+     */
+    public static InputPort list(String name, PortType type, InputPort... alternatives) {
+        return new InputPort(name, type, null, null, null, null, false, false, List.of(alternatives));
+    }
+
+    /**
+     * Validate a scalar or the individual elements of a list.
+     *
+     * @param value supplied input
+     * @throws IllegalArgumentException when the value has the wrong shape or type
+     */
+    public void validate(Object value) {
+        if (!list || value == null) {
+            type.validate(name, value);
+            return;
+        }
+        if (!(value instanceof List<?> values)) {
+            throw new IllegalArgumentException(name + " requires a list");
+        }
+        for (int i = 0; i < values.size(); i++) {
+            Object item = values.get(i);
+            if (item == null || !type.accepts(item)) {
+                throw new IllegalArgumentException(name + "[" + i + "] requires " + type);
+            }
+        }
+    }
+
+    /**
      * A geometry input, without a default, whose mesh must have a half-edge form.
      *
      * @param name port name (non-blank)
      * @return a {@link PortType#GEOMETRY_BUNDLE} port with {@link #needsManifoldMesh} set
      */
     public static InputPort manifoldGeometry(String name) {
-        return new InputPort(name, PortType.GEOMETRY_BUNDLE, null, null, null, null, true, false);
+        return new InputPort(name, PortType.GEOMETRY_BUNDLE, null, null, null, null, true, false, null);
     }
 
     /**
@@ -125,6 +167,6 @@ public final class InputPort {
      * @return geometry port with manifold validation
      */
     public static InputPort manifoldSurface(String name) {
-        return new InputPort(name, PortType.GEOMETRY_BUNDLE, null, null, null, null, true, true);
+        return new InputPort(name, PortType.GEOMETRY_BUNDLE, null, null, null, null, true, true, null);
     }
 }

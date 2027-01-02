@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.Set;
 
 import ixdar.nodegraph.field.BoolField;
-import ixdar.nodegraph.api.InputPort;
 import ixdar.nodegraph.api.MeshNode;
 import ixdar.nodegraph.api.NodeContext;
 import ixdar.nodegraph.api.OutputPort;
@@ -126,8 +125,8 @@ public final class AutoTagHook {
             objectNames.retainAll(tags.keySet());
             boolean passedThrough = false;
             boolean unchanged = false;
-            for (InputPort port : record.node == null ? List.<InputPort>of() : record.node.inputs()) {
-                if (record.getInputValue(port.name) instanceof GeometryBundle input
+            for (Object value : record.getInputsSnapshot().values()) {
+                if (value instanceof GeometryBundle input
                         && input.joinParts().get(0) == input && input.mesh() == mesh) {
                     passedThrough = true;
                     unchanged |= input.slots().get(TagGeometryNode.TAGS_SLOT)

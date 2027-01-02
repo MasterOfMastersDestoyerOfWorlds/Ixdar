@@ -179,6 +179,11 @@ class LayerRulesTest {
     }
 
     @Test
+    void nodeGraphSyntaxDoesNotDependOnNodeImplementations() throws IOException {
+        assertNoDependency("ixdar.nodegraph.syntax", "ixdar.nodegraph.nodes");
+    }
+
+    @Test
     void meshCodeDoesNotDependOnTsp() throws IOException {
         assertNoDependency("ixdar.geometry.mesh", "ixdar.geometry.tsp");
     }

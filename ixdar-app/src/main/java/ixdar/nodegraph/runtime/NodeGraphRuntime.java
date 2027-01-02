@@ -63,6 +63,8 @@ public class NodeGraphRuntime {
 
     public static final Set<String> INPUT_NODE_TYPES;
 
+    public static final Map<String, Map<String, InputPort>> LIST_INPUTS;
+
     private static final String AXIS_X = "x";
     private static final String AXIS_Y = "y";
     private static final String AXIS_Z = "z";
@@ -92,10 +94,12 @@ public class NodeGraphRuntime {
         }
         Map<Class<? extends MeshNode>, String> ids = new HashMap<>();
         Set<String> inputTypes = new HashSet<>();
+        Map<String, Map<String, InputPort>> lists = new HashMap<>();
         for (Map.Entry<String, Supplier<? extends MeshNode>> e : nodes.entrySet()) {
             MeshNode probe = e.getValue().get();
             ids.put(probe.getClass(), e.getKey());
             for (InputPort input : probe.inputs()) {
+                if (input.list) lists.computeIfAbsent(e.getKey(), key -> new HashMap<>()).put(input.name, input);
                 if (DEFAULT_PORT.equals(input.name)) {
                     inputTypes.add(e.getKey());
                 }
@@ -104,6 +108,8 @@ public class NodeGraphRuntime {
         REGISTERED_NODES = Collections.unmodifiableMap(nodes);
         REGISTRY_IDS_BY_CLASS = Collections.unmodifiableMap(ids);
         INPUT_NODE_TYPES = Collections.unmodifiableSet(inputTypes);
+        lists.replaceAll((key, ports) -> Map.copyOf(ports));
+        LIST_INPUTS = Map.copyOf(lists);
     }
 
     /** Failures nodes of the current run carried on past, thrown together once it has run. */

@@ -121,9 +121,12 @@ public final class ManifoldMeshBooleanBackend implements MeshBooleanBackend {
             throw new IllegalStateException("Manifold boolean failed", failure);
         }
 
+        BooleanFaceProvenance provenance = new BooleanFaceProvenance(operandA, originals[0],
+                originalIds[0], operandB, batch ? new ManifoldMeshExport[0] : originals[1],
+                batch ? new int[0] : originalIds[1], solved).build();
         FlatTriangleFlips cleanup = new FlatTriangleFlips(solved);
         boolean[] collapsed = cleanup.weld();
-        cleanup.flip(collapsed);
+        cleanup.flip(collapsed, provenance);
         int vertexCount = solved.vertexCount();
         int stride = solved.propertiesPerVertex;
         int[] weldTarget = UnionFind.singletons(vertexCount);
@@ -167,9 +170,6 @@ public final class ManifoldMeshBooleanBackend implements MeshBooleanBackend {
             }
         }
 
-        BooleanFaceProvenance provenance = new BooleanFaceProvenance(operandA, originals[0],
-                originalIds[0], operandB, batch ? new ManifoldMeshExport[0] : originals[1],
-                batch ? new int[0] : originalIds[1], solved).build();
         if (cornerU != null) {
             clearUntexturedCorners(cornerU, cornerV, provenance, operands, keptTriangles);
         }

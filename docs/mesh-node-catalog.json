@@ -8,6 +8,20 @@
       "python": "As in Python."
     },
     {
+      "form": "geometry list",
+      "syntax": "join_geometry(items\u003d[left.mesh, right.mesh])",
+      "meaning": "Join geometry in list order. An empty list produces empty geometry and a single bundle passes through. A positive merge_distance welds the combined mesh once.",
+      "example": "left \u003d cube()\nright \u003d cube()\nboth \u003d join_geometry(items\u003d[left.mesh, right.mesh])",
+      "python": "A list input takes ordered values of its declared element type. For join_geometry use items instead of a and b."
+    },
+    {
+      "form": "geometry comprehension",
+      "syntax": "join_geometry(items\u003d[expr for i in range(count)])",
+      "meaning": "Evaluate a geometry reference or inline call for each index starting at zero. Counts must be constant nonnegative integers. A source file can expand up to 4096 iterations in total.",
+      "example": "row \u003d join_geometry(items\u003d[cube(size\u003di + 1).mesh for i in range(4)])",
+      "python": "Prefer comprehensions for regular rows and inline single-use calls in items lists. Keep distinct placements named when other nodes reference them. Only range(count) is supported. The index is local and must be a fresh name."
+    },
+    {
       "form": "assignment",
       "syntax": "id \u003d node_type(port\u003dvalue, ...)",
       "meaning": "Runs a registered node or a group and names the result; later statements read its outputs as id.port.",
@@ -47,7 +61,7 @@
       "syntax": "\u003cx, y, z\u003e",
       "meaning": "A 3-vector; components that are references or calls become a combine_xyz node.",
       "example": "translation\u003d\u003c0.0, 2.4, 0.0\u003e",
-      "python": "Not Python: angle brackets, exactly three components, no lists or tuples."
+      "python": "Use angle brackets with exactly three components for vectors."
     },
     {
       "form": "bare name",
@@ -135,8 +149,8 @@
     },
     {
       "form": "unknown characters",
-      "syntax": "% [ ] { } \u0027 ; and any other symbol outside a string or comment",
-      "meaning": "Refused by the lexer with the line, the column, the character and a hint, so a % b and [1, 2] fail at the symbol.",
+      "syntax": "% { } \u0027 ; and any other symbol outside a string or comment",
+      "meaning": "Refused by the lexer with the line, the column, the character and a hint, so a % b fails at the symbol.",
       "example": "# x \u003d a % b  fails: Line 1, column 7: unknown character \u0027%\u0027, hint: there is no remainder operator; use float_math with operation\u003d\"MODULO\"",
       "python": "Python raises a SyntaxError at the symbol; so does the DSL."
     }
@@ -3632,6 +3646,17 @@
           "defaultValue": null
         },
         {
+          "name": "items",
+          "portType": "GEOMETRY_BUNDLE",
+          "list": true,
+          "alternatives": [
+            "a",
+            "b"
+          ],
+          "description": "Ordered geometry bundles to combine instead of a and b.",
+          "defaultValue": null
+        },
+        {
           "name": "merge_distance",
           "portType": "FLOAT",
           "description": "Weld threshold for seam vertices. 0 \u003d no weld (a and b remain disjoint); typical 0.001 for light seam cleanup.",
@@ -3645,7 +3670,7 @@
           "description": "Combined bundle."
         }
       ],
-      "description": "Combines two geometry inputs into one mesh, merging tags and bone weights. Optionally welds nearby vertices within merge_distance. A chain of joins copies each face once: the mesh is built when first read."
+      "description": "Combines a and b or an ordered items\u003d[...] list, preserving tags and bone weights. Applies merge_distance once across the combined mesh."
     },
     {
       "id": "keep_largest_part",
@@ -6637,8 +6662,14 @@
         {
           "name": "glsl",
           "portType": "STRING",
-          "description": "A GLSL file the mesh viewer draws the material with, such as lib/glsl/stone.glsl, found like an import: beside the DSL file, in a folder above, or in Ixdar\u0027s bundled dsl/. The GLSL itself also works, as a string. It defines `Surface surface(vec3 position, vec3 normal, int label, Surface s)`, which changes s.baseColor, s.metallic, s.roughness and s.normal from what the number inputs say and ends in `return s;`; `label \u003d\u003d LABEL_rim` is true on faces labelled or tagged rim: label is the smallest of the names the function mentions that covers the face, else -1. Helpers come from library files it includes, found the same way: `#include \"lib/glsl/fractal.glsl\"` (fractal, fractalRelief), noise.glsl (noise, noiseRelief), hammer.glsl (dentRelief, round hammer blows) and raised.glsl (raised, a relief\u0027s slope as a normal); a film can keep its own beside its .dsl. Saving the file or one it includes updates a running viewer. A GLB still holds the number inputs\u0027 look, not the GLSL\u0027s.",
+          "description": "A GLSL file the mesh viewer draws the material with, such as lib/glsl/stone.glsl, found like an import: beside the DSL file, in a folder above, or in Ixdar\u0027s bundled dsl/. The GLSL itself also works, as a string. It defines `Surface surface(vec3 position, vec3 normal, int label, Surface s)`, which changes s.baseColor, s.metallic, s.roughness and s.normal from what the number inputs say and ends in `return s;`; `label \u003d\u003d LABEL_rim` is true on faces labelled or tagged rim: label is the smallest of the names the function mentions that covers the face, else -1. Helpers come from library files it includes, found the same way: `#include \"lib/glsl/fractal.glsl\"` (fractal, fractalRelief), noise.glsl (noise, noiseRelief), hammer.glsl (dentRelief, round hammer blows) and raised.glsl (raised, a relief\u0027s slope as a normal); a film can keep its own beside its .dsl. Saving the file or one it includes updates a running viewer. Optionally define vec3 studioLighting(Surface s, StudioLight light) for Studio display RGB. light.key and light.sky include cast shadows. light.position and light.normal are in model space. light.pixel and light.background supply framebuffer coordinates and palette color. A GLB still holds the number inputs\u0027 look, not the GLSL\u0027s.",
           "defaultValue": ""
+        },
+        {
+          "name": "material",
+          "portType": "MATERIAL",
+          "description": "Omit geometry to define a reusable material. Pass its .material output here to reuse the entire finish in place of the appearance inputs. Label and selection still choose the faces to paint.",
+          "defaultValue": null
         }
       ],
       "outputs": [
@@ -6646,6 +6677,11 @@
           "name": "geometry",
           "portType": "GEOMETRY_BUNDLE",
           "description": "Input/output: the same mesh, its picked faces now carrying the material; labels and every other slot pass through."
+        },
+        {
+          "name": "material",
+          "portType": "MATERIAL",
+          "description": "Omit geometry to define a reusable material. Pass its .material output here to reuse the entire finish in place of the appearance inputs. Label and selection still choose the faces to paint."
         }
       ],
       "description": "Shades the faces of any geometry picked by a label or a selection with one named physically based material (a shader: base colour, metallic, roughness, a bump or normal map from noise, anisotropy, subsurface, transmission) that export_mesh writes as a glTF PBR material, so many parts can share one steel, skin or wood."

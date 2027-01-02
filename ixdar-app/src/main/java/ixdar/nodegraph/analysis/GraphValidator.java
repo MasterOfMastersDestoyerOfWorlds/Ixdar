@@ -78,7 +78,7 @@ public final class GraphValidator {
                 errors.add(msg);
                 continue;
             }
-            MeshNodeSchema schema = supplier.get().schema();
+            MeshNodeSchema schema = (n.supplier == null ? supplier : n.supplier).get().schema();
             for (Map.Entry<String, Object> arg : n.arguments.entrySet()) {
                 String portName = arg.getKey();
                 Object val = arg.getValue();
@@ -89,7 +89,21 @@ public final class GraphValidator {
                             + "'. Valid inputs: " + String.join(PORT_LIST_SEPARATOR, validInputs));
                     continue;
                 }
-                if (val instanceof PythonParser.NodeReference ref) {
+                if (ip.list && val instanceof List<?> items) {
+                    for (int i = 0; i < items.size(); i++) {
+                        Object item = items.get(i);
+                        String indexed = portName + "[" + i + "]";
+                        if (item instanceof PythonParser.NodeReference ref) {
+                            PythonParser.ParsedNode source = byId.get(ref.nodeId);
+                            if (source != null && functionNames.contains(source.type)) continue;
+                            validateEdge(errors, byId, registry, n.id, n.line, ref, new InputPort(indexed, ip.type, null));
+                        } else if (!ip.type.accepts(item)) {
+                            errors.add(LINE + n.line + NODE + n.id + "' has invalid element " + indexed);
+                        }
+                    }
+                } else if (ip.list || val instanceof List<?>) {
+                    errors.add(LINE + n.line + NODE + n.id + "' has wrong list shape for " + portName);
+                } else if (val instanceof PythonParser.NodeReference ref) {
                     PythonParser.ParsedNode source = byId.get(ref.nodeId);
                     if (source != null && functionNames.contains(source.type)) {
                         continue;

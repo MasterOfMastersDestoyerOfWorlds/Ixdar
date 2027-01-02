@@ -8,7 +8,6 @@ public class PythonLexer {
 
     private static final String MODULO_HINT = "there is no remainder operator; use float_math with operation=\"MODULO\"";
 
-    private static final String NO_LISTS_HINT = "there are no lists; use a vector <x, y, z> or separate ports";
 
     private static final String NO_BRACES_HINT = "braces are not part of the language";
 
@@ -20,8 +19,6 @@ public class PythonLexer {
 
     private static final Map<Character, String> HINTS = Map.of(
             '%', MODULO_HINT,
-            '[', NO_LISTS_HINT,
-            ']', NO_LISTS_HINT,
             '\'', "strings use double quotes",
             '{', NO_BRACES_HINT,
             '}', NO_BRACES_HINT,
@@ -111,6 +108,10 @@ public class PythonLexer {
             return token(TokenType.COMMA, ",", tokenLine);
         case '.':
             return token(TokenType.DOT, ".", tokenLine);
+        case '[':
+            return token(TokenType.LBRACKET, "[", tokenLine);
+        case ']':
+            return token(TokenType.RBRACKET, "]", tokenLine);
         case '<':
             return token(TokenType.LANGLE, "<", tokenLine);
         case '>':
@@ -246,7 +247,7 @@ public class PythonLexer {
         throw new RuntimeException("Line " + tokenLine + ": Unterminated string literal");
     }
     public enum TokenType {
-        IDENTIFIER, NUMBER, STRING, EQUALS, LPAREN, RPAREN, COMMA, DOT, LANGLE, RANGLE,
+        IDENTIFIER, NUMBER, STRING, EQUALS, LPAREN, RPAREN, COMMA, DOT, LANGLE, RANGLE, LBRACKET, RBRACKET,
         COLON, ARROW, STAR, PLUS, MINUS, SLASH, EOF
     }
 

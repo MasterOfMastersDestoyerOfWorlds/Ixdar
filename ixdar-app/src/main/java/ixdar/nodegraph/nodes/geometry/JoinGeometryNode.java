@@ -1,5 +1,7 @@
 package ixdar.nodegraph.nodes.geometry;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
@@ -18,12 +20,13 @@ import ixdar.geometry.mesh.data.bundle.SlotCarry;
 public class JoinGeometryNode implements MeshNode {
     public static final InputPort A = new InputPort("a", PortType.GEOMETRY_BUNDLE, null);
     public static final InputPort B = new InputPort("b", PortType.GEOMETRY_BUNDLE, null);
+    public static final InputPort ITEMS = InputPort.list("items", PortType.GEOMETRY_BUNDLE, A, B);
     public static final InputPort MERGE_DISTANCE = new InputPort("merge_distance", PortType.FLOAT, 0f, 0f, 1f);
     public static final OutputPort GEOMETRY = new OutputPort("geometry", PortType.GEOMETRY_BUNDLE);
 
     @Override
     public List<InputPort> inputs() {
-        return List.of(A, B, MERGE_DISTANCE);
+        return List.of(A, B, ITEMS, MERGE_DISTANCE);
     }
 
     @Override
@@ -33,7 +36,7 @@ public class JoinGeometryNode implements MeshNode {
 
     @Override
     public String description() {
-        return "Combines two geometry inputs into one mesh, merging tags and bone weights. Optionally welds nearby vertices within merge_distance. A chain of joins copies each face once: the mesh is built when first read.";
+        return "Combines a and b or an ordered items=[...] list, preserving tags and bone weights. Applies merge_distance once across the combined mesh.";
     }
 
     @Override
@@ -41,6 +44,7 @@ public class JoinGeometryNode implements MeshNode {
         return Map.of(
                 A.name, "First geometry bundle. Tags/weights from both are preserved in the output.",
                 B.name, "Second geometry bundle.",
+                ITEMS.name, "Ordered geometry bundles to combine instead of a and b.",
                 MERGE_DISTANCE.name, "Weld threshold for seam vertices. 0 = no weld (a and b remain disjoint); typical 0.001 for light seam cleanup.",
                 GEOMETRY.name, "Combined bundle."
         );
@@ -48,24 +52,32 @@ public class JoinGeometryNode implements MeshNode {
 
     @Override
     public void evaluate(NodeContext ctx) {
-        GeometryBundle ga = ctx.getInput(A.name, GeometryBundle.class);
-        GeometryBundle gb = ctx.getInput(B.name, GeometryBundle.class);
-        if (ga == null || !ga.hasVertices()) {
-            if (gb != null) {
-                ctx.setOutput(GEOMETRY.name, gb);
-            } else {
-                ctx.setOutput(GEOMETRY.name, GeometryBundle.empty());
-            }
-            return;
+        List<GeometryBundle> parts = new ArrayList<>();
+        GeometryBundle empty = null;
+        List<GeometryBundle> values = ctx.getInputList(ITEMS, GeometryBundle.class);
+        GeometryBundle left = ctx.getInput(A.name, GeometryBundle.class);
+        GeometryBundle right = ctx.getInput(B.name, GeometryBundle.class);
+        if (values == null) {
+            values = Arrays.asList(left, right);
+        } else if (left != null || right != null) {
+            throw new IllegalArgumentException("use either items or a and b in join_geometry");
         }
-        if (gb == null || !gb.hasVertices()) {
-            ctx.setOutput(GEOMETRY.name, ga);
+        for (GeometryBundle part : values) {
+            if (part == null) continue;
+            if (part.hasVertices()) {
+                parts.add(part);
+            } else {
+                empty = part;
+            }
+        }
+        if (parts.size() < 2) {
+            ctx.setOutput(GEOMETRY.name, parts.isEmpty() ? (empty == null ? GeometryBundle.empty() : empty) : parts.get(0));
             return;
         }
         Number mergeDist = ctx.getInput(MERGE_DISTANCE.name, Number.class);
         float md = mergeDist == null ? 0f : mergeDist.floatValue();
 
-        GeometryBundle result = GeometryBundle.joinOf(List.of(ga, gb));
+        GeometryBundle result = GeometryBundle.joinOf(parts);
         if (md > 0f) {
             result = SlotCarry.carry(List.of(result),
                     GeometryBundle.ofMesh(MeshMergeByDistance.merge(result.mesh(), md)));

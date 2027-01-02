@@ -84,11 +84,25 @@ def signature(node):
     :param node: one catalog entry
     :return: ``id(port=default, ...)``
     """
-    ports = []
+    forms = [set()]
     for port in node["inputs"]:
-        default = port.get("defaultValue")
-        ports.append(port["name"] if default in (None, "") else f"{port['name']}={literal(default)}")
-    return f"{node['id']}({', '.join(ports)})"
+        if port.get("alternatives"):
+            forms += [form | {port["name"]} for form in forms]
+    signatures = []
+    for form in forms:
+        excluded = {name for p in node["inputs"] if p["name"] in form for name in p["alternatives"]}
+        ports = []
+        for port in node["inputs"]:
+            name = port["name"]
+            if name in excluded or (port.get("alternatives") and name not in form):
+                continue
+            default = port.get("defaultValue")
+            if port.get("list"):
+                ports.append(f"{name}=[...]")
+            else:
+                ports.append(name if default in (None, "") else f"{name}={literal(default)}")
+        signatures.append(f"{node['id']}({', '.join(ports)})")
+    return " or ".join(signatures)
 
 
 def by_category(nodes):
@@ -166,7 +180,8 @@ def node_detail(node, used_in):
             default_text = "" if direction == "outputs" or default in (None, "") else f" = {literal(default)}"
             modes = f" (modes: {', '.join(port['canonicalModes'])})" if port.get("canonicalModes") else ""
             doc = " ".join((port.get("description") or "").split())
-            out.append(f"  {port['name']}: {port['portType']}{default_text}{modes}")
+            shape = "[]" if port.get("list") else ""
+            out.append(f"  {port['name']}: {port['portType']}{shape}{default_text}{modes}")
             if doc:
                 out.append(f"      {doc}")
     out += ["", "used in:" if used_in else "used in: no bundled example"]

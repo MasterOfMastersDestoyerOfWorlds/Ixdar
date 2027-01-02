@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 
+import ixdar.nodegraph.api.InputPort;
 import ixdar.nodegraph.api.MeshNode;
 import ixdar.nodegraph.api.NodeContext;
 import ixdar.nodegraph.api.OutputPort;
@@ -252,7 +253,18 @@ public class GraphNodeContext implements NodeContext {
      */
     @Override
     public Object getInputValue(String name) {
-        return inputs.get(name);
+        Object value = inputs.get(name);
+        if (value != null || !NodeGraphRuntime.LIST_INPUTS.containsKey(type)) return value;
+        InputPort port = NodeGraphRuntime.LIST_INPUTS.get(type).get(name);
+        if (port == null || !inputs.containsKey(name + "[0]")) return null;
+        List<Object> items = new ArrayList<>();
+        for (int i = 0; ; i++) {
+            String key = name + "[" + i + "]";
+            if (!inputs.containsKey(key)) break;
+            items.add(inputs.get(key));
+        }
+        port.validate(items);
+        return items;
     }
 
     /**
@@ -278,13 +290,18 @@ public class GraphNodeContext implements NodeContext {
     /**
      * {@inheritDoc}.
      *
-     * @return the root's folder, or {@code null}
+     * @return the defining module’s folder, or {@code null} for a graph built from text
      */
     @Override
     public Path sourceFolder() {
         GraphNodeContext root = this;
+        NodeGroup owner = null;
         while (root.parent != null) {
+            if (owner == null && root.node instanceof NodeGroup group) owner = group;
             root = root.parent;
+        }
+        if (owner != null && owner.sourceFile != null && root.folder != null) {
+            return root.folder.resolve(owner.sourceFile).normalize().getParent();
         }
         return root.folder;
     }
@@ -311,7 +328,7 @@ public class GraphNodeContext implements NodeContext {
      */
     @Override
     public <T> T getInput(String portName, Class<T> type) {
-        Object val = inputs.get(portName);
+        Object val = getInputValue(portName);
         if (val != null && type.isAssignableFrom(val.getClass())) {
             return type.cast(val);
         }

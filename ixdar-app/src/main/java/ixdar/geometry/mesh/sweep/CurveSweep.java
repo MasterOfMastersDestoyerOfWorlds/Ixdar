@@ -23,7 +23,8 @@ public final class CurveSweep {
 
     /**
      * The tube a cross-section makes along every curve. A curve with fewer than two points, or
-     * whose first tangent has no length, sweeps nothing.
+     * whose first tangent has no length, sweeps nothing. Where the adjacent ring crosses
+     * the cap plane, orient the cap perpendicular to the end chord to clear the bend.
      *
      * @param curves       the paths
      * @param section      the cross-section's first-axis and second-axis coordinates, one per corner
@@ -33,6 +34,7 @@ public final class CurveSweep {
      * @param stationScale maps the position along the path in 0 to 1 to a scale for the section, or null for 1
      * @param fillCaps     whether an open curve gets a disc at each end
      * @param transform optional matrix acting on local profile coordinates at each station
+     * @throws IllegalArgumentException if the adjacent ring still crosses an aligned cap
      * @return the swept mesh, normals not yet computed
      */
     public static HalfEdgeMesh sweep(CurveGeometry curves, float[][] section, Vector3f faceNormal,
@@ -85,6 +87,30 @@ public final class CurveSweep {
                     float pv = profileV[k] * scale;
                     vid[i][k] = mesh.addVertex(p.x + uDir.x * pu + vDir.x * pv, p.y + uDir.y * pu + vDir.y * pv,
                             p.z + uDir.z * pu + vDir.z * pv);
+                }
+            }
+            if (!closed && fillCaps && stations > 2) {
+                for (int end : new int[] {0, stations - 1}) {
+                    int adjacent = end == 0 ? 1 : end - 1;
+                    Vector3f normal = frames.tangents[end];
+                    Vector3f chord = new Vector3f(points[end]).sub(points[adjacent]);
+                    float distance = chord.dot(normal);
+                    if (distance == 0) continue;
+                    for (int vertex : vid[adjacent]) {
+                        if (mesh.vertexPosition(vertex).sub(points[end]).dot(normal) * distance < 0) continue;
+                        chord.normalize(Math.copySign(1f, distance));
+                        Quaternionf rotation = new Quaternionf().rotateTo(normal, chord);
+                        for (int rim : vid[end]) {
+                            Vector3f moved = mesh.vertexPosition(rim).sub(points[end]).rotate(rotation).add(points[end]);
+                            mesh.setVertexPosition(rim, moved.x, moved.y, moved.z);
+                        }
+                        for (int neighbor : vid[adjacent]) {
+                            if (mesh.vertexPosition(neighbor).sub(points[end]).dot(chord) * distance >= 0) {
+                                throw new IllegalArgumentException("Sweep profile crosses the end cap after alignment");
+                            }
+                        }
+                        break;
+                    }
                 }
             }
             for (int i = 0; i < (closed ? stations : stations - 1); i++) {

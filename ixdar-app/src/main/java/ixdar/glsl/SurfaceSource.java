@@ -25,6 +25,9 @@ public final class SurfaceSource {
 
     private static final int FIRST_LIBRARY_STRING = 2;
 
+    private static final Pattern STUDIO_LIGHTING =
+            Pattern.compile("\\bvec3\\s+studioLighting\\s*\\([^()]*\\)\\s*\\{");
+
     private static final Pattern DRIVER_ERROR =
             Pattern.compile("(?:ERROR:\\s*)?(\\d+)[:(](\\d+)(?:\\(\\d+\\))?\\)?\\s*:\\s*(.*)");
 
@@ -89,9 +92,13 @@ public final class SurfaceSource {
             text.append("#line 1 " + (FIRST_LIBRARY_STRING + library) + "\n"
                     + (shown != null && shown.file == file ? ShaderBranchInjector.preview(shown) : file.body) + "\n");
         }
-        return text.append("#line 1 " + FUNCTION_STRING + "\n"
+        text.append("#line 1 " + FUNCTION_STRING + "\n"
                 + (shown != null && shown.file == function.file ? ShaderBranchInjector.preview(shown) : function.file.body)
-                + "\n#line " + nextSharedLine + " 0")
+                + "\n");
+        if (STUDIO_LIGHTING.matcher(text).find()) {
+            text.append("#define HAS_STUDIO_LIGHTING\n");
+        }
+        return text.append("#line " + nextSharedLine + " 0")
                 .append(shared.substring(marker + MARKER.length())).toString();
     }
 

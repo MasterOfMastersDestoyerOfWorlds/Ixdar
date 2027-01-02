@@ -15,6 +15,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import ixdar.glsl.SurfaceFunction;
 import ixdar.nodegraph.runtime.DslImports;
 import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.nodegraph.syntax.DslStatementForms;
@@ -92,6 +93,19 @@ class ImportStatementTest {
     private static String refusal(Path folder, String body) throws IOException {
         Path file = write(folder, MAIN_FILE, body);
         return assertThrows(RuntimeException.class, () -> load(file)).getMessage();
+    }
+
+    @Test
+    void importedMaterialLoadsShaderBesideItsDefinition(@TempDir Path folder) throws Exception {
+        write(folder, "lib/tone.glsl", SurfaceFunction.SIGNATURE + " { return s; }");
+        write(folder, "lib/paint.dsl", """
+                def finish() -> MATERIAL:
+                    coat = set_material(name="tone", glsl="tone.glsl")
+                    return(material=coat.material)
+                end
+                """);
+        var graph = load(write(folder, MAIN_FILE, "from lib.paint import finish\ncoat = finish()\n"));
+        assertTrue(graph.executeGraphResult("coat", "material") != null);
     }
 
     @Test

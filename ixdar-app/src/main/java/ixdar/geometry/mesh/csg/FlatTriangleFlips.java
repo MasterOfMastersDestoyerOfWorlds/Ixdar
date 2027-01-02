@@ -119,12 +119,13 @@ public final class FlatTriangleFlips {
 
     /**
      * Flips every flat triangle across its longest edge that has a neighbour whose flip gives both
-     * triangles area and joins no corners already joined; repeats while any flips. Triangle
-     * indices, and so provenance, are unchanged.
+     * triangles area and joins no corners already joined. The two new triangles cover the
+     * neighbour's surface, so both inherit its finish even across a material seam.
      *
      * @param dropped per triangle, whether {@link #weld} dropped it
+     * @param provenance original faces and operands, updated for each changed diagonal
      */
-    public void flip(boolean[] dropped) {
+    public void flip(boolean[] dropped, BooleanFaceProvenance provenance) {
         int triangleCount = solved.triangleCount();
         long[] corners = solved.triangleCorners;
         int stride = solved.propertiesPerVertex;
@@ -181,6 +182,10 @@ public final class FlatTriangleFlips {
                             || second[0] * facing[0] + second[1] * facing[1] + second[2] * facing[2] <= 0) {
                         continue;
                     }
+                    provenance.faceSourceQuad[triangle] = provenance.faceSourceQuad[neighbour];
+                    provenance.faceSourceOperand[triangle] = provenance.faceSourceOperand[neighbour];
+                    provenance.faceOrigin[triangle] = MeshBooleanResult.ORIGIN_NEW;
+                    provenance.faceOrigin[neighbour] = MeshBooleanResult.ORIGIN_NEW;
                     across.remove(edgeKey(from, to));
                     across.remove(edgeKey(to, apex));
                     across.remove(edgeKey(apex, from));

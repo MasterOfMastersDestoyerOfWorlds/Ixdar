@@ -129,6 +129,10 @@ public final class MeshNodeCatalog {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put(NAME, p.name);
             m.put(PORTTYPE, p.type.name());
+            if (p.list) {
+                m.put("list", true);
+                m.put("alternatives", p.alternatives.stream().map(input -> input.name).toList());
+            }
             String doc = socketDocs.get(p.name);
             if (doc != null && !doc.isEmpty()) {
                 m.put(DESCRIPTION, doc);

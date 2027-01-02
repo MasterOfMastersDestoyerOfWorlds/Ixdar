@@ -7,8 +7,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
+import ixdar.nodegraph.api.InputPort;
 import ixdar.nodegraph.api.MeshNode;
+import ixdar.nodegraph.api.PortType;
 import ixdar.nodegraph.field.Vector3Value;
+import ixdar.nodegraph.runtime.NodeGraphRuntime;
 import ixdar.nodegraph.syntax.ArithmeticLowering.Kind;
 import ixdar.nodegraph.syntax.ArithmeticLowering.Operand;
 import ixdar.nodegraph.syntax.PythonLexer.Token;
@@ -28,6 +31,8 @@ public class PythonParser {
     public static final String AS = "as";
     public static final String QUALIFIER = ".";
     public static final String RESULT_PORT = "result";
+    private static final int MAX_REPETITIONS = 4096;
+    private static final String FOR = "for";
     private static final String A_BOOLEAN = "a boolean";
 
     /** The top-level {@code import} and {@code from ... import} statements, in source order. */
@@ -35,6 +40,7 @@ public class PythonParser {
     private final PythonLexer lexer;
     private Token current;
     private int inlineCounter = 0;
+    private int remainingIterations = MAX_REPETITIONS;
     private final List<ParsedNode> pendingInlineNodes = new ArrayList<>();
     private final Map<String, FunctionDef> functionDefs = new HashMap<>();
     private final ArithmeticLowering arithmetic = new ArithmeticLowering(() -> "__inline_" + (inlineCounter++),
@@ -206,7 +212,7 @@ public class PythonParser {
         }
 
         if (current.type != TokenType.RPAREN) {
-            parseArguments(node.arguments);
+            parseArguments(node.arguments, node);
         }
 
         consume(TokenType.RPAREN, "Expected ')' to close node arguments");
@@ -246,7 +252,7 @@ public class PythonParser {
                 }
                 advance();
                 consume(TokenType.LPAREN, "Expected '(' after 'return'");
-                parseArguments(outputs);
+                parseArguments(outputs, null);
                 consume(TokenType.RPAREN, "Expected ')' to close the return outputs");
                 body.addAll(pendingInlineNodes);
                 continue;
@@ -298,19 +304,105 @@ public class PythonParser {
         return param;
     }
 
-    private void parseArguments(Map<String, Object> args) {
-        parseArgument(args);
-        while (current.type == TokenType.COMMA) {
+    private void parseArguments(Map<String, Object> args, ParsedNode node) {
+        Map<String, InputPort> lists = node == null ? Map.of() : NodeGraphRuntime.LIST_INPUTS.getOrDefault(node.type, Map.of());
+        do {
+            Token port = consume(TokenType.IDENTIFIER, "Expected input port name");
+            consume(TokenType.EQUALS, "Expected '=' after port name");
+            InputPort listPort = lists.get(port.value);
+            if (listPort != null) {
+                if (args.containsKey(port.value)) throw new RuntimeException(LINE + port.line + ": duplicate list argument");
+                consume(TokenType.LBRACKET, "Expected '[' after " + port.value + "=");
+                String index = null;
+                int iterations = 1;
+                Token loop = null;
+                Token end = null;
+                int[] after = null;
+                Token first = current;
+                int[] begin = lexer.mark();
+                int depth = 0;
+                while (current.type != TokenType.EOF) {
+                    if (depth == 0 && (current.type == TokenType.COMMA || current.type == TokenType.RBRACKET
+                            || current.type == TokenType.IDENTIFIER && FOR.equals(current.value))) break;
+                    if (current.type == TokenType.LPAREN || current.type == TokenType.LBRACKET) depth++;
+                    if (current.type == TokenType.RPAREN || current.type == TokenType.RBRACKET) depth--;
+                    advance();
+                }
+                if (current.type == TokenType.IDENTIFIER && FOR.equals(current.value)) {
+                    loop = current;
+                    advance();
+                    index = consume(TokenType.IDENTIFIER, "Expected a loop variable").value;
+                    if (scopeNodeTypes.containsKey(index) || scopeAssignments.containsKey(index)
+                            || scopeParameterTypes != null && scopeParameterTypes.containsKey(index)
+                            || TRUE.equalsIgnoreCase(index) || FALSE.equalsIgnoreCase(index)) {
+                        throw new RuntimeException(LINE + loop.line + ": loop variable already in use: " + index);
+                    }
+                    if (!"in".equals(consume(TokenType.IDENTIFIER, "Expected in").value)
+                            || !"range".equals(consume(TokenType.IDENTIFIER, "Expected range").value)) {
+                        throw new RuntimeException(LINE + loop.line + ": expected in range(count)");
+                    }
+                    consume(TokenType.LPAREN, "Expected '(' after range");
+                    Object count = parseValue();
+                    if (!(count instanceof Float n) || n < 0 || n > remainingIterations || n != Math.floor(n)) {
+                        throw new RuntimeException(LINE + loop.line + ": range needs a nonnegative constant integer within"
+                                + " the program budget of " + MAX_REPETITIONS + " iterations");
+                    }
+                    consume(TokenType.RPAREN, "Expected ')' after range count");
+                    end = current;
+                    after = lexer.mark();
+                    remainingIterations -= n.intValue();
+                    iterations = n.intValue();
+                }
+                List<Object> items = new ArrayList<>();
+                int checkpoint = pendingInlineNodes.size();
+                for (int i = 0; i < Math.max(1, iterations); i++) {
+                    lexer.reset(begin);
+                    current = first;
+                    if (index != null) scopeAssignments.put(index, ArithmeticLowering.constant(i));
+                    while (current.type != TokenType.RBRACKET) {
+                        Token start = current;
+                        Object value = parseValue();
+                        if (value instanceof Float number && listPort.type == PortType.INT
+                                && number == Math.rint(number) && Math.abs(number.doubleValue()) <= Integer.MAX_VALUE) {
+                            value = number.intValue();
+                        }
+                        if (value instanceof NodeReference ref ? ref.parameter
+                                && !listPort.type.name().equals(scopeParameterTypes.get(ref.nodeId))
+                                : !listPort.type.accepts(value)) {
+                            throw new RuntimeException(LINE + start.line + ": " + listPort.name + "[" + items.size()
+                                    + "] requires " + listPort.type);
+                        }
+                        if (iterations > 0) items.add(value);
+                        if (loop != null || current.type != TokenType.COMMA) break;
+                        advance();
+                    }
+                    if (loop != null && (current.line != loop.line || current.column != loop.column)) {
+                        throw new RuntimeException(LINE + first.line + ": expected one expression before for");
+                    }
+                }
+                if (iterations == 0) pendingInlineNodes.subList(checkpoint, pendingInlineNodes.size()).clear();
+                if (index != null) {
+                    scopeAssignments.remove(index);
+                    lexer.reset(after);
+                    current = end;
+                }
+                consume(TokenType.RBRACKET, "Expected ']' after list");
+                args.put(port.value, List.copyOf(items));
+            } else {
+                args.put(port.value, parseValue());
+            }
+            if (current.type != TokenType.COMMA) break;
             advance();
-            if (current.type == TokenType.RPAREN) break; // trailing comma
-            parseArgument(args);
-        }
-    }
+        } while (current.type != TokenType.RPAREN);
 
-    private void parseArgument(Map<String, Object> args) {
-        String portName = consume(TokenType.IDENTIFIER, "Expected input port name").value;
-        consume(TokenType.EQUALS, "Expected '=' after port name");
-        args.put(portName, parseValue());
+        for (InputPort list : lists.values()) {
+            if (!args.containsKey(list.name)) continue;
+            for (InputPort other : list.alternatives) {
+                if (args.containsKey(other.name)) {
+                    throw new RuntimeException(LINE + node.line + ": cannot combine " + list.name + " and " + other.name);
+                }
+            }
+        }
     }
 
     private Object parseValue() {
@@ -394,7 +486,7 @@ public class PythonParser {
                 return arithmetic.parameter(id, scopeParameterTypes.get(id));
             }
             if (scopeNodeTypes.containsKey(id)) {
-                return new Operand(id, null, null, scopeNodeTypes.get(id));
+                return arithmetic.reference(new NodeReference(id, RESULT_PORT), scopeNodeTypes.get(id));
             }
             return new Operand(id, Kind.OTHER, "the name '" + id + "'");
         }
@@ -410,7 +502,7 @@ public class PythonParser {
         node.id = syntheticId;
         node.type = type;
         if (current.type != TokenType.RPAREN) {
-            parseArguments(node.arguments);
+            parseArguments(node.arguments, node);
         }
         consume(TokenType.RPAREN, "Expected ')' to close inline call");
         pendingInlineNodes.add(node);
@@ -465,8 +557,8 @@ public class PythonParser {
         public Map<String, Object> arguments = new HashMap<>();
 
         /**
-         * The node a Java-built statement instantiates, set by {@code GroupBuilder}; {@code null}
-         * for a parsed statement, whose {@link #type} the runtime looks up in its registry.
+         * A call-specific constructor for Java-built statements.
+         * When absent the runtime resolves the type by name.
          */
         public Supplier<? extends MeshNode> supplier;
 
@@ -519,13 +611,26 @@ public class PythonParser {
     public static class NodeReference {
         public String nodeId;
         public String portName;
+        /** Bare parameters cannot bind to a same-named node's output. */
+        public final boolean parameter;
+
         /**
          * Build a reference to {@code <nodeId>.<portName>}.
          *
          * @param n id of the producer node
          * @param p name of the output port on that node
          */
-        public NodeReference(String n, String p) { nodeId = n; portName = p; }
+        public NodeReference(String n, String p) {
+            nodeId = n;
+            portName = p;
+            parameter = false;
+        }
+
+        NodeReference(String name) {
+            nodeId = name;
+            portName = name;
+            parameter = true;
+        }
     }
 
     public static class FunctionParam {

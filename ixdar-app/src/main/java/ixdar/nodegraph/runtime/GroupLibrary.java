@@ -263,7 +263,8 @@ public final class GroupLibrary {
             GroupBuilder group) {
         GraphNodeContext scope = group.scope;
         for (PythonParser.ParsedNode statement : body) {
-            GraphNodeContext record = group.node(statement.id, statement.type);
+            GraphNodeContext record = statement.supplier == null ? group.node(statement.id, statement.type)
+                    : group.node(statement.id, statement.supplier);
             record.sourceLine = statement.line;
             for (Map.Entry<String, Object> argument : statement.arguments.entrySet()) {
                 wire(scope, argument.getValue(), scope.declared.size() - 1, argument.getKey(),
@@ -290,11 +291,18 @@ public final class GroupLibrary {
      */
     private static void wire(GraphNodeContext scope, Object raw, int before, String key,
             Map<String, Object> sources, Map<String, String> ports) {
+        if (raw instanceof List<?> values && !values.isEmpty()) {
+            for (int i = 0; i < values.size(); i++) {
+                wire(scope, values.get(i), before, key + "[" + i + "]", sources, ports);
+            }
+            return;
+        }
         if (raw instanceof PythonParser.NodeReference ref) {
             GraphNodeContext below = null;
             for (GraphNodeContext level = scope; level != null; below = level, level = level.parent) {
                 int bound = level == scope ? before : level.declared.indexOf(below);
-                GraphNodeContext source = declaredBefore(level, ref.nodeId, bound);
+                GraphNodeContext source = ref.parameter ? null
+                        : declaredBefore(level, ref.nodeId, bound);
                 if (source != null) {
                     sources.put(key, source);
                     ports.put(key, ref.portName);
@@ -309,19 +317,6 @@ public final class GroupLibrary {
             String where = scope.parent == null ? "Node '"
                     : GroupBuilder.IN_FUNCTION + scope.type + "': node '";
             throw new RuntimeException(where + ref.nodeId + WAS_REFERENCED_BEFORE_IT_WAS_EVALUATED);
-        }
-        if (raw instanceof String bareId && scope.node instanceof NodeGroup call) {
-            if (isParameter(call, bareId)) {
-                sources.put(key, scope);
-                ports.put(key, bareId);
-                return;
-            }
-            GraphNodeContext source = declaredBefore(scope, bareId, before);
-            if (source != null) {
-                sources.put(key, source);
-                ports.put(key, NodeGraphRuntime.RESULT);
-                return;
-            }
         }
         sources.put(key, raw);
         ports.remove(key);

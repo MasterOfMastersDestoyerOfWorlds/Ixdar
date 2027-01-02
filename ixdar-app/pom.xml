@@ -229,6 +229,38 @@
 
   <profiles>
     <profile>
+      <id>dsl-style</id>
+      <activation>
+        <file><exists>${basedir}/../.git</exists></file>
+      </activation>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.codehaus.mojo</groupId>
+            <artifactId>exec-maven-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>check-changed-dsl</id>
+                <phase>verify</phase>
+                <goals><goal>exec</goal></goals>
+                <configuration>
+                  <workingDirectory>${project.basedir}/..</workingDirectory>
+                  <executable>uv</executable>
+                  <arguments>
+                    <argument>run</argument>
+                    <argument>ixdar-cli</argument>
+                    <argument>dsl-lint</argument>
+                    <argument>--changed</argument>
+                    <argument>--check</argument>
+                  </arguments>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+    <profile>
       <id>windows</id>
       <activation>
         <os>

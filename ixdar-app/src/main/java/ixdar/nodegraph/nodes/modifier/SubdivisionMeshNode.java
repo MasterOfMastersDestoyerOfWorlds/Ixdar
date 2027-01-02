@@ -138,6 +138,7 @@ public class SubdivisionMeshNode implements MeshNode {
     /**
      * One crease-aware Catmull-Clark level over faces of any corner count, read in place; leaves
      * the output's crease weights, each parent weight less one, in {@link #levelCreaseWeights}.
+     * Linear splits use the interior diagonal when a concave quad could place its centroid outside.
      *
      * @param mesh          source mesh
      * @param creaseWeights crease weight per source edge id, or null
@@ -152,12 +153,8 @@ public class SubdivisionMeshNode implements MeshNode {
         int[] activeVertexOfId = new int[mesh.vertexIdBound()];
         PackedPoints positions = mesh.packedPositions(activeVertexOfId);
 
-        int cornerCount = 0;
-        for (int activeFace = 0; activeFace < nf; activeFace++) {
-            cornerCount += mesh.faceVertexCount(mesh.faceIdAt(activeFace));
-        }
-
-        int[] faceStart = new int[nf + 1];
+        int[] sizes = new int[nf];
+        int cornerCount = mesh.copyFaceSizesInto(sizes);
         int[] cornerVertex = new int[cornerCount];
         int[] cornerEdge = new int[cornerCount];
         int[] appearanceOfEdge = new int[mesh.edgeIdBound()];
@@ -168,19 +165,17 @@ public class SubdivisionMeshNode implements MeshNode {
         int[] edgeFirstFace = new int[cornerCount];
         int[] edgeSecondFace = new int[cornerCount];
         PackedPoints newPositions = new PackedPoints(nf);
+        Vector3f point = new Vector3f();
         int ne = 0;
         int corner = 0;
         for (int activeFace = 0; activeFace < nf; activeFace++) {
             int faceId = mesh.faceIdAt(activeFace);
-            int corners = mesh.faceVertexCount(faceId);
-            faceStart[activeFace] = corner;
             Vector3f sum = new Vector3f();
-            for (int slot = 0; slot < corners; slot++) {
+            for (int slot = 0; slot < sizes[activeFace]; slot++) {
                 int vertexId = mesh.faceVertexAt(faceId, slot);
-                int nextVertexId = mesh.faceVertexAt(faceId, (slot + 1) % corners);
+                int nextVertexId = mesh.faceVertexAt(faceId, (slot + 1) % sizes[activeFace]);
                 int activeVertex = activeVertexOfId[vertexId];
-                sum.add(positions.get(activeVertex, 0), positions.get(activeVertex, 1),
-                        positions.get(activeVertex, 2));
+                sum.add(positions.get(activeVertex, point));
                 int edgeId = mesh.edgeBetween(vertexId, nextVertexId);
                 int appearance = appearanceOfEdge[edgeId];
                 if (appearance == MeshTopology.NONE) {
@@ -197,146 +192,109 @@ public class SubdivisionMeshNode implements MeshNode {
                 cornerVertex[corner] = activeVertex;
                 cornerEdge[corner++] = appearance;
             }
-            newPositions.set(activeFace, sum.mul(1.0f / corners));
+            sum.mul(1.0f / sizes[activeFace]);
+            if (linear && sizes[activeFace] == MeshTopology.QUAD_CORNERS) {
+                Vector3f a = positions.at(cornerVertex[corner - 4]);
+                Vector3f b = positions.at(cornerVertex[corner - 3]);
+                Vector3f c = positions.at(cornerVertex[corner - 2]);
+                Vector3f d = positions.at(cornerVertex[corner - 1]);
+                Vector3f ac = new Vector3f(c).sub(a);
+                Vector3f bd = new Vector3f(d).sub(b);
+                Vector3f normal = new Vector3f(ac).cross(bd);
+                if (new Vector3f(b).sub(a).cross(ac).dot(normal) <= 0
+                        || new Vector3f(d).sub(c).cross(ac).dot(normal) >= 0) {
+                    sum.set(b).lerp(d, 0.5f);
+                } else if (new Vector3f(c).sub(b).cross(bd).dot(normal) <= 0
+                        || new Vector3f(a).sub(d).cross(bd).dot(normal) >= 0) {
+                    sum.set(a).lerp(c, 0.5f);
+                }
+            }
+            newPositions.set(activeFace, sum);
         }
-        faceStart[nf] = corner;
 
-        // Face points are the first nf output points, edge points the next ne, vertex points the rest.
         newPositions.resize(nf + ne + nv);
         boolean[] boundary = new boolean[nv];
         int[] creasedEdgeCount = new int[nv];
         float[] maxCreaseWeight = new float[nv];
         PackedPoints ringSum = new PackedPoints(nv);
-        int[] creaseNeighbours = new int[nv];
         PackedPoints creaseNeighbourSum = new PackedPoints(nv);
         Vector3f midpoint = new Vector3f();
         for (int i = 0; i < ne; i++) {
             int va = edgeStart[i];
             int vb = edgeEnd[i];
-            float x1 = positions.get(va, 0), y1 = positions.get(va, 1), z1 = positions.get(va, 2);
-            float x2 = positions.get(vb, 0), y2 = positions.get(vb, 1), z2 = positions.get(vb, 2);
-            midpoint.set((x1 + x2) * 0.5f, (y1 + y2) * 0.5f, (z1 + z2) * 0.5f);
-
-            int f1 = edgeFirstFace[i];
-            int f2 = edgeSecondFace[i];
-
+            positions.get(va, midpoint).add(positions.get(vb, point)).mul(0.5f);
             float w = linear ? 1f : creaseWeight(creaseWeights, edgeIdOfAppearance[i]);
-            int edgePoint = nf + i;
-
-            if (w >= 1.0f || f2 == MeshTopology.NONE) {
-                newPositions.set(edgePoint, midpoint);
+            if (w >= 1.0f || edgeSecondFace[i] == MeshTopology.NONE) {
+                newPositions.set(nf + i, midpoint);
             } else {
-                float sx = (x1 + x2 + newPositions.get(f1, 0) + newPositions.get(f2, 0)) * 0.25f;
-                float sy = (y1 + y2 + newPositions.get(f1, 1) + newPositions.get(f2, 1)) * 0.25f;
-                float sz = (z1 + z2 + newPositions.get(f1, 2) + newPositions.get(f2, 2)) * 0.25f;
-                newPositions.set(edgePoint, sx + (midpoint.x - sx) * w, sy + (midpoint.y - sy) * w,
-                        sz + (midpoint.z - sz) * w);
+                for (int axis = 0; axis < 3; axis++) {
+                    float smooth = (positions.get(va, axis) + positions.get(vb, axis)
+                            + newPositions.get(edgeFirstFace[i], axis) + newPositions.get(edgeSecondFace[i], axis)) * 0.25f;
+                    newPositions.set(nf + i, axis, smooth + (midpoint.get(axis) - smooth) * w);
+                }
             }
-
             for (int end = 0; end < 2; end++) {
                 int activeVertex = end == 0 ? va : vb;
                 int otherVertex = end == 0 ? vb : va;
-                if (f2 == MeshTopology.NONE) {
+                if (edgeSecondFace[i] == MeshTopology.NONE) {
                     boundary[activeVertex] = true;
                 } else if (w > 0f) {
                     creasedEdgeCount[activeVertex]++;
                     maxCreaseWeight[activeVertex] = Math.max(maxCreaseWeight[activeVertex], w);
+                    creaseNeighbourSum.add(activeVertex, positions.get(otherVertex, point));
                 }
                 ringSum.add(activeVertex, midpoint);
-                if (w > 0f && creaseNeighbours[activeVertex] < 2) {
-                    creaseNeighbourSum.add(activeVertex, positions.at(otherVertex));
-                    creaseNeighbours[activeVertex]++;
-                }
             }
         }
 
         int[] facesAtVertex = new int[nv];
         PackedPoints faceSum = new PackedPoints(nv);
-        for (int activeFace = 0; activeFace < nf; activeFace++) {
-            Vector3f facePoint = newPositions.at(activeFace);
-            for (int c = faceStart[activeFace]; c < faceStart[activeFace + 1]; c++) {
-                facesAtVertex[cornerVertex[c]]++;
-                faceSum.add(cornerVertex[c], facePoint);
+        int[] newQuads = new int[cornerCount * 4];
+        int first = 0;
+        for (int face = 0; face < nf; face++) {
+            newPositions.get(face, point);
+            int end = first + sizes[face];
+            for (int c = first; c < end; c++) {
+                int vertex = cornerVertex[c];
+                facesAtVertex[vertex]++;
+                faceSum.add(vertex, point);
+                newQuads[4 * c] = nf + ne + vertex;
+                newQuads[4 * c + 1] = nf + cornerEdge[c];
+                newQuads[4 * c + 2] = face;
+                newQuads[4 * c + 3] = nf + cornerEdge[c == first ? end - 1 : c - 1];
             }
+            first = end;
         }
         for (int i = 0; i < nv; i++) {
-            int vertexPoint = nf + ne + i;
-            float ox = positions.get(i, 0), oy = positions.get(i, 1), oz = positions.get(i, 2);
             int n = facesAtVertex[i];
             if (linear || boundary[i] || n == 0 || creasedEdgeCount[i] >= 3) {
-                newPositions.set(vertexPoint, ox, oy, oz);
+                newPositions.set(nf + ne + i, positions.get(i, point));
                 continue;
             }
-
             float invN = 1.0f / n;
-            float fx = faceSum.get(i, 0) * invN;
-            float fy = faceSum.get(i, 1) * invN;
-            float fz = faceSum.get(i, 2) * invN;
-            float rx = ringSum.get(i, 0) * invN;
-            float ry = ringSum.get(i, 1) * invN;
-            float rz = ringSum.get(i, 2) * invN;
-
-            float smoothX = (fx + 2f * rx + (n - 3) * ox) * invN;
-            float smoothY = (fy + 2f * ry + (n - 3) * oy) * invN;
-            float smoothZ = (fz + 2f * rz + (n - 3) * oz) * invN;
-
-            if (creasedEdgeCount[i] == 2) {
-                float creaseX = (creaseNeighbourSum.get(i, 0) + 6f * ox) * 0.125f;
-                float creaseY = (creaseNeighbourSum.get(i, 1) + 6f * oy) * 0.125f;
-                float creaseZ = (creaseNeighbourSum.get(i, 2) + 6f * oz) * 0.125f;
-                float blendW = Math.min(maxCreaseWeight[i], 1.0f);
-                newPositions.set(vertexPoint, smoothX + (creaseX - smoothX) * blendW,
-                        smoothY + (creaseY - smoothY) * blendW, smoothZ + (creaseZ - smoothZ) * blendW);
-            } else {
-                newPositions.set(vertexPoint, smoothX, smoothY, smoothZ);
-            }
-        }
-
-        int[] newQuads = new int[cornerCount * 4];
-        int qi = 0;
-        for (int activeFace = 0; activeFace < nf; activeFace++) {
-            int first = faceStart[activeFace];
-            int corners = faceStart[activeFace + 1] - first;
-            for (int k = 0; k < corners; k++) {
-                int c = first + k;
-                int previous = first + (k + corners - 1) % corners;
-                newQuads[qi++] = nf + ne + cornerVertex[c];
-                newQuads[qi++] = nf + cornerEdge[c];
-                newQuads[qi++] = activeFace;
-                newQuads[qi++] = nf + cornerEdge[previous];
+            for (int axis = 0; axis < 3; axis++) {
+                float original = positions.get(i, axis);
+                float smooth = (faceSum.get(i, axis) * invN + 2f * (ringSum.get(i, axis) * invN)
+                        + (n - 3) * original) * invN;
+                if (creasedEdgeCount[i] == 2) {
+                    float crease = (creaseNeighbourSum.get(i, axis) + 6f * original) * 0.125f;
+                    smooth += (crease - smooth) * Math.min(maxCreaseWeight[i], 1f);
+                }
+                newPositions.set(nf + ne + i, axis, smooth);
             }
         }
 
         HalfEdgeMesh subdivided = HalfEdgeMeshOps.bulkAllocate(newPositions, newQuads, 4);
-        float[] newCreaseWeights = null;
+        levelCreaseWeights = null;
         if (creaseWeights != null) {
-            boolean hasCreases = false;
-            newCreaseWeights = new float[subdivided.edgeIdBound()];
-            for (int activeEdge = 0; activeEdge < subdivided.edgeCount(); activeEdge++) {
-                int edgeId = subdivided.edgeIdAt(activeEdge);
-                int he = subdivided.edgeHalfEdge(edgeId);
-                int va = subdivided.halfEdgeVertex(he);
-                int vb = subdivided.halfEdgeEndVertex(he);
-                int epIdx = -1;
-                if (va >= nf && va < nf + ne && vb >= nf + ne) {
-                    epIdx = va - nf;
-                } else if (vb >= nf && vb < nf + ne && va >= nf + ne) {
-                    epIdx = vb - nf;
-                }
-                if (epIdx >= 0) {
-                    float nw = Math.max(0f, creaseWeight(creaseWeights, edgeIdOfAppearance[epIdx]) - 1f);
-                    if (nw > 0f) {
-                        newCreaseWeights[edgeId] = nw;
-                        hasCreases = true;
-                    }
-                }
-            }
-            if (!hasCreases) {
-                newCreaseWeights = null;
+            for (int i = 0; i < ne; i++) {
+                float child = creaseWeight(creaseWeights, edgeIdOfAppearance[i]) - 1f;
+                if (child <= 0f) continue;
+                if (levelCreaseWeights == null) levelCreaseWeights = new float[subdivided.edgeIdBound()];
+                levelCreaseWeights[subdivided.edgeBetween(nf + i, nf + ne + edgeStart[i])] = child;
+                levelCreaseWeights[subdivided.edgeBetween(nf + i, nf + ne + edgeEnd[i])] = child;
             }
         }
-
-        levelCreaseWeights = newCreaseWeights;
         return subdivided;
     }
 }

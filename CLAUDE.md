@@ -188,6 +188,8 @@ Run any command with `ixdar-cli <command> --help`. Install the global alias with
 - `ixdar-cli collection-list` — List model collections and their members with keep flags.
 - `ixdar-cli collection-reject` — Mark one collection member as rejected and rewrite its manifest.
 - `ixdar-cli coverage-report` — Merge JaCoCo exec files and report the code they never executed.
+- `ixdar-cli dsl-format` — Format a DSL file, directory or stdin (-). Default output is formatted source.
+- `ixdar-cli dsl-lint` — Report DSL diagnostics as JSON. Errors fail verification and modelling warnings are advisory.
 - `ixdar-cli dsl-optimize` — Batch-optimize mesh DSL parameters against a reference OBJ.
 - `ixdar-cli duplication-report` — Report duplicated code ranked by how much repetition factoring it out would remove.
 - `ixdar-cli gen-docs` — Regenerate the CLAUDE.md command list, the CLI README and the dsl-modelling skill from the code.

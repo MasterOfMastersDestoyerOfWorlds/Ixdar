@@ -1,6 +1,7 @@
 package ixdar.nodegraph.api;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.function.Supplier;
 
 public interface NodeContext {
@@ -28,6 +29,21 @@ public interface NodeContext {
      *         {@code null} if unset and no default
      */
     <T> T getInput(String name, Class<T> type);
+
+    /**
+     * Read the elements of a declared list in source order.
+     *
+     * @param <T> element type
+     * @param port list input
+     * @param type runtime class of each element
+     * @return ordered elements, or null when omitted
+     * @throws IllegalArgumentException if the port is scalar
+     */
+    default <T> List<T> getInputList(InputPort port, Class<T> type) {
+        if (!port.list) throw new IllegalArgumentException(port.name + " is not a list input");
+        List<?> values = getInput(port.name, List.class);
+        return values == null ? null : values.stream().map(type::cast).toList();
+    }
 
     /**
      * Read back a previously published output by port name, cast to the requested

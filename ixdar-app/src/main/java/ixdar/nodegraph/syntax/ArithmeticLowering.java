@@ -111,7 +111,8 @@ public final class ArithmeticLowering {
             if (entry.getKey().name().equals(typeName)) kind = entry.getValue();
         }
         String what = "the parameter '" + name + "'";
-        return new Operand(name, kind, kind == Kind.OTHER ? what + " (a " + typeName + ")" : what);
+        return new Operand(new NodeReference(name), kind,
+                kind == Kind.OTHER ? what + " (a " + typeName + ")" : what);
     }
 
     /**

@@ -70,11 +70,12 @@ public class SolidifyMeshNode implements MeshNode {
     }
 
     /**
-     * Gives an open polygon sheet thickness: an offset copy joined to it by side quads on every
-     * boundary edge. A vertex pinched by two holes is split, one copy per fan of faces.
+     * Closes the sheet with boundary walls, splitting pinched fans. Corners of reversed
+     * offset triangles share a direction to preserve thickness without flipping.
      *
      * @param in        polygon sheet, faces of any corner count
      * @param thickness offset distance; its absolute value is used, and 0 returns a copy
+     * @throws IllegalArgumentException when merged normals cancel and leave no offset direction
      * @return the closed shell; fan copies follow the input's vertices in each layer
      */
     public static MeshTopology solidify(MeshTopology in, float thickness) {
@@ -125,12 +126,52 @@ public class SolidifyMeshNode implements MeshNode {
                 }
             }
         }
-        for (int outputVertex = 0; outputVertex < outerCount; outputVertex++) {
-            Vector3f normal = normalSums.at(outputVertex);
-            float inverseLength = 1.0f / Math.max(NORMAL_LENGTH_EPSILON, normal.length());
-            positions.set(outerCount + outputVertex,
-                    positions.at(outputVertex).fma(-inverseLength * depth, normal));
-        }
+        int[] groups = UnionFind.singletons(outerCount);
+        Vector3f front = new Vector3f();
+        PackedPoints directions = normalSums;
+        boolean merged;
+        do {
+            for (int v = 0; v < outerCount; v++) {
+                Vector3f normal = directions.at(UnionFind.find(groups, v));
+                float length = Math.max(NORMAL_LENGTH_EPSILON, normal.length());
+                positions.set(outerCount + v, positions.at(v).fma(-depth / length, normal));
+            }
+            merged = false;
+            for (int f = 0; f < faceCount; f++) {
+                int a = cornerOutput[cornerStart[f]];
+                for (int k = cornerStart[f] + 2; k < cornerStart[f + 1]; k++) {
+                    int b = cornerOutput[k - 1];
+                    int c = cornerOutput[k];
+                    positions.get(a, origin);
+                    positions.get(b, edgeA).sub(origin).cross(positions.get(c, edgeB).sub(origin));
+                    front.set(edgeA);
+                    positions.get(a + outerCount, origin);
+                    positions.get(b + outerCount, edgeA).sub(origin).cross(positions.get(c + outerCount, edgeB).sub(origin));
+                    if (front.dot(edgeA) > 0 || front.lengthSquared() == 0) continue;
+                    int root = UnionFind.find(groups, a);
+                    if (root != UnionFind.find(groups, b) || root != UnionFind.find(groups, c)) {
+                        UnionFind.union(groups, a, b);
+                        UnionFind.union(groups, a, c);
+                        merged = true;
+                    }
+                }
+            }
+            if (merged) {
+                directions = new PackedPoints(outerCount);
+                float[] magnitudes = new float[outerCount];
+                for (int v = 0; v < outerCount; v++) {
+                    int root = UnionFind.find(groups, v);
+                    Vector3f normal = normalSums.get(v, edgeA);
+                    directions.add(root, normal);
+                    magnitudes[root] += normal.length();
+                }
+                for (int root = 0; root < outerCount; root++) {
+                    if (magnitudes[root] > 0 && directions.get(root, edgeA).length() <= Math.ulp(magnitudes[root])) {
+                        throw new IllegalArgumentException("Solidify thickness collapses the offset surface");
+                    }
+                }
+            }
+        } while (merged);
 
         int[] faceSizes = new int[faceCount * 2 + boundaryEdges];
         int[] faceIndices = new int[cornerCount * 2 + boundaryEdges * 4];

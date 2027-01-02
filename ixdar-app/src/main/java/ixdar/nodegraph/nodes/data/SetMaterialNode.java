@@ -56,10 +56,12 @@ public class SetMaterialNode implements MeshNode {
 
     public static final InputPort GEOMETRY =
             new InputPort("geometry", PortType.GEOMETRY_BUNDLE, null);
+    public static final InputPort MATERIAL = new InputPort("material", PortType.MATERIAL, null);
+    public static final OutputPort MATERIAL_OUT = new OutputPort(MATERIAL.name, PortType.MATERIAL);
     public static final InputPort LABEL = new InputPort("label", PortType.STRING, "");
     public static final InputPort SELECTION = new InputPort("selection", PortType.BOOLEAN, true);
     public static final InputPort DOMAIN = new InputPort("domain", PortType.STRING, FACE, DOMAIN_MODES);
-    public static final InputPort NAME = new InputPort("name", PortType.STRING, "material");
+    public static final InputPort NAME = new InputPort("name", PortType.STRING, MATERIAL.name);
     public static final InputPort BASE_COLOR =
             new InputPort("base_color", PortType.VECTOR3, new Vector3Value(0.8f, 0.8f, 0.8f));
     public static final InputPort METALLIC = new InputPort("metallic", PortType.FLOAT, 0f, 0f, 1f);
@@ -85,12 +87,12 @@ public class SetMaterialNode implements MeshNode {
     public List<InputPort> inputs() {
         return List.of(GEOMETRY, LABEL, SELECTION, DOMAIN, NAME, BASE_COLOR, METALLIC, ROUGHNESS,
                 FEATURE_SIZE, BUMP, ROUGHNESS_NOISE, COLOR_NOISE, ANISOTROPY, SUBSURFACE,
-                TRANSMISSION, IOR, SEED, GLSL);
+                TRANSMISSION, IOR, SEED, GLSL, MATERIAL);
     }
 
     @Override
     public List<OutputPort> outputs() {
-        return List.of(GEOMETRY_OUT);
+        return List.of(GEOMETRY_OUT, MATERIAL_OUT);
     }
 
     @Override
@@ -106,6 +108,9 @@ public class SetMaterialNode implements MeshNode {
         return Map.ofEntries(
                 Map.entry(GEOMETRY.name, "Input/output: the same mesh, its picked faces now"
                         + " carrying the material; labels and every other slot pass through."),
+                Map.entry(MATERIAL.name, "Omit geometry to define a reusable material. Pass its .material output"
+                        + " here to reuse the entire finish in place of the appearance inputs. Label and selection"
+                        + " still choose the faces to paint."),
                 Map.entry(LABEL.name, "Label or tag whose faces take the material (add_label,"
                         + " ring_regions tag, tag_geometry); empty picks by selection alone."),
                 Map.entry(SELECTION.name, "BOOLEAN field narrowing the pick, per face or per"
@@ -150,12 +155,93 @@ public class SetMaterialNode implements MeshNode {
                         + " noiseRelief), hammer.glsl (dentRelief, round hammer blows) and raised.glsl (raised,"
                         + " a relief's slope as a normal); a film can keep its own beside its .dsl."
                         + " Saving the file or one it includes updates a running viewer."
+                        + " Optionally define vec3 studioLighting(Surface s, StudioLight light) for Studio display RGB."
+                        + " light.key and light.sky include cast shadows. light.position and light.normal are in model"
+                        + " space. light.pixel and light.background supply framebuffer coordinates and palette color."
                         + " A GLB still holds the number inputs' look, not the GLSL's.")
         );
     }
 
     @Override
     public void evaluate(NodeContext ctx) {
+        Object supplied = ctx.getInput(MATERIAL.name, Object.class);
+        PortType.MATERIAL.validate(MATERIAL.name, supplied);
+        MaterialData material = (MaterialData) supplied;
+        if (material == null) {
+            Vector3Value color = FieldBroadcast.vector3ValueOrDefault(
+                    ctx.getInput(BASE_COLOR.name, Object.class), (Vector3Value) BASE_COLOR.defaultValue);
+            float roughness = number(ctx, ROUGHNESS);
+            float featureSize = number(ctx, FEATURE_SIZE);
+            float bump = number(ctx, BUMP);
+            float roughnessNoise = number(ctx, ROUGHNESS_NOISE);
+            float colorNoise = number(ctx, COLOR_NOISE);
+            float colorScale = 1f + colorNoise;
+            float roughnessFactor = Math.min(1f, roughness * (1f + roughnessNoise));
+            boolean textured = bump > 0f || roughnessNoise > 0f || colorNoise > 0f;
+            int seed = FieldBroadcast.intScalarOrDefault(ctx.getInput(SEED.name, Object.class), 0);
+            float[] heights = new float[0];
+            if (textured) {
+                heights = new GradientNoise(seed).tileableHeights(TEXTURE_SIZE, TEXTURE_CELLS,
+                        NOISE_OCTAVES);
+            }
+            int pixels = TEXTURE_SIZE * TEXTURE_SIZE;
+            byte[] colorPixels = colorNoise > 0f ? new byte[pixels * MaterialData.RGBA_BYTES] : null;
+            boolean roughnessMap = roughnessNoise > 0f && roughnessFactor > 0f;
+            byte[] roughnessPixels = roughnessMap ? new byte[pixels * MaterialData.RGBA_BYTES] : null;
+            for (int pixel = 0; textured && pixel < pixels; pixel++) {
+                float shade = (1f + colorNoise * heights[pixel]) / colorScale;
+                float rough = roughness * (1f + roughnessNoise * heights[pixel]) / roughnessFactor;
+                if (colorPixels != null) {
+                    float encoded = Color.srgb(shade);
+                    MaterialData.putPixel(colorPixels, pixel, encoded, encoded, encoded);
+                }
+                if (roughnessPixels != null) {
+                    MaterialData.putPixel(roughnessPixels, pixel, 1f, rough, 1f);
+                }
+            }
+            int colorSize = colorPixels == null ? 0 : TEXTURE_SIZE;
+            int roughnessSize = roughnessPixels == null ? 0 : TEXTURE_SIZE;
+            float[] factor = { Math.min(1f, color.x() * colorScale), Math.min(1f, color.y() * colorScale),
+                    Math.min(1f, color.z() * colorScale), 1f };
+            material = new MaterialData(colorPixels, colorSize, colorSize,
+                    roughnessPixels, roughnessSize, roughnessSize, factor, number(ctx, METALLIC),
+                    roughnessMap ? roughnessFactor : roughness);
+            Object nameInput = ctx.getInput(NAME.name, Object.class);
+            material.name = nameInput instanceof String text && !text.isEmpty() ? text
+                    : (String) NAME.defaultValue;
+            if (bump > 0f) {
+                material.normalRgba = MaterialData.normalMap(heights, TEXTURE_SIZE,
+                        bump * TEXTURE_SIZE / (featureSize * TEXTURE_CELLS));
+                material.normalWidth = TEXTURE_SIZE;
+                material.normalHeight = TEXTURE_SIZE;
+            }
+            material.projectionSize = textured ? featureSize * TEXTURE_CELLS : 0f;
+            material.anisotropy = number(ctx, ANISOTROPY);
+            material.subsurface = number(ctx, SUBSURFACE);
+            material.transmission = number(ctx, TRANSMISSION);
+            material.ior = number(ctx, IOR);
+            String glsl = ctx.getInput(GLSL.name, Object.class) instanceof String text ? text.trim() : "";
+            if (!glsl.isEmpty()) {
+                boolean written = glsl.indexOf('{') >= 0;
+                Path path = written ? null : MeshLoader.resolve(ctx, glsl);
+                SurfaceFile file;
+                if (written) {
+                    file = new SurfaceFile(material.name + " glsl", null, glsl);
+                } else if (Platforms.files().isRegularFile(path)) {
+                    file = GlslImports.read(glsl, path, new HashMap<>());
+                } else {
+                    file = GlslImports.find(ctx.sourceFolder(), null, glsl, new HashMap<>());
+                }
+                if (file == null) {
+                    throw new IllegalArgumentException("set_material '" + material.name + "': no GLSL file '" + glsl
+                            + "' beside the DSL file, in a folder above it, or in Ixdar's bundled dsl/");
+                }
+                material.surface = GlslImports.load(file, ctx.sourceFolder(), seed,
+                        new float[] { color.x(), color.y(), color.z() }, number(ctx, METALLIC), roughness,
+                        new HashMap<>());
+            }
+        }
+        ctx.setOutput(MATERIAL_OUT.name, material);
         GeometryBundle base = ctx.getInput(GEOMETRY.name, GeometryBundle.class);
         MeshTopology mesh = base == null ? null : base.mesh();
         if (mesh == null || mesh.faceCount() == 0) {
@@ -188,79 +274,6 @@ public class SetMaterialNode implements MeshNode {
             for (int activeFace = 0; activeFace < faceCount; activeFace++) {
                 picked[activeFace] &= labelled[activeFace];
             }
-        }
-
-        Vector3Value color = FieldBroadcast.vector3ValueOrDefault(
-                ctx.getInput(BASE_COLOR.name, Object.class), (Vector3Value) BASE_COLOR.defaultValue);
-        float roughness = number(ctx, ROUGHNESS);
-        float featureSize = number(ctx, FEATURE_SIZE);
-        float bump = number(ctx, BUMP);
-        float roughnessNoise = number(ctx, ROUGHNESS_NOISE);
-        float colorNoise = number(ctx, COLOR_NOISE);
-        float colorScale = 1f + colorNoise;
-        float roughnessFactor = Math.min(1f, roughness * (1f + roughnessNoise));
-        boolean textured = bump > 0f || roughnessNoise > 0f || colorNoise > 0f;
-        int seed = FieldBroadcast.intScalarOrDefault(ctx.getInput(SEED.name, Object.class), 0);
-        float[] heights = new float[0];
-        if (textured) {
-            heights = new GradientNoise(seed).tileableHeights(TEXTURE_SIZE, TEXTURE_CELLS,
-                    NOISE_OCTAVES);
-        }
-        int pixels = TEXTURE_SIZE * TEXTURE_SIZE;
-        byte[] colorPixels = colorNoise > 0f ? new byte[pixels * MaterialData.RGBA_BYTES] : null;
-        boolean roughnessMap = roughnessNoise > 0f && roughnessFactor > 0f;
-        byte[] roughnessPixels = roughnessMap ? new byte[pixels * MaterialData.RGBA_BYTES] : null;
-        for (int pixel = 0; textured && pixel < pixels; pixel++) {
-            float shade = (1f + colorNoise * heights[pixel]) / colorScale;
-            float rough = roughness * (1f + roughnessNoise * heights[pixel]) / roughnessFactor;
-            if (colorPixels != null) {
-                float encoded = Color.srgb(shade);
-                MaterialData.putPixel(colorPixels, pixel, encoded, encoded, encoded);
-            }
-            if (roughnessPixels != null) {
-                MaterialData.putPixel(roughnessPixels, pixel, 1f, rough, 1f);
-            }
-        }
-        int colorSize = colorPixels == null ? 0 : TEXTURE_SIZE;
-        int roughnessSize = roughnessPixels == null ? 0 : TEXTURE_SIZE;
-        float[] factor = { Math.min(1f, color.x() * colorScale), Math.min(1f, color.y() * colorScale),
-                Math.min(1f, color.z() * colorScale), 1f };
-        MaterialData material = new MaterialData(colorPixels, colorSize, colorSize,
-                roughnessPixels, roughnessSize, roughnessSize, factor, number(ctx, METALLIC),
-                roughnessMap ? roughnessFactor : roughness);
-        Object nameInput = ctx.getInput(NAME.name, Object.class);
-        material.name = nameInput instanceof String text && !text.isEmpty() ? text
-                : (String) NAME.defaultValue;
-        if (bump > 0f) {
-            material.normalRgba = MaterialData.normalMap(heights, TEXTURE_SIZE,
-                    bump * TEXTURE_SIZE / (featureSize * TEXTURE_CELLS));
-            material.normalWidth = TEXTURE_SIZE;
-            material.normalHeight = TEXTURE_SIZE;
-        }
-        material.projectionSize = textured ? featureSize * TEXTURE_CELLS : 0f;
-        material.anisotropy = number(ctx, ANISOTROPY);
-        material.subsurface = number(ctx, SUBSURFACE);
-        material.transmission = number(ctx, TRANSMISSION);
-        material.ior = number(ctx, IOR);
-        String glsl = ctx.getInput(GLSL.name, Object.class) instanceof String text ? text.trim() : "";
-        if (!glsl.isEmpty()) {
-            boolean written = glsl.indexOf('{') >= 0;
-            Path path = written ? null : MeshLoader.resolve(ctx, glsl);
-            SurfaceFile file;
-            if (written) {
-                file = new SurfaceFile(material.name + " glsl", null, glsl);
-            } else if (Platforms.files().isRegularFile(path)) {
-                file = GlslImports.read(glsl, path, new HashMap<>());
-            } else {
-                file = GlslImports.find(ctx.sourceFolder(), null, glsl, new HashMap<>());
-            }
-            if (file == null) {
-                throw new IllegalArgumentException("set_material '" + material.name + "': no GLSL file '" + glsl
-                        + "' beside the DSL file, in a folder above it, or in Ixdar's bundled dsl/");
-            }
-            material.surface = GlslImports.load(file, ctx.sourceFolder(), seed,
-                    new float[] { color.x(), color.y(), color.z() }, number(ctx, METALLIC), roughness,
-                    new HashMap<>());
         }
 
         List<MaterialData> materials = new ArrayList<>(List.of(MaterialSet.materialsOf(base)));

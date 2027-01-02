@@ -97,6 +97,8 @@ public final class BooleanFaceProvenance {
 
     /**
      * Attribute the output triangles of one operand's runs.
+     * Shared corners on separate shells must use the same position representative in the
+     * incidence table and the exported triangle lookup, without welding the source mesh.
      *
      * @param operand the operand as triangulated for the kernel
      * @param original the operand read back after stamping
@@ -112,19 +114,25 @@ public final class BooleanFaceProvenance {
                     operand.positions.get(vertex, 2), vertex);
         }
 
-        int triangleCount = operand.triangles.length / THREE;
+        int[] corners = operand.triangles.clone();
+        for (int i = 0; i < corners.length; i++) {
+            int vertex = corners[i];
+            corners[i] = positions.find(operand.positions.get(vertex, 0),
+                    operand.positions.get(vertex, 1), operand.positions.get(vertex, 2));
+        }
+        int triangleCount = corners.length / THREE;
         int[] incidentStart = new int[vertexCount + 1];
-        for (int corner = 0; corner < operand.triangles.length; corner++) {
-            incidentStart[operand.triangles[corner] + 1]++;
+        for (int corner : corners) {
+            incidentStart[corner + 1]++;
         }
         for (int vertex = 0; vertex < vertexCount; vertex++) {
             incidentStart[vertex + 1] += incidentStart[vertex];
         }
-        int[] incident = new int[operand.triangles.length];
+        int[] incident = new int[corners.length];
         int[] incidentFill = Arrays.copyOf(incidentStart, vertexCount);
         for (int triangle = 0; triangle < triangleCount; triangle++) {
             for (int corner = 0; corner < THREE; corner++) {
-                incident[incidentFill[operand.triangles[triangle * THREE + corner]]++] = triangle;
+                incident[incidentFill[corners[triangle * THREE + corner]]++] = triangle;
             }
         }
 
@@ -133,7 +141,7 @@ public final class BooleanFaceProvenance {
         int[] groupStart = new int[originalTriangleCount + 1];
         for (int triangle = 0; triangle < originalTriangleCount; triangle++) {
             originalToInput[triangle] = inputTriangleOf(original, triangle, positions,
-                    operand.triangles, incidentStart, incident);
+                    corners, incidentStart, incident);
             int group = groupOf(original, triangle, originalTriangleCount);
             if (group >= 0 && originalToInput[triangle] >= 0) {
                 groupStart[group + 1]++;
@@ -158,7 +166,7 @@ public final class BooleanFaceProvenance {
             int endTriangle = result.runEndTriangle(run);
             for (int triangle = result.runFirstTriangle(run); triangle < endTriangle; triangle++) {
                 faceSourceOperand[triangle] = origin;
-                int inputTriangle = inputTriangleOf(result, triangle, positions, operand.triangles,
+                int inputTriangle = inputTriangleOf(result, triangle, positions, corners,
                         incidentStart, incident);
                 if (inputTriangle >= 0) {
                     faceOrigin[triangle] = origin;
